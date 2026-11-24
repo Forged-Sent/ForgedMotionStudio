@@ -61,6 +61,29 @@ class HandCapabilitiesContracts(unittest.TestCase):
         target,_,_=cupping_target(dict(base='thumb-plane-m20',rotations=rows),base,'L')
         self.assertTrue(all(np.isfinite(m).all() for m in target.values()))
 
+    def test_distal_proxy_preserves_pivot_and_moves_only_terminal_subtree(self):
+        base=self.cupping_fixture();names=base['clip'].by_name
+        spec=dict(base='thumb-plane-m20',rotations=[dict(joint='finger4-3.L',axis='distal-flexion',degrees=15)])
+        target,affected,axes=cupping_target(spec,base,'L');dip=names['finger4-3.L']
+        self.assertEqual(affected,{dip})
+        np.testing.assert_allclose(target[dip][:3,3],base['world'][dip][:3,3],atol=1e-15)
+        # A point beyond the DIP bends toward this fixture's palm normal (-Z).
+        tip=np.array([0,.02,0,1.])
+        self.assertLess((target[dip]@tip)[2],(base['world'][dip]@tip)[2])
+        for i in base['world']:
+            if i!=dip:np.testing.assert_array_equal(target[i],base['world'][i])
+        self.assertIn('geometric proxy',axes[0]['axis_definition'])
+
+    def test_distal_axis_rejects_wrong_joint_axis_and_reversed_ancestry(self):
+        base=self.cupping_fixture()
+        def row(joint,axis):return dict(joint=joint,axis=axis,degrees=15)
+        invalid=[[row('finger4-2.L','distal-flexion')],[row('finger4-3.L','digit-flexion')],
+                 [row('finger4-3.L','palm-longitudinal')],[row('finger1-3.L','distal-flexion')],
+                 [row('finger4-3.R','distal-flexion')],[row('metacarpal3.L','distal-flexion')],
+                 [row('finger4-3.L','distal-flexion'),row('finger4-2.L','digit-flexion')]]
+        for rotations in invalid:
+            with self.assertRaises(ValueError):cupping_target(dict(base='thumb-plane-m20',rotations=rotations),base,'L')
+
     def test_cupping_full_mesh_and_all_local_dofs_cannot_be_waived(self):
         base=self.cupping_fixture();names=base['clip'].by_name;parent=base['clip'].parent;world=base['world']
         ordered=sorted(names,key=names.get);positions=[];indices=[]

@@ -8,10 +8,18 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
-from hand_capabilities import output_path,signed_roll,unit,LANE,CASES,THUMB_CASES,digest,support_prerequisites,support_translation,lower_head_base_translation,require_reviewed_poses,cupping_child
+from hand_capabilities import output_path,signed_roll,unit,LANE,CASES,THUMB_CASES,digest,support_prerequisites,support_translation,lower_head_base_translation,require_reviewed_poses,cupping_child,flexion_direction_pair,DEFAULT_CUPPING_TESTS,CLOSURE_CASES
 
 
 class HandCapabilityRecipeTests(unittest.TestCase):
+    def test_terminal_flexion_requires_explicit_proxy_and_preserves_old_default(self):
+        self.assertEqual(flexion_direction_pair('finger4-3.L','distal-flexion'),('finger4-2.L','finger4-3.L'))
+        self.assertEqual(flexion_direction_pair('finger4-2.L','digit-flexion'),('finger4-2.L','finger4-3.L'))
+        for joint,axis in [('finger1-3.L','distal-flexion'),('finger4-3.R','distal-flexion'),('finger4-2.L','distal-flexion'),('finger4-3.L','digit-flexion')]:
+            with self.assertRaises(ValueError):flexion_direction_pair(joint,axis)
+        self.assertEqual(len(DEFAULT_CUPPING_TESTS),6)
+        self.assertTrue(set(DEFAULT_CUPPING_TESTS).isdisjoint(CLOSURE_CASES))
+
     def test_lower_head_fixture_preserves_points_and_clears_nonpalm_body(self):
         points=np.array([[0.,0.,0.],[0.,0.,.01]])
         original=points.copy();palm=np.array([True,False])

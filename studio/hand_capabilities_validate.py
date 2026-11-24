@@ -169,11 +169,14 @@ def cupping_target(spec,base,side):
     normal=unit(np.cross(long,point('finger2-1.L')-point('finger5-1.L')))
     allowed={f'finger{d}-{s}.L':f'finger{d}-{s+1}.L' for d in range(2,6) for s in (1,2)}
     allowed.update({f'metacarpal{d}.L':f'finger{d+1}-1.L' for d in range(1,5)})
+    distal={f'finger{d}-3.L':f'finger{d}-2.L' for d in range(2,6)}
     seen=set();affected=set();axes=[]
     for row in spec['rotations']:
         joint=row.get('joint');degree=row.get('degrees')
-        if joint not in allowed or joint in seen or row.get('axis') not in ('digit-flexion','palm-longitudinal') or type(degree) not in (int,float) or not 0<abs(degree)<=30:
+        if joint not in allowed.keys()|distal.keys() or joint in seen or row.get('axis') not in ('digit-flexion','palm-longitudinal','distal-flexion') or type(degree) not in (int,float) or not 0<abs(degree)<=30:
             raise ValueError('Invalid/duplicate cupping rotation')
+        if (row['axis']=='distal-flexion')!=(joint in distal):
+            raise ValueError('Distal-flexion is required and restricted to terminal nonthumb finger joints')
         if row['axis']=='palm-longitudinal' and not joint.startswith('metacarpal'):
             raise ValueError('Palm-longitudinal rotation is restricted to metacarpals')
         root=names[joint];desc={root}
@@ -182,13 +185,18 @@ def cupping_target(spec,base,side):
             if expanded==desc:break
             desc=expanded
         if any(names[n] in desc for n in seen):raise ValueError('Cupping rotations must be parent before child')
-        axis=long if row['axis']=='palm-longitudinal' else unit(np.cross(unit(point(allowed[joint])-point(joint)),normal))
+        if row['axis']=='palm-longitudinal':axis=long
+        elif row['axis']=='distal-flexion':
+            # glTF has no terminal tail: preceding PIP->DIP direction is a geometric proxy.
+            axis=unit(np.cross(unit(point(joint)-point(distal[joint])),normal))
+        else:axis=unit(np.cross(unit(point(allowed[joint])-point(joint)),normal))
         x,y,z=axis
         skew=np.array([[0,-z,y],[z,0,-x],[-y,x,0]]);angle=np.deg2rad(degree)
         rotation=np.eye(3)+np.sin(angle)*skew+(1-np.cos(angle))*(skew@skew)
         pivot=point(joint).copy();transport=np.eye(4);transport[:3,:3]=rotation;transport[:3,3]=pivot-rotation@pivot
         for i in desc:world[i]=transport@world[i]
-        seen.add(joint);affected|=desc;axes.append(dict(joint=joint,axis_world=axis.tolist(),degrees=degree))
+        seen.add(joint);affected|=desc;axes.append(dict(joint=joint,axis_world=axis.tolist(),degrees=degree,
+            axis_definition='Previous PIP origin to DIP origin crossed with fixed base palm normal; geometric proxy, not anatomical calibration.' if joint in distal else 'Current joint direction crossed with fixed base palm normal, or fixed palm longitudinal axis.'))
     return world,affected,axes
 
 

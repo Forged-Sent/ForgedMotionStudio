@@ -125,6 +125,15 @@ goblet or shaft-grip technique. Both current support fixtures remain visually
 PARTIAL and bilateral work stays blocked. See [cupping evidence and causal
 limits](../MPFB_FINGER_CUPPING_REVIEW.md).
 
+Ring/distal closure probes remain opt-in isolated cases. Terminal `distal-flexion`
+uses a documented preceding-phalanx proxy because glTF does not encode bone
+tails; the validator independently derives the pivot/axis and retains all frozen
+thumb and deformation gates. `hand_influences.py` separately reads existing
+exports to report contact-region joint weights, seam-aware neighborhoods and
+edge gradients; it writes only a fresh diagnostic report. Neither mechanism
+promotes a combined grip or authorizes bilateral work. See [influence and closure
+results](../MPFB_FINGER_CLOSURE_REVIEW.md).
+
 - Equipment owns dimensions, geometry, contact frames and configuration limits.
 - Movement owns source motion and timing, not which implement is compatible.
 - Variation owns pose/attachment constraints and compatible equipment setup.

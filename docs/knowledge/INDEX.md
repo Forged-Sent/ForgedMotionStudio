@@ -22,6 +22,7 @@ Useful historical evidence:
 - [Individual MPFB hand capabilities and blocked bilateral gate](../MPFB_HAND_CAPABILITIES_REVIEW.md)
 - [Isolated thumb articulation and remaining one-hand support limit](../MPFB_THUMB_ARTICULATION_REVIEW.md)
 - [Isolated finger/palm cupping and distinct one-hand contact fixtures](../MPFB_FINGER_CUPPING_REVIEW.md)
+- [Palm influence diagnosis and isolated ring/distal closure](../MPFB_FINGER_CLOSURE_REVIEW.md)
 - [Internal visual exercise reference library](../../reference-library/INDEX.md): partial source evidence, equipment/grip catalog and continuation queue; not executable motion or human approval.
 - [Exact reference lookup and goblet comparison](../../reference-library/packets/README.md): three separate packets, verified local media and explicit view/phase mismatches. [Integration evidence](../REFERENCE_INTEGRATION_REVIEW.md).
 

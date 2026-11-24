@@ -23,10 +23,20 @@ CUPPING_CASES={
     'cup-pinky-ray':dict(rotations=[dict(joint='metacarpal4.L',axis='palm-longitudinal',degrees=-10)]),
     'cup-ring-ray':dict(rotations=[dict(joint='metacarpal3.L',axis='palm-longitudinal',degrees=-10)]),
 }
+DEFAULT_CUPPING_TESTS=tuple(CUPPING_CASES)
 CUPPING_CASES['cup-composite']=dict(
     requires=['cup-ring-ray','cup-pinky-ray','cup-index-mcp','cup-middle-mcp','cup-middle-pip','cup-pinky-mcp'],
     rotations=[rotation.copy() for name in ('cup-ring-ray','cup-pinky-ray','cup-index-mcp','cup-middle-mcp','cup-middle-pip','cup-pinky-mcp')
                for rotation in CUPPING_CASES[name]['rotations']])
+# New closure probes are opt-in, preserving the original six-case experiment.
+CLOSURE_CASES={
+    'close-ring-mcp':dict(rotations=[dict(joint='finger4-1.L',axis='digit-flexion',degrees=15)]),
+    **{f'close-{name}-pip':dict(rotations=[dict(joint=f'finger{digit}-2.L',axis='digit-flexion',degrees=15)])
+       for digit,name in ((2,'index'),(4,'ring'),(5,'pinky'))},
+    **{f'close-{name}-dip':dict(rotations=[dict(joint=f'finger{digit}-3.L',axis='distal-flexion',degrees=10)])
+       for digit,name in ((2,'index'),(3,'middle'),(4,'ring'),(5,'pinky'))},
+}
+CUPPING_CASES.update(CLOSURE_CASES)
 
 
 def cupping_child(joint):
@@ -35,6 +45,14 @@ def cupping_child(joint):
     metacarpal=re.fullmatch(r'metacarpal([1-4])\.L',joint)
     if metacarpal:return f'finger{int(metacarpal[1])+1}-1.L'
     raise ValueError('Unsupported finger/palm joint')
+
+
+def flexion_direction_pair(joint,axis):
+    """Terminal glTF joints have no tail: use incoming phalanx as an explicit proxy."""
+    if axis=='distal-flexion' and re.fullmatch(r'finger[2-5]-3\.L',joint):
+        return joint.replace('-3.L','-2.L'),joint
+    if axis=='digit-flexion':return joint,cupping_child(joint)
+    raise ValueError('Unsupported flexion axis/joint pair')
 
 
 def output_path(run):
@@ -213,7 +231,7 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
         bpy.context.view_layer.update()
     rows=[]
     thumb_ids=tuple(THUMB_CASES) if thumb_tests else ((thumb_pose,) if thumb_review else ())
-    cup_ids=(tuple(cup_test_poses) if cup_test_poses else tuple(k for k,v in CUPPING_CASES.items() if not v.get('requires'))) if cup_tests else tuple(components)+(cup_pose,) if cup_combine_from else (cup_pose,) if cup_support_from else ()
+    cup_ids=(tuple(cup_test_poses) if cup_test_poses else DEFAULT_CUPPING_TESTS) if cup_tests else tuple(components)+(cup_pose,) if cup_combine_from else (cup_pose,) if cup_support_from else ()
     support_ids=('one-hand-support',) if prerequisites and not (thumb_tests or cup_tests or cup_combine_from) else ()
     for id_ in CASES+thumb_ids+cup_ids+support_ids:
         rig.animation_data_clear()
@@ -246,8 +264,8 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
                 name=rotation['joint']
                 if rotation['axis']=='palm-longitudinal':axis=long
                 else:
-                    child=cupping_child(name)
-                    direction=(rig.pose.bones[child].head-rig.pose.bones[name].head).normalized()
+                    proximal,distal=flexion_direction_pair(name,rotation['axis'])
+                    direction=(rig.pose.bones[distal].head-rig.pose.bones[proximal].head).normalized()
                     axis=direction.cross(normal).normalized()
                 twist(name,math.radians(rotation['degrees']),axis)
         placement=None
