@@ -8,10 +8,23 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
-from hand_capabilities import output_path,signed_roll,unit,LANE,CASES,THUMB_CASES,digest,support_prerequisites,support_translation,lower_head_base_translation,require_reviewed_poses,cupping_child,flexion_direction_pair,DEFAULT_CUPPING_TESTS,CLOSURE_CASES
+from hand_capabilities import output_path,signed_roll,unit,LANE,CASES,THUMB_CASES,digest,support_prerequisites,support_translation,lower_head_base_translation,require_reviewed_poses,cupping_child,flexion_direction_pair,DEFAULT_CUPPING_TESTS,CLOSURE_CASES,reviewed_component_groups
 
 
 class HandCapabilityRecipeTests(unittest.TestCase):
+    def test_component_sources_require_unique_complete_reviewed_ownership(self):
+        with tempfile.TemporaryDirectory() as temp,patch('hand_capabilities.LANE',Path(temp)),patch('hand_capabilities.support_prerequisites') as review:
+            for run,ids in {'a':['cup'],'b':['ring','tip'],'duplicate':['cup']}.items():
+                p=Path(temp)/run;p.mkdir();(p/'manifest.json').write_text(json.dumps({'cases':[{'id':i} for i in ids]}))
+            review.side_effect=lambda run,ids:dict(run=run)
+            groups=reviewed_component_groups(['a','b'],['cup','ring','tip'])
+            self.assertEqual([g['required'] for g in groups],[['cup'],['ring','tip']])
+            review.assert_any_call('a',('cup',));review.assert_any_call('b',('ring','tip'))
+            for runs,ids in [(['a'],['tip']),(['a','duplicate'],['cup']),(['a','a'],['cup']),(['a','b'],['cup'])]:
+                with self.assertRaises(ValueError):reviewed_component_groups(runs,ids)
+            review.side_effect=ValueError('Stale/failed visual evidence')
+            with self.assertRaises(ValueError):reviewed_component_groups(['a','b'],['cup','ring'])
+
     def test_terminal_flexion_requires_explicit_proxy_and_preserves_old_default(self):
         self.assertEqual(flexion_direction_pair('finger4-3.L','distal-flexion'),('finger4-2.L','finger4-3.L'))
         self.assertEqual(flexion_direction_pair('finger4-2.L','digit-flexion'),('finger4-2.L','finger4-3.L'))

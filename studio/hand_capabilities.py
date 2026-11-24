@@ -37,6 +37,10 @@ CLOSURE_CASES={
        for digit,name in ((2,'index'),(3,'middle'),(4,'ring'),(5,'pinky'))},
 }
 CUPPING_CASES.update(CLOSURE_CASES)
+CUPPING_CASES['close-composite']=dict(
+    requires=['cup-composite',*CLOSURE_CASES],
+    rotations=[r.copy() for case in ['cup-composite',*CLOSURE_CASES]
+               for r in CUPPING_CASES[case]['rotations']])
 
 
 def cupping_child(joint):
@@ -105,6 +109,20 @@ def require_reviewed_poses(rows,prerequisites,required=('neutral','forearm-rotat
     current={c['id']:c['sha256'] for c in rows}
     for id_ in required:
         if current.get(id_)!=previous[id_]:raise ValueError('Changed pose requires fresh visual review: '+id_)
+
+
+def reviewed_component_groups(runs,components):
+    """Resolve each required pose to exactly one reviewed source, never first-match."""
+    runs=[runs] if isinstance(runs,str) else list(runs)
+    if not runs or len(set(runs))!=len(runs):raise ValueError('Component source runs must be unique')
+    available={run:{c['id'] for c in json.loads((output_path(run)/'manifest.json').read_text())['cases']} for run in runs}
+    required={run:[] for run in runs}
+    for component in components:
+        owners=[run for run in runs if component in available[run]]
+        if len(owners)!=1:raise ValueError('Missing or ambiguous reviewed component: '+component)
+        required[owners[0]].append(component)
+    if any(not ids for ids in required.values()):raise ValueError('Unused component source')
+    return [dict(review=support_prerequisites(run,tuple(ids)),required=ids) for run,ids in required.items()]
 
 
 def support_translation(points,palm_mask,hand_mask,center,axis,long,normal):
@@ -183,7 +201,7 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
     components=CUPPING_CASES[cup_pose].get('requires',[]) if cup_pose else []
     if cup_combine_from and not components:raise ValueError('Composition requires reviewed isolated components')
     cup_review=support_prerequisites(cup_support_from,(cup_pose,)) if cup_support_from else None
-    component_review=support_prerequisites(cup_combine_from,tuple(components)) if cup_combine_from else None
+    component_reviews=reviewed_component_groups(cup_combine_from,components) if cup_combine_from else []
     if support_surface not in ('shaft','lower-head-base') or support_surface=='lower-head-base' and not cup_review:
         raise ValueError('Lower-head fixture requires separately reviewed cupping')
     out=output_path(run);out.mkdir(parents=True,exist_ok=False)
@@ -255,7 +273,8 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
         fixed_frame=None
         if cup_recipe:
             require_reviewed_poses(rows,thumb_review,(thumb_pose,))
-            if id_==cup_pose and component_review:require_reviewed_poses(rows,component_review,tuple(components))
+            if id_==cup_pose:
+                for group in component_reviews:require_reviewed_poses(rows,group['review'],tuple(group['required']))
             long,normal,across=frame()
             fixed_frame=(long.copy(),normal.copy(),across.copy())
             fixed_focus=(rig.pose.bones['wrist.L'].head+rig.pose.bones['finger3-3.L'].tail)/2
@@ -327,7 +346,8 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
     if thumb_tests:result['prerequisites']['one_hand_support']='blocked until isolated thumb technical/visual review'
     if thumb_review:result['thumb_prerequisites']=thumb_review
     if cup_review:result['cupping_prerequisites']=cup_review
-    if component_review:result['component_prerequisites']=component_review
+    if len(component_reviews)==1:result['component_prerequisites']=component_reviews[0]['review']
+    elif component_reviews:result['component_prerequisite_groups']=component_reviews
     if cup_tests or cup_combine_from:result['prerequisites']['one_hand_support']='blocked until cupping technical/visual review'
     result['tool_versions']=dict(blender=bpy.app.version_string,numpy=np.__version__)
     result['rig_degrees_of_freedom']={p.name:dict(rotation_mode=p.rotation_mode,
@@ -343,7 +363,7 @@ if __name__=='__main__':
     args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:]
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--run',required=True);parser.add_argument('--support-from')
     parser.add_argument('--thumb-tests',action='store_true');parser.add_argument('--thumb-support-from');parser.add_argument('--thumb-pose')
-    parser.add_argument('--cup-tests',action='store_true');parser.add_argument('--cup-support-from');parser.add_argument('--cup-pose');parser.add_argument('--cup-combine-from')
+    parser.add_argument('--cup-tests',action='store_true');parser.add_argument('--cup-support-from');parser.add_argument('--cup-pose');parser.add_argument('--cup-combine-from',action='append')
     parser.add_argument('--cup-test-pose',action='append',dest='cup_test_poses')
     parser.add_argument('--support-surface',choices=('shaft','lower-head-base'),default='shaft')
     options=parser.parse_args(args);export_run(options.run,options.support_from,options.thumb_tests,options.thumb_support_from,options.thumb_pose,
