@@ -54,6 +54,31 @@ report cannot restore a technical PASS.
 Executed measurements, before/after images and remaining thumb limitations are
 recorded in the [library milestone review](../EQUIPMENT_LIBRARY_REVIEW.md).
 
+## Reference-driven head-support investigation
+
+The separate `dumbbell-goblet-head-support` preset is implemented as a **failed
+static prototype**, not a new working repetition. The existing shaft preset,
+`goblet-squat-experimental`, remains selectable and reproducible. Both reuse the
+same fixed dumbbell bytes. `head_support.py` owns the bounded hand/palm recipes;
+the existing `goblet_build.py` owns MPFB import, source motion, export and equipment
+attachment. It rejects full head-support animation while the static gate is open.
+No source geometry, skin weights, bind matrices or equipment dimensions changed.
+
+`head_support_build.py` creates a new run under
+`outputs/equipment-library/head-support/`, refusing to overwrite an existing run.
+The static GLB has one held animation key at time zero to preserve the original
+skin bind. The viewer evaluates that key but disables playback and scrubbing;
+the Quick Peek page explicitly reports that no new video exists. The existing
+shaft videos and catalog are unchanged. Static selection is not technical approval.
+
+`head_support_validate.py` measures decoded palm/digit triangles against the actual
+upper-head mesh, convex component penetration, hand crossings and thumb-web edge
+distortion. Contacts, visual assessment and human approval remain separate.
+`head_support_capture.mjs` records matched 960/320-pixel views with served-byte
+hashes. `head_support_review.py` creates a private cached-reference comparison;
+copyrighted reference photos never enter generated app assets or Git.
+See [the bounded investigation and decision](../GOBLET_HEAD_SUPPORT_REVIEW.md).
+
 ## Contracts and evidence
 
 - Equipment owns dimensions, geometry, contact frames and configuration limits.
