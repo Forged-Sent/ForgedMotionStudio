@@ -1,0 +1,85 @@
+// Reproducible read-only case inspection. No existing output is overwritten.
+import {chromium} from 'playwright';
+import {readFile,writeFile,mkdir,realpath} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import path from 'node:path';
+const args=process.argv.slice(2),value=flag=>{const i=args.indexOf(flag);return i<0?null:args[i+1];};
+const run=value('--run'),label=value('--capture-label'),slug=/^[a-z0-9][a-z0-9_-]{0,70}$/;
+if(!run||!slug.test(run)||label&&!slug.test(label))throw Error('Use --run strict-slug [--capture-label new-slug]');
+const root=`outputs/hand-capabilities/${run}`,manifestPath=root+'/manifest.json';
+const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
+if(!Array.isArray(manifest.cases)||!manifest.cases.length)throw Error('No cases');
+const out=root+'/capture'+(label?'/'+label:'');
+const hash=async file=>createHash('sha256').update(await readFile(file)).digest('hex');
+const sourceFiles=['studio/hand-capabilities.html','studio/hand_capabilities_capture.mjs'];
+const inputs=[manifestPath,...sourceFiles],absoluteRoot=await realpath(root);
+const optionalFiles=['validation.json','visual-review.json'].map(name=>root+'/'+name),optionalPresence={};
+for(const file of optionalFiles){try{await readFile(file);inputs.push(file);optionalPresence[file]=true;}catch(error){if(error.code!=='ENOENT')throw error;optionalPresence[file]=false;}}
+for(const item of manifest.cases){
+ if(!slug.test(item.id)||typeof item.glb!=='string'||!item.glb.endsWith('.glb')||!item.glb.split('/').every(part=>/^[a-zA-Z0-9_-]+(?:\.glb)?$/.test(part)))throw Error('Unsafe case identity/path');
+ const file=root+'/'+item.glb,resolved=await realpath(file),relative=path.relative(absoluteRoot,resolved);
+ if(relative.startsWith('..')||path.isAbsolute(relative))throw Error('GLB escapes run');inputs.push(file);
+}
+const initial=Object.fromEntries(await Promise.all(inputs.map(async file=>[file,await hash(file)])));
+for(const item of manifest.cases)if(item.sha256&&item.sha256!==initial[root+'/'+item.glb])throw Error('Manifest GLB hash mismatch: '+item.id);
+if(label)await mkdir(root+'/capture',{recursive:true});await mkdir(out); // intentional EEXIST refusal
+const report={schema:'hand-capabilities-browser/1',status:'FAIL',scope:'Static rendering, camera consistency, file integrity and exported node parity only; no clinical, anatomical or exercise approval',run,errors:[],file_sha256:initial,optional_presence:optionalPresence,served_sha256:{},cases:[],resource_cycles:[],screenshots:[]};
+const server=spawn('python',['-m','http.server','0','--bind','127.0.0.1'],{env:{...process.env,PYTHONUNBUFFERED:'1'},stdio:['ignore','pipe','pipe'],windowsHide:true});let browser;
+try{
+ const port=await new Promise((resolve,reject)=>{server.stdout.on('data',d=>{const match=d.toString().match(/port (\d+)/);if(match)resolve(match[1]);});server.on('error',reject);server.on('exit',code=>reject(Error('Server exit '+code)));});
+ browser=await chromium.launch({channel:'chromium',args:['--use-angle=d3d11']});const page=await browser.newPage({viewport:{width:1440,height:1200}}),reads=[];
+ page.on('pageerror',error=>report.errors.push(error.message));
+ page.on('response',response=>{const file=decodeURIComponent(new URL(response.url()).pathname).replace(/^\//,'');if(initial[file]&&(file.endsWith('.glb')||file.endsWith('.json')))reads.push(response.body().then(body=>{const digest=createHash('sha256').update(body).digest('hex');report.served_sha256[file]=digest;if(digest!==initial[file])throw Error('Served bytes differ: '+file);}).catch(error=>report.errors.push(error.message)));});
+ const url=`http://127.0.0.1:${port}/studio/hand-capabilities.html?run=${run}`;
+ async function ready(){await page.waitForFunction(()=>window.handCapabilities?.ready||window.handCapabilities?.error);const error=await page.evaluate(()=>window.handCapabilities.error);if(error)throw Error(error);}
+ async function screenshot(name,selector='#canvas-wrap'){const file=out+'/'+name+'.png';await page.locator(selector).screenshot({path:file});const record={path:file,sha256:await hash(file)};report.screenshots.push(record);return record;}
+ await page.goto(url);await ready();await screenshot('viewer','body');
+ report.review_evidence=await page.evaluate(()=>window.handCapabilities.evidence);
+ if(await page.locator('video,input[type=range],button#play').count())throw Error('Static hand viewer exposes playback control');
+ // Exercise the actual selector and orbit before deterministic captures.
+ const last=manifest.cases.at(-1);await page.locator('#case').selectOption(last.id);await ready();
+ const old=await page.evaluate(()=>window.handCapabilities.state().camera),box=await page.locator('canvas').boundingBox();
+ await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+80,box.y+box.height/2+30,{steps:8});await page.mouse.up();
+ if(JSON.stringify(old)===JSON.stringify(await page.evaluate(()=>window.handCapabilities.state().camera)))throw Error('Orbit did not change camera');
+ if(manifest.cases.length>1){
+  const first=manifest.cases[0].id;report.rapid_selection=await page.evaluate(([first,last])=>Promise.all([window.handCapabilities.select(first),window.handCapabilities.select(last),window.handCapabilities.select(first)]),[first,last.id]);
+  if((await page.evaluate(()=>window.handCapabilities.state())).id!==first)throw Error('Rapid selection chose stale case');
+ }
+ for(let cycle=0;cycle<2;cycle++){for(const item of manifest.cases){await page.evaluate(id=>window.handCapabilities.select(id),item.id);const resources=await page.evaluate(()=>window.handCapabilities.resources());if(resources.assetCount!==1||resources.activeMixers>1)throw Error('Asset/mixer ownership bound exceeded');report.resource_cycles.push({cycle,id:item.id,...resources});if(cycle===1)await screenshot(item.id+'-viewer','body');}}
+ for(const item of manifest.cases){const rows=report.resource_cycles.filter(r=>r.id===item.id),before=rows[0],after=rows.at(-1);if(after.geometries>before.geometries||after.textures>before.textures||after.programs>before.programs)throw Error('Case resource counts grew: '+item.id);}
+ await page.goto(url+'&capture');await ready();
+ const views=['palm','dorsal','side','three','context'];
+ for(const item of manifest.cases){
+  await page.evaluate(id=>window.handCapabilities.select(id),item.id);const nodes=await page.evaluate(()=>window.handCapabilities.nodeSnapshot());
+  if(!nodes.length||nodes.some(node=>node.position.length!==3||node.matrixWorld.length!==16||[...node.position,...node.matrixWorld].some(v=>!Number.isFinite(v))))throw Error('Invalid exported node matrices: '+item.id);
+  const parity={status:'NOT_VERIFIED',threshold_m:1e-5,compared:0,missing:[],max_error_m:0,worst_node:null};
+  if(item.expectedPositions){for(const [name,position] of Object.entries(item.expectedPositions)){const node=nodes.find(node=>node.name===name);if(!node){parity.missing.push(name);continue;}if(!Array.isArray(position)||position.length!==3||position.some(v=>!Number.isFinite(v)))throw Error('Invalid expected node position');const error=Math.hypot(...position.map((v,i)=>v-node.position[i]));parity.compared++;if(error>parity.max_error_m){parity.max_error_m=error;parity.worst_node=name;}}parity.status=parity.compared>0&&!parity.missing.length&&parity.max_error_m<=parity.threshold_m?'PASS':'FAIL';if(parity.status==='FAIL')report.errors.push('Node parity failed: '+item.id);}
+  const displayed=await page.evaluate(()=>window.handCapabilities.displayedStatuses);if(!displayed['Human approval'].startsWith('Pending')||displayed['Bilateral progression']!=='BLOCKED')throw Error('Approval/progression incorrectly promoted');
+  const record={id:item.id,glb_sha256:initial[root+'/'+item.glb],statuses:item.statuses||null,displayed_statuses:displayed,nodes,parity,views:[]};
+  for(const pixels of [960,320]){
+   await page.evaluate(pixels=>{const wrap=document.querySelector('#canvas-wrap');wrap.style.width=pixels+'px';wrap.style.height=pixels+'px';window.dispatchEvent(new Event('resize'));},pixels);
+   for(const view of views){await page.evaluate(view=>window.handCapabilities.view(view),view);const state=await page.evaluate(()=>window.handCapabilities.state()),geometry=await page.evaluate(()=>window.handCapabilities.renderCheck());if(geometry.width!==pixels||geometry.height!==pixels||geometry.foregroundFraction<.005||!geometry.drawCalls||!geometry.triangles||!geometry.vertices)throw Error('Empty or wrong-sized render: '+item.id+'/'+view);const image=await screenshot(item.id+'-'+view+'-'+pixels);record.views.push({view,pixels,state,geometry,...image});}
+  }
+  report.cases.push(record);
+ }
+ // All hand-relative cameras retain common distance and focal length, independent of case rotation.
+ const distance=Number(manifest.cameraDistance??.65);
+ for(const record of report.cases)for(const view of record.views.filter(v=>v.view!=='context')){const actual=Math.hypot(...view.state.camera.map((v,i)=>v-view.state.target[i]));if(Math.abs(actual-distance)>1e-8||view.state.fov!==35)throw Error('Inconsistent hand camera distance/FOV');}
+ await page.evaluate(()=>window.handCapabilities.dispose());report.disposed=await page.evaluate(()=>window.handCapabilities.resources());if(report.disposed.assetCount||report.disposed.activeMixers||report.disposed.geometries||report.disposed.textures||report.disposed.programs)throw Error('Resources survived disposal');
+ // Read-only routing proves missing/stale evidence cannot promote any review.
+ report.sidecar_negative_checks=[];
+ for(const scenario of ['missing-visual','stale-visual-manifest','stale-visual-validation','missing-validation','stale-validation']){
+  const negative=await browser.newPage();negative.on('pageerror',error=>report.errors.push(error.message));
+  const visual=scenario.includes('visual'),file=visual?'visual-review.json':'validation.json';
+  await negative.route('**/'+file,async route=>{if(scenario.startsWith('missing'))return route.fulfill({status:404,body:'Missing test sidecar'});const content=JSON.parse(await readFile(root+'/'+file,'utf8'));content[scenario==='stale-visual-validation'?'validation_sha256':'manifest_sha256']='0'.repeat(64);await route.fulfill({contentType:'application/json',body:JSON.stringify(content)});});
+  // Stale fixtures only make sense when that optional sidecar exists.
+  if(!scenario.startsWith('missing')&&!optionalPresence[root+'/'+file]){await negative.close();continue;}
+  await negative.goto(url);await negative.waitForFunction(()=>window.handCapabilities?.ready||window.handCapabilities?.error);const state=await negative.evaluate(()=>({error:window.handCapabilities.error,evidence:window.handCapabilities.evidence,statuses:window.handCapabilities.displayedStatuses}));
+  if(state.error||!state.statuses['Engineering visual'].startsWith('Unreviewed')||!visual&&!state.statuses.Technical.startsWith('Unreviewed'))throw Error('Stale/missing review promoted: '+scenario);
+  report.sidecar_negative_checks.push({scenario,...state});await negative.close();
+ }
+ await Promise.all(reads);for(const [file,digest] of Object.entries(initial))if(await hash(file)!==digest)throw Error('Input changed during capture: '+file);
+ for(const [file,present] of Object.entries(optionalPresence))if(!present){try{await readFile(file);throw Error('Optional sidecar appeared during capture: '+file);}catch(error){if(error.code!=='ENOENT')throw error;}}
+ if(report.errors.length)throw Error(report.errors.join('\n'));report.status='PASS';report.browser=browser.version();
+}catch(error){report.errors.push(error.stack);throw error;}finally{await writeFile(out+'/report.json',JSON.stringify(report,null,2));await browser?.close();server.kill();}

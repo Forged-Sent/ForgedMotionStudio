@@ -81,6 +81,24 @@ See [the bounded investigation and decision](../GOBLET_HEAD_SUPPORT_REVIEW.md).
 
 ## Contracts and evidence
 
+Before another bilateral fit, `hand_capabilities.py` builds a separate static
+single-arm diagnostic lane under `outputs/hand-capabilities/`. It retains the
+existing MPFB geometry, weights and binds, with neutral, wrist-only control,
+distributed forearm roll and modest wrist-bend cases. A one-hand equipment
+placement is generated only after hash-bound technical and engineering visual
+prerequisites pass; regenerated prerequisite GLBs must match the reviewed bytes.
+This gate never grants human or bilateral approval.
+
+`hand_capabilities_validate.py` separates core rigid transport from weighted
+wrist/thumb-web deformation, checks matched control endpoints, and reuses actual
+equipment surface/penetration checks. `hand-capabilities.html` displays static
+cases with orbit and hand-relative/arm-context cameras, releases prior resources,
+and loads hash-bound technical and visual sidecars. Missing/stale review remains
+unreviewed. `hand_capabilities_capture.mjs` verifies served bytes, browser parity,
+320/960 captures, stale-review behavior and cleanup. The review generator only
+presents recorded observations; it cannot infer approval. See [current partial
+results and cause classification](../MPFB_HAND_CAPABILITIES_REVIEW.md).
+
 - Equipment owns dimensions, geometry, contact frames and configuration limits.
 - Movement owns source motion and timing, not which implement is compatible.
 - Variation owns pose/attachment constraints and compatible equipment setup.
