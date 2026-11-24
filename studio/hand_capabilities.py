@@ -15,6 +15,26 @@ CASES=('neutral','wrist-only-control','forearm-rotation','wrist-flexion')
 THUMB_CASES={f'thumb-plane-{sign}{angle}':dict(joint='finger1-1.L',axis='thumb-plane',degrees=direction*angle,base='forearm-rotation')
              for sign,direction in (('m',-1),('p',1)) for angle in (15,30)}
 THUMB_CASES['thumb-plane-m20']=dict(joint='finger1-1.L',axis='thumb-plane',degrees=-20,base='forearm-rotation')
+CUPPING_CASES={
+    'cup-index-mcp':dict(rotations=[dict(joint='finger2-1.L',axis='digit-flexion',degrees=15)]),
+    'cup-middle-mcp':dict(rotations=[dict(joint='finger3-1.L',axis='digit-flexion',degrees=15)]),
+    'cup-pinky-mcp':dict(rotations=[dict(joint='finger5-1.L',axis='digit-flexion',degrees=15)]),
+    'cup-middle-pip':dict(rotations=[dict(joint='finger3-2.L',axis='digit-flexion',degrees=15)]),
+    'cup-pinky-ray':dict(rotations=[dict(joint='metacarpal4.L',axis='palm-longitudinal',degrees=-10)]),
+    'cup-ring-ray':dict(rotations=[dict(joint='metacarpal3.L',axis='palm-longitudinal',degrees=-10)]),
+}
+CUPPING_CASES['cup-composite']=dict(
+    requires=['cup-ring-ray','cup-pinky-ray','cup-index-mcp','cup-middle-mcp','cup-middle-pip','cup-pinky-mcp'],
+    rotations=[rotation.copy() for name in ('cup-ring-ray','cup-pinky-ray','cup-index-mcp','cup-middle-mcp','cup-middle-pip','cup-pinky-mcp')
+               for rotation in CUPPING_CASES[name]['rotations']])
+
+
+def cupping_child(joint):
+    finger=re.fullmatch(r'finger([2-5])-([12])\.L',joint)
+    if finger:return f'finger{finger[1]}-{int(finger[2])+1}.L'
+    metacarpal=re.fullmatch(r'metacarpal([1-4])\.L',joint)
+    if metacarpal:return f'finger{int(metacarpal[1])+1}-1.L'
+    raise ValueError('Unsupported finger/palm joint')
 
 
 def output_path(run):
@@ -99,7 +119,32 @@ def support_translation(points,palm_mask,hand_mask,center,axis,long,normal):
     return center+axis*best['lateral_m']+long*best['shift_m']+normal*best['height_m'],dict(selected=best,candidates=candidates)
 
 
-def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,thumb_pose=None):
+def lower_head_base_translation(points,palm_mask,center,across,long,normal):
+    """Separate upright contact fixture; the unchanged negative-X head rests on palm.
+
+    Only rigid equipment placement changes. Conservative circular envelopes avoid
+    body vertices; independent validation measures the actual polygonal endcap.
+    This is not the shaft fixture or a goblet grip, and is not a force simulation.
+    """
+    points=np.asarray(points);center=np.asarray(center)
+    u=(points-center)@across;v=(points-center)@long;n=(points-center)@normal
+    candidates=[]
+    for shift in np.linspace(-.015,.045,9):
+        for lateral in (-.015,0.,.015):
+            radius=np.hypot(u-lateral,v-shift)
+            body=radius<.055;palm=palm_mask&(radius<.054)
+            if not body.any() or not palm.any():continue
+            height=float(n[body].max())+.0004
+            gap=height-float(n[palm].max())
+            candidates.append(dict(shift_m=float(shift),lateral_m=lateral,height_m=height,palm_vertex_gap_m=gap))
+    if not candidates:raise ValueError('No lower-head palm placement')
+    best=min(candidates,key=lambda c:(round(c['palm_vertex_gap_m'],8),c['shift_m']**2+c['lateral_m']**2))
+    position=center+across*best['lateral_m']+long*best['shift_m']+normal*(best['height_m']+.1255)
+    return position,dict(selected=best,candidates=candidates,scope='Upright lower-head endcap; distinct from horizontal shaft support')
+
+
+def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,thumb_pose=None,
+               cup_tests=False,cup_support_from=None,cup_pose=None,cup_combine_from=None,cup_test_poses=None,support_surface='shaft'):
     import bpy
     from mathutils import Vector,Matrix,Quaternion
     prerequisites=support_prerequisites(support_from) if support_from else None
@@ -108,6 +153,21 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
     if (thumb_pose is not None)!=(thumb_support_from is not None) or thumb_pose is not None and thumb_pose not in THUMB_CASES:
         raise ValueError('Select a known isolated thumb pose with its reviewed run')
     thumb_review=support_prerequisites(thumb_support_from,(thumb_pose,)) if thumb_support_from else None
+    cupping_requested=cup_tests or cup_support_from or cup_combine_from
+    if cupping_requested and (not thumb_review or thumb_pose!='thumb-plane-m20' or thumb_tests):
+        raise ValueError('Cupping requires the reviewed, fixed -20 degree thumb pose')
+    if sum(bool(x) for x in (cup_tests,cup_support_from,cup_combine_from))>1:raise ValueError('Select one cupping stage')
+    if cup_test_poses and (not cup_tests or len(set(cup_test_poses))!=len(cup_test_poses)
+        or any(k not in CUPPING_CASES or CUPPING_CASES[k].get('requires') for k in cup_test_poses)):
+        raise ValueError('Selected isolated cupping tests must be unique known single cases')
+    if bool(cup_pose)!=bool(cup_support_from or cup_combine_from) or cup_pose and cup_pose not in CUPPING_CASES:
+        raise ValueError('Select a known cupping pose and its prerequisite review')
+    components=CUPPING_CASES[cup_pose].get('requires',[]) if cup_pose else []
+    if cup_combine_from and not components:raise ValueError('Composition requires reviewed isolated components')
+    cup_review=support_prerequisites(cup_support_from,(cup_pose,)) if cup_support_from else None
+    component_review=support_prerequisites(cup_combine_from,tuple(components)) if cup_combine_from else None
+    if support_surface not in ('shaft','lower-head-base') or support_surface=='lower-head-base' and not cup_review:
+        raise ValueError('Lower-head fixture requires separately reviewed cupping')
     out=output_path(run);out.mkdir(parents=True,exist_ok=False)
     source=ROOT/'outputs/bodyweight/squat-technical.glb'
     source_hash=digest(source);script_hash=digest(__file__)
@@ -153,30 +213,49 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
         bpy.context.view_layer.update()
     rows=[]
     thumb_ids=tuple(THUMB_CASES) if thumb_tests else ((thumb_pose,) if thumb_review else ())
-    support_ids=('one-hand-support',) if prerequisites and not thumb_tests else ()
-    for id_ in CASES+thumb_ids+support_ids:
+    cup_ids=(tuple(cup_test_poses) if cup_test_poses else tuple(k for k,v in CUPPING_CASES.items() if not v.get('requires'))) if cup_tests else tuple(components)+(cup_pose,) if cup_combine_from else (cup_pose,) if cup_support_from else ()
+    support_ids=('one-hand-support',) if prerequisites and not (thumb_tests or cup_tests or cup_combine_from) else ()
+    for id_ in CASES+thumb_ids+cup_ids+support_ids:
         rig.animation_data_clear()
         for bone in rig.pose.bones:bone.matrix_basis=neutral[bone.name]
         bpy.context.view_layer.update()
         if id_=='wrist-only-control':twist('wrist.L',angle,forearm)
-        elif id_ in ('forearm-rotation','wrist-flexion','one-hand-support') or id_ in THUMB_CASES:
+        elif id_ in ('forearm-rotation','wrist-flexion','one-hand-support') or id_ in THUMB_CASES or id_ in CUPPING_CASES:
             twist('lowerarm01.L',angle*split);twist('lowerarm02.L',angle*(1-split))
         if id_=='wrist-flexion':
             long,normal,across=frame();wrist=rig.pose.bones['wrist.L']
             q=Quaternion(across,math.radians(20))@wrist.matrix.to_quaternion()
             wrist.matrix=Matrix.Translation(wrist.head)@q.to_matrix().to_4x4();bpy.context.view_layer.update()
-        articulation=THUMB_CASES.get(id_,THUMB_CASES.get(thumb_pose) if id_=='one-hand-support' else None)
+        cup_recipe=CUPPING_CASES.get(id_,CUPPING_CASES.get(cup_pose) if id_=='one-hand-support' else None)
+        articulation=THUMB_CASES.get(id_,THUMB_CASES.get(thumb_pose) if id_=='one-hand-support' or cup_recipe else None)
         if articulation:
             require_reviewed_poses(rows,prerequisites)
             long,normal,across=frame()
             direction=(rig.pose.bones['finger1-2.L'].head-rig.pose.bones['finger1-1.L'].head).normalized()
             axis=direction.cross(normal).normalized()
             twist('finger1-1.L',math.radians(articulation['degrees']),axis)
+        fixed_frame=None
+        if cup_recipe:
+            require_reviewed_poses(rows,thumb_review,(thumb_pose,))
+            if id_==cup_pose and component_review:require_reviewed_poses(rows,component_review,tuple(components))
+            long,normal,across=frame()
+            fixed_frame=(long.copy(),normal.copy(),across.copy())
+            fixed_focus=(rig.pose.bones['wrist.L'].head+rig.pose.bones['finger3-3.L'].tail)/2
+            fixed_center=(rig.pose.bones['wrist.L'].head+sum((rig.pose.bones[f'finger{i}-1.L'].head for i in (2,3,4,5)),Vector())/4)/2
+            for rotation in cup_recipe['rotations']:
+                name=rotation['joint']
+                if rotation['axis']=='palm-longitudinal':axis=long
+                else:
+                    child=cupping_child(name)
+                    direction=(rig.pose.bones[child].head-rig.pose.bones[name].head).normalized()
+                    axis=direction.cross(normal).normalized()
+                twist(name,math.radians(rotation['degrees']),axis)
         placement=None
         if id_=='one-hand-support':
             require_reviewed_poses(rows,prerequisites)
             if thumb_review:require_reviewed_poses(rows,thumb_review,(thumb_pose,))
-            long,normal,across=frame()
+            if cup_review:require_reviewed_poses(rows,cup_review,(cup_pose,))
+            long,normal,across=fixed_frame or frame()
             evaluated=body.evaluated_get(bpy.context.evaluated_depsgraph_get());mesh=evaluated.to_mesh()
             if len(mesh.vertices)!=len(body.data.vertices):raise ValueError('Unexpected topology change')
             transform=rig.matrix_world.inverted()@body.matrix_world
@@ -184,18 +263,19 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
             group_names={g.index:g.name for g in body.vertex_groups}
             def mask(prefixes):return np.array([sum(g.weight for g in v.groups if group_names[g.group].endswith('.L') and group_names[g.group].startswith(prefixes))>.5 for v in body.data.vertices])
             palm=mask(('wrist','metacarpal'));hand=mask(('wrist','metacarpal','finger'))
-            center=(rig.pose.bones['wrist.L'].head+sum((rig.pose.bones[f'finger{i}-1.L'].head for i in (2,3,4,5)),Vector())/4)/2
-            position,placement=support_translation(points,palm,hand,np.array(center),np.array(across),np.array(long),np.array(normal))
+            center=fixed_center if fixed_frame else (rig.pose.bones['wrist.L'].head+sum((rig.pose.bones[f'finger{i}-1.L'].head for i in (2,3,4,5)),Vector())/4)/2
+            if support_surface=='shaft':position,placement=support_translation(points,palm,hand,np.array(center),np.array(across),np.array(long),np.array(normal))
+            else:position,placement=lower_head_base_translation(points,palm,np.array(center),np.array(across),np.array(long),np.array(normal))
             before=set(scene.objects);bpy.ops.import_scene.gltf(filepath=str(ROOT/'outputs/equipment-library/dumbbell.glb'))
             equipment=next(o for o in scene.objects if o not in before and o.type=='MESH');equipment.name='Dumbbell'
-            rotation=Matrix(np.column_stack([across,-long,normal]).tolist()).to_4x4()
+            rotation=Matrix(np.column_stack([across,-long,normal] if support_surface=='shaft' else [normal,across,-long]).tolist()).to_4x4()
             equipment.matrix_world=rig.matrix_world@Matrix.Translation(Vector(position))@rotation
         for bone in rig.pose.bones:
             bone.rotation_mode='QUATERNION'
             for channel in ('location','rotation_quaternion','scale'):bone.keyframe_insert(channel,frame=0)
         bpy.context.view_layer.update()
-        long,normal,across=frame()
-        focus=(rig.pose.bones['wrist.L'].head+rig.pose.bones['finger3-3.L'].tail)/2
+        long,normal,across=fixed_frame or frame()
+        focus=fixed_focus if fixed_frame else (rig.pose.bones['wrist.L'].head+rig.pose.bones['finger3-3.L'].tail)/2
         context=(rig.pose.bones['upperarm01.L'].head+rig.pose.bones['wrist.L'].head)/2
         positions={p.name:list(C@(rig.matrix_world@p.head)) for p in rig.pose.bones}
         file=out/(id_+'.glb')
@@ -210,11 +290,15 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
             statuses=dict(technical='pending',visual='pending',human='unreviewed'),
             control=id_=='wrist-only-control'))
         if placement:
-            rows[-1].update(name='One-hand shaft support (diagnostic)',supportSurface='shaft',placement=placement,
-                notes='Horizontal dumbbell placement over one open palm; support requires independent technical and visual review. No finger closure, force simulation or goblet technique is claimed.')
+            rows[-1].update(name='One-hand shaft support (diagnostic)' if support_surface=='shaft' else 'Upright lower-head palm support (diagnostic)',supportSurface=support_surface,placement=placement,
+                notes='Static equipment contact fixture; support requires independent technical and visual review. No force simulation or goblet technique is claimed.')
         if articulation:
             rows[-1]['articulation']=articulation
             rows[-1]['notes']='Single thumb-root rotation in its measured plane; all other local hand transforms unchanged. '+rows[-1].get('notes','No equipment; isolated articulation test, not an anatomical range claim.')
+        if cup_recipe:
+            rows[-1]['cupping']=dict(base='thumb-plane-m20',rotations=cup_recipe['rotations'])
+            rows[-1]['notes']='Fixed validated thumb joint pose; only declared finger/metacarpal rotations change. Camera and equipment reference frame are frozen to the thumb baseline. Mixed-weight skin may move and is validated separately. '+('Equipment support requires separate review; no force or exercise approval.' if placement else 'Isolated static cupping study; no equipment.')
+            if placement and support_surface=='lower-head-base':rows[-1]['notes']+=' Upright dumbbell rests on its lower flat head; this is a distinct support contact, not a shaft hold or goblet grip.'
     if digest(source)!=source_hash or digest(__file__)!=script_hash:raise ValueError('Inputs changed during build')
     result=dict(schema='hand-capabilities/1',source_sha256=source_hash,script_sha256=script_hash,
                 source_sample_time_s=1/24,source_import_fps=24,
@@ -224,6 +308,9 @@ def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,t
     if prerequisites:result['support_prerequisites']=prerequisites;result['prerequisites']['one_hand_support']='pending validation and visual review'
     if thumb_tests:result['prerequisites']['one_hand_support']='blocked until isolated thumb technical/visual review'
     if thumb_review:result['thumb_prerequisites']=thumb_review
+    if cup_review:result['cupping_prerequisites']=cup_review
+    if component_review:result['component_prerequisites']=component_review
+    if cup_tests or cup_combine_from:result['prerequisites']['one_hand_support']='blocked until cupping technical/visual review'
     result['tool_versions']=dict(blender=bpy.app.version_string,numpy=np.__version__)
     result['rig_degrees_of_freedom']={p.name:dict(rotation_mode=p.rotation_mode,
         locked_rotation=list(p.lock_rotation),constraints=len(p.constraints),parent=p.parent.name if p.parent else None)
@@ -238,4 +325,8 @@ if __name__=='__main__':
     args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:]
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--run',required=True);parser.add_argument('--support-from')
     parser.add_argument('--thumb-tests',action='store_true');parser.add_argument('--thumb-support-from');parser.add_argument('--thumb-pose')
-    options=parser.parse_args(args);export_run(options.run,options.support_from,options.thumb_tests,options.thumb_support_from,options.thumb_pose)
+    parser.add_argument('--cup-tests',action='store_true');parser.add_argument('--cup-support-from');parser.add_argument('--cup-pose');parser.add_argument('--cup-combine-from')
+    parser.add_argument('--cup-test-pose',action='append',dest='cup_test_poses')
+    parser.add_argument('--support-surface',choices=('shaft','lower-head-base'),default='shaft')
+    options=parser.parse_args(args);export_run(options.run,options.support_from,options.thumb_tests,options.thumb_support_from,options.thumb_pose,
+        options.cup_tests,options.cup_support_from,options.cup_pose,options.cup_combine_from,options.cup_test_poses,options.support_surface)

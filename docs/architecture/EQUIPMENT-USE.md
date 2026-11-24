@@ -109,6 +109,22 @@ regenerated pose bytes. This does not loosen the original unchanged-hand checks
 or grant bilateral approval. See [thumb results and the remaining proximal
 contact limitation](../MPFB_THUMB_ARTICULATION_REVIEW.md).
 
+Finger/palm cupping extends that same diagnostic lane. Each declared left-hand
+joint rotation requires the reviewed −20° thumb baseline. Composition requires
+hash-identical reviewed component exports; equipment placement requires the
+reviewed combined pose. The validator independently predicts all joint matrices
+and the full skinned mesh, freezes thumb joints/pure-thumb vertices, reports
+mixed-weight web motion, and screens whole-hand plus expanded joint boundaries.
+These are endpoint tests, not a continuous grasp trajectory. Body/equipment
+geometry and all existing tolerances remain unchanged.
+
+The default horizontal shaft contact is retained. `lower-head-base` is an
+explicit, separate upright endcap fixture using rigid equipment placement and
+the actual world-lowest outer head cap for validation. It cannot imply a valid
+goblet or shaft-grip technique. Both current support fixtures remain visually
+PARTIAL and bilateral work stays blocked. See [cupping evidence and causal
+limits](../MPFB_FINGER_CUPPING_REVIEW.md).
+
 - Equipment owns dimensions, geometry, contact frames and configuration limits.
 - Movement owns source motion and timing, not which implement is compatible.
 - Variation owns pose/attachment constraints and compatible equipment setup.

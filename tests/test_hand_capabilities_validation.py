@@ -10,10 +10,79 @@ import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 from hand_capabilities_validate import (LANE,candidate_path,causal_assessment,
     manifest_path,masks,node_parity,preservation,rigid_core_error,screen,matched_endpoint,
-    articulation_target,articulation_errors,posed_vertices)
+    articulation_target,articulation_errors,posed_vertices,cupping_target,cupping_errors,support_surface)
 
 
 class HandCapabilitiesContracts(unittest.TestCase):
+    def test_lower_head_support_selects_outer_cap_of_world_lowest_head(self):
+        def cap(x):return [[x,-.02,-.02],[x,.02,-.02],[x,0,.02]]
+        parts=[dict(center=np.array([x,0,0]),triangles=np.array([cap(x-.0275),cap(x+.0275)])) for x in (-.098,.098)]
+        matrix=np.eye(4);matrix[:3,:3]=[[0,-1,0],[1,0,0],[0,0,1]]
+        selected=support_surface(parts,matrix,'lower-head-base')
+        np.testing.assert_allclose(selected[:,:,0],-.1255)
+        np.testing.assert_allclose(support_surface(parts,matrix,'upper-head-underside')[:,:,0],.0705)
+        matrix[:3,:3]=[[0,1,0],[-1,0,0],[0,0,1]]
+        np.testing.assert_allclose(support_surface(parts,matrix,'lower-head-base')[:,:,0],.1255)
+        with self.assertRaises(ValueError):support_surface(parts[:1],matrix,'lower-head-base')
+        with self.assertRaises(ValueError):support_surface(parts,matrix,'unknown')
+
+    def cupping_fixture(self):
+        _,base,_=self.thumb_fixture();names=base['clip'].by_name;parent=base['clip'].parent;world=base['world']
+        for digit in range(2,6):
+            for segment in (1,2,3):
+                name=f'finger{digit}-{segment}.L'
+                if name not in names:names[name]=len(names)
+                i=names[name];world[i]=np.eye(4);world[i][:3,3]=[(3-digit)*.02,.1+(segment-1)*.025,0]
+                parent[i]=names['wrist.L'] if segment==1 else names[f'finger{digit}-{segment-1}.L']
+            name=f'metacarpal{digit-1}.L';names[name]=len(names);world[names[name]]=np.eye(4)
+            world[names[name]][:3,3]=[(3-digit)*.01,.04,0];parent[names[name]]=names['wrist.L']
+            parent[names[f'finger{digit}-1.L']]=names[name]
+        return base
+
+    def test_cupping_derives_axis_and_preserves_thumb_and_unselected_digits(self):
+        base=self.cupping_fixture();names=base['clip'].by_name
+        spec=dict(base='thumb-plane-m20',rotations=[dict(joint='finger3-1.L',axis='digit-flexion',degrees=15)])
+        target,affected,axes=cupping_target(spec,base,'L')
+        self.assertLess(target[names['finger3-2.L']][2,3],0)
+        np.testing.assert_allclose(target[names['finger3-1.L']][:3,3],base['world'][names['finger3-1.L']][:3,3])
+        for name in ('finger1-1.L','finger1-2.L','finger2-1.L','finger5-2.L'):
+            np.testing.assert_array_equal(target[names[name]],base['world'][names[name]])
+        self.assertEqual(affected,{names[f'finger3-{i}.L'] for i in (1,2,3)})
+
+    def test_cupping_rejects_duplicate_reverse_order_or_unsupported_dof(self):
+        base=self.cupping_fixture()
+        def rotation(joint='finger3-1.L',axis='digit-flexion',degrees=15):return dict(joint=joint,axis=axis,degrees=degrees)
+        invalid=[[rotation(),rotation()],[rotation('finger3-2.L'),rotation()],
+                 [rotation('finger1-1.L')],[rotation('finger3-3.L')],[rotation('finger3-1.R')],
+                 [rotation(axis='palm-longitudinal')],[rotation(degrees=31)],[rotation(degrees=float('nan'))]]
+        for rows in invalid:
+            with self.assertRaises(ValueError):cupping_target(dict(base='thumb-plane-m20',rotations=rows),base,'L')
+        rows=[rotation('metacarpal2.L','palm-longitudinal',-10),rotation(),rotation('finger3-2.L')]
+        target,_,_=cupping_target(dict(base='thumb-plane-m20',rotations=rows),base,'L')
+        self.assertTrue(all(np.isfinite(m).all() for m in target.values()))
+
+    def test_cupping_full_mesh_and_all_local_dofs_cannot_be_waived(self):
+        base=self.cupping_fixture();names=base['clip'].by_name;parent=base['clip'].parent;world=base['world']
+        ordered=sorted(names,key=names.get);positions=[];indices=[]
+        for name in ['wrist.L']+[f'finger{d}-1.L' for d in range(1,6)]:
+            i=names[name]
+            for offset in ((0,0,0),(.003,0,0),(0,.003,0)):
+                positions.append(world[i][:3,3]+offset);indices.append([i,0,0,0])
+        data=dict(names=ordered,joints=list(range(len(ordered))),ibm=np.array([np.linalg.inv(world[i]) for i in range(len(ordered))]),
+                  tri=np.arange(len(positions)).reshape(-1,3),attributes=dict(POSITION=np.array(positions),JOINTS_0=np.array(indices),WEIGHTS_0=np.tile([1.,0,0,0],(len(positions),1))))
+        base['data']=data;base['posed']=posed_vertices(data,world)
+        base['local']={n:np.linalg.inv(world[parent[i]])@world[i] if i in parent else world[i] for n,i in names.items()}
+        spec=dict(base='thumb-plane-m20',rotations=[dict(joint='finger3-1.L',axis='digit-flexion',degrees=15)])
+        target,_,_=cupping_target(spec,base,'L')
+        case=dict(data=data,world=target,clip=base['clip'],posed=posed_vertices(data,target),
+                  local={n:np.linalg.inv(target[parent[i]])@target[i] if i in parent else target[i] for n,i in names.items()})
+        regions=masks(data,'L')
+        self.assertTrue(cupping_errors(spec,base,case,regions)[0]['passed'])
+        case['local']['finger2-1.L'][0,3]+=.001
+        self.assertFalse(cupping_errors(spec,base,case,regions)[0]['passed'])
+        case['local']['finger2-1.L'][0,3]-=.001;case['posed'][0,0]+=.00002
+        self.assertFalse(cupping_errors(spec,base,case,regions)[0]['passed'])
+
     def thumb_fixture(self):
         names={n+'.L':i for i,n in enumerate(('wrist','finger1-1','finger1-2','finger2-1','finger3-1','finger5-1'))}
         positions=((0,0,0),(.02,.02,0),(.04,.03,.02),(.02,.1,0),(0,.1,0),(-.02,.1,0))

@@ -8,10 +8,44 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
-from hand_capabilities import output_path,signed_roll,unit,LANE,CASES,THUMB_CASES,digest,support_prerequisites,support_translation,require_reviewed_poses
+from hand_capabilities import output_path,signed_roll,unit,LANE,CASES,THUMB_CASES,digest,support_prerequisites,support_translation,lower_head_base_translation,require_reviewed_poses,cupping_child
 
 
 class HandCapabilityRecipeTests(unittest.TestCase):
+    def test_lower_head_fixture_preserves_points_and_clears_nonpalm_body(self):
+        points=np.array([[0.,0.,0.],[0.,0.,.01]])
+        original=points.copy();palm=np.array([True,False])
+        position,record=lower_head_base_translation(points,palm,np.zeros(3),*np.eye(3))
+        np.testing.assert_array_equal(points,original)
+        self.assertAlmostEqual(position[2]-.1255,.0104)
+        self.assertAlmostEqual(record['selected']['palm_vertex_gap_m'],.0104)
+        # Placement may fail the contact gate; it must never conceal the blocker.
+        self.assertGreater(record['selected']['palm_vertex_gap_m'],.005)
+        with self.assertRaises(ValueError):
+            lower_head_base_translation(points,np.zeros(2,dtype=bool),np.zeros(3),*np.eye(3))
+
+    def test_lower_head_flat_palm_clearance(self):
+        points=np.array([[0.,0.,0.],[.01,.01,0.]])
+        position,record=lower_head_base_translation(points,np.ones(2,dtype=bool),np.zeros(3),*np.eye(3))
+        self.assertAlmostEqual(position[2]-.1255,.0004)
+        self.assertAlmostEqual(record['selected']['palm_vertex_gap_m'],.0004)
+
+    def test_cupping_axes_never_use_thumb_right_or_terminal_joint(self):
+        self.assertEqual(cupping_child('metacarpal4.L'),'finger5-1.L')
+        self.assertEqual(cupping_child('finger3-2.L'),'finger3-3.L')
+        for name in ('finger1-1.L','finger2-1.R','finger2-3.L','wrist.L','metacarpal5.L'):
+            with self.assertRaises(ValueError):cupping_child(name)
+
+    def test_combination_requires_every_reviewed_component(self):
+        with tempfile.TemporaryDirectory() as temp,patch('hand_capabilities.LANE',Path(temp)):
+            folder=Path(temp)/'cup';folder.mkdir();manifest=folder/'manifest.json'
+            rows=[{'id':name,'sha256':name+'-hash'} for name in ('cup-ring-ray','cup-pinky-ray')]
+            manifest.write_text(json.dumps({'cases':rows}));pre={'run':'cup','manifest_sha256':digest(manifest)}
+            require_reviewed_poses(rows,pre,('cup-ring-ray','cup-pinky-ray'))
+            with self.assertRaises(ValueError):require_reviewed_poses(rows[:1],pre,('cup-ring-ray','cup-pinky-ray'))
+            rows[1]['sha256']='different-palm-pose'
+            with self.assertRaises(ValueError):require_reviewed_poses(rows,pre,('cup-ring-ray','cup-pinky-ray'))
+
     def test_signed_axial_roll_projects_off_axis_component(self):
         self.assertAlmostEqual(signed_roll([1,0,.2],[0,1,.3],[0,0,1]),np.pi/2)
         self.assertAlmostEqual(signed_roll([0,1,0],[1,0,0],[0,0,1]),-np.pi/2)

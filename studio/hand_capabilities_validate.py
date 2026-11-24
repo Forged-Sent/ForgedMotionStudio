@@ -155,6 +155,98 @@ def articulation_errors(spec,base,case,side):
                 passed=local_error<MATRIX_TOLERANCE and world_error<MATRIX_TOLERANCE and mesh_error<POSITION_TOLERANCE_M)
 
 
+def cupping_target(spec,base,side):
+    if side!='L' or spec.get('base')!='thumb-plane-m20' or not isinstance(spec.get('rotations'),list) or not spec['rotations']:
+        raise ValueError('Unsupported cupping base/rotations')
+    names=base['clip'].by_name;parent=base['clip'].parent
+    world={i:np.asarray(m,float).copy() for i,m in base['world'].items()}
+    def unit(v):
+        length=np.linalg.norm(v)
+        if not np.isfinite(length) or length<1e-8:raise ValueError('Degenerate cupping axis')
+        return v/length
+    def point(n):return world[names[n]][:3,3]
+    long=unit(point('finger3-1.L')-point('wrist.L'))
+    normal=unit(np.cross(long,point('finger2-1.L')-point('finger5-1.L')))
+    allowed={f'finger{d}-{s}.L':f'finger{d}-{s+1}.L' for d in range(2,6) for s in (1,2)}
+    allowed.update({f'metacarpal{d}.L':f'finger{d+1}-1.L' for d in range(1,5)})
+    seen=set();affected=set();axes=[]
+    for row in spec['rotations']:
+        joint=row.get('joint');degree=row.get('degrees')
+        if joint not in allowed or joint in seen or row.get('axis') not in ('digit-flexion','palm-longitudinal') or type(degree) not in (int,float) or not 0<abs(degree)<=30:
+            raise ValueError('Invalid/duplicate cupping rotation')
+        if row['axis']=='palm-longitudinal' and not joint.startswith('metacarpal'):
+            raise ValueError('Palm-longitudinal rotation is restricted to metacarpals')
+        root=names[joint];desc={root}
+        while True:
+            expanded=desc|{i for i,p in parent.items() if p in desc}
+            if expanded==desc:break
+            desc=expanded
+        if any(names[n] in desc for n in seen):raise ValueError('Cupping rotations must be parent before child')
+        axis=long if row['axis']=='palm-longitudinal' else unit(np.cross(unit(point(allowed[joint])-point(joint)),normal))
+        x,y,z=axis
+        skew=np.array([[0,-z,y],[z,0,-x],[-y,x,0]]);angle=np.deg2rad(degree)
+        rotation=np.eye(3)+np.sin(angle)*skew+(1-np.cos(angle))*(skew@skew)
+        pivot=point(joint).copy();transport=np.eye(4);transport[:3,:3]=rotation;transport[:3,3]=pivot-rotation@pivot
+        for i in desc:world[i]=transport@world[i]
+        seen.add(joint);affected|=desc;axes.append(dict(joint=joint,axis_world=axis.tolist(),degrees=degree))
+    return world,affected,axes
+
+
+def cupping_errors(spec,base,case,regions):
+    target,affected,axes=cupping_target(spec,base,'L');names=base['clip'].by_name;parent=base['clip'].parent
+    local_error=world_error=thumb_error=0.
+    for name in case['data']['names']:
+        i=names[name];actual=case['clip'].by_name[name]
+        expected=np.linalg.inv(target[parent[i]])@target[i] if i in parent else target[i]
+        local_error=max(local_error,float(np.max(abs(case['local'][name]-expected))))
+        world_error=max(world_error,float(np.max(abs(np.asarray(case['world'][actual])-target[i]))))
+        if name.startswith('finger1-') and name.endswith('.L'):
+            thumb_error=max(thumb_error,float(np.max(abs(np.asarray(case['world'][actual])-np.asarray(base['world'][i])))),float(np.max(abs(case['local'][name]-base['local'][name]))))
+    data=base['data'];indices=data['attributes']['JOINTS_0'].astype(int);weights=data['attributes']['WEIGHTS_0']
+    def mass(predicate):return np.sum(weights*np.array([predicate(n,j) for n,j in zip(data['names'],data['joints'])])[indices],axis=1)
+    moved=mass(lambda n,j:j in affected);thumb=mass(lambda n,j:n.startswith('finger1-') and n.endswith('.L'))
+    nonthumb=mass(lambda n,j:not (n.startswith('finger1-') and n.endswith('.L')))
+    pure=(thumb>.999999)&(nonthumb==0);mixed=(thumb>0)&~pure
+    if not pure.any():raise ValueError('Empty pure thumb region')
+    delta=np.linalg.norm(case['posed']-base['posed'],axis=1)
+    mesh_error=float(np.max(abs(posed_vertices(data,target)-case['posed'])))
+    deformation_masks={'whole_hand':regions['hand'],'palm':regions['palm'],'joint_boundary':(moved>.02)&(moved<.98)}
+    for row in spec['rotations']:
+        joint=row['joint'];prefix=joint.split('-')[0]+'-' if joint.startswith('finger') else joint
+        deformation_masks[joint]=mass(lambda n,j:n.startswith(prefix) and n.endswith('.L'))>.5
+        subtree={names[joint]}
+        while True:
+            expanded=subtree|{i for i,p in parent.items() if p in subtree}
+            if expanded==subtree:break
+            subtree=expanded
+        joint_mass=mass(lambda n,j:j in subtree)
+        deformation_masks[joint+'/boundary']=(joint_mass>.02)&(joint_mass<.98)
+    for label,mask in list(deformation_masks.items()):
+        if label=='joint_boundary' or label.endswith('/boundary'):
+            expanded=mask.copy()
+            expanded[np.unique(data['tri'][np.any(mask[data['tri']],axis=1)])]=True
+            deformation_masks[label+'/one_ring']=expanded
+    metrics={k:deformation(data['attributes']['POSITION'],case['posed'],data['tri'],mask) for k,mask in deformation_masks.items()}
+    faces={f'digit{d}':data['tri'][np.all((mass(lambda n,j:n.startswith(f'finger{d}-') and n.endswith('.L'))>.5)[data['tri']],axis=1)] for d in range(1,6)}
+    faces['palm']=data['tri'][np.all(regions['palm'][data['tri']],axis=1)]
+    intersections={};labels=list(faces)
+    for k,a in enumerate(labels):
+        for b in labels[k+1:]:
+            if not len(faces[a]) or not len(faces[b]):raise ValueError('Empty cupping crossing region')
+            intersections[a+'/'+b]=dict(**crossings(case['posed'][faces[a]],case['posed'][faces[b]]),left_faces=len(faces[a]),right_faces=len(faces[b]))
+    record=dict(axes=axes,maximum_local_matrix_error=local_error,maximum_world_matrix_error=world_error,
+        maximum_full_mesh_position_error_m=mesh_error,maximum_thumb_matrix_error=thumb_error,
+        pure_thumb_vertices=int(pure.sum()),maximum_pure_thumb_displacement_m=float(delta[pure].max()),
+        unchanged_vertices=int((moved==0).sum()),maximum_unchanged_vertex_displacement_m=float(delta[moved==0].max()),
+        mixed_thumb_vertices=int(mixed.sum()),maximum_mixed_thumb_displacement_m=float(delta[mixed].max()) if mixed.any() else 0.,
+        deformation=metrics,crossings=intersections,
+        crossing_scope='Disjoint majority-weight digit/palm triangles only; mixed faces, coplanar overlap and containment excluded.',
+        passed=local_error<MATRIX_TOLERANCE and world_error<MATRIX_TOLERANCE and mesh_error<POSITION_TOLERANCE_M and float(delta[moved==0].max())<POSITION_TOLERANCE_M,
+        thumb_frozen=thumb_error<MATRIX_TOLERANCE and float(delta[pure].max())<POSITION_TOLERANCE_M,
+        deformation_passed=all(screen(v) for v in metrics.values()),crossings_passed=all(v['with_0_1mm_margin']==0 for v in intersections.values()))
+    return record,regions['nonthumb_core']&(moved==0)
+
+
 def screen(record):
     """No empty region may pass; this is a fixed engineering deformation screen."""
     return bool(record['ordinary_edges']>0 and record['triangles']>0
@@ -198,13 +290,33 @@ def local_matrices(clip):
             for i,node in enumerate(clip.gltf['nodes']) if 'name' in node}
 
 
+def support_surface(components,matrix,selected):
+    if selected=='shaft':
+        component=min(components,key=lambda c:abs(c['center'][0]));surface=component['triangles']
+        return surface[np.ptp(surface[:,:,0],axis=1)>.01]
+    if selected=='upper-head-underside':
+        component=max(components,key=lambda c:(matrix@np.r_[c['center'],1])[1])
+        sign=np.sign(component['center'][0]);coordinate=sign*component['triangles'][:,:,0]
+        boundary=np.min(coordinate)
+    elif selected=='lower-head-base':
+        heads=[c for c in components if abs(c['center'][0])>.05]
+        if len(heads)!=2:raise ValueError('Expected two unchanged dumbbell heads')
+        component=min(heads,key=lambda c:(matrix@np.r_[c['center'],1])[1])
+        sign=np.sign(component['center'][0]);coordinate=sign*component['triangles'][:,:,0]
+        boundary=np.max(coordinate)
+    else:raise ValueError('Unknown support surface')
+    surface=component['triangles'][np.all(abs(coordinate-boundary)<1e-6,axis=1)]
+    if not len(surface):raise ValueError('Selected actual head endcap is empty')
+    return surface
+
+
 def support_metrics(entry,g,b,data,world,posed,regions):
     if 'Dumbbell' not in {n.get('name') for n in g['nodes']}:
         if entry.get('supportSurface'):raise ValueError('Support case has no equipment')
         return None
     selected=entry.get('supportSurface')
-    if selected not in ('upper-head-underside','shaft'):
-        raise ValueError('Equipment case needs explicit supportSurface: upper-head-underside or shaft')
+    if selected not in ('upper-head-underside','shaft','lower-head-base'):
+        raise ValueError('Equipment case needs explicit supported supportSurface')
     baseline=ROOT/'outputs/equipment-library/dumbbell.glb';bg,bb=load(baseline)
     triangles=equipment_triangles(g,b)
     np.testing.assert_allclose(canonical_triangles(triangles),canonical_triangles(equipment_triangles(bg,bb)),atol=1e-7,rtol=0,
@@ -214,15 +326,7 @@ def support_metrics(entry,g,b,data,world,posed,regions):
     if np.max(abs(singular-1))>MATRIX_TOLERANCE:raise ValueError('Equipment resizing is not a hand correction')
     local=(np.c_[posed,np.ones(len(posed))]@np.linalg.inv(matrix).T)[:,:3]
     components=convex_components(triangles)
-    if selected=='shaft':
-        component=min(components,key=lambda c:abs(c['center'][0]));surface=component['triangles']
-        # Actual lateral shaft triangles, excluding its buried end caps.
-        # Head penetration remains checked independently over all body vertices.
-        surface=surface[np.ptp(surface[:,:,0],axis=1)>.01]
-    else:
-        component=max(components,key=lambda c:(matrix@np.r_[c['center'],1])[1])
-        sign=np.sign(component['center'][0]);minimum=np.min(sign*component['triangles'][:,:,0])
-        surface=component['triangles'][np.all(abs(sign*component['triangles'][:,:,0]-minimum)<1e-6,axis=1)]
+    surface=support_surface(components,matrix,selected)
     palm_triangles=data['tri'][np.all(regions['palm'][data['tri']],axis=1)]
     gap=surface_gap(local[palm_triangles],surface)
     depth=penetration_depth(local,components)
@@ -230,13 +334,13 @@ def support_metrics(entry,g,b,data,world,posed,regions):
     return dict(surface=selected,palm_surface_gap_m=gap,hand_penetration_m=hand_depth,body_penetration_m=body_depth,
                 equipment_sha256=sha(baseline),equipment_geometry_unchanged=True,
                 checks=dict(palm_contact=gap<.005,hand_penetration=hand_depth<.003,body_penetration=body_depth<.003),
-                scope='Actual selected equipment triangles/palm triangles; vertex depth into convex equipment parts. No bilateral or force test.')
+                scope='Actual selected equipment triangles/palm triangles; all body vertex depths into convex equipment parts. No bilateral, goblet-technique, force or stability approval.')
 
 
 def causal_assessment(checks,control):
-    if not all(checks[key] for key in ('preservation','bone_lengths','orthonormal_transforms','blender_node_parity','hand_local_dofs','rigid_core')) or not checks.get('isolated_articulation',True):
+    if not all(checks[key] for key in ('preservation','bone_lengths','orthonormal_transforms','blender_node_parity','hand_local_dofs','rigid_core')) or not checks.get('isolated_articulation',True) or not checks.get('cupping_transforms',True) or not checks.get('thumb_pose_frozen',True):
         return 'Transform/representation or unintended local-motion discrepancy remains; do not attribute the result solely to skin weights.'
-    if not checks['wrist_boundary_screen'] or not checks['thumb_web_screen'] or not checks.get('thumb_screen',True):
+    if not checks['wrist_boundary_screen'] or not checks['thumb_web_screen'] or not checks.get('thumb_screen',True) or not checks.get('cupping_deformation',True):
         return ('Rigid transforms, specified hand local DOFs and core transport pass, while a weighted transition fails the engineering screen. '
                 'This isolates the defect from global/core transport; skin blending and local topology remain coupled hypotheses, not independently proven causes.'
                 + (' Wrist-only control deliberately concentrates relative rotation.' if control else ''))
@@ -289,11 +393,18 @@ def validate(path):
                 length=np.linalg.norm(np.asarray(world[index])[:3,3]-np.asarray(world[parent])[:3,3])
                 original=np.linalg.norm(np.asarray(baseline_world[baseline_clip.by_name[name]])[:3,3]-np.asarray(baseline_world[baseline_clip.by_name[parent_name]])[:3,3])
                 length_error=max(length_error,float(abs(length-original)));length_count+=1
-        articulation=None;core_mask=regions['core']
+        articulation=None;cupping=None;core_mask=regions['core']
+        if 'cupping' in entry:
+            required=dict(joint='finger1-1.L',axis='thumb-plane',degrees=-20,base='forearm-rotation')
+            if entry.get('articulation')!=required or side!='L':raise ValueError('Cupping must preserve the specified left thumb -20 base')
+            cup_base=cases['thumb-plane-m20']
+            if cup_base['entry'].get('articulation')!=required or 'cupping' in cup_base['entry']:
+                raise ValueError('Cupping base must be isolated thumb-plane-m20')
+            cupping,core_mask=cupping_errors(entry['cupping'],cup_base,case,regions)
         if 'articulation' in entry:
-            articulation=articulation_errors(entry['articulation'],cases['forearm-rotation'],case,side)
-            local_error=articulation['maximum_local_matrix_error']
-            core_mask=regions['nonthumb_core']
+            articulation=articulation_errors(entry['articulation'],cases['forearm-rotation'],cup_base if cupping else case,side)
+            local_error=cupping['maximum_local_matrix_error'] if cupping else articulation['maximum_local_matrix_error']
+            if not cupping:core_mask=regions['nonthumb_core']
         core=rigid_core_error(neutral['posed'],case['posed'],neutral['world'][neutral_names[wrist_name]],world[names[wrist_name]],core_mask)
         metrics={name:deformation(data['attributes']['POSITION'],case['posed'],data['tri'],core_mask if name=='core' else regions[name])
                  for name in ('core','wrist_boundary','thumb_web','forearm')}
@@ -317,6 +428,10 @@ def validate(path):
             articulation['analytic_intermediate_samples']=samples
             articulation['intermediate_scope']='Analytic 5-degree samples plus endpoint, not exported animation or continuous collision verification.'
             checks['thumb_intermediate_screens']=all(sample['passed'] for sample in samples)
+        if cupping:
+            articulation['expectation_scope']='Isolated thumb expectation checks the declared thumb base; cupping independently checks all candidate joint transforms and full-mesh skinning.'
+            checks.update(cupping_transforms=cupping['passed'],thumb_pose_frozen=cupping['thumb_frozen'],
+                cupping_deformation=cupping['deformation_passed'],cupping_crossings=cupping['crossings_passed'])
         support=support_metrics(entry,case['g'],case['b'],data,world,case['posed'],regions)
         if support:checks.update({'support_'+k:v for k,v in support['checks'].items()})
         endpoint=None
@@ -328,8 +443,8 @@ def validate(path):
             status='PASS' if all(checks.values()) else 'PARTIAL',technical_pass=all(checks.values()),checks=checks,
             preservation=case['preservation'],blender_node_parity=parity,
             maximum_bone_length_change_m=length_error,bone_length_comparisons=length_count,
-            maximum_orthonormal_component_error=orthonormal,unchanged_hand_local_joint_count=len(descendants)-(1 if articulation else 0),
-            maximum_hand_descendant_local_matrix_error=local_error,core_vertices=int(core_mask.sum()),articulation=articulation,
+            maximum_orthonormal_component_error=orthonormal,unchanged_hand_local_joint_count=len(descendants)-(1 if articulation else 0)-(len(entry['cupping']['rotations']) if cupping else 0),
+            maximum_hand_descendant_local_matrix_error=local_error,core_vertices=int(core_mask.sum()),articulation=articulation,cupping=cupping,
             maximum_rigid_core_position_error_m=core,deformation=metrics,support=support,matched_control_endpoint=endpoint,
             recorded_hand_frame=entry['handFrame'],causal_assessment=causal_assessment(checks,entry.get('control',False)),
             visual_approval='UNREVIEWED',anatomy_approved=False))
