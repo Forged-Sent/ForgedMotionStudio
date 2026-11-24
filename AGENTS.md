@@ -9,6 +9,13 @@ This is a standalone, open-source-derived exercise-animation authoring project. 
 4. Work in one focused branch or isolated worktree. Run actual applicable tests and report PASS, PARTIAL, BLOCKED or NOT VERIFIED precisely.
 5. Update the relevant architecture/plan note in the same PR as code changes, without duplicating historical experiment reports.
 
+Before implementing exercise movement, equipment interaction or grip corrections,
+retrieve the exact variation's [reference packet](reference-library/integration-guide.md#targeted-lookup)
+and inspect its available visuals, conflicts and missing evidence. Keep grip-only
+research separate from catalogued variations; unavailable or uninspected evidence
+does not establish a pose. Use the [goblet comparison workflow](reference-library/packets/README.md)
+for that fixture. Technical validation never grants movement or human approval.
+
 ## Hard boundaries
 - Never modify ForgedAndSentFitness. Never replace original OpenGym/MPFB/Heatsy assets or erase old evidence.
 - Reuse the normalized motion, rig adapter, Blender export, validators and viewer before adding new frameworks.

@@ -107,3 +107,14 @@ Change one boundary at a time. Keep OpenGym/MPFB and Heatsy paths separate, neve
 The user-approved [batch 05 scope](../../reference-library/batches/batch-05-review.md) prioritizes broad exercise-family coverage with a few variations and linked visuals for Codex retrieval. Fine-contact investigation is demand-driven; entity separation and human approval gates are unchanged.
 
 The [local reference cache](../../reference-library/local-media-policy.md) now stores user-requested third-party originals and automatic frame previews under ignored `work/reference-media/`. Tracked manifests preserve attribution, hashes and paths; cache availability never promotes movement/visual approval. No model pipeline is changed.
+
+The read-only `reference-library/tools/lookup.py` adapter emits one exact variation
+packet or an explicitly grip-only research packet. It resolves configuration and
+source ownership, verifies local original/preview hashes, and retains inspection,
+conflict and approval metadata. Name/equipment/grip searches return bounded summaries
+for deliberate selection. It does not map research IDs into executable techniques.
+`prepare_goblet.py` reads the preserved equipment screenshots and verified cache;
+its private contact sheets and comparison JSON record input/output hashes and
+camera/phase mismatches. Observations and proposed adjustments remain separate;
+there is no pose generation or animation write path. See the
+[workflow](../../reference-library/packets/README.md) and [review](../REFERENCE_INTEGRATION_REVIEW.md).
