@@ -1,0 +1,50 @@
+{
+  "purpose": "Internal development comparison only; no pose generation or technique approval",
+  "observed_on": "2026-11-23",
+  "demo": "outputs/equipment-library",
+  "packets": [
+    {
+      "id": "dumbbell-goblet-head-support",
+      "selector": "variation",
+      "title": "Dumbbell goblet squat: upper-head support",
+      "preferred_references": ["ref.eb00db6a14bb", "ref.d2e18bf89dab", "ref.0fd400bbb338", "ref.f3fe7b69d546"],
+      "observations": [
+        "The Fit Women's Weekly close-up shows palms under the lower corners of the upper hex head and visible fingers along its sides. Both thumb contact surfaces are obscured.",
+        "The MCM standing and lowered photographs show an upper-head cradle. Its lowered view is side-oblique, not a calibrated side camera; the far foot and some hand surfaces are obscured.",
+        "The existing synthetic fixture places staggered hands on the shaft below the upper head. This contact arrangement differs from the selected photographs."
+      ],
+      "proposed_adjustments": ["For a future separately validated head-support variation, investigate palm support under the upper head. Do not relabel or overwrite the shaft fixture.", "Obtain reverse/underside grip evidence before proposing exact thumb opposition, finger paths or wrist angles."],
+      "comparisons": [
+        {"demo_image": "grip-after.png", "demo_view": "three-quarter close-up", "demo_phase": "held setup", "reference_id": "ref.eb00db6a14bb", "correspondence": "Different grip and camera crop: shaft fixture versus upper-head support. Contact-location comparison only."},
+        {"demo_image": "front-bottom.png", "demo_view": "front", "demo_phase": "synthetic bottom", "reference_id": "ref.0fd400bbb338", "correspondence": "Both lowered, but front versus front-oblique cameras, different performers, loads and grips; no angle/depth equivalence."},
+        {"demo_image": "side-bottom.png", "demo_view": "side", "demo_phase": "synthetic bottom", "reference_id": "ref.f3fe7b69d546", "correspondence": "Side versus side-oblique; phase is qualitatively lowered, not time-aligned. Different grip and body proportions."}
+      ]
+    },
+    {
+      "id": "vertical-dumbbell-shaft",
+      "selector": "grip",
+      "title": "Dumbbell goblet squat: two-handed vertical shaft hold (research target only)",
+      "preferred_references": [],
+      "observations": ["There is no shaft-hold exercise variation in the library. The grip record has only a staff anecdote and no matched source photographs.", "The existing synthetic MPFB fixture visibly uses staggered shaft contacts. Its existence and technical PASS do not verify an exercise technique."],
+      "proposed_adjustments": ["No reference-driven pose correction is justified by this packet. Obtain credible exact-shaft front/side and grip-close-up evidence, or explicitly scope a separate head-support variation."],
+      "comparisons": [
+        {"demo_image": "setup.png", "demo_view": "three-quarter setup UI", "demo_phase": "held setup", "reference_id": null, "correspondence": "No source image: no camera or phase correspondence can be established."},
+        {"demo_image": "front-bottom.png", "demo_view": "front", "demo_phase": "synthetic bottom", "reference_id": null, "correspondence": "No shaft-hold front reference. This panel is implementation evidence only."},
+        {"demo_image": "side-bottom.png", "demo_view": "side", "demo_phase": "synthetic bottom", "reference_id": null, "correspondence": "No shaft-hold side reference. The screenshot cannot establish continuous grip or movement correctness."}
+      ]
+    },
+    {
+      "id": "kettlebell-goblet-squat",
+      "selector": "variation",
+      "title": "Kettlebell goblet squat: horn grip",
+      "preferred_references": ["ref.0f9a31b04b00", "ref.0aedfb213e7f", "ref.e05dfc09da7c"],
+      "observations": ["The StrongFirst collage shows open fingers near the horn/bell junction, a curled hold and a lowered squat. The panels do not expose all thumb contact surfaces.", "The StrengthLog preview contains automatic GIF frame samples. Frame indices are not measured movement phases or evidence of full-cycle inspection.", "The existing dumbbell shaft fixture has neither kettlebell horns nor the photographed contact geometry; it is an equipment-mismatch comparison, not an implementation of this variation."],
+      "proposed_adjustments": ["If selected for later implementation, define a kettlebell-specific attachment/contact recipe independently of the dumbbell shaft recipe.", "Resolve source-specific horn-junction versus higher-corner support and hidden digit contacts before choosing constraints."],
+      "comparisons": [
+        {"demo_image": "grip-after.png", "demo_view": "three-quarter close-up", "demo_phase": "held setup", "reference_id": "ref.0f9a31b04b00", "correspondence": "Equipment and grip mismatch. Source is a multi-panel setup/bottom collage, not a matching frame."},
+        {"demo_image": "front-bottom.png", "demo_view": "front", "demo_phase": "synthetic bottom", "reference_id": "ref.0aedfb213e7f", "correspondence": "Different equipment; front versus front-oblique. Lowered posture is only a qualitative phase correspondence."},
+        {"demo_image": "side-bottom.png", "demo_view": "side", "demo_phase": "synthetic bottom", "reference_id": null, "correspondence": "No selected matching side photograph. The locally cached NSCA PDF has side-oblique paired poses but no generated preview; consult its recorded page locator separately."}
+      ]
+    }
+  ]
+}
