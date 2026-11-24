@@ -13,6 +13,14 @@ from equipment_paths import OUT
 GOBLET_RECIPE=dict(center_armature_m=[0,-.33,1.31],palm_lateral_m=.038,
     axial_stagger_m=.018,finger_centerline_radius_m=.028,thumb_centerline_radius_m=.055,
     opposing_halfplane_m=.031)
+GRIP_PRESET=os.environ.get('FMS_GRIP_PRESET','vertical-dumbbell-shaft')
+if GRIP_PRESET not in ('vertical-dumbbell-shaft','dumbbell-goblet-head-support'):
+    raise ValueError('Unknown grip preset')
+STATIC_ONLY=os.environ.get('FMS_STATIC_GRIP')=='1'
+if GRIP_PRESET=='dumbbell-goblet-head-support' and not OUT.is_relative_to(ROOT/'outputs/equipment-library/head-support'):
+    raise ValueError('Head support must use its isolated derivative directory')
+if GRIP_PRESET=='dumbbell-goblet-head-support' and not STATIC_ONLY:
+    raise ValueError('Head-support static contact/visual gate is unresolved; full animation is blocked')
 GRIP_AIM_MODE=os.environ.get('FMS_GRIP_AIM_MODE','bounded-fingers')
 if GRIP_AIM_MODE not in ('rest','transport','bounded','bounded-fingers','bounded-fingers-thumb10'):
     raise ValueError('Unknown grip aiming experiment')
@@ -82,6 +90,7 @@ def main():
     sys.path.insert(0,str(ROOT/'pipeline'))
     import build_exercise as existing
     adapter_hash=sha(Path(__file__))
+    preset_hash=sha(ROOT/'studio/head_support.py') if GRIP_PRESET=='dumbbell-goblet-head-support' else None
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'build-status.json').write_text(json.dumps(dict(status='BUILDING',technical='pending',visual='pending',movement='unapproved',human_approval='unapproved')))
     source=ROOT/'outputs/bodyweight/squat-technical.glb';source_hash=sha(source)
@@ -103,6 +112,10 @@ def main():
     for p in rig.pose.bones:p.matrix_basis=frames[0][p.name]
     bpy.context.view_layer.update()
     cache=OUT/'equipment-cache.json';generator_hash=sha(ROOT/'pipeline/build_exercise.py')
+    if GRIP_PRESET=='dumbbell-goblet-head-support':
+        import shutil
+        for filename in ('dumbbell.glb','equipment-cache.json'):
+            shutil.copy2(ROOT/'outputs/equipment-library'/filename,OUT/filename)
     cached=json.loads(cache.read_text()) if cache.exists() else {}
     reused=(OUT/'dumbbell.glb').exists() and cached.get('generator_sha256')==generator_hash and cached.get('glb_sha256')==sha(OUT/'dumbbell.glb')
     if reused:
@@ -121,73 +134,77 @@ def main():
     dumbbell.rotation_mode='QUATERNION';dumbbell.rotation_quaternion=Vector((1,0,0)).rotation_difference(axis)
     dumbbell.location=rig.matrix_world@center
     arm_names=[p.name for p in rig.pose.bones if any(p.name.startswith(n) for n in ('clavicle','shoulder','upperarm','lowerarm','wrist','metacarpal','finger'))]
-    for side,sign in [('L',1),('R',-1)]:
-        suffix='.'+side;wrist=rig.pose.bones['wrist'+suffix]
-        restdir=(rig.data.bones['finger3-1'+suffix].head_local-wrist.bone.head_local).normalized()
-        across=rig.data.bones['finger2-1'+suffix].head_local-rig.data.bones['finger5-1'+suffix].head_local
-        q=Matrix(palm_rotation(restdir,across,sign).tolist()).to_quaternion()
-        rest_palm=(wrist.bone.head_local+sum((rig.data.bones[f'finger{f}-1'+suffix].head_local for f in (2,3,4,5)),Vector())/4)/2
-        contact=center+Vector((sign*GOBLET_RECIPE['palm_lateral_m'],0,sign*GOBLET_RECIPE['axial_stagger_m']))
-        target=contact-q@(rest_palm-wrist.bone.head_local)
-        shoulder=rig.pose.bones['upperarm01'+suffix].head.copy()
-        upper=sum(rig.data.bones[n+suffix].length for n in ('upperarm01','upperarm02'))
-        lower=sum(rig.data.bones[n+suffix].length for n in ('lowerarm01','lowerarm02'))
-        elbow=Vector(elbow_position(shoulder,target,upper,lower,shoulder+Vector((sign*.1,-.12,-.5))))
-        for prefix,direction in [('upperarm',(elbow-shoulder).normalized()),('lowerarm',(target-elbow).normalized())]:
-            for segment in ('01','02'):
-                existing.aim_bone(rig.pose.bones[prefix+segment+suffix],direction,0)
-        wrist.rotation_mode='QUATERNION'
-        wrist.matrix=Matrix.Translation(wrist.head)@(q@wrist.bone.matrix_local.to_quaternion()).to_matrix().to_4x4()
-        bpy.context.view_layer.update()
-        # Curl around the vertical shaft with the existing procedural finger routine.
-    for side,sign in [('L',1),('R',-1)]:
-        for finger in range(1,6):
-            for segment in (1,2,3):
-                name=f'finger{finger}-{segment}.{side}'
-                bone=rig.pose.bones[name]
-                root=bone.head.copy();radial=Vector((root.x-center.x,root.y-center.y,0))
-                distance=radial.length;radial.normalize()
-                radius=GOBLET_RECIPE['thumb_centerline_radius_m' if finger==1 else 'finger_centerline_radius_m']
-                length=bone.bone.length
-                if distance>radius+length:
-                    tip=root-radial*length
-                else:
-                    cosine=max(-1,min(1,(distance*distance+radius*radius-length*length)/(2*distance*radius)))
-                    turn=-sign if finger!=1 else sign
-                    direction=Quaternion(axis,turn*math.acos(cosine))@radial
-                    tip=Vector((center.x,center.y,root.z))+direction*radius
-                # Two simultaneous grips cannot each occupy the full cylinder.
-                # Keep finger centerlines on opposing sides, preserving link
-                # length, instead of allowing the fingertips to interleave.
-                if sign*(tip.x-center.x)<GOBLET_RECIPE['opposing_halfplane_m']:
-                    target_x=center.x+sign*GOBLET_RECIPE['opposing_halfplane_m']
-                    dx=target_x-root.x
-                    if abs(dx)<length:
-                        dy=math.sqrt(max(0,length*length-dx*dx))
-                        tip=Vector((target_x,root.y+math.copysign(dy,tip.y-root.y),root.z))
-                direction=(tip-root).normalized()
-                if GRIP_AIM_MODE=='rest' or (GRIP_AIM_MODE.startswith('bounded-fingers') and finger==1):
-                    inherited=np.array(bone.matrix.to_quaternion().to_matrix())
-                    existing.aim_bone(bone,direction,0)
-                    if THUMB_BLEND_FRACTION:
-                        previous=bone.matrix.to_quaternion()
-                        proposed=Matrix(transport_finger_rotation(inherited,direction,FINGER_SWING_LIMITS[segment-1]).tolist()).to_quaternion()
-                        angle=2*math.acos(min(1,abs(previous.dot(proposed))))
-                        fraction=min(THUMB_BLEND_FRACTION,math.radians(THUMB_CORRECTION_CAP_DEGREES)/max(angle,1e-12))
-                        bone.matrix=Matrix.Translation(root)@previous.slerp(proposed,fraction).to_matrix().to_4x4()
+    if GRIP_PRESET=='dumbbell-goblet-head-support':
+        import head_support
+        head_support.apply(rig,body,center,existing,OUT)
+    else:
+        for side,sign in [('L',1),('R',-1)]:
+            suffix='.'+side;wrist=rig.pose.bones['wrist'+suffix]
+            restdir=(rig.data.bones['finger3-1'+suffix].head_local-wrist.bone.head_local).normalized()
+            across=rig.data.bones['finger2-1'+suffix].head_local-rig.data.bones['finger5-1'+suffix].head_local
+            q=Matrix(palm_rotation(restdir,across,sign).tolist()).to_quaternion()
+            rest_palm=(wrist.bone.head_local+sum((rig.data.bones[f'finger{f}-1'+suffix].head_local for f in (2,3,4,5)),Vector())/4)/2
+            contact=center+Vector((sign*GOBLET_RECIPE['palm_lateral_m'],0,sign*GOBLET_RECIPE['axial_stagger_m']))
+            target=contact-q@(rest_palm-wrist.bone.head_local)
+            shoulder=rig.pose.bones['upperarm01'+suffix].head.copy()
+            upper=sum(rig.data.bones[n+suffix].length for n in ('upperarm01','upperarm02'))
+            lower=sum(rig.data.bones[n+suffix].length for n in ('lowerarm01','lowerarm02'))
+            elbow=Vector(elbow_position(shoulder,target,upper,lower,shoulder+Vector((sign*.1,-.12,-.5))))
+            for prefix,direction in [('upperarm',(elbow-shoulder).normalized()),('lowerarm',(target-elbow).normalized())]:
+                for segment in ('01','02'):
+                    existing.aim_bone(rig.pose.bones[prefix+segment+suffix],direction,0)
+            wrist.rotation_mode='QUATERNION'
+            wrist.matrix=Matrix.Translation(wrist.head)@(q@wrist.bone.matrix_local.to_quaternion()).to_matrix().to_4x4()
+            bpy.context.view_layer.update()
+            # Curl around the vertical shaft with the existing procedural finger routine.
+        for side,sign in [('L',1),('R',-1)]:
+            for finger in range(1,6):
+                for segment in (1,2,3):
+                    name=f'finger{finger}-{segment}.{side}'
+                    bone=rig.pose.bones[name]
+                    root=bone.head.copy();radial=Vector((root.x-center.x,root.y-center.y,0))
+                    distance=radial.length;radial.normalize()
+                    radius=GOBLET_RECIPE['thumb_centerline_radius_m' if finger==1 else 'finger_centerline_radius_m']
+                    length=bone.bone.length
+                    if distance>radius+length:
+                        tip=root-radial*length
+                    else:
+                        cosine=max(-1,min(1,(distance*distance+radius*radius-length*length)/(2*distance*radius)))
+                        turn=-sign if finger!=1 else sign
+                        direction=Quaternion(axis,turn*math.acos(cosine))@radial
+                        tip=Vector((center.x,center.y,root.z))+direction*radius
+                    # Two simultaneous grips cannot each occupy the full cylinder.
+                    # Keep finger centerlines on opposing sides, preserving link
+                    # length, instead of allowing the fingertips to interleave.
+                    if sign*(tip.x-center.x)<GOBLET_RECIPE['opposing_halfplane_m']:
+                        target_x=center.x+sign*GOBLET_RECIPE['opposing_halfplane_m']
+                        dx=target_x-root.x
+                        if abs(dx)<length:
+                            dy=math.sqrt(max(0,length*length-dx*dx))
+                            tip=Vector((target_x,root.y+math.copysign(dy,tip.y-root.y),root.z))
+                    direction=(tip-root).normalized()
+                    if GRIP_AIM_MODE=='rest' or (GRIP_AIM_MODE.startswith('bounded-fingers') and finger==1):
+                        inherited=np.array(bone.matrix.to_quaternion().to_matrix())
+                        existing.aim_bone(bone,direction,0)
+                        if THUMB_BLEND_FRACTION:
+                            previous=bone.matrix.to_quaternion()
+                            proposed=Matrix(transport_finger_rotation(inherited,direction,FINGER_SWING_LIMITS[segment-1]).tolist()).to_quaternion()
+                            angle=2*math.acos(min(1,abs(previous.dot(proposed))))
+                            fraction=min(THUMB_BLEND_FRACTION,math.radians(THUMB_CORRECTION_CAP_DEGREES)/max(angle,1e-12))
+                            bone.matrix=Matrix.Translation(root)@previous.slerp(proposed,fraction).to_matrix().to_4x4()
+                            bpy.context.view_layer.update()
+                            bone.keyframe_insert('rotation_quaternion',frame=0)
+                    else:
+                        rotation=transport_finger_rotation(np.array(bone.matrix.to_quaternion().to_matrix()),direction,FINGER_SWING_LIMITS[segment-1])
+                        bone.rotation_mode='QUATERNION'
+                        bone.matrix=Matrix.Translation(root)@Matrix(rotation.tolist()).to_4x4()
                         bpy.context.view_layer.update()
                         bone.keyframe_insert('rotation_quaternion',frame=0)
-                else:
-                    rotation=transport_finger_rotation(np.array(bone.matrix.to_quaternion().to_matrix()),direction,FINGER_SWING_LIMITS[segment-1])
-                    bone.rotation_mode='QUATERNION'
-                    bone.matrix=Matrix.Translation(root)@Matrix(rotation.tolist()).to_4x4()
-                    bpy.context.view_layer.update()
-                    bone.keyframe_insert('rotation_quaternion',frame=0)
     fixed={n:rig.pose.bones[n].matrix_basis.copy() for n in arm_names}
     chest=rig.pose.bones['spine01'];chest0=chest.matrix.copy()
     local_equipment=chest0.inverted()@rig.matrix_world.inverted()@dumbbell.matrix_world
     rig.animation_data_clear();dumbbell.animation_data_clear()
-    for frame in range(91):
+    for frame in range(1 if STATIC_ONLY else 91):
         scene.frame_set(frame)
         for p in rig.pose.bones:
             p.matrix_basis=fixed[p.name] if p.name in fixed else frames[frame][p.name]
@@ -196,12 +213,16 @@ def main():
         bpy.context.view_layer.update()
         dumbbell.matrix_world=rig.matrix_world@chest.matrix@local_equipment
         for channel in ('location','rotation_quaternion','scale'):dumbbell.keyframe_insert(channel,frame=frame)
+    if STATIC_ONLY:scene.frame_end=0
     for owner in (rig,dumbbell):
         for curve in owner.animation_data.action.fcurves:
             for key in curve.keyframe_points:key.interpolation='LINEAR'
     bpy.ops.object.select_all(action='SELECT')
+    # A static prototype exports one held key, preserving the original skin bind.
+    # Disabling animations exports the T-pose; changing the bind can corrupt normals.
     bpy.ops.export_scene.gltf(filepath=str(OUT/'goblet.glb'),export_format='GLB',export_animations=True,
-        export_animation_mode='SCENE',export_frame_range=True,export_force_sampling=True,export_skins=True,export_morph=False)
+        export_animation_mode='SCENE',export_frame_range=True,export_force_sampling=True,export_skins=True,export_morph=False,
+        export_rest_position_armature=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'goblet.blend'))
     equipment=dict(id='dumbbell',name='Procedural dumbbell',description='One reusable fixed dumbbell. Inspection scale is visual configuration, not a load or technique prescription.',
         dimensions=dict(length=.251,handleRadius=.017,headRadius=.055),
@@ -214,6 +235,8 @@ def main():
         technical='pending',visual='partial',movement='unapproved',humanApproval='unapproved',
         visualLimitations=['Thumb placement and web pinching remain unresolved; the selected bounded-fingers mode preserves the baseline thumb pose.','Finger shape is improved but remains a synthetic technical demonstration, not approved anatomy or exercise instruction.'] if GRIP_AIM_MODE=='bounded-fingers' else ['Experimental alternative grip pose; not selected or visually approved.'],
         scope='Already-held setup posture plus complete repetition; no pickup, load prescription or approved exercise instruction.')
+    if GRIP_PRESET=='dumbbell-goblet-head-support':
+        variation.update(head_support.metadata(STATIC_ONLY))
     (OUT/'equipment.json').write_text(json.dumps(equipment,indent=2))
     (OUT/'variation.json').write_text(json.dumps(variation,indent=2))
     import shutil
@@ -222,10 +245,16 @@ def main():
     assert all(sha(ROOT/p)==h for p,h in protected.items())
     if sha(Path(__file__))!=adapter_hash:
         raise RuntimeError('Grip builder changed during generation; rebuild from a frozen source')
+    if preset_hash and sha(ROOT/'studio/head_support.py')!=preset_hash:
+        raise RuntimeError('Grip preset changed during generation')
     (OUT/'build-status.json').write_text(json.dumps(dict(status='GENERATED_NOT_VALIDATED',technical='pending',visual='partial',movement='unapproved',human_approval='unapproved',
         source_sha256=source_hash,motion_sha256=sha(ROOT/'motions/synthetic/squat.json'),generator_sha256=generator_hash,
         adapter_sha256=adapter_hash,grip_aim_mode=GRIP_AIM_MODE,finger_swing_limits_degrees=FINGER_SWING_LIMITS,glb_sha256=sha(OUT/'goblet.glb'),equipment_sha256=sha(OUT/'dumbbell.glb'),protected_files=len(protected),protected_unchanged=True,
         blender=bpy.app.version_string,equipment_cache_reused=reused,geometry_regenerated_per_exercise=not reused),indent=2))
+    if preset_hash:
+        status=json.loads((OUT/'build-status.json').read_text())
+        status.update(grip_preset=GRIP_PRESET,preset_sha256=preset_hash,static_prototype=True)
+        (OUT/'build-status.json').write_text(json.dumps(status,indent=2))
     print('GENERATED',sha(OUT/'goblet.glb'))
 
 
