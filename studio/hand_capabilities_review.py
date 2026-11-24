@@ -38,9 +38,20 @@ def create_review(run,capture_label=None):
     content='''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MPFB isolated hand review</title>
 <style>body{background:#0c1118;color:#e8edf5;font:16px/1.6 system-ui;margin:32px}main{max-width:1400px;margin:auto}a{color:#ffbf7d}section{border-top:1px solid #344253;padding:18px 0}section div{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0}figcaption{font-size:12px}img{display:block;max-width:100%;height:auto}p{max-width:1000px}</style><main>
 <h1>MPFB isolated hand review — PARTIAL</h1><p>Experimental static diagnostics. No approved anatomy, exercise instruction or physical load-bearing claim. Bilateral optimization remains BLOCKED.</p>
-<p>Neutral open-hand shape and distributed forearm rotation pass the isolated engineering review. The wrist-only control collapses; the one-hand support floats above the palm. No equipment enlargement, hand mesh replacement or skin-weight edit was used.</p>'''
+<p>Recorded engineering assessments appear below. Deliberately failing controls remain visible. No equipment enlargement, hand mesh replacement or skin-weight edit was used.</p>'''
+    if review.get('summary'):content+='<p>'+html.escape(review['summary'])+'</p>'
     capture_link=(capture_path/'report.json').relative_to(folder).as_posix()
     content+=f'<p><a href="../../../studio/hand-capabilities.html?run={run}">Open rotatable GLBs (local HTTP server required)</a> · <a href="validation.json">Technical evidence</a> · <a href="visual-review.json">Recorded visual review</a> · <a href="{capture_link}">Browser checks</a></p>'
+    if review.get('comparisons'):
+        comparison=[]
+        for item in review['comparisons']:
+            paths=[]
+            for key,hash_key in (('image','sha256'),('large','large_sha256')):
+                path=(ROOT/item[key]).resolve()
+                if not path.is_relative_to((ROOT/'outputs').resolve()) or digest(path)!=item[hash_key]:raise ValueError('Invalid comparison image')
+                paths.append(html.escape(Path(os.path.relpath(path,folder)).as_posix()))
+            comparison.append(f'<figure><a href="{paths[1]}"><img width="320" height="320" src="{paths[0]}" alt="{html.escape(item["title"])}"></a><figcaption>{html.escape(item["title"])}</figcaption></figure>')
+        content+='<section><h2>Matched equipment comparison</h2><div>'+''.join(comparison)+'</div></section>'
     content+=''.join(sections)+'</main></html>'
     destination=folder/'review.html'
     with destination.open('x',encoding='utf-8') as stream:stream.write(content)

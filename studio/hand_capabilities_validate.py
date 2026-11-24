@@ -18,7 +18,7 @@ sys.path.insert(0,str(ROOT/'pipeline'))
 from qa_glb import Clip,trs
 from heatsy_gltf import load,accessor
 from head_support_validate import (canonical_triangles,convex_components,deformation,
-    equipment_triangles,influence_masks,penetration_depth,surface_gap)
+    equipment_triangles,influence_masks,penetration_depth,surface_gap,crossings)
 
 POSITION_TOLERANCE_M=1e-5
 MATRIX_TOLERANCE=1e-5
@@ -86,11 +86,73 @@ def masks(data,side):
     def mass(prefixes):
         selected=np.array([n.endswith('.'+side) and n.startswith(prefixes) for n in data['names']])
         return np.sum(weights*selected[indices],axis=1)
-    hand=mass(('wrist.','finger','metacarpal'));lowerarm=mass(('lowerarm',))
+    hand=mass(('wrist.','finger','metacarpal'));lowerarm=mass(('lowerarm',));thumb=mass(('finger1-',))
     standard=influence_masks(data['names'],indices,weights)[side]
     return dict(core=hand>.999999,hand=hand>.5,palm=standard['palm'],
                 wrist_boundary=(hand>.02)&(lowerarm>.02),forearm=lowerarm>.5,
-                thumb_web=standard['thumb_web'])
+                thumb_web=standard['thumb_web'],thumb=thumb>.5,index=mass(('finger2-','metacarpal1.'))>.5,
+                nonthumb_core=(hand>.999999)&(thumb==0))
+
+
+def thumb_crossings(data,posed,regions):
+    triangles=data['tri'];thumb_mask=regions['thumb']
+    thumb=triangles[np.all(thumb_mask[triangles],axis=1)]
+    result={}
+    for label in ('palm','index'):
+        mask=regions[label]&~thumb_mask
+        other=triangles[np.all(mask[triangles],axis=1)]
+        if not len(thumb) or not len(other):raise ValueError('Empty disjoint thumb collision region')
+        result[label]=dict(**crossings(posed[thumb],posed[other]),thumb_faces=len(thumb),other_faces=len(other),
+            excluded_faces=len(triangles)-len(thumb)-len(other))
+    result['scope']='Disjoint majority-weight thumb versus palm/index faces; mixed-region faces excluded. Proper crossings only; coplanar overlap and containment are not tested.'
+    return result
+
+
+def articulation_target(spec,base_world,names,parent,side):
+    """Derive the requested rotation from base joint positions, not producer matrices."""
+    root='finger1-1.'+side
+    if (spec.get('joint')!=root or spec.get('base')!='forearm-rotation'
+            or spec.get('axis') not in ('longitudinal','across','thumb-plane')
+            or type(spec.get('degrees')) not in (int,float) or not 0<abs(spec['degrees'])<=30):
+        raise ValueError('Unsupported isolated thumb articulation')
+    world={i:np.asarray(m,float) for i,m in base_world.items()}
+    def point(name):return world[names[name+'.'+side]][:3,3]
+    def unit(v):
+        length=np.linalg.norm(v)
+        if not np.isfinite(length) or length<1e-8:raise ValueError('Degenerate independently derived hand axis')
+        return v/length
+    longitudinal=unit(point('finger3-1')-point('wrist'))
+    normal=unit(np.cross(longitudinal,point('finger2-1')-point('finger5-1')))
+    across=unit(np.cross(normal,longitudinal))
+    axis={'longitudinal':longitudinal,'across':across,
+          'thumb-plane':unit(np.cross(unit(point('finger1-2')-point('finger1-1')),normal))}[spec['axis']]
+    x,y,z=axis;skew=np.array([[0,-z,y],[z,0,-x],[-y,x,0]])
+    angle=np.deg2rad(spec['degrees']);rotation=np.eye(3)+np.sin(angle)*skew+(1-np.cos(angle))*(skew@skew)
+    pivot=world[names[root]][:3,3];transport=np.eye(4)
+    transport[:3,:3]=rotation;transport[:3,3]=pivot-rotation@pivot
+    descendants={names[root]}
+    while True:
+        expanded=descendants|{i for i,p in parent.items() if p in descendants}
+        if expanded==descendants:break
+        descendants=expanded
+    return {i:transport@m if i in descendants else m.copy() for i,m in world.items()},axis
+
+
+def articulation_errors(spec,base,case,side):
+    target,axis=articulation_target(spec,base['world'],base['clip'].by_name,base['clip'].parent,side)
+    root=spec['joint'];local_error=0.;world_error=0.
+    for name in case['data']['names']:
+        index=base['clip'].by_name[name];actual=case['clip'].by_name[name]
+        expected_local=base['local'][name]
+        if name==root:
+            expected_local=np.linalg.inv(target[base['clip'].parent[index]])@target[index]
+        local_error=max(local_error,float(np.max(abs(case['local'][name]-expected_local))))
+        world_error=max(world_error,float(np.max(abs(np.asarray(case['world'][actual])-target[index]))))
+    predicted=posed_vertices(base['data'],target)
+    mesh_error=float(np.max(abs(predicted-case['posed'])))
+    return dict(axis_world=axis.tolist(),maximum_local_matrix_error=local_error,
+                maximum_world_matrix_error=world_error,maximum_full_mesh_position_error_m=mesh_error,
+                passed=local_error<MATRIX_TOLERANCE and world_error<MATRIX_TOLERANCE and mesh_error<POSITION_TOLERANCE_M)
 
 
 def screen(record):
@@ -172,12 +234,14 @@ def support_metrics(entry,g,b,data,world,posed,regions):
 
 
 def causal_assessment(checks,control):
-    if not all(checks[key] for key in ('preservation','bone_lengths','orthonormal_transforms','blender_node_parity','hand_local_dofs','rigid_core')):
+    if not all(checks[key] for key in ('preservation','bone_lengths','orthonormal_transforms','blender_node_parity','hand_local_dofs','rigid_core')) or not checks.get('isolated_articulation',True):
         return 'Transform/representation or unintended local-motion discrepancy remains; do not attribute the result solely to skin weights.'
-    if not checks['wrist_boundary_screen'] or not checks['thumb_web_screen']:
-        return ('Rigid transforms, unchanged hand local DOFs and core transport pass, while a weighted transition fails the engineering screen. '
+    if not checks['wrist_boundary_screen'] or not checks['thumb_web_screen'] or not checks.get('thumb_screen',True):
+        return ('Rigid transforms, specified hand local DOFs and core transport pass, while a weighted transition fails the engineering screen. '
                 'This isolates the defect from global/core transport; skin blending and local topology remain coupled hypotheses, not independently proven causes.'
                 + (' Wrist-only control deliberately concentrates relative rotation.' if control else ''))
+    if not all(checks.values()):
+        return 'Transform and endpoint deformation screens pass, but another required diagnostic fails; inspect the named contact, crossing or intermediate-screen checks. No anatomical approval.'
     return 'Tested transform and deformation screens pass; anatomical DOF adequacy, topology quality and natural hand shape remain unapproved.'
 
 
@@ -225,13 +289,34 @@ def validate(path):
                 length=np.linalg.norm(np.asarray(world[index])[:3,3]-np.asarray(world[parent])[:3,3])
                 original=np.linalg.norm(np.asarray(baseline_world[baseline_clip.by_name[name]])[:3,3]-np.asarray(baseline_world[baseline_clip.by_name[parent_name]])[:3,3])
                 length_error=max(length_error,float(abs(length-original)));length_count+=1
-        core=rigid_core_error(neutral['posed'],case['posed'],neutral['world'][neutral_names[wrist_name]],world[names[wrist_name]],regions['core'])
-        metrics={name:deformation(data['attributes']['POSITION'],case['posed'],data['tri'],regions[name])
+        articulation=None;core_mask=regions['core']
+        if 'articulation' in entry:
+            articulation=articulation_errors(entry['articulation'],cases['forearm-rotation'],case,side)
+            local_error=articulation['maximum_local_matrix_error']
+            core_mask=regions['nonthumb_core']
+        core=rigid_core_error(neutral['posed'],case['posed'],neutral['world'][neutral_names[wrist_name]],world[names[wrist_name]],core_mask)
+        metrics={name:deformation(data['attributes']['POSITION'],case['posed'],data['tri'],core_mask if name=='core' else regions[name])
                  for name in ('core','wrist_boundary','thumb_web','forearm')}
         checks=dict(preservation=True,bone_lengths=length_error<POSITION_TOLERANCE_M,
             orthonormal_transforms=orthonormal<MATRIX_TOLERANCE,blender_node_parity=parity['passed'],
             hand_local_dofs=local_error<MATRIX_TOLERANCE,rigid_core=core<POSITION_TOLERANCE_M,
             wrist_boundary_screen=screen(metrics['wrist_boundary']),thumb_web_screen=screen(metrics['thumb_web']))
+        if articulation:
+            metrics['thumb']=deformation(data['attributes']['POSITION'],case['posed'],data['tri'],regions['thumb'])
+            checks['isolated_articulation']=articulation['passed']
+            checks['thumb_screen']=screen(metrics['thumb'])
+            articulation['self_intersection']=thumb_crossings(data,case['posed'],regions)
+            checks['thumb_disjoint_crossings']=all(articulation['self_intersection'][key]['with_0_1mm_margin']==0 for key in ('palm','index'))
+            spec=entry['articulation'];base=cases['forearm-rotation'];samples=[]
+            degrees=float(spec['degrees']);angles=[0.]+[float(x*np.sign(degrees)) for x in np.arange(5,abs(degrees),5)]+[degrees]
+            for angle in angles:
+                target=base['world'] if angle==0 else articulation_target({**spec,'degrees':angle},base['world'],base['clip'].by_name,base['clip'].parent,side)[0]
+                predicted=posed_vertices(base['data'],target)
+                sample={key:deformation(data['attributes']['POSITION'],predicted,data['tri'],regions[key]) for key in ('thumb','thumb_web')}
+                samples.append(dict(degrees=angle,deformation=sample,passed=all(screen(v) for v in sample.values())))
+            articulation['analytic_intermediate_samples']=samples
+            articulation['intermediate_scope']='Analytic 5-degree samples plus endpoint, not exported animation or continuous collision verification.'
+            checks['thumb_intermediate_screens']=all(sample['passed'] for sample in samples)
         support=support_metrics(entry,case['g'],case['b'],data,world,case['posed'],regions)
         if support:checks.update({'support_'+k:v for k,v in support['checks'].items()})
         endpoint=None
@@ -243,8 +328,8 @@ def validate(path):
             status='PASS' if all(checks.values()) else 'PARTIAL',technical_pass=all(checks.values()),checks=checks,
             preservation=case['preservation'],blender_node_parity=parity,
             maximum_bone_length_change_m=length_error,bone_length_comparisons=length_count,
-            maximum_orthonormal_component_error=orthonormal,unchanged_hand_local_joint_count=len(descendants),
-            maximum_hand_descendant_local_matrix_error=local_error,core_vertices=int(regions['core'].sum()),
+            maximum_orthonormal_component_error=orthonormal,unchanged_hand_local_joint_count=len(descendants)-(1 if articulation else 0),
+            maximum_hand_descendant_local_matrix_error=local_error,core_vertices=int(core_mask.sum()),articulation=articulation,
             maximum_rigid_core_position_error_m=core,deformation=metrics,support=support,matched_control_endpoint=endpoint,
             recorded_hand_frame=entry['handFrame'],causal_assessment=causal_assessment(checks,entry.get('control',False)),
             visual_approval='UNREVIEWED',anatomy_approved=False))

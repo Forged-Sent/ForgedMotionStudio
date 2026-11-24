@@ -3,15 +3,49 @@ from copy import deepcopy
 from pathlib import Path
 import sys
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 from hand_capabilities_validate import (LANE,candidate_path,causal_assessment,
-    manifest_path,masks,node_parity,preservation,rigid_core_error,screen,matched_endpoint)
+    manifest_path,masks,node_parity,preservation,rigid_core_error,screen,matched_endpoint,
+    articulation_target,articulation_errors,posed_vertices)
 
 
 class HandCapabilitiesContracts(unittest.TestCase):
+    def thumb_fixture(self):
+        names={n+'.L':i for i,n in enumerate(('wrist','finger1-1','finger1-2','finger2-1','finger3-1','finger5-1'))}
+        positions=((0,0,0),(.02,.02,0),(.04,.03,.02),(.02,.1,0),(0,.1,0),(-.02,.1,0))
+        world={i:np.eye(4) for i in range(6)}
+        for i,p in enumerate(positions):world[i][:3,3]=p
+        parent={1:0,2:1,3:0,4:0,5:0}
+        local={n:np.linalg.inv(world[parent[i]])@world[i] if i in parent else world[i] for n,i in names.items()}
+        data=dict(names=list(names),joints=list(range(6)),ibm=np.array([np.linalg.inv(world[i]) for i in range(6)]),
+                  attributes={'POSITION':np.array([[.04,.03,.02]]),'JOINTS_0':np.array([[2,0,0,0]]),'WEIGHTS_0':np.array([[1.,0,0,0]])})
+        base=dict(world=world,clip=SimpleNamespace(by_name=names,parent=parent),local=local,data=data)
+        spec=dict(joint='finger1-1.L',axis='thumb-plane',degrees=-15,base='forearm-rotation')
+        target,_=articulation_target(spec,world,names,parent,'L')
+        case=dict(world=target,clip=base['clip'],data=data,posed=posed_vertices(data,target),
+                  local={n:np.linalg.inv(target[parent[i]])@target[i] if i in parent else target[i] for n,i in names.items()})
+        return spec,base,case
+
+    def test_isolated_thumb_target_rejects_changed_other_digit_or_mesh(self):
+        spec,base,case=self.thumb_fixture()
+        self.assertTrue(articulation_errors(spec,base,case,'L')['passed'])
+        case['local']['finger2-1.L'][0,3]+=.001
+        self.assertFalse(articulation_errors(spec,base,case,'L')['passed'])
+        spec,base,case=self.thumb_fixture();case['posed'][0,0]+=.00002
+        self.assertFalse(articulation_errors(spec,base,case,'L')['passed'])
+
+    def test_isolated_thumb_rejects_wrong_axis_transform_and_invalid_contract(self):
+        spec,base,case=self.thumb_fixture()
+        self.assertFalse(articulation_errors({**spec,'axis':'longitudinal'},base,case,'L')['passed'])
+        for change in ({'axis':'invented'},{'degrees':31},{'degrees':float('nan')},{'degrees':True},
+                       {'joint':'finger2-1.L'},{'base':'neutral'}):
+            with self.assertRaises(ValueError):articulation_errors({**spec,**change},base,case,'L')
+        self.assertTrue(np.isfinite(articulation_target({**spec,'degrees':-20},base['world'],base['clip'].by_name,base['clip'].parent,'L')[1]).all())
+
     def test_control_must_reach_same_orientation_and_position(self):
         a=np.eye(4);b=a.copy()
         self.assertTrue(matched_endpoint(a,b)['passed'])

@@ -12,6 +12,9 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[1]
 LANE=ROOT/'outputs/hand-capabilities'
 CASES=('neutral','wrist-only-control','forearm-rotation','wrist-flexion')
+THUMB_CASES={f'thumb-plane-{sign}{angle}':dict(joint='finger1-1.L',axis='thumb-plane',degrees=direction*angle,base='forearm-rotation')
+             for sign,direction in (('m',-1),('p',1)) for angle in (15,30)}
+THUMB_CASES['thumb-plane-m20']=dict(joint='finger1-1.L',axis='thumb-plane',degrees=-20,base='forearm-rotation')
 
 
 def output_path(run):
@@ -33,7 +36,7 @@ def signed_roll(normal,target,axis):
 def digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
-def support_prerequisites(run):
+def support_prerequisites(run,required=('neutral','forearm-rotation','wrist-flexion')):
     folder=output_path(run)
     manifest=folder/'manifest.json';validation=folder/'validation.json';review=folder/'visual-review.json'
     v=json.loads(validation.read_text());r=json.loads(review.read_text())
@@ -49,20 +52,20 @@ def support_prerequisites(run):
     browser=json.loads(reports[0].read_text())
     if browser['status']!='PASS' or digest(manifest) not in browser['file_sha256'].values():
         raise ValueError('Browser evidence does not match prerequisites')
-    for id_ in ('neutral','forearm-rotation','wrist-flexion'):
+    for id_ in required:
         if not next(c for c in v['cases'] if c['id']==id_)['technical_pass'] or not r['cases'][id_]['visual'].startswith('PASS'):
-            raise ValueError('Neutral and wrist technical/visual review must pass first')
+            raise ValueError('Required pose technical/visual review must pass first: '+id_)
     return dict(run=run,manifest_sha256=digest(manifest),validation_sha256=digest(validation),visual_review_sha256=digest(review),
                 review_scope='Assistant engineering visual review only; human approval pending; bilateral work remains blocked')
 
 
-def require_reviewed_poses(rows,prerequisites):
+def require_reviewed_poses(rows,prerequisites,required=('neutral','forearm-rotation','wrist-flexion')):
     """New recipes must not inherit an older pose's visual review."""
     path=output_path(prerequisites['run'])/'manifest.json'
     if digest(path)!=prerequisites['manifest_sha256']:raise ValueError('Prerequisites changed during build')
     previous={c['id']:c['sha256'] for c in json.loads(path.read_text())['cases']}
     current={c['id']:c['sha256'] for c in rows}
-    for id_ in ('neutral','forearm-rotation','wrist-flexion'):
+    for id_ in required:
         if current.get(id_)!=previous[id_]:raise ValueError('Changed pose requires fresh visual review: '+id_)
 
 
@@ -96,10 +99,15 @@ def support_translation(points,palm_mask,hand_mask,center,axis,long,normal):
     return center+axis*best['lateral_m']+long*best['shift_m']+normal*best['height_m'],dict(selected=best,candidates=candidates)
 
 
-def export_run(run,support_from=None):
+def export_run(run,support_from=None,thumb_tests=False,thumb_support_from=None,thumb_pose=None):
     import bpy
     from mathutils import Vector,Matrix,Quaternion
     prerequisites=support_prerequisites(support_from) if support_from else None
+    if (thumb_tests or thumb_support_from) and not prerequisites:raise ValueError('Thumb work requires reviewed neutral/wrist prerequisites')
+    if thumb_tests and thumb_support_from:raise ValueError('Review isolated thumb tests before equipment support')
+    if (thumb_pose is not None)!=(thumb_support_from is not None) or thumb_pose is not None and thumb_pose not in THUMB_CASES:
+        raise ValueError('Select a known isolated thumb pose with its reviewed run')
+    thumb_review=support_prerequisites(thumb_support_from,(thumb_pose,)) if thumb_support_from else None
     out=output_path(run);out.mkdir(parents=True,exist_ok=False)
     source=ROOT/'outputs/bodyweight/squat-technical.glb'
     source_hash=digest(source);script_hash=digest(__file__)
@@ -144,20 +152,30 @@ def export_run(run,support_from=None):
         bone.matrix=Matrix.Translation(bone.head)@(Quaternion(axis,radians)@q).to_matrix().to_4x4()
         bpy.context.view_layer.update()
     rows=[]
-    for id_ in CASES+(('one-hand-support',) if prerequisites else ()):
+    thumb_ids=tuple(THUMB_CASES) if thumb_tests else ((thumb_pose,) if thumb_review else ())
+    support_ids=('one-hand-support',) if prerequisites and not thumb_tests else ()
+    for id_ in CASES+thumb_ids+support_ids:
         rig.animation_data_clear()
         for bone in rig.pose.bones:bone.matrix_basis=neutral[bone.name]
         bpy.context.view_layer.update()
         if id_=='wrist-only-control':twist('wrist.L',angle,forearm)
-        elif id_ in ('forearm-rotation','wrist-flexion','one-hand-support'):
+        elif id_ in ('forearm-rotation','wrist-flexion','one-hand-support') or id_ in THUMB_CASES:
             twist('lowerarm01.L',angle*split);twist('lowerarm02.L',angle*(1-split))
         if id_=='wrist-flexion':
             long,normal,across=frame();wrist=rig.pose.bones['wrist.L']
             q=Quaternion(across,math.radians(20))@wrist.matrix.to_quaternion()
             wrist.matrix=Matrix.Translation(wrist.head)@q.to_matrix().to_4x4();bpy.context.view_layer.update()
+        articulation=THUMB_CASES.get(id_,THUMB_CASES.get(thumb_pose) if id_=='one-hand-support' else None)
+        if articulation:
+            require_reviewed_poses(rows,prerequisites)
+            long,normal,across=frame()
+            direction=(rig.pose.bones['finger1-2.L'].head-rig.pose.bones['finger1-1.L'].head).normalized()
+            axis=direction.cross(normal).normalized()
+            twist('finger1-1.L',math.radians(articulation['degrees']),axis)
         placement=None
         if id_=='one-hand-support':
             require_reviewed_poses(rows,prerequisites)
+            if thumb_review:require_reviewed_poses(rows,thumb_review,(thumb_pose,))
             long,normal,across=frame()
             evaluated=body.evaluated_get(bpy.context.evaluated_depsgraph_get());mesh=evaluated.to_mesh()
             if len(mesh.vertices)!=len(body.data.vertices):raise ValueError('Unexpected topology change')
@@ -193,7 +211,10 @@ def export_run(run,support_from=None):
             control=id_=='wrist-only-control'))
         if placement:
             rows[-1].update(name='One-hand shaft support (diagnostic)',supportSurface='shaft',placement=placement,
-                notes='Horizontal dumbbell supported by one unchanged open palm. No finger closure, force simulation or goblet technique is claimed.')
+                notes='Horizontal dumbbell placement over one open palm; support requires independent technical and visual review. No finger closure, force simulation or goblet technique is claimed.')
+        if articulation:
+            rows[-1]['articulation']=articulation
+            rows[-1]['notes']='Single thumb-root rotation in its measured plane; all other local hand transforms unchanged. '+rows[-1].get('notes','No equipment; isolated articulation test, not an anatomical range claim.')
     if digest(source)!=source_hash or digest(__file__)!=script_hash:raise ValueError('Inputs changed during build')
     result=dict(schema='hand-capabilities/1',source_sha256=source_hash,script_sha256=script_hash,
                 source_sample_time_s=1/24,source_import_fps=24,
@@ -201,6 +222,8 @@ def export_run(run,support_from=None):
                 scope='Static single-hand engineering diagnostics. No bilateral grip, movement or anatomy approval.',
                 prerequisites=dict(neutral='pending',wrist='pending',one_hand_support='not generated'),bilateral_allowed=False)
     if prerequisites:result['support_prerequisites']=prerequisites;result['prerequisites']['one_hand_support']='pending validation and visual review'
+    if thumb_tests:result['prerequisites']['one_hand_support']='blocked until isolated thumb technical/visual review'
+    if thumb_review:result['thumb_prerequisites']=thumb_review
     result['tool_versions']=dict(blender=bpy.app.version_string,numpy=np.__version__)
     result['rig_degrees_of_freedom']={p.name:dict(rotation_mode=p.rotation_mode,
         locked_rotation=list(p.lock_rotation),constraints=len(p.constraints),parent=p.parent.name if p.parent else None)
@@ -214,4 +237,5 @@ def export_run(run,support_from=None):
 if __name__=='__main__':
     args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:]
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--run',required=True);parser.add_argument('--support-from')
-    options=parser.parse_args(args);export_run(options.run,options.support_from)
+    parser.add_argument('--thumb-tests',action='store_true');parser.add_argument('--thumb-support-from');parser.add_argument('--thumb-pose')
+    options=parser.parse_args(args);export_run(options.run,options.support_from,options.thumb_tests,options.thumb_support_from,options.thumb_pose)

@@ -99,6 +99,16 @@ unreviewed. `hand_capabilities_capture.mjs` verifies served bytes, browser parit
 presents recorded observations; it cannot infer approval. See [current partial
 results and cause classification](../MPFB_HAND_CAPABILITIES_REVIEW.md).
 
+The same lane now supports bounded single-thumb-root articulation. The validator
+derives its axis from base joint positions and independently predicts the entire
+skinned surface; only the declared root rotation may change. Non-thumb rigid
+transport, thumb/web deformation, sampled intermediate angles and disjoint
+thumb–palm/index crossings remain separate checks. Equipment support requires
+the selected isolated thumb's current technical/visual review and identical
+regenerated pose bytes. This does not loosen the original unchanged-hand checks
+or grant bilateral approval. See [thumb results and the remaining proximal
+contact limitation](../MPFB_THUMB_ARTICULATION_REVIEW.md).
+
 - Equipment owns dimensions, geometry, contact frames and configuration limits.
 - Movement owns source motion and timing, not which implement is compatible.
 - Variation owns pose/attachment constraints and compatible equipment setup.

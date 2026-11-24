@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
-from hand_capabilities import output_path,signed_roll,unit,LANE,CASES,digest,support_prerequisites,support_translation,require_reviewed_poses
+from hand_capabilities import output_path,signed_roll,unit,LANE,CASES,THUMB_CASES,digest,support_prerequisites,support_translation,require_reviewed_poses
 
 
 class HandCapabilityRecipeTests(unittest.TestCase):
@@ -29,6 +29,10 @@ class HandCapabilityRecipeTests(unittest.TestCase):
 
     def test_no_bilateral_or_unsupported_contact_case_is_generated(self):
         self.assertEqual(CASES,('neutral','wrist-only-control','forearm-rotation','wrist-flexion'))
+
+    def test_thumb_trials_are_bounded_single_root_changes(self):
+        self.assertEqual({c['degrees'] for c in THUMB_CASES.values()},{-30,-20,-15,15,30})
+        self.assertTrue(all(c['joint']=='finger1-1.L' and c['axis']=='thumb-plane' and c['base']=='forearm-rotation' for c in THUMB_CASES.values()))
 
     def test_support_placement_does_not_move_or_resize_hand(self):
         # Flat palm, shorter than exposed shaft: unchanged equipment rests 0.4 mm above it.
@@ -51,6 +55,16 @@ class HandCapabilityRecipeTests(unittest.TestCase):
             require_reviewed_poses(rows,prerequisites)
             rows[1]['sha256']='unreviewed-new-pose'
             with self.assertRaises(ValueError):require_reviewed_poses(rows,prerequisites)
+
+    def test_equipment_requires_the_selected_thumb_pose_bytes(self):
+        with tempfile.TemporaryDirectory() as temp,patch('hand_capabilities.LANE',Path(temp)):
+            folder=Path(temp)/'thumb';folder.mkdir();manifest=folder/'manifest.json'
+            rows=[{'id':'thumb-plane-m15','sha256':'reviewed-thumb'}]
+            manifest.write_text(json.dumps({'cases':rows}));prerequisites={'run':'thumb','manifest_sha256':digest(manifest)}
+            require_reviewed_poses(rows,prerequisites,('thumb-plane-m15',))
+            with self.assertRaises(ValueError):require_reviewed_poses([],prerequisites,('thumb-plane-m15',))
+            rows[0]['sha256']='changed-thumb'
+            with self.assertRaises(ValueError):require_reviewed_poses(rows,prerequisites,('thumb-plane-m15',))
 
     def test_support_requires_current_technical_visual_and_browser_evidence(self):
         with tempfile.TemporaryDirectory() as temp,patch('hand_capabilities.LANE',Path(temp)):
