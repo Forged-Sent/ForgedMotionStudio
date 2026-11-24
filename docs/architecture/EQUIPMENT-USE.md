@@ -142,6 +142,21 @@ preserves independent pose, contact and approval stages. The fourteen-increment
 candidate passes existing technical gates but remains visually PARTIAL with
 unchanged palm/shaft gap; see [combined support review](../MPFB_COMBINED_SUPPORT_REVIEW.md).
 
+The separate static contact-alignment diagnostic reads that preserved exported
+fixture. A alters only rigid equipment placement; B alters one existing held
+arm-joint quaternion while preserving finger/thumb local transforms and all
+mesh/weight/bind data. Exact triangle witnesses distinguish the nearest complete
+implement from the intended shaft surface. A shared contact frame, whole-body
+crossings, changed-joint deformation, native Blender correspondence and browser
+overlays remain independent evidence. Viewer overlays are optional and disposed
+with their owning case; ordinary captures retain their previous behavior.
+
+Neither proximity nor the original scoped palm check constitutes full-grip
+acceptance. All five new candidates were rejected; no coupled refinement or
+exercise recipe is promoted. The next gate is an exact matched shaft-contact
+reference, not a new rig or corrective inferred from these bounded failures.
+See [contact alignment evidence and limits](../MPFB_CONTACT_ALIGNMENT_REVIEW.md).
+
 - Equipment owns dimensions, geometry, contact frames and configuration limits.
 - Movement owns source motion and timing, not which implement is compatible.
 - Variation owns pose/attachment constraints and compatible equipment setup.

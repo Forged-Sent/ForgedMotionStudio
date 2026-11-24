@@ -6,6 +6,7 @@ import {spawn} from 'node:child_process';
 import path from 'node:path';
 const args=process.argv.slice(2),value=flag=>{const i=args.indexOf(flag);return i<0?null:args[i+1];};
 const run=value('--run'),label=value('--capture-label'),slug=/^[a-z0-9][a-z0-9_-]{0,70}$/;
+const contactViews=args.includes('--contact-views');
 if(!run||!slug.test(run)||label&&!slug.test(label))throw Error('Use --run strict-slug [--capture-label new-slug]');
 const root=`outputs/hand-capabilities/${run}`,manifestPath=root+'/manifest.json';
 const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
@@ -13,6 +14,7 @@ if(!Array.isArray(manifest.cases)||!manifest.cases.length)throw Error('No cases'
 const out=root+'/capture'+(label?'/'+label:'');
 const hash=async file=>createHash('sha256').update(await readFile(file)).digest('hex');
 const sourceFiles=['studio/hand-capabilities.html','studio/hand_capabilities_capture.mjs'];
+if(contactViews)sourceFiles.push('studio/hand_contact_capture.mjs');
 const inputs=[manifestPath,...sourceFiles],absoluteRoot=await realpath(root);
 const optionalFiles=['validation.json','visual-review.json'].map(name=>root+'/'+name),optionalPresence={};
 for(const file of optionalFiles){try{await readFile(file);inputs.push(file);optionalPresence[file]=true;}catch(error){if(error.code!=='ENOENT')throw error;optionalPresence[file]=false;}}
@@ -25,6 +27,7 @@ const initial=Object.fromEntries(await Promise.all(inputs.map(async file=>[file,
 for(const item of manifest.cases)if(item.sha256&&item.sha256!==initial[root+'/'+item.glb])throw Error('Manifest GLB hash mismatch: '+item.id);
 if(label)await mkdir(root+'/capture',{recursive:true});await mkdir(out); // intentional EEXIST refusal
 const report={schema:'hand-capabilities-browser/1',status:'FAIL',scope:'Static rendering, camera consistency, file integrity and exported node parity only; no clinical, anatomical or exercise approval',run,errors:[],file_sha256:initial,optional_presence:optionalPresence,served_sha256:{},cases:[],resource_cycles:[],screenshots:[]};
+if(contactViews){report.profile='contact-views/1';report.overlay_cycles=[];const cameraFields=['focus','handFrame','contextFocus','contextDistance','fingerFocus','wristFocus','contactDistance'];const reference=manifest.cases[0];for(const item of manifest.cases){if(!item.contactDiagnostics?.length)throw Error('Contact profile requires actual contact diagnostics for every case');for(const key of cameraFields)if(JSON.stringify(item[key])!==JSON.stringify(reference[key]))throw Error('Contact camera reference changed across cases: '+key);}}
 const server=spawn('python',['-m','http.server','0','--bind','127.0.0.1'],{env:{...process.env,PYTHONUNBUFFERED:'1'},stdio:['ignore','pipe','pipe'],windowsHide:true});let browser;
 try{
  const port=await new Promise((resolve,reject)=>{server.stdout.on('data',d=>{const match=d.toString().match(/port (\d+)/);if(match)resolve(match[1]);});server.on('error',reject);server.on('exit',code=>reject(Error('Server exit '+code)));});
@@ -48,8 +51,9 @@ try{
  }
  for(let cycle=0;cycle<2;cycle++){for(const item of manifest.cases){await page.evaluate(id=>window.handCapabilities.select(id),item.id);const resources=await page.evaluate(()=>window.handCapabilities.resources());if(resources.assetCount!==1||resources.activeMixers>1)throw Error('Asset/mixer ownership bound exceeded');report.resource_cycles.push({cycle,id:item.id,...resources});if(cycle===1)await screenshot(item.id+'-viewer','body');}}
  for(const item of manifest.cases){const rows=report.resource_cycles.filter(r=>r.id===item.id),before=rows[0],after=rows.at(-1);if(after.geometries>before.geometries||after.textures>before.textures||after.programs>before.programs)throw Error('Case resource counts grew: '+item.id);}
+ if(contactViews){for(let cycle=0;cycle<2;cycle++)for(const item of manifest.cases){await page.evaluate(id=>window.handCapabilities.select(id),item.id);if((await page.evaluate(()=>window.handCapabilities.diagnosticSnapshot())).visible)throw Error('Overlay enabled by default');const before=await page.evaluate(()=>window.handCapabilities.resources());await page.locator('#contact-toggle').click();const on=await page.evaluate(()=>window.handCapabilities.resources()),snapshot=await page.evaluate(()=>window.handCapabilities.diagnosticSnapshot());if(!snapshot.visible||snapshot.objects!==3||on.geometries!==before.geometries+3)throw Error('Unexpected overlay resource ownership');await page.locator('#contact-toggle').click();const off=await page.evaluate(()=>window.handCapabilities.resources());if(off.geometries!==before.geometries||(await page.evaluate(()=>window.handCapabilities.diagnosticSnapshot())).visible)throw Error('Overlay resources survived toggle');report.overlay_cycles.push({cycle,id:item.id,before,on,off});}}
  await page.goto(url+'&capture');await ready();
- const views=['palm','dorsal','side','three','context'];
+ const views=contactViews?['front','side','three','palm','fingers','wrist']:['palm','dorsal','side','three','context'];
  for(const item of manifest.cases){
   await page.evaluate(id=>window.handCapabilities.select(id),item.id);const nodes=await page.evaluate(()=>window.handCapabilities.nodeSnapshot());
   if(!nodes.length||nodes.some(node=>node.position.length!==3||node.matrixWorld.length!==16||[...node.position,...node.matrixWorld].some(v=>!Number.isFinite(v))))throw Error('Invalid exported node matrices: '+item.id);
@@ -60,12 +64,14 @@ try{
   for(const pixels of [960,320]){
    await page.evaluate(pixels=>{const wrap=document.querySelector('#canvas-wrap');wrap.style.width=pixels+'px';wrap.style.height=pixels+'px';window.dispatchEvent(new Event('resize'));},pixels);
    for(const view of views){await page.evaluate(view=>window.handCapabilities.view(view),view);const state=await page.evaluate(()=>window.handCapabilities.state()),geometry=await page.evaluate(()=>window.handCapabilities.renderCheck());if(geometry.width!==pixels||geometry.height!==pixels||geometry.foregroundFraction<.005||!geometry.drawCalls||!geometry.triangles||!geometry.vertices)throw Error('Empty or wrong-sized render: '+item.id+'/'+view);const image=await screenshot(item.id+'-'+view+'-'+pixels);record.views.push({view,pixels,state,geometry,...image});}
+   if(contactViews){const snapshot=await page.evaluate(()=>window.handCapabilities.diagnostics(true));if(snapshot.rows.length!==item.contactDiagnostics.length)throw Error('Missing actual contact rows');for(let i=0;i<snapshot.rows.length;i++){const row=snapshot.rows[i],expected=item.contactDiagnostics[i];if(row.region!==expected.region||row.gapMm!==expected.gapMm)throw Error('Contact metadata differs');for(const key of ['handPoint','equipmentPoint'])if(JSON.stringify(row[key])!==JSON.stringify(expected[key]))throw Error('Contact point changed');for(const [start,end] of [['handPoint','handNormalEnd'],['equipmentPoint','equipmentNormalEnd']])if(Math.abs(Math.hypot(...row[end].map((v,j)=>v-row[start][j]))-.01)>1e-8)throw Error('Normal display length differs');}const expectedSegments=item.contactDiagnostics.flatMap(row=>[...row.handPoint,...row.equipmentPoint]);for(const segment of snapshot.segments.slice(0,2))if(segment.positions.length!==expectedSegments.length||segment.positions.some((v,i)=>Math.abs(v-expectedSegments[i])>1e-6))throw Error('Rendered diagnostic endpoint differs from actual surface point');record.diagnostics??=[];for(const view of views){await page.evaluate(view=>window.handCapabilities.view(view),view);const state=await page.evaluate(()=>window.handCapabilities.state()),image=await screenshot(item.id+'-'+view+'-diagnostic-'+pixels);record.diagnostics.push({view,pixels,state,snapshot,...image});}await page.evaluate(()=>window.handCapabilities.diagnostics(false));}
   }
   report.cases.push(record);
  }
  // All hand-relative cameras retain common distance and focal length, independent of case rotation.
  const distance=Number(manifest.cameraDistance??.65);
- for(const record of report.cases)for(const view of record.views.filter(v=>v.view!=='context')){const actual=Math.hypot(...view.state.camera.map((v,i)=>v-view.state.target[i]));if(Math.abs(actual-distance)>1e-8||view.state.fov!==35)throw Error('Inconsistent hand camera distance/FOV');}
+ for(const record of report.cases)for(const view of record.views.filter(v=>!['context','front','fingers','wrist'].includes(v.view))){const actual=Math.hypot(...view.state.camera.map((v,i)=>v-view.state.target[i]));if(Math.abs(actual-distance)>1e-8||view.state.fov!==35)throw Error('Inconsistent hand camera distance/FOV');}
+ if(contactViews){const reference=report.cases[0];for(const record of report.cases)for(const view of record.views){const original=reference.views.find(v=>v.view===view.view&&v.pixels===view.pixels);for(const key of ['camera','target','up','fov'])if(JSON.stringify(view.state[key])!==JSON.stringify(original.state[key]))throw Error('Unmatched contact camera: '+record.id+'/'+view.view);}await page.evaluate(()=>window.handCapabilities.diagnostics(true));report.overlay_before_disposal=await page.evaluate(()=>window.handCapabilities.diagnosticSnapshot());}
  await page.evaluate(()=>window.handCapabilities.dispose());report.disposed=await page.evaluate(()=>window.handCapabilities.resources());if(report.disposed.assetCount||report.disposed.activeMixers||report.disposed.geometries||report.disposed.textures||report.disposed.programs)throw Error('Resources survived disposal');
  // Read-only routing proves missing/stale evidence cannot promote any review.
  report.sidecar_negative_checks=[];
@@ -79,6 +85,7 @@ try{
   if(state.error||!state.statuses['Engineering visual'].startsWith('Unreviewed')||!visual&&!state.statuses.Technical.startsWith('Unreviewed'))throw Error('Stale/missing review promoted: '+scenario);
   report.sidecar_negative_checks.push({scenario,...state});await negative.close();
  }
+ if(contactViews){report.contact_negative_checks=[];for(const scenario of ['invalid-point','zero-normal','duplicate-region']){const negative=await browser.newPage();await negative.route('**/manifest.json',async route=>{const content=JSON.parse(JSON.stringify(manifest)),rows=content.cases[0].contactDiagnostics;if(scenario==='invalid-point')rows[0].handPoint[0]=null;else if(scenario==='zero-normal')rows[0].handNormal=[0,0,0];else rows.push({...rows[0]});await route.fulfill({contentType:'application/json',body:JSON.stringify(content)});});await negative.goto(url);await negative.waitForFunction(()=>window.handCapabilities?.ready||window.handCapabilities?.error);const result=await negative.evaluate(()=>({ready:window.handCapabilities.ready,error:window.handCapabilities.error,resources:window.handCapabilities.resources()}));if(result.ready||!result.error||result.resources.assetCount||result.resources.overlayObjects)throw Error('Invalid contact geometry accepted: '+scenario);report.contact_negative_checks.push({scenario,...result});await negative.close();}}
  await Promise.all(reads);for(const [file,digest] of Object.entries(initial))if(await hash(file)!==digest)throw Error('Input changed during capture: '+file);
  for(const [file,present] of Object.entries(optionalPresence))if(!present){try{await readFile(file);throw Error('Optional sidecar appeared during capture: '+file);}catch(error){if(error.code!=='ENOENT')throw error;}}
  if(report.errors.length)throw Error(report.errors.join('\n'));report.status='PASS';report.browser=browser.version();
