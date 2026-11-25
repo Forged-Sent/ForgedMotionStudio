@@ -26,6 +26,7 @@ Useful historical evidence:
 - [Combined one-hand support and actual equipment contact](../MPFB_COMBINED_SUPPORT_REVIEW.md)
 - [Bounded one-hand contact alignment and rejected equipment/arm fits](../MPFB_CONTACT_ALIGNMENT_REVIEW.md)
 - [Bare-hand opening/closing diagnostic and local deformation witnesses](../MPFB_HAND_CYCLE_REVIEW.md)
+- [Controlled hand deformation derivatives, corrected PIP and failed full-hand transfer](../HAND_DEFORMATION_REVIEW.md)
 - [Open-source hand research and executed comparison](../HAND_INTERACTION_RESEARCH.md), [rights ledger](../HAND_INTERACTION_LICENSES.md) and [offline architecture proposal](../architecture/HAND-INTERACTION.md)
 - [Internal visual exercise reference library](../../reference-library/INDEX.md): partial source evidence, equipment/grip catalog and continuation queue; not executable motion or human approval.
 - [Exact reference lookup and goblet comparison](../../reference-library/packets/README.md): three separate packets, verified local media and explicit view/phase mismatches. [Integration evidence](../REFERENCE_INTEGRATION_REVIEW.md).

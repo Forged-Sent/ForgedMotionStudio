@@ -89,7 +89,17 @@ Acceptance stays layered:
 5. Separate agent visual assessment, named human anatomy and movement approval.
 
 The modest curl passes its scoped checks. Larger closure and the Handhold MPFB
-endpoint fail. Next isolate axis/pivot versus LBS transition behavior. Any
-derivative mesh/weight change needs a separately scoped decision under current
-preservation requirements. Bilateral remains blocked; no exercise baseline is
-replaced. Heatsy deformation remains an independent milestone.
+endpoint fail. The user subsequently authorized isolated derivative rig, weight,
+topology and skinning changes. The [controlled laboratory](../HAND_DEFORMATION_REVIEW.md)
+implements those changes without replacing originals: centred pivot plus wider
+weights and DQS passes a middle-PIP cycle, while full-hand transfer fails.
+
+The lab exports pose-dependent corrections as standard glTF morph targets before
+LBS. A separate decoder evaluates animated morph weights before existing skin
+matrices; native Blender and browser measurements check the actual export.
+The 33-target bake is a diagnostic path-specific representation, not a universal
+corrective rig or efficient release format. Source weights/rig derivatives,
+deformation method, animation bake and acceptance remain separate. Future
+Handhold poses require fresh deformation and contact validation, not reuse of a
+closed-pose correction weight by assumption. No topology or baseline replacement
+was adopted. Bilateral stays blocked; Heatsy remains independent.

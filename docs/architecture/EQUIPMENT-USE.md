@@ -168,6 +168,13 @@ not retroactively broaden the old scoped support PASS. The proposed reusable
 [hand interaction boundary](HAND-INTERACTION.md) remains independent of movement,
 equipment geometry and guidance. Bilateral work remains blocked.
 
+The subsequent [deformation laboratory](../HAND_DEFORMATION_REVIEW.md) creates
+authorized, separately named MPFB pivot/weight/skinning derivatives. A corrected
+PIP exports through standard animated morph targets and retains 10 µm parity;
+full-hand acceptance still fails. It does not change equipment geometry, the
+goblet proof, Handhold attachment ownership or contact tolerances. New equipment
+fitting is deferred until complete-hand prerequisites pass.
+
 - Equipment owns dimensions, geometry, contact frames and configuration limits.
 - Movement owns source motion and timing, not which implement is compatible.
 - Variation owns pose/attachment constraints and compatible equipment setup.
