@@ -153,9 +153,20 @@ with their owning case; ordinary captures retain their previous behavior.
 
 Neither proximity nor the original scoped palm check constitutes full-grip
 acceptance. All five new candidates were rejected; no coupled refinement or
-exercise recipe is promoted. The next gate is an exact matched shaft-contact
-reference, not a new rig or corrective inferred from these bounded failures.
+exercise recipe is promoted. The report records its matched-reference gate;
+subsequent authorized experiments are documented below.
 See [contact alignment evidence and limits](../MPFB_CONTACT_ALIGNMENT_REVIEW.md).
+
+The [bare-hand cycle](../MPFB_HAND_CYCLE_REVIEW.md) adds deterministic quaternion
+tracks and independent sampled deformation checks. Modest curl passes; larger
+closure fails before equipment contact. The [open-source hand investigation](../HAND_INTERACTION_RESEARCH.md)
+adds a pinned offline Handhold adapter and comparison viewer. It reuses existing
+equipment without rebuilding animations, preserves asset payloads and rejects
+the resulting MPFB endpoint despite improved reach. Full shaft-grasp coverage
+requires all declared digit regions, not just the nearest palm point. This does
+not retroactively broaden the old scoped support PASS. The proposed reusable
+[hand interaction boundary](HAND-INTERACTION.md) remains independent of movement,
+equipment geometry and guidance. Bilateral work remains blocked.
 
 - Equipment owns dimensions, geometry, contact frames and configuration limits.
 - Movement owns source motion and timing, not which implement is compatible.

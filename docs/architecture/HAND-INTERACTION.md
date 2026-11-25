@@ -1,0 +1,95 @@
+# Hand interaction: offline experiment boundary
+
+**2026-11-24 — Proposed direction with a small implemented research adapter.**
+No general Hand Interaction Engine or approved grasp library exists yet.
+[Research](../HAND_INTERACTION_RESEARCH.md) and
+[rights](../HAND_INTERACTION_LICENSES.md) govern this proposal.
+
+## Implemented seam
+
+`handhold_probe.mjs` pins reviewed external source in ignored research work.
+`handhold_probe.ts` supplies existing geometry, detects the rig and records
+twelve non-thumb finger rotations with fixed wrist, thumb and equipment.
+`hand_research_build.py` checks hashes/allowlists/unit quaternions and appends
+pose channels to the unchanged original GLB payload. It runs existing geometry
+gates and adds full-grasp region coverage. Blender/browser checks use the export,
+not the upstream solver score. The endpoint is explicitly rejected.
+
+The procedural comparison demonstrates object-dependent endpoints, not accepted
+human skin or contact-preserving motion. `hand-research.html` reuses the MPFB
+viewer and loads control geometry lazily. It supports synchronized cycle review
+and endpoint overlays; unsupported controls are disclosed.
+
+## Proposed components
+
+| Component | Owns | Must not assume |
+| --- | --- | --- |
+| Rig adapter | Units, handedness, rest frames, bones, calibrated axes/limits, skin references and named pad regions | Detected hierarchy proves correct anatomy or weights |
+| Equipment | Existing mesh, dimensions, contact frames, configuration and movable parts | Equipment substitution preserves technique |
+| Grasp definition | Shape family, required contacts, thumb role and permitted DOFs | Forearm rotation is a new finger topology |
+| Placement request | Wrist/palm frame, forearm orientation, reach and exercise intent | Resizing equipment or relocating hands can hide defects |
+| Offline solver adapter | Per-digit object-aware endpoints and later constrained trajectories | Proxy/force scores certify exact skin or anatomy |
+| Export/validation | Existing GLB/Blender pipeline, contact/deformation/continuity/parity/provenance | Numerical PASS grants human/movement approval |
+| Runtime/guidance | Playback, camera, overlays and reviewed metadata | Baked animation needs runtime physics or ML |
+
+Start at these existing seams, not a new framework. Pose changes do not regenerate
+equipment. Machine travel, two-hand coordination and skin correction are separate
+future capabilities. MyoSim source-frame limits require calibration before MPFB
+use; they must not be copied blindly into Euler channels.
+
+## Grasp vocabulary
+
+The [GRASP taxonomy](https://www.eng.yale.edu/grablab/research_taxonomy.html)
+describes 33 stable static one-hand grasps using opposition, virtual fingers,
+power/intermediate/precision and thumb position. It supplies vocabulary, not
+exercise recipes or bilateral approval. See the
+[paper](https://www.eng.yale.edu/grablab/pubs/Feix_THMS2016.pdf). These are proposed
+definitions, not implemented presets or instruction:
+
+| Requested family | Hand configuration | Independent placement/context |
+| --- | --- | --- |
+| Cylindrical power | Enclosing flexion and opposing thumb | Shaft diameter/shape and required pads |
+| Pronated | Selected power/hook configuration | Forearm pronation and equipment orientation |
+| Supinated | Selected power configuration | Forearm supination and equipment orientation |
+| Neutral | Selected power configuration | Forearm/wrist alignment, not a new finger grasp |
+| Hook-shaped | Interphalangeal flexion, task-dependent MCP/thumb | Carry/hang target and load direction |
+| Olympic hook | Thumb captured beneath selected fingers | Distinct contact ordering; not ordinary hook |
+| Spherical | Distributed enclosing fingers/thumb | Sphere radius and palm offset |
+| Cupped support | Flexion/spread forms supporting surface | Intended head underside/support surface |
+| Open palm support | Extended/relaxed digits, broad support | Nonprehensile contact normal; not forced into stable-grasp taxonomy |
+| Precision pinch | Thumb opposed to selected pads | Small target and pad contacts |
+| Lateral pinch | Thumb opposed toward index side | Plate thickness/edge and contact side |
+| Bilateral horn | Two validated hand configurations | Distinct horn frames and coupled equipment pose |
+| Bilateral support | Two validated support configurations | Shared surface, arm clearance and equipment relationship |
+
+Hand size is an adapter measurement; object dimensions are equipment metadata.
+Neither authorizes scaling a protected mesh or widening a shaft to mask gaps.
+
+## Lifecycle and acceptance
+
+Future lifecycle: relaxed → approach → wrist/palm alignment → preshape → initial
+contact → independent digit closure → thumb opposition → hold → adjustment →
+release → relaxed. A normalized closure control may index a validated
+object-specific trajectory; it must not blend all digits toward an arbitrary
+fist. Digits can stop/slide at different times. Exact skin, self-collision and
+anatomical constraints must check intermediate states. Fixed-thumb preservation
+here precludes claiming that lifecycle. No approach/release solver exists here.
+
+Acceptance stays layered:
+
+1. Preserved assets, valid transforms and unchanged engineering tolerances.
+2. Declared contact coverage: the full shaft test requires palm, thumb and all
+   four digit regions below the existing 5 mm gap limit; missing/nonfinite or
+   negative gaps fail. Palm-only support retains its narrower meaning. Named
+   finger-pad segmentation is still needed.
+3. Exact-artifact penetration/crossing, edge/area deformation, joint compliance,
+   self-intersection scope and continuity. Static proxy scores do not prove hold
+   stability or full anatomical correctness.
+4. Native Blender/Three.js correspondence within the existing 10 µm gate.
+5. Separate agent visual assessment, named human anatomy and movement approval.
+
+The modest curl passes its scoped checks. Larger closure and the Handhold MPFB
+endpoint fail. Next isolate axis/pivot versus LBS transition behavior. Any
+derivative mesh/weight change needs a separately scoped decision under current
+preservation requirements. Bilateral remains blocked; no exercise baseline is
+replaced. Heatsy deformation remains an independent milestone.
