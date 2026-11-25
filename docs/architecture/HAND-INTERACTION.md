@@ -134,3 +134,14 @@ export matches Blender/Three within 10 µm. Preserve that distinction in status 
 Resolve the exact reference's compression and contour before increasing fitting
 complexity; do not use another solver to conceal deformation. Bilateral remains
 blocked and equipment geometry/variation ownership is unchanged.
+
+The [exact-reference contour continuation](../HAND_REFERENCE_CONTOURS_REVIEW.md)
+adds optional asymmetric proximal/distal transition widths to calibration. Defaults
+reproduce the previous reference. A separately selected derivative widens distal
+PIP/proximal DIP support, preserving the proximal PIP/palm boundary. The exact
+hybrid target clip now passes its sampled deformation/collision gates, while
+isolated MCP/web poses and natural contour remain incomplete. Its development
+viewer requires hashed reference-weight sidecars: skeleton GLBs alone do not
+encode DQS or the corrected surface. No corrective-library refit or production
+runtime replacement follows from this result. Live poses cannot inherit a clip's
+PASS status; human approval and Handhold/bilateral gates remain separate.

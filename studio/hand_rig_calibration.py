@@ -11,7 +11,10 @@ from hand_deformation_lab import ROOT,fixture,worlds,dqs,posed_vertices,masks,pr
 from hand_lab_validate import self_crossings
 
 
-def calibrate(case,centre=True,redistribute=True,width_scale=1.8,mixed=True,capacity=4):
+def calibrate(case,centre=True,redistribute=True,width_scale=1.8,mixed=True,capacity=4,distal_width_scale=None):
+    scales=np.broadcast_to(np.asarray(width_scale,dtype=float),(3,))
+    distal=scales if distal_width_scale is None else np.broadcast_to(np.asarray(distal_width_scale,dtype=float),(3,))
+    if not np.isfinite([scales,distal]).all() or np.any(scales<=0) or np.any(distal<=0):raise ValueError('Invalid transition widths')
     data=copy.deepcopy(case['data']);a=data['attributes'];source_bind=np.linalg.inv(data['ibm']);bind=source_bind.copy()
     if capacity not in (4,8):raise ValueError('Unsupported reference influence capacity')
     if capacity==8:
@@ -21,23 +24,31 @@ def calibrate(case,centre=True,redistribute=True,width_scale=1.8,mixed=True,capa
         chain=[f'metacarpal{digit-1}.L']+[f'finger{digit}-{s}.L' for s in (1,2,3)]
         ids=[names.index(n) for n in chain];j=a['JOINTS_0'];w=a['WEIGHTS_0']
         mass=np.sum(w*np.isin(j,ids),axis=1);eligible=mass>.99999
-        widths=[]
+        widths=[];distal_widths=[]
         for segment in (1,2,3):
             idx=ids[segment];p=source_bind[idx,:3,3];rotation=source_bind[idx,:3,:3]
             local=(a['POSITION']-p)@rotation
             section=local[(mass>.5)&(abs(local[:,1])<.002)]
             if len(section)<8:raise ValueError('Insufficient cross-section: '+chain[segment])
             offset=(section.min(axis=0)+section.max(axis=0))/2;offset[1]=0
-            width=float(np.ptp(section[:,2])*width_scale);widths.append(width)
+            # Preserve the scalar route's original NumPy dtype promotion.
+            proximal_scale=width_scale if np.isscalar(width_scale) else scales[segment-1]
+            distal_scale=proximal_scale if distal_width_scale is None else (distal_width_scale if np.isscalar(distal_width_scale) else distal[segment-1])
+            width=float(np.ptp(section[:,2])*proximal_scale);widths.append(width)
+            distal_widths.append(float(np.ptp(section[:,2])*distal_scale))
             if centre:bind[idx,:3,3]+=rotation@offset
             details.append(dict(joint=chain[segment],section_vertices=len(section),offset_local_m=offset.tolist() if centre else [0,0,0],width_m=width))
+            if distal_width_scale is not None:details[-1]['distal_width_m']=distal_widths[-1]
         if redistribute:
             # Cumulative distal fractions yield a partition of unity, including
             # mixed PIP/DIP vertices, rather than sequential pairwise overwrites.
             fractions=[]
             for segment in (1,2,3):
                 idx=ids[segment];y=(a['POSITION']-bind[idx,:3,3])@bind[idx,:3,1]
-                fractions.append(np.clip(.5+y/widths[segment-1],0,1))
+                # Independent proximal/distal half-supports, identical to the
+                # original linear profile when both scales are equal.
+                width=widths[segment-1] if distal_width_scale is None else np.where(y<0,widths[segment-1],distal_widths[segment-1])
+                fractions.append(np.clip(.5+y/width,0,1))
             f1=fractions[0];f2=np.minimum(f1,fractions[1]);f3=np.minimum(f2,fractions[2])
             new=np.column_stack((1-f1,f1-f2,f2-f3,f3))
             changed=0;skipped=[]

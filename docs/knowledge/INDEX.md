@@ -28,6 +28,7 @@ Useful historical evidence:
 - [Bare-hand opening/closing diagnostic and local deformation witnesses](../MPFB_HAND_CYCLE_REVIEW.md)
 - [Controlled hand deformation derivatives, corrected PIP and failed full-hand transfer](../HAND_DEFORMATION_REVIEW.md)
 - [Reusable fixed corrective library, held-out poses and remaining full-fist failure](../HAND_REUSABLE_REVIEW.md); [bounded methods and licensing research](../HAND_REUSABLE_METHODS.md)
+- [Exact-reference PIP/DIP correction, preserved PIP and remaining MCP/web limit](../HAND_REFERENCE_CONTOURS_REVIEW.md)
 - [Open-source hand research and executed comparison](../HAND_INTERACTION_RESEARCH.md), [rights ledger](../HAND_INTERACTION_LICENSES.md) and [offline architecture proposal](../architecture/HAND-INTERACTION.md)
 - [Internal visual exercise reference library](../../reference-library/INDEX.md): partial source evidence, equipment/grip catalog and continuation queue; not executable motion or human approval.
 - [Exact reference lookup and goblet comparison](../../reference-library/packets/README.md): three separate packets, verified local media and explicit view/phase mismatches. [Integration evidence](../REFERENCE_INTEGRATION_REVIEW.md).
