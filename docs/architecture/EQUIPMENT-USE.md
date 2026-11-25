@@ -201,3 +201,9 @@ justify a general machine physics engine in this milestone.
 Future configuration changes must revalidate reach, grip and clearances. A
 dumbbell goblet recipe must not be reused automatically for a barbell, cable,
 machine or differently sized handle.
+
+The [reusable hand deformation experiment](../HAND_REUSABLE_REVIEW.md) is an
+independent rig/deformation component. Its frozen correction library can accept
+new joint poses, but full closure still fails. It neither rebuilds equipment nor
+approves a grip variation. Handhold-generated contact and bilateral fitting remain
+gated on natural articulation and review; the existing goblet evidence is unchanged.

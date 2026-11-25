@@ -103,3 +103,34 @@ deformation method, animation bake and acceptance remain separate. Future
 Handhold poses require fresh deformation and contact validation, not reuse of a
 closed-pose correction weight by assumption. No topology or baseline replacement
 was adopted. Bilateral stays blocked; Heatsy remains independent.
+
+## Implemented reusable deformation experiment
+
+The [reusable continuation](../HAND_REUSABLE_REVIEW.md) now replaces per-animation
+shape construction with a frozen angle-driven corrective library. This is an
+experimental implementation, not acceptance of full-hand articulation.
+
+- **Calibration** owns cross-section pivot estimates, rest/bind compensation and
+  derivative weight transitions. The authoring reference permits eight influences;
+  the standard runtime skin retains four. Neither alters protected originals.
+- **Pose generation** supplies named local joint coordinates. Current construction
+  bounds are engineering limits only. Thumb opposition, spread and Handhold pose
+  adaptation have not been validated through this new deformation layer.
+- **Deformation** maps those coordinates through fixed per-digit and MCP-coupled
+  cubic RBF/SVD bases. Position/normal deltas act before LBS. Shape construction
+  and held-out evaluation use different poses; changing timing does not refit shapes.
+- **Export** samples the frozen driver into standard glTF morph-weight channels.
+  Sparse position/normal accessors and paired positive/negative basis targets retain
+  native Blender compatibility. Standalone GLBs currently duplicate fixed data;
+  a shared multi-clip packaging contract remains future work.
+- **Development inspection** evaluates the same frozen RBF at arbitrary angles;
+  a separately labeled CPU DQS reference diagnoses approximation and source
+  deformation independently. Neither procedural evaluator is embedded in glTF.
+
+Reference approximation, export correspondence, deformation, agent appearance
+assessment and human approval are independent gates. Sparse transfer does not
+imply sparse resident memory. The full-hand candidate fails even though its
+export matches Blender/Three within 10 µm. Preserve that distinction in status UI.
+Resolve the exact reference's compression and contour before increasing fitting
+complexity; do not use another solver to conceal deformation. Bilateral remains
+blocked and equipment geometry/variation ownership is unchanged.
