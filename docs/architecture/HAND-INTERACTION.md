@@ -145,3 +145,13 @@ viewer requires hashed reference-weight sidecars: skeleton GLBs alone do not
 encode DQS or the corrected surface. No corrective-library refit or production
 runtime replacement follows from this result. Live poses cannot inherit a clip's
 PASS status; human approval and Handhold/bilateral gates remain separate.
+
+The [MCP/web investigation](../HAND_MCP_WEB_REVIEW.md) isolates pose-axis choice
+from deformation: a versioned, left-middle-MCP native-X hypothesis improves the
+web while retaining the exact PIP/DIP calibration. It remains an experimental
+pose change, pending anatomical trajectory review. No runtime default or frozen
+library changes. Static diagnostic exports bake the exact hybrid into one standard
+pre-skin morph per pose; they are portable surfaces, not reusable corrections or
+validated interpolation. The viewer labels this scope and disables time controls.
+Local frame-relative orientation, dihedral and sampled root-separation diagnostics
+supplement the existing gates without claiming full inversion/contact coverage.
