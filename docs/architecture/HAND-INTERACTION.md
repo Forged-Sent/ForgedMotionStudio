@@ -168,3 +168,14 @@ The viewer enables playback only for explicitly animated cases; video-only previ
 remains independent of the large morph payload. A narrower transition trial is
 retained for comparison but rejected for the selected path. Natural-fist visual
 approval, Handhold adaptation and bilateral work remain blocked.
+
+The [finger-specific palm continuation](../HAND_PALM_CLOSURE_REVIEW.md) reuses that
+static/cycle builder with fixed reference skin and per-digit MCP endpoints. Its
+neutral-geometry pad diagnostics retain sample/face identities, deduplicate seams
+and report distributions and opposing normals; they are not anatomical contact
+labels. Whole-surface isolation is now explicitly composed with local geometry in
+the viewer-bound validation. Four inherited runtime4 influences from left middle
+finger to right index cause the further-closure candidate to fail the unchanged
+10 µm unaffected-region gate. No weights or corrective masks are changed. Native
+parity and a local-cycle PASS cannot override that failure. Additional sampled
+collision checks concentrate near closure; continuous contact remains unproven.

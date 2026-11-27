@@ -61,12 +61,19 @@ def comparisons():
 
 
 def build(run):
-    out=run_folder(run);out.mkdir(exist_ok=False);states,frame=profiles()
+    states,frame=profiles()
+    study=dict(title='Flexion plane and fist contours',description='Geometric plane and fuller MCP closure retain the passing PIP/DIP weights. Narrower contour trial is shown separately and was not adopted. Anatomy remains unapproved.',candidate_label='Candidate for this isolated comparison',baseline_label='Control for this isolated comparison',pose_options=[['open','Neutral'],['axis','Middle MCP plane'],['closure','MCP closure only'],['contour','Contour trial — not adopted'],['pip','Preserved PIP check'],['pipdip','PIP/DIP check'],['full','Combined fist candidate']],default_pose='full',report='../docs/HAND_FLEXION_CONTOURS_REVIEW.md')
+    return build_comparison(run,states,comparisons(),study,frame)
+
+
+def build_comparison(run,states,pairs,study,frame=None):
+    """Reuse the same static exporter and viewer contract for bounded studies."""
+    out=run_folder(run);out.mkdir(exist_ok=False)
     camera=next(r for r in json.loads(SOURCE.with_name('manifest.json').read_text())['cases'] if r['id']==SOURCE.stem)
-    c,data,t,runtime=states['previous'];rest=data['attributes']['POSITION'];hand=masks(c['data'],'L')['hand'];prep=prepare_deformation(rest,data['tri'],hand)
+    c,data,t,runtime=next(iter(states.values()));rest=data['attributes']['POSITION'];hand=masks(c['data'],'L')['hand'];prep=prepare_deformation(rest,data['tri'],hand)
     ids=np.unique(np.r_[np.flatnonzero(hand),np.linspace(0,len(rest)-1,2048,dtype=int)])
     rows=[];records=[];browser={}
-    for mode,pair in comparisons().items():
+    for mode,pair in pairs.items():
         for variant,(profile,angles) in zip(('original','native'),pair):
             start=time.perf_counter();case,reference,translations,r=states[profile];ident=mode+'-'+variant;path=out/(ident+'.glb')
             info=export_pose(case,reference,translations,r,angles,path);decoded=LabClip(path);p=decoded.posed(3);m=measure_deformation(p,prep)
@@ -76,7 +83,7 @@ def build(run):
             rows.append(row);records.append(dict(id=ident,sha256=row['sha256'],minimum_edge=m['minimum'],maximum_edge=m['maximum'],technical_pass=m['passed'],seconds=time.perf_counter()-start,**info))
             browser[ident]=dict(indices=ids.tolist(),samples=[dict(time=value,positions=decoded.posed(value)[ids].tolist()) for value in (0,3,6)])
             print(ident,m['minimum'],flush=True)
-    study=dict(title='Flexion plane and fist contours',description='Geometric plane and fuller MCP closure retain the passing PIP/DIP weights. Narrower contour trial is shown separately and was not adopted. Anatomy remains unapproved.',candidate_label='Candidate for this isolated comparison',baseline_label='Control for this isolated comparison',pose_options=[['open','Neutral'],['axis','Middle MCP plane'],['closure','MCP closure only'],['contour','Contour trial — not adopted'],['pip','Preserved PIP check'],['pipdip','PIP/DIP check'],['full','Combined fist candidate']],default_pose='full',report='../docs/HAND_FLEXION_CONTOURS_REVIEW.md')
+
     manifest=dict(schema='hand-capabilities/1',cases=rows,web_study=True,diagnostic_study=study,bilateral_allowed=False,human_approval='PENDING',frame=frame)
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2));mh=sha(out/'manifest.json')
     (out/'lab-validation.json').write_text(json.dumps(dict(schema='hand-lab-validation/1',manifest_sha256=mh,cases=records,scope='Static deformation only; collision/trajectory scope is separate'),indent=2))
@@ -85,15 +92,20 @@ def build(run):
 
 
 def add_cycles(run):
+    states,_=profiles()
+    return append_cycles(run,[('original',states['previous'],closed_target(0)),('native',states['plane'],closed_target())])
+
+
+def append_cycles(run,cases):
     from hand_flexion_cycle import export_cycle
     out=run_folder(run);dest=out/'cycle-validation.json'
     if dest.exists():raise FileExistsError(dest)
     manifest=json.loads((out/'manifest.json').read_text());validation=json.loads((out/'lab-validation.json').read_text());browser=json.loads((out/'web-browser.json').read_text())
     if any(r['id'].startswith('cycle-') for r in manifest['cases']):raise ValueError('Cycles already added')
-    states,_=profiles();reports=[]
-    for variant,profile,extra in [('original','previous',0),('native','plane',15)]:
-        case,data,t,runtime=states[profile];path=out/('cycle-'+variant+'.glb');start=time.perf_counter()
-        result=export_cycle(case,data,t,runtime,closed_target(extra),path);result.update(id=path.stem,seconds=time.perf_counter()-start);reports.append(result)
+    reports=[]
+    for variant,state,target in cases:
+        case,data,t,runtime=state;path=out/('cycle-'+variant+'.glb');start=time.perf_counter()
+        result=export_cycle(case,data,t,runtime,target,path);result.update(id=path.stem,seconds=time.perf_counter()-start);reports.append(result)
         row=copy.deepcopy(next(r for r in manifest['cases'] if r['id']=='full-'+variant));row.update(id=path.stem,glb=path.name,sha256=sha(path),animation={**result['animation'],'loop':True});manifest['cases'].append(row)
         validation['cases'].append(dict(id=row['id'],sha256=row['sha256'],minimum_edge=result['minimum_edge'],maximum_edge=result['maximum_edge'],technical_pass=result['technical_pass'],scope='361 decoded cycle samples, five collision checkpoints'))
         ids=browser['cases']['full-'+variant]['indices'];clip=LabClip(path)
