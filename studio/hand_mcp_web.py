@@ -44,13 +44,14 @@ def setup():
     return case,data,translations,runtime,details
 
 
-def export_pose(case,data,translations,runtime,angles,path):
-    times=np.array([0.,6.]);tracks={}
+def skeleton_case(case,data,translations,poses,times,clip_name):
+    """Shared calibrated skeleton assembly for static or sampled diagnostics."""
+    if len(poses)!=len(times):raise ValueError('Pose/time count mismatch')
+    tracks={}
     for name in case['axes']:
         base=case['clip'].local(case['clip'].by_name[name],0)[1]
-        q=normalized(multiply(base,quat(case['axes'][name],angles.get(name,0))))
-        tracks[name]=np.array([q,q])
-    g,blob=append_tracks(case['g'],case['b'],tracks,times,path.stem);b=bytearray(blob)
+        tracks[name]=np.array([normalized(multiply(base,quat(case['axes'][name],angles.get(name,0)))) for angles in poses])
+    g,blob=append_tracks(case['g'],case['b'],tracks,times,clip_name);b=bytearray(blob)
     node=next(i for i,n in enumerate(g['nodes']) if 'skin' in n)
     mesh=g['meshes'][g['nodes'][node]['mesh']];primitive=mesh['primitives'][0]
     g['skins'][g['nodes'][node]['skin']]['inverseBindMatrices']=add(g,b,data['ibm'].transpose(0,2,1).reshape(-1,16),'MAT4')
@@ -60,6 +61,11 @@ def export_pose(case,data,translations,runtime,angles,path):
             if ch['target']==dict(node=n,path='translation'):
                 sampler=g['animations'][0]['samplers'][ch['sampler']]
                 sampler['output']=add(g,b,accessor(g,bytes(b),sampler['output'])+delta,'VEC3')
+    return g,b,node,mesh,primitive
+
+
+def export_pose(case,data,translations,runtime,angles,path):
+    times=np.array([0.,6.]);g,b,node,mesh,primitive=skeleton_case(case,data,translations,[angles,angles],times,path.stem)
     selection=masks(case['data'],'L')['nonthumb_core']
     p,n,minimum=correction(case,runtime,translations,angles,selection,reference=data)
     primitive['targets']=[dict(POSITION=sparse(g,b,p),NORMAL=sparse(g,b,n))]

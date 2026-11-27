@@ -42,6 +42,15 @@ if(manifest.web_study){
  document.querySelector('a[href*="capture-reviewed/preview"]').textContent='MCP comparison gallery';document.querySelector('a[href*="capture-reviewed/preview"]').href=base+'capture-complete/review.html';
  for(const id of ['play','back','next','speed','time'])$(id).disabled=true;
 }
+if(manifest.diagnostic_study){
+ const d=manifest.diagnostic_study;
+ $('study').selectedOptions[0].textContent=d.title;document.querySelector('h1').textContent=d.title;
+ document.querySelector('h1').nextElementSibling.textContent=d.description;
+ $('motion').replaceChildren(...d.pose_options.map(([v,n])=>new Option(n,v)));$('motion').value=d.default_pose;
+ $('variant').selectedOptions[0].textContent=d.candidate_label;
+ $('left').querySelector('h2').textContent=d.baseline_label;$('right').querySelector('h2').textContent=d.candidate_label;
+ const link=document.querySelector('a[href*=HAND_MCP_WEB_REVIEW]');if(link)link.href=d.report;
+}
 for(const id of ['left','right']){
  const host=$(id).querySelector('.surface'),renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.9;host.prepend(renderer.domElement);
  const scene=new THREE.Scene();scene.background=new THREE.Color('#121b26');scene.add(new THREE.HemisphereLight(0xe8efff,0x34302a,2));for(const [p,i] of [[[3,5,4],2.7],[[-3,2,-3],1.3]]){const l=new THREE.DirectionalLight(0xffffff,i);l.position.set(...p);scene.add(l);}
@@ -70,6 +79,7 @@ async function select(){if(api.loading)return;api.loading=true;api.error=null;li
  const v=validation?.cases?.find(x=>x.id===row.id&&x.sha256===row.sha256&&typeof x.technical_pass==='boolean'&&Number.isFinite(x.minimum_edge));const rv=referenceValidation?.cases?.find(x=>x.id===row.id&&x.glb_sha256===row.sha256&&x.reference_sha256===row.reference_sha256&&typeof x.technical_pass==='boolean'&&Number.isFinite(x.minimum_edge));s.referenceValidationText=rv?`Exact reference ${rv.technical_pass?'PASS within sampled clip scope':'FAIL'} \u00b7 minimum edge ${rv.minimum_edge.toFixed(3)}\u00d7 \u00b7 Human PENDING`:'Exact reference validation missing/stale; no acceptance claim';
  s.validationText=v?`Technical ${v.technical_pass?'PASS within measured scope':'FAIL'} · minimum edge ${v.minimum_edge.toFixed(3)}× · Human PENDING`:'Validation missing, stale or invalid; no acceptance claim';$(s.id).querySelector('.result').textContent=s.validationText;
  }api.ready=true;seek(0);cameraView(view);resize();$('status').textContent=manifest.web_study?'Static exact surface exports. No trajectory interpolation claim. Witness marker is projected through the surface; hide it for unobstructed review.':manifest.reference_study?'Exact CPU reference comparison. Skeleton GLB alone does not contain this surface; no corrective library was refitted.':manifest.reusable?'Loaded fixed corrective library. Live pose controls are development-only and unapproved; exported playback uses standard glTF channels.':'Loaded. Visual assessment remains separate from numerical tests.';
+ if(manifest.diagnostic_study){const animated=slots.every(s=>s.row.animation?.loop);for(const id of ['play','back','next','speed','time'])$(id).disabled=!animated;if(animated)$('status').textContent='Experimental portable path bake. Scrub or play the open/close cycle. Approximation, deformation and anatomical review have separate results.';}
  if(manifest.reusable){$('digit').replaceChildren(...slots[1].driver.models.filter(m=>m.digit).map(m=>new Option(['','','Index','Middle','Ring','Pinky'][m.digit],m.digit)));$('asset-size').textContent=slots.map(s=>s.row.id+': '+(s.asset.parser.json.buffers[0].byteLength/1e6).toFixed(2)+' MB binary').join(' · ');for(const id of ['mcp','pip','dip'])$(id).value=0;}
  }finally{api.loading=false;$('load').disabled=false;}
 }

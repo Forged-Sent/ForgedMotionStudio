@@ -155,3 +155,16 @@ pre-skin morph per pose; they are portable surfaces, not reusable corrections or
 validated interpolation. The viewer labels this scope and disables time controls.
 Local frame-relative orientation, dihedral and sampled root-separation diagnostics
 supplement the existing gates without claiming full inversion/contact coverage.
+
+The [flexion-plane continuation](../HAND_FLEXION_CONTOURS_REVIEW.md) tests a
+neutral-geometry middle-MCP plane and fuller coupled closure without changing the
+selected PIP/DIP reference, mesh, weights or thumb. Its geometric frame is a proxy,
+not an anatomical calibration. A shared skeleton exporter serves both static
+diagnostics and a fixed-path animation bake: 65 pre-skin correction samples,
+120 Hz standard glTF skeleton/morph tracks and independent decoded validation.
+This does not refit the frozen arbitrary-pose library or establish safe arbitrary
+joint interpolation. Isolated MCP74 still fails although the coupled cycle passes.
+The viewer enables playback only for explicitly animated cases; video-only preview
+remains independent of the large morph payload. A narrower transition trial is
+retained for comparison but rejected for the selected path. Natural-fist visual
+approval, Handhold adaptation and bilateral work remain blocked.

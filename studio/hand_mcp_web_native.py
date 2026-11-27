@@ -1,4 +1,4 @@
-"""Independent native parity for twelve static MCP-web diagnostics; previous gates unchanged."""
+"""Independent native parity for bounded static/cycle hand diagnostics."""
 import hashlib
 import argparse
 import json
@@ -73,7 +73,7 @@ def worker(directory):
         manifest_sha256=job['manifest_sha256'],inputs=job['inputs'],blender=bpy.app.version_string,tolerance_m=TOLERANCE,
         cases=records,geometry_and_joint_parity_pass=all(r['passed'] for r in records),
         rest_matrix_component_gate_pass=all(r['rest_matrix_component_gate_pass'] for r in records),
-        limitations=['Three static checkpoints per file, not an animation interpolation acceptance.',
+        limitations=['Three checkpoints for static files; five for loop files. This is sampled parity, not continuous interpolation acceptance.',
         'Symmetric vertex correspondence does not establish topology or orientation equality.',
         'Rest matrix components mix dimensionless rotations and metre translations and are reported separately.',
         'Previous native-reference-01 strict rest-matrix PARTIAL is unchanged; this report does not supersede it.',
@@ -85,7 +85,8 @@ def main():
     if DESTINATION.exists():raise FileExistsError('Refusing to overwrite native evidence')
     from hand_lab_validate import LabClip
     manifest=FOLDER/'manifest.json';document=json.loads(manifest.read_text())
-    if len(document['cases'])!=12:raise ValueError('Expected twelve static cases')
+    if not isinstance(document['cases'],list) or not 1<=len(document['cases'])<=100:raise ValueError('Expected one to100 diagnostic cases')
+    if len({row['id'] for row in document['cases']})!=len(document['cases']):raise ValueError('Duplicate diagnostic case identity')
     paths=[manifest,Path(__file__).resolve(),BLENDER]+[ROOT/p for p in ('studio/hand_lab_validate.py','studio/hand_capabilities_validate.py','studio/heatsy_gltf.py','pipeline/qa_glb.py')]
     snapshots={str(p.relative_to(ROOT)):sha(p) for p in paths};payload={};rows=[];names=None
     for number,row in enumerate(document['cases']):
@@ -95,7 +96,8 @@ def main():
         if names is None:names=case.data['names']
         if names!=case.data['names']:raise ValueError('Joint identities differ')
         samples=[];bind=f'bind{number}';payload[bind]=np.linalg.inv(case.data['ibm'])
-        for phase,t in enumerate((0.,3.,6.)):
+        checkpoints=(0.,1.5,3.,4.5,6.) if row.get('animation',{}).get('loop') is True else (0.,3.,6.)
+        for phase,t in enumerate(checkpoints):
             key=f'case{number}_phase{phase}';payload[key]=case.posed(t);world=case.clip.world(t)
             payload[key+'_joints']=np.array([np.asarray(world[i])[:3,3] for i in case.data['joints']])
             if not np.isfinite(payload[key]).all():raise ValueError('Nonfinite expectation')
@@ -116,7 +118,7 @@ if __name__=='__main__':
     parser.add_argument('--worker')
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:])
     if not re.fullmatch(r'deform-[a-z0-9]+(?:-[a-z0-9]+)*',args.run):raise ValueError('Invalid native run name')
-    if not re.fullmatch(r'web-native(?:-[a-z0-9]+)*\.json',args.report):raise ValueError('Invalid native report name')
+    if not re.fullmatch(r'(?:web|flexion)-native(?:-[a-z0-9]+)*\.json',args.report):raise ValueError('Invalid native report name')
     parent=(ROOT/'outputs/hand-capabilities').resolve()
     FOLDER=(parent/args.run).resolve()
     DESTINATION=(FOLDER/args.report).resolve()
