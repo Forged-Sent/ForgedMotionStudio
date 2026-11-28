@@ -196,3 +196,11 @@ ring metacarpal cupping preserve the PIP/DIP local rotations. The validator
 tracks pad distributions and subtracts rigid joint motion from fixed contour
 patches to expose intrinsic surface changes. Pose refinement improves seating
 but leaves the rounded contours and weak creases open for visual review.
+
+The [isolated contour test](../HAND_KNUCKLE_CREASES_REVIEW.md) adds a sparse
+position and normal morph to the pinned pad-seating clip. The source binary
+payload and prior morph coefficients are carried through. Pad, palm and
+thumb regions and their contact neighborhoods retain the measured geometry.
+The additional coefficient follows the existing closure path. This is evidence
+for one fixed clip, with human review still open and Handhold and bilateral
+work blocked.

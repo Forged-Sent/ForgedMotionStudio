@@ -34,6 +34,7 @@ Useful historical evidence:
 - [Finger-specific palm closure, fixed pad diagnostics and inherited cross-hand influence failure](../HAND_PALM_CLOSURE_REVIEW.md)
 - [Isolated four-weight correction for cross-hand influence](../HAND_CROSS_WEIGHT_REVIEW.md)
 - [Finger-pad seating with repaired skin and joint-local contour measurements](../HAND_PAD_SEATING_REVIEW.md)
+- [Isolated knuckle and crease correction on the repaired closure cycle](../HAND_KNUCKLE_CREASES_REVIEW.md)
 - [Open-source hand research and executed comparison](../HAND_INTERACTION_RESEARCH.md), [rights ledger](../HAND_INTERACTION_LICENSES.md) and [offline architecture proposal](../architecture/HAND-INTERACTION.md)
 - [Internal visual exercise reference library](../../reference-library/INDEX.md): partial source evidence, equipment/grip catalog and continuation queue; not executable motion or human approval.
 - [Exact reference lookup and goblet comparison](../../reference-library/packets/README.md): three separate packets, verified local media and explicit view/phase mismatches. [Integration evidence](../REFERENCE_INTEGRATION_REVIEW.md).
