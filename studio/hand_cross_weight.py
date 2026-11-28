@@ -46,31 +46,38 @@ def corrected_weights(data):
     return weights
 
 
-def patch_glb(source, clip, output):
-    """Change only eight float32 scalars in the pinned binary layout."""
-    node = next(n for n in clip.g['nodes'] if 'skin' in n)
-    primitive = clip.g['meshes'][node['mesh']]['primitives'][0]
-    attr = clip.g['accessors'][primitive['attributes']['WEIGHTS_0']]
-    view = clip.g['bufferViews'][attr['bufferView']]
-    count = len(clip.data['attributes']['POSITION'])
+def repair_weight_buffer(document, binary, data):
+    """Apply the same eight-scalar repair to the pinned skin payload."""
+    node = next(n for n in document['nodes'] if 'skin' in n)
+    primitive = document['meshes'][node['mesh']]['primitives'][0]
+    attr = document['accessors'][primitive['attributes']['WEIGHTS_0']]
+    view = document['bufferViews'][attr['bufferView']]
+    count = len(data['attributes']['POSITION'])
     if (attr != dict(bufferView=5, componentType=5126, count=count, type='VEC4')
             or view != dict(buffer=0, byteOffset=3406032, byteLength=count * 16, target=34962)):
         raise ValueError('Unexpected source weight buffer layout')
-    original = source.read_bytes()
-    bin_start = struct.unpack_from('<I', original, 12)[0] + 28
-    if original[bin_start:] != clip.b:
-        raise ValueError('Source binary does not match decoded payload')
-    repaired = bytearray(original)
-    rows = corrected_weights(clip.data)
+    repaired = bytearray(binary)
+    rows = corrected_weights(data)
     changes = []
     for vertex, weights in zip(VERTICES, rows):
-        offset = bin_start + view['byteOffset'] + int(vertex) * 16
+        offset = view['byteOffset'] + int(vertex) * 16
         for slot in (0, 3):
             value = float(weights[slot])
             struct.pack_into('<f', repaired, offset + slot * 4, value)
             changes.append(dict(vertex=int(vertex), slot=slot,
-                                before=float(clip.data['attributes']['WEIGHTS_0'][vertex, slot]), after=value))
+                                before=float(data['attributes']['WEIGHTS_0'][vertex, slot]), after=value))
+    return bytes(repaired), changes
+
+
+def patch_glb(source, clip, output):
+    """Change only eight float32 scalars in the pinned binary layout."""
+    original = source.read_bytes()
+    bin_start = struct.unpack_from('<I', original, 12)[0] + 28
+    if original[bin_start:] != clip.b:
+        raise ValueError('Source binary does not match decoded payload')
+    repaired, changes = repair_weight_buffer(clip.g, clip.b, clip.data)
     with output.open('xb') as stream:
+        stream.write(original[:bin_start])
         stream.write(repaired)
     return changes
 

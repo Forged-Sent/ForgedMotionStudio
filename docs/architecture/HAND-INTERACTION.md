@@ -189,3 +189,10 @@ from the old skin separately. Exact preservation of the left surface connects th
 derivative to the previous PIP/DIP and contour evidence. The pass applies to the
 tested clips. Visual and human review remain open, and the Handhold and bilateral
 gates stay in force.
+
+The [pad-seating continuation](../HAND_PAD_SEATING_REVIEW.md) reuses the repair
+when building both comparison clips. Small MCP rotation-vector adjustments and
+ring metacarpal cupping preserve the PIP/DIP local rotations. The validator
+tracks pad distributions and subtracts rigid joint motion from fixed contour
+patches to expose intrinsic surface changes. Pose refinement improves seating
+but leaves the rounded contours and weak creases open for visual review.
