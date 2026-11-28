@@ -179,3 +179,13 @@ finger to right index cause the further-closure candidate to fail the unchanged
 10 µm unaffected-region gate. No weights or corrective masks are changed. Native
 parity and a local-cycle PASS cannot override that failure. Additional sampled
 collision checks concentrate near closure; continuous contact remains unproven.
+
+The [four-weight isolation derivative](../HAND_CROSS_WEIGHT_REVIEW.md) transfers
+each of four stray left-middle weights into the same vertex's dominant right-index
+weight. It uses a pinned source, a separate output run and byte-level edits to
+`WEIGHTS_0`. Both comparison clips use the repaired skin. Validation measures
+motion against the repaired control and records the absolute four-vertex shift
+from the old skin separately. Exact preservation of the left surface connects the
+derivative to the previous PIP/DIP and contour evidence. The pass applies to the
+tested clips. Visual and human review remain open, and the Handhold and bilateral
+gates stay in force.

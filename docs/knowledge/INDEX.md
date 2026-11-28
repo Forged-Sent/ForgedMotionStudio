@@ -32,6 +32,7 @@ Useful historical evidence:
 - [MCP/web axis isolation, portable static comparisons and preserved PIP/DIP checks](../HAND_MCP_WEB_REVIEW.md)
 - [Middle-finger plane review, fuller closure and portable comparison cycles](../HAND_FLEXION_CONTOURS_REVIEW.md)
 - [Finger-specific palm closure, fixed pad diagnostics and inherited cross-hand influence failure](../HAND_PALM_CLOSURE_REVIEW.md)
+- [Isolated four-weight correction for cross-hand influence](../HAND_CROSS_WEIGHT_REVIEW.md)
 - [Open-source hand research and executed comparison](../HAND_INTERACTION_RESEARCH.md), [rights ledger](../HAND_INTERACTION_LICENSES.md) and [offline architecture proposal](../architecture/HAND-INTERACTION.md)
 - [Internal visual exercise reference library](../../reference-library/INDEX.md): partial source evidence, equipment/grip catalog and continuation queue; not executable motion or human approval.
 - [Exact reference lookup and goblet comparison](../../reference-library/packets/README.md): three separate packets, verified local media and explicit view/phase mismatches. [Integration evidence](../REFERENCE_INTEGRATION_REVIEW.md).
