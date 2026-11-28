@@ -1,6 +1,7 @@
 """Isolated position/normal corrective for the repaired MPFB closure path."""
 import argparse
 import copy
+import inspect
 import json
 import shutil
 from pathlib import Path
@@ -114,7 +115,11 @@ def shape_field(control, neutral, diagnostic, preset):
 
 
 def make_target(control, neutral, diagnostic, preset):
-    closed, delta, frozen, patches = shape_field(control, neutral, diagnostic, preset)
+    return target_from_field(control, diagnostic, *shape_field(control, neutral, diagnostic, preset))
+
+
+def target_from_field(control, diagnostic, closed, delta, frozen, patches):
+    """Convert a closed-pose displacement into a sparse additive skin-space target."""
     normals = smooth_normals(closed + delta, diagnostic.tri, diagnostic.weld)
     normal_delta = normals - smooth_normals(closed, diagnostic.tri, diagnostic.weld)
     # The PIP/DIP control files and the pinned bind pose are carried through unchanged.
@@ -278,33 +283,45 @@ def compare_motion(old, new, position, normal, frozen, diagnostic, loop):
 
 
 def package(run, preset, pilot=False):
-    source, source_rows = inputs()
+    modes = [('full', 'full-native', preset, 'Closed knuckles and creases')]
+    if pilot:
+        modes.append(('stress', 'full-native', 'stress', 'Stronger contour trial'))
+    else:
+        modes += [('pip', 'pip-native', None, 'Preserved PIP'),
+                  ('pipdip', 'pipdip-native', None, 'Preserved PIP/DIP'),
+                  ('cycle', 'cycle-native', preset, 'Open / close cycle')]
+    study = dict(title='MPFB knuckle and crease test',
+                 description='Same pose and repaired skin on both sides. A localized surface correction adds knuckle definition and joint creases. Experimental anatomy. Handhold and bilateral blocked.',
+                 baseline_label='Pad-seating baseline', candidate_label='Localized surface correction',
+                 default_pose='full' if pilot else 'cycle', report=REPORT)
+    return package_comparison(run, modes, study, inputs, make_target)
+
+
+def package_comparison(run, modes, study, load_inputs, build_target):
+    """Build and validate paired exports from a pinned contour-study source."""
+    source, source_rows = load_inputs()
+    source_manifest_sha = sha(source/'manifest.json')
     full = source_clip(source, source_rows['full-native'])
     cycle = source_clip(source, source_rows['cycle-native'])
     diagnostic = PalmDiagnostics(repaired_state()[0])
     neutral = cycle.posed(0.)
     prior_validation = json.loads((source/'lab-validation.json').read_text())
-    if prior_validation['manifest_sha256'] != SOURCE_MANIFEST:
+    if prior_validation['manifest_sha256'] != source_manifest_sha:
         raise ValueError('Stale source validation')
     evidence = {row['id']: row for row in prior_validation['cases']}
     result = run_folder(run)
     result.mkdir(exist_ok=False)
-    modes = [('full', 'full-native', preset)]
-    if pilot:
-        modes.append(('stress', 'full-native', 'stress'))
-    else:
-        modes += [('pip', 'pip-native', None), ('pipdip', 'pipdip-native', None), ('cycle', 'cycle-native', preset)]
     records, validation, browser, manifest_rows = [], [], {}, []
     ids = np.unique(np.r_[np.flatnonzero(diagnostic.regions['hand']),
                          np.linspace(0, len(neutral) - 1, 2048, dtype=int), VERTICES])
-    for mode, source_id, strength in modes:
+    for mode, source_id, strength, _ in modes:
         row = source_rows[source_id]
         report = evidence[source_id]
         if report['sha256'] != row['sha256'] or not report['technical_pass']:
             raise ValueError('Source clip lacks matching technical evidence')
         old = cycle if mode == 'cycle' else full if source_id == 'full-native' else source_clip(source, row)
         if strength:
-            position, normal, delta, frozen, patches = make_target(full, neutral, diagnostic, strength)
+            position, normal, _, frozen, patches = build_target(full, neutral, diagnostic, strength)
         for variant in ('original', 'native'):
             identity = f'{mode}-{variant}'
             path = result/(identity+'.glb')
@@ -333,13 +350,7 @@ def package(run, preset, pilot=False):
             browser[identity] = dict(indices=ids.tolist(), samples=[dict(time=t, positions=clip.posed(t)[ids].tolist()) for t in times])
             print(identity, measured['technical_pass'], flush=True)
 
-    labels = dict(full='Closed knuckles and creases', stress='Stronger contour trial', pip='Preserved PIP',
-                  pipdip='Preserved PIP/DIP', cycle='Open / close cycle')
-    study = dict(title='MPFB knuckle and crease test',
-                 description='Same pose and repaired skin on both sides. A localized surface correction adds knuckle definition and joint creases. Experimental anatomy. Handhold and bilateral blocked.',
-                 baseline_label='Pad-seating baseline', candidate_label='Localized surface correction',
-                 pose_options=[[mode, labels[mode]] for mode, _, _ in modes],
-                 default_pose='full' if pilot else 'cycle', report=REPORT)
+    study = dict(study, pose_options=[[mode, label] for mode, _, _, label in modes])
     manifest = result/'manifest.json'
     write_new(manifest, dict(schema='hand-capabilities/1', cases=manifest_rows, web_study=True,
               bilateral_allowed=False, human_approval='PENDING', diagnostic_study=study))
@@ -350,7 +361,8 @@ def package(run, preset, pilot=False):
     shutil.copytree(source/'licenses', result/'licenses')
     shutil.copy2(source/'ATTRIBUTION.md', result/'ATTRIBUTION.md')
     write_new(result/'crease-validation.json', dict(status=status, manifest_sha256=identity,
-              source_manifest_sha256=SOURCE_MANIFEST, script_sha256=sha(Path(__file__)),
+              source_manifest_sha256=source_manifest_sha, script_sha256=sha(Path(__file__)),
+              target_builder=build_target.__name__, target_builder_sha256=sha(Path(inspect.getfile(build_target))),
               scope='Sampled position, deformation, collision and contact preservation. Finite non-coplanar intersection screen. Human review pending.', cases=records))
     return status
 

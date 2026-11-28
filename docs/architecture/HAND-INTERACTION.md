@@ -204,3 +204,10 @@ thumb regions and their contact neighborhoods retain the measured geometry.
 The additional coefficient follows the existing closure path. This is evidence
 for one fixed clip, with human review still open and Handhold and bilateral
 work blocked.
+
+The [second contour comparison](../HAND_CONTOUR_REFINEMENT_REVIEW.md) uses the
+first passing morph as the control. A residual reshapes the dorsal PIP crown
+and its shoulders and adds a curved palmar fold. Both passes preserve the
+existing pose, corrected weights and contact neighborhoods. The report records
+the incremental and cumulative surface displacement to make the two layers
+reviewable. Human review remains open.
