@@ -11,6 +11,22 @@ are 2.56–2.76 mm. [Clearance measurements](../outputs/hand-reliability/closed-
 Human approval is pending. Handhold, equipment-grasp
 promotion and bilateral fitting stay blocked.
 
+## 8:00 a.m. Arizona handoff
+
+All three playback tests ran through the cutoff. The shaft comparison passed
+203 rounds. The rounded-knuckle comparison passed 125 shorter loop-boundary
+rounds and another 122 complete closing and opening cycles at 1×, 0.5× and
+0.25×. The full-loop rate error stayed below 0.12%. Maximum sampled browser
+position error across all three runs was 0.117 µm. Renderer counts stayed at
+one geometry, two textures and one program per slot. [Completed playback summary](../outputs/hand-reliability/overnight-soak-summary.json).
+
+The preferred visual comparison is the rounded-knuckle cycle. Its smoother
+outline is easiest to see in close-up. The protected thumb and remaining palm
+gaps still limit the full-fist appearance. The next anatomical question is
+whether independent thumb opposition and palm contact can improve the closure
+in a separate derivative while retaining the validated controls. Human review
+is pending. All branches and artifacts remain local.
+
 ## Review locally
 
 - [Interactive shaft comparison](http://127.0.0.1:8765/studio/hand-deformation.html?run=deform-shafts-01)
@@ -37,7 +53,7 @@ promotion and bilateral fitting stay blocked.
 
 The protected mesh and equipment were preserved. The four repaired weights,
 validated thumb, palm/pad witnesses and isolated PIP/DIP controls remain fixed
-in all the contour experiments. The [hash audit](../outputs/hand-reliability/preservation-review.json)
+in all the contour experiments. The [final hash audit](../outputs/hand-reliability/preservation-review-final.json)
 passed 19,081 pre-existing local paths and the separate 1,139-file equipment
 baseline. The contour report described as complete should include its
 manifest, exact GLB hashes and the independent validation files.
