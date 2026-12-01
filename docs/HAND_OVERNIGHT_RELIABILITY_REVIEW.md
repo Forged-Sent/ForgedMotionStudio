@@ -56,6 +56,15 @@ manifest, exact GLB hashes and the independent validation files.
   and [shaft audit](../outputs/hand-reliability/shaft-candidate-keys-and-midpoints.json)
   apply to their baked paths. Coplanar overlap, containment, unseen timing and
   arbitrary pose validity remain outside the screen.
+- The denser audits sample eight subdivisions of each key interval. Both the
+  [shaft](../outputs/hand-reliability/shaft-8x-interval-audit.json) and
+  [rounded-knuckle](../outputs/hand-reliability/redistribution-8x-interval-audit.json)
+  cycles pass all 5,761 phases. Their edge ranges are 0.571569–1.956669 and
+  0.571569–1.949514. Both retain exact protected positions and 25 unchanged
+  pad/palm comparisons. The grouped prefilter matched the original
+  narrow-phase counts at 49 phases per cycle. It also reproduced all proper
+  and margin intersection counts on four known failing historical poses. On
+  those four cases it ran about five times faster. [Positive controls](../outputs/hand-reliability/collision-positive-controls.json).
 - A 74° middle MCP pose is sensitive to its neighbors. The isolated control
   reaches 0.443988 on its shortest edge. The same middle angle in the coupled
   control reaches 0.573762. Resetting only the index MCP in that coupled pose
@@ -65,8 +74,11 @@ manifest, exact GLB hashes and the independent validation files.
   isolated control and returns to the cycle. The three measured rates differ
   from the requested rates by less than 0.3%. The local
   [timing report](../outputs/hand-reliability/shaft-playback-rates.jsonl) pins the
-  viewer and GLBs. The ongoing [overnight playback log](../outputs/hand-reliability/shaft-until-0800.jsonl)
-  has a separate completion event.
+  viewer and GLBs. The [shaft soak](../outputs/hand-reliability/shaft-until-0800.jsonl),
+  [rounded-knuckle soak](../outputs/hand-reliability/redistribution-until-0800.jsonl)
+  and [full closing and opening soak](../outputs/hand-reliability/redistribution-full-loops-until-0800.jsonl)
+  each report their own completion event. The full-loop run plays from one
+  closed phase to the next before pausing and checking the exported hand.
 - The contour packager makes its comparison manifest visible after all reports
   and source hashes are complete. The build interruption is covered by a test
   that changes the builder mid-run. A complete pilot reproduced all six GLB
@@ -86,6 +98,6 @@ The remote is public. These experiments remain on local branches.
 python -m http.server 8765 --bind 127.0.0.1
 # In a second terminal:
 node studio/hand_viewer_reliability_check.mjs
-python studio/hand_cycle_reliability.py --run deform-shafts-01 --name shaft-audit-reproduction
-node studio/hand_playback_soak.mjs --run deform-shafts-01 --name shaft-speed-reproduction --rounds 3 --vary-speed
+python studio/hand_cycle_reliability.py --run deform-shafts-01 --name shaft-audit-reproduction --subdivisions 8 --grouped
+node studio/hand_playback_soak.mjs --run deform-knuckle-redistribution-02 --name whole-loop-reproduction --rounds 3 --vary-speed --full-cycle
 ```

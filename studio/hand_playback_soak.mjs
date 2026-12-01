@@ -9,6 +9,7 @@ const { values } = parseArgs({ options: {
   run: { type: 'string' }, name: { type: 'string' }, until: { type: 'string' },
   rounds: { type: 'string', default: '1' }, interval: { type: 'string', default: '30' },
   'vary-speed': { type: 'boolean', default: false },
+  'full-cycle': { type: 'boolean', default: false },
   heap: { type: 'boolean', default: false },
 } });
 if (!/^deform-[a-z0-9-]+$/.test(values.run ?? '') || !/^[a-z0-9][a-z0-9-]*$/.test(values.name ?? '')) {
@@ -56,7 +57,7 @@ await mkdir(result, { recursive: true });
 const report = `${result}/${values.name}.jsonl`;
 const event = payload => appendFile(report, `${JSON.stringify({ at: new Date().toISOString(), ...payload })}\n`);
 await writeFile(report, `${JSON.stringify({ event: 'started', run: values.run, manifestHash, started, deadline,
-  runHashes, viewerHashes, varySpeed: values['vary-speed'], measureHeap: values.heap })}\n`, { flag: 'wx' });
+  runHashes, viewerHashes, varySpeed: values['vary-speed'], fullCycle: values['full-cycle'], measureHeap: values.heap })}\n`, { flag: 'wx' });
 
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=d3d11'] });
 let browserErrors = [];
@@ -105,23 +106,26 @@ async function checkSample(round) {
 
 async function playAcrossLoop(speed) {
   await page.locator('#speed').selectOption(speed);
-  const started = await page.evaluate(() => {
-    handLab.seek(4.5);
+  const initial = values['full-cycle'] ? 3 : 4.5;
+  const afterLoop = values['full-cycle'] ? 3.02 : 1.2;
+  const started = await page.evaluate(initial => {
+    handLab.seek(initial);
     document.getElementById('play').click();
     return performance.now();
-  });
+  }, initial);
   await page.waitForFunction(() => handLab.time > 5.2);
   await page.waitForFunction(() => handLab.time < 1.0);
-  await page.waitForFunction(() => handLab.time > 1.2);
+  await page.waitForFunction(target => handLab.time > target, afterLoop);
   const { stopped, elapsed } = await page.evaluate(started => {
     document.getElementById('play').click();
     return { stopped: handLab.time, elapsed: (performance.now() - started) / 1000 };
   }, started);
   await delay(350);
   if (await page.evaluate(() => handLab.time) !== stopped) throw Error('Playback did not pause');
-  const measured = (1.5 + stopped) / elapsed;
+  const phaseTravel = 6 - initial + stopped;
+  const measured = phaseTravel / elapsed;
   if (Math.abs(measured / Number(speed) - 1) > .15) throw Error(`Playback rate ${measured} for ${speed}×`);
-  return { requested: Number(speed), measured, wallSeconds: elapsed };
+  return { requested: Number(speed), measured, phaseTravel, wallSeconds: elapsed };
 }
 
 async function memorySnapshot(session) {
