@@ -5,8 +5,10 @@
 **The contour cycle is experimental.** The hand closes and reopens on a single
 baked motion. The contour refinements help the outer shape slightly. A natural
 fist remains visually incomplete, particularly with the validated thumb held
-in the open position and the closed finger pads still a few millimeters from
-the sampled palm surface. Human approval is pending. Handhold, equipment-grasp
+in the open position. At closure its sampled distal surface remains 23.1 mm
+from the closest sampled index surface. The median pad distances to the palm
+are 2.56–2.76 mm. [Clearance measurements](../outputs/hand-reliability/closed-hand-clearance.json).
+Human approval is pending. Handhold, equipment-grasp
 promotion and bilateral fitting stay blocked.
 
 ## Review locally
@@ -18,6 +20,9 @@ promotion and bilateral fitting stay blocked.
   pairs palm and side videos. [Closed palm frame](../outputs/hand-reliability/shaft-palm-320.png) ·
   [closed side frame](../outputs/hand-reliability/shaft-side-320.png) ·
   [animated GLB](../outputs/hand-capabilities/deform-shafts-01/cycle-native.glb).
+- [Rounded-knuckle comparison](http://127.0.0.1:8765/studio/hand-deformation.html?run=deform-knuckle-redistribution-02)
+  and its [320-pixel Quick Peek](http://127.0.0.1:8765/outputs/hand-capabilities/deform-knuckle-redistribution-02/capture-complete/preview.html)
+  show the alternate outer contour. The visible difference is clearest in the joint close-up.
 
 ## Reversible approaches
 
@@ -27,6 +32,7 @@ promotion and bilateral fitting stay blocked.
 | [Compression-guided palmar fold](HAND_COMPRESSION_FOLD_REVIEW.md) | `codex/hand-compression-fold` | Both static trials passed. Inner PIP change is slight and whole-hand appearance is essentially unchanged |
 | [Dorsal knuckle redistribution](HAND_KNUCKLE_REDISTRIBUTION_REVIEW.md) | `codex/hand-knuckle-redistribution` | Exported cycle passed standard geometry and engine checks. Smoother dorsal transition is visible in close-up. Visual PARTIAL |
 | [Finger-closing order](HAND_CLOSURE_TIMING_REVIEW.md) | `codex/hand-closure-timing` | All four authoring-space sweeps passed. A slight change during closure leaves the finished silhouette unchanged. Retained as static comparison |
+| [Isolated middle MCP correction](HAND_MCP_ISOLATION_CYCLE_REVIEW.md) | `codex/hand-mcp-isolated-reliability` | Corrected candidate passed 1,441 samples and both engines. Deliberate failing control retained |
 
 The protected mesh and equipment were preserved. The four repaired weights,
 validated thumb, palm/pad witnesses and isolated PIP/DIP controls remain fixed
@@ -60,6 +66,11 @@ manifest, exact GLB hashes and the independent validation files.
   [timing report](../outputs/hand-reliability/shaft-playback-rates.jsonl) pins the
   viewer and GLBs. The ongoing [overnight playback log](../outputs/hand-reliability/shaft-until-0800.jsonl)
   has a separate completion event.
+- The contour packager makes its comparison manifest visible after all reports
+  and source hashes are complete. The build interruption is covered by a test
+  that changes the builder mid-run. A complete pilot reproduced all six GLB
+  hashes. [Main checkpoint unit suite](../outputs/hand-reliability/overnight-main-suite.log)
+  passed all 267 tests.
 
 The remote is public. These experiments remain on local branches.
 
