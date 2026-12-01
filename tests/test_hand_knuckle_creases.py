@@ -2,11 +2,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from hand_knuckle_creases import active_weight, export_corrective, inputs, make_target, verify_carryover
+from hand_knuckle_creases import active_weight, export_corrective, inputs, make_target, package_comparison, verify_carryover
 from hand_lab_validate import LabClip, self_crossings
 from hand_pad_seating import repaired_state, source_clip
 from hand_palm_closure import PalmDiagnostics
@@ -51,6 +52,26 @@ class KnuckleCreaseTests(unittest.TestCase):
         self.assertTrue(any(0 < x < 1 for x in closing))
         self.assertTrue(np.all(np.diff(closing) >= 0.))
         np.testing.assert_allclose(closing, opening[::-1], rtol=0., atol=1e-12)
+
+    def test_changed_builder_does_not_publish_manifest(self):
+        source, rows = inputs()
+        with tempfile.TemporaryDirectory() as tmp:
+            result = Path(tmp)/'comparison'
+            builder = Path(tmp)/'builder.py'
+            builder.write_text('before')
+
+            def changing_builder(*args):
+                builder.write_text('after')
+                return make_target(*args)
+
+            with (patch('hand_knuckle_creases.run_folder', return_value=result),
+                  patch('hand_knuckle_creases.inspect.getfile', return_value=str(builder))):
+                with self.assertRaisesRegex(ValueError, 'Comparison input changed during build'):
+                    package_comparison('deform-test', [('full', 'full-native', 'defined', 'Closed')], {},
+                                       lambda: (source, rows), changing_builder)
+
+            self.assertTrue((result/'full-native.glb').is_file())
+            self.assertFalse((result/'manifest.json').exists())
 
 
 if __name__ == '__main__':

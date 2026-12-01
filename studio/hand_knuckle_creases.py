@@ -300,12 +300,17 @@ def package(run, preset, pilot=False):
 def package_comparison(run, modes, study, load_inputs, build_target):
     """Build and validate paired exports from a pinned contour-study source."""
     source, source_rows = load_inputs()
-    source_manifest_sha = sha(source/'manifest.json')
+    source_manifest = source/'manifest.json'
+    source_validation = source/'lab-validation.json'
+    script = Path(__file__)
+    builder = Path(inspect.getfile(build_target))
+    input_hashes = {path: sha(path) for path in (source_manifest, source_validation, script, builder)}
+    source_manifest_sha = input_hashes[source_manifest]
     full = source_clip(source, source_rows['full-native'])
     cycle = source_clip(source, source_rows['cycle-native'])
     diagnostic = PalmDiagnostics(repaired_state()[0])
     neutral = cycle.posed(0.)
-    prior_validation = json.loads((source/'lab-validation.json').read_text())
+    prior_validation = json.loads(source_validation.read_text())
     if prior_validation['manifest_sha256'] != source_manifest_sha:
         raise ValueError('Stale source validation')
     evidence = {row['id']: row for row in prior_validation['cases']}
@@ -351,7 +356,9 @@ def package_comparison(run, modes, study, load_inputs, build_target):
             print(identity, measured['technical_pass'], flush=True)
 
     study = dict(study, pose_options=[[mode, label] for mode, _, _, label in modes])
-    manifest = result/'manifest.json'
+    # The viewer treats the manifest as the entry point. Expose it only once
+    # the associated evidence and provenance are complete.
+    manifest = result/'.manifest.pending'
     write_new(manifest, dict(schema='hand-capabilities/1', cases=manifest_rows, web_study=True,
               bilateral_allowed=False, human_approval='PENDING', diagnostic_study=study))
     identity = sha(manifest)
@@ -360,10 +367,14 @@ def package_comparison(run, modes, study, load_inputs, build_target):
     write_new(result/'web-browser.json', dict(manifest_sha256=identity, cases=browser))
     shutil.copytree(source/'licenses', result/'licenses')
     shutil.copy2(source/'ATTRIBUTION.md', result/'ATTRIBUTION.md')
+    for path, digest in input_hashes.items():
+        if not path.is_file() or sha(path) != digest:
+            raise ValueError(f'Comparison input changed during build: {path.name}')
     write_new(result/'crease-validation.json', dict(status=status, manifest_sha256=identity,
-              source_manifest_sha256=source_manifest_sha, script_sha256=sha(Path(__file__)),
-              target_builder=build_target.__name__, target_builder_sha256=sha(Path(inspect.getfile(build_target))),
+              source_manifest_sha256=source_manifest_sha, script_sha256=input_hashes[script],
+              target_builder=build_target.__name__, target_builder_sha256=input_hashes[builder],
               scope='Sampled position, deformation, collision and contact preservation. Finite non-coplanar intersection screen. Human review pending.', cases=records))
+    manifest.rename(result/'manifest.json')
     return status
 
 
