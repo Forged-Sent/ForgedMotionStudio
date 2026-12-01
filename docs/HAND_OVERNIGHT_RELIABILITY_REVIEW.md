@@ -33,6 +33,7 @@ promotion and bilateral fitting stay blocked.
 | [Dorsal knuckle redistribution](HAND_KNUCKLE_REDISTRIBUTION_REVIEW.md) | `codex/hand-knuckle-redistribution` | Exported cycle passed standard geometry and engine checks. Smoother dorsal transition is visible in close-up. Visual PARTIAL |
 | [Finger-closing order](HAND_CLOSURE_TIMING_REVIEW.md) | `codex/hand-closure-timing` | All four authoring-space sweeps passed. A slight change during closure leaves the finished silhouette unchanged. Retained as static comparison |
 | [Isolated middle MCP correction](HAND_MCP_ISOLATION_CYCLE_REVIEW.md) | `codex/hand-mcp-isolated-reliability` | Corrected candidate passed 1,441 samples and both engines. Deliberate failing control retained |
+| [Held-out neighboring MCP poses](HAND_MCP_NEIGHBOR_ENVELOPE_REVIEW.md) | `codex/hand-mcp-neighbor-envelope` | 429 corrected static samples pass. The untreated control fails 51 configurations. The sampled slices give no motion or visual approval |
 
 The protected mesh and equipment were preserved. The four repaired weights,
 validated thumb, palm/pad witnesses and isolated PIP/DIP controls remain fixed
@@ -71,6 +72,13 @@ manifest, exact GLB hashes and the independent validation files.
   that changes the builder mid-run. A complete pilot reproduced all six GLB
   hashes. [Main checkpoint unit suite](../outputs/hand-reliability/overnight-main-suite.log)
   passed all 267 tests.
+- The rounded-knuckle browser comparison passes 48 consecutive load, play,
+  pause and control-switch rounds at three playback speeds. After garbage
+  collection, the measured backing storage stayed at roughly 633 MB and the
+  JavaScript heap stayed between 9.1 and 10.0 MB. The worst rate error was
+  0.33%. The [heap trial](../outputs/hand-reliability/redistribution-heap-trial.jsonl)
+  records renderer counts, page heap and parity. It does not measure the
+  entire browser's process or GPU memory.
 
 The remote is public. These experiments remain on local branches.
 
