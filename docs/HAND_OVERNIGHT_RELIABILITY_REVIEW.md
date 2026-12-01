@@ -25,7 +25,8 @@ promotion and bilateral fitting stay blocked.
 |---|---|---|
 | [Phalanx shaft taper](HAND_PHALANX_SHAPE_REVIEW.md) | `codex/hand-overnight-reliability` | Slightly cleaner side contour, retained for the overnight playback test |
 | [Compression-guided palmar fold](HAND_COMPRESSION_FOLD_REVIEW.md) | `codex/hand-compression-fold` | Both static trials passed. Inner PIP change is slight and whole-hand appearance is essentially unchanged |
-| [Dorsal knuckle redistribution](HAND_KNUCKLE_REDISTRIBUTION_REVIEW.md) | `codex/hand-knuckle-redistribution` | Both static trials passed. The pronounced trial softens the close-up outline. Animated validation is running |
+| [Dorsal knuckle redistribution](HAND_KNUCKLE_REDISTRIBUTION_REVIEW.md) | `codex/hand-knuckle-redistribution` | Exported cycle passed standard geometry and engine checks. Smoother dorsal transition is visible in close-up. Visual PARTIAL |
+| [Finger-closing order](HAND_CLOSURE_TIMING_REVIEW.md) | `codex/hand-closure-timing` | All four authoring-space sweeps passed. A slight change during closure leaves the finished silhouette unchanged. Retained as static comparison |
 
 The protected mesh and equipment were preserved. The four repaired weights,
 validated thumb, palm/pad witnesses and isolated PIP/DIP controls remain fixed
@@ -41,11 +42,12 @@ manifest, exact GLB hashes and the independent validation files.
   historical comparison URLs still load. The dedicated browser regression
   [log](../outputs/hand-reliability/viewer-regressions.log) reports eight passing
   checks.
-- The prior contour cycle passes over all 721 stored keys and 720 intermediate
-  midpoints with the original deformation, fixed-surface, intersection and loop
-  gates. The reported edge range is 0.571569–1.965072. The
-  [key audit](../outputs/hand-reliability/second-pass-keys-and-midpoints.json)
-  applies to one baked path. Coplanar overlap, containment, unseen timing and
+- The prior contour cycle and the shaft cycle each pass over 721 stored keys
+  and 720 midpoints with the original deformation, fixed-surface, intersection
+  and loop gates. Their edge ranges are 0.571569–1.965072 and 0.571569–1.956669.
+  The [prior audit](../outputs/hand-reliability/second-pass-keys-and-midpoints.json)
+  and [shaft audit](../outputs/hand-reliability/shaft-candidate-keys-and-midpoints.json)
+  apply to their baked paths. Coplanar overlap, containment, unseen timing and
   arbitrary pose validity remain outside the screen.
 - A 74° middle MCP pose is sensitive to its neighbors. The isolated control
   reaches 0.443988 on its shortest edge. The same middle angle in the coupled

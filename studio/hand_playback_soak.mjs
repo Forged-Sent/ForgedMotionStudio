@@ -9,6 +9,7 @@ const { values } = parseArgs({ options: {
   run: { type: 'string' }, name: { type: 'string' }, until: { type: 'string' },
   rounds: { type: 'string', default: '1' }, interval: { type: 'string', default: '30' },
   'vary-speed': { type: 'boolean', default: false },
+  heap: { type: 'boolean', default: false },
 } });
 if (!/^deform-[a-z0-9-]+$/.test(values.run ?? '') || !/^[a-z0-9][a-z0-9-]*$/.test(values.name ?? '')) {
   throw Error('Expected --run and --name using lowercase letters, digits and hyphens');
@@ -55,7 +56,7 @@ await mkdir(result, { recursive: true });
 const report = `${result}/${values.name}.jsonl`;
 const event = payload => appendFile(report, `${JSON.stringify({ at: new Date().toISOString(), ...payload })}\n`);
 await writeFile(report, `${JSON.stringify({ event: 'started', run: values.run, manifestHash, started, deadline,
-  runHashes, viewerHashes, varySpeed: values['vary-speed'] })}\n`, { flag: 'wx' });
+  runHashes, viewerHashes, varySpeed: values['vary-speed'], measureHeap: values.heap })}\n`, { flag: 'wx' });
 
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=d3d11'] });
 let browserErrors = [];
@@ -123,11 +124,18 @@ async function playAcrossLoop(speed) {
   return { requested: Number(speed), measured, wallSeconds: elapsed };
 }
 
+async function memorySnapshot(session) {
+  await session.send('HeapProfiler.collectGarbage');
+  return { heap: await session.send('Runtime.getHeapUsage'), dom: await session.send('Memory.getDOMCounters') };
+}
+
 let done = 0;
 try {
+  const session = values.heap ? await page.context().newCDPSession(page) : null;
   await page.goto(url);
   await load('cycle');
   const baseline = await page.evaluate(() => handLab.resources());
+  if (session) await event({ event: 'memory-baseline', ...await memorySnapshot(session) });
   while (deadline === null ? done < rounds : Date.now() < deadline) {
     if (done && done % 8 === 0) {
       await page.reload();
@@ -142,7 +150,8 @@ try {
     const maximumErrorM = await checkSample(done);
     if (browserErrors.length) throw Error(browserErrors.join('; '));
     done += 1;
-    await event({ event: 'round', round: done, maximumErrorM, resources, playback });
+    const memory = session ? await memorySnapshot(session) : undefined;
+    await event({ event: 'round', round: done, maximumErrorM, resources, playback, memory });
     if ((deadline === null && done < rounds) || (deadline !== null && Date.now() < deadline)) {
       await delay(Math.min(interval * 1000, deadline === null ? Infinity : Math.max(deadline - Date.now(), 0)));
     }
