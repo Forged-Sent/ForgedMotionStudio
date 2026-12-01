@@ -32,10 +32,11 @@ class LabClip:
         return posed_vertices(data,self.clip.world(t))
 
 
-def self_crossings(posed,faces,weld):
+def self_crossings(posed,faces,weld,*,broad_phase=None):
     """Proper nonadjacent intersections; excludes coplanar overlap/containment."""
     triangles=posed[faces];centres=triangles.mean(axis=1);radii=np.linalg.norm(triangles-centres[:,None],axis=2).max(axis=1)
-    pairs=cKDTree(centres).query_pairs(2*radii.max(),output_type='ndarray')
+    pairs=(cKDTree(centres).query_pairs(2*radii.max(),output_type='ndarray') if broad_phase is None
+           else broad_phase(triangles,centres,radii))
     if not len(pairs):return dict(proper=0,margin=0,pairs=[])
     a,b=pairs.T;lo=triangles.min(axis=1);hi=triangles.max(axis=1)
     keep=np.all(np.maximum(lo[a],lo[b])<=np.minimum(hi[a],hi[b])+1e-12,axis=1)
