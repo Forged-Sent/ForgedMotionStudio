@@ -55,13 +55,15 @@ try{
    await load(mode);await page.evaluate(()=>handLab.seek(2));await page.locator('#next').click();if(Math.abs(await page.evaluate(()=>handLab.time)-(2+1/30))>1e-8)throw Error('Frame step');await page.locator('#play').click();await page.waitForFunction(()=>handLab.time>2.2);await page.locator('#play').click();report.playback_controls=true;
   }
  }
- const resourceMode=modes.includes('cycle')?'cycle':'middle';await load(resourceMode);await page.evaluate(()=>handLab.view('web'));const before=await page.evaluate(()=>handLab.resources());
- for(let i=0;i<3;i++)await load(i%2?'full':resourceMode);await load(resourceMode);const after=await page.evaluate(()=>handLab.resources());
+ const resourceMode=modes.includes('cycle')?'cycle':manifest.diagnostic_study?.default_pose??modes[0];
+ const alternateMode=modes.find(mode=>mode!==resourceMode)??resourceMode;
+ await load(resourceMode);await page.evaluate(()=>handLab.view('web'));const before=await page.evaluate(()=>handLab.resources());
+ for(let i=0;i<3;i++)await load(i%2?alternateMode:resourceMode);await load(resourceMode);const after=await page.evaluate(()=>handLab.resources());
  if(after.some((r,i)=>r.geometries>before[i].geometries||r.textures>before[i].textures))throw Error('Resource growth');report.resources={before,after};
  const cameraBefore=await page.evaluate(()=>document.querySelector('#left canvas').toDataURL());await page.locator('#left canvas').hover();await page.mouse.down();await page.mouse.move(450,650,{steps:8});await page.mouse.up();
  if(await page.evaluate(()=>document.querySelector('#left canvas').toDataURL())===cameraBefore)throw Error('Camera did not rotate');report.rotation=true;
  if(report.videos.length){
-  await writeFile(out+'/preview.html','<!doctype html><meta charset="utf-8"><title>Experimental fist loops</title><style>body{background:#101722;color:white;font:16px system-ui}section{display:inline-block;margin:10px}</style><h1>Experimental open / close comparison</h1><p>Selected coupled path only. Anatomy unapproved. Handhold and bilateral blocked.</p>'+report.videos.map(v=>'<section><p>'+v.path.split('/').pop()+'</p><video controls muted loop playsinline preload="metadata" width="320" height="320" src="'+v.path.split('/').pop()+'"></video></section>').join(''));
+  await writeFile(out+'/preview.html','<!doctype html><meta charset="utf-8"><title>Experimental hand loops</title><style>body{background:#101722;color:white;font:16px system-ui}section{display:inline-block;margin:10px}</style><h1>Experimental open / close comparison</h1><p>Selected baked path only. Anatomy unapproved. Handhold and bilateral blocked.</p>'+report.videos.map(v=>'<section><p>'+v.path.split('/').pop()+'</p><video controls muted loop playsinline preload="metadata" width="320" height="320" src="'+v.path.split('/').pop()+'"></video></section>').join(''));
   const preview=await browser.newPage(),requests=[];preview.on('request',r=>requests.push(r.url()));await preview.goto('http://127.0.0.1:8765/'+out+'/preview.html');await preview.waitForFunction(()=>[...document.querySelectorAll('video')].every(v=>v.readyState>=1));await preview.locator('video').first().evaluate(v=>v.play());await preview.waitForFunction(()=>document.querySelector('video').currentTime>.1);if(requests.some(x=>/\.glb|three.*js/.test(x)))throw Error('Video preview loaded 3D');report.video_only=true;
  }
  for(const [p,h]of Object.entries(report.inputs))if(await sha(p)!==h)throw Error('Changed input '+p);
