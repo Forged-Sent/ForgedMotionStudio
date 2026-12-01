@@ -1,4 +1,4 @@
-"""Audit a published hand comparison at every stored key and intervening midpoint."""
+"""Audit a hand comparison at stored keys and equally spaced interval samples."""
 import argparse
 import json
 from pathlib import Path
@@ -8,6 +8,7 @@ import time
 import numpy as np
 
 from hand_capabilities_validate import sha
+from hand_collision_candidates import grouped_pairs
 from hand_cycle_validate import measure_deformation
 from hand_knuckle_creases import frozen_vertices, verify_carryover
 from hand_lab_validate import self_crossings
@@ -17,16 +18,24 @@ from hand_palm_closure import PalmDiagnostics, isolation_metrics, write_new
 
 
 def key_and_midpoint_times(keys):
+    return interval_times(keys, 2)
+
+
+def interval_times(keys, subdivisions):
     keys = np.asarray(keys, dtype=float)
     if keys.ndim != 1 or len(keys) < 2 or not np.isfinite(keys).all() or np.any(np.diff(keys) <= 0):
         raise ValueError('Expected finite, strictly increasing animation keys')
-    midpoints = keys[:-1] + np.diff(keys) / 2
-    if np.any((midpoints <= keys[:-1]) | (midpoints >= keys[1:])):
-        raise ValueError('An animation interval has no representable midpoint')
-    return np.sort(np.concatenate((keys, midpoints)))
+    if type(subdivisions) is not int or not 1 <= subdivisions <= 32:
+        raise ValueError('Expected 1 to 32 subdivisions per key interval')
+    fractions = np.arange(subdivisions) / subdivisions
+    grid = keys[:-1, None] + np.diff(keys)[:, None] * fractions
+    times = np.r_[grid.ravel(), keys[-1]]
+    if not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
+        raise ValueError('An animation interval has insufficient representable samples')
+    return times
 
 
-def audit(run, output):
+def audit(run, output, *, subdivisions=2, grouped=False):
     folder = run_folder(run)
     manifest_path = folder/'manifest.json'
     manifest_hash = sha(manifest_path)
@@ -46,7 +55,9 @@ def audit(run, output):
 
     diagnostic = PalmDiagnostics(repaired_state()[0])
     frozen = frozen_vertices(diagnostic)
-    samples = key_and_midpoint_times(refined.times)
+    samples = interval_times(refined.times, subdivisions)
+    broad_phase = grouped_pairs if grouped else None
+    legacy_comparisons = 0
     start = time.perf_counter()
     minimum = (float('inf'), 0.)
     maximum = (0., 0.)
@@ -56,7 +67,12 @@ def audit(run, output):
         before, after = baseline.posed(t), refined.posed(t)
         geometry = measure_deformation(after, diagnostic.prepared)
         isolation = isolation_metrics(after, before, diagnostic.regions)
-        crossings = self_crossings(after, diagnostic.faces, diagnostic.weld)
+        crossings = self_crossings(after, diagnostic.faces, diagnostic.weld, broad_phase=broad_phase)
+        if grouped and (index % 120 == 0 or index == len(samples) - 1):
+            legacy = self_crossings(after, diagnostic.faces, diagnostic.weld)
+            if any(crossings[k] != legacy[k] for k in ('proper', 'margin')):
+                raise ValueError(f'Grouped and original collision screen disagree at {t:.9f}s')
+            legacy_comparisons += 1
         fixed = bool(np.array_equal(after[frozen], before[frozen]))
         if not (geometry['passed'] and isolation['passed'] and fixed and not crossings['proper'] and not crossings['margin']):
             failures.append(dict(time=t, geometry=geometry, isolation=isolation,
@@ -77,11 +93,13 @@ def audit(run, output):
     write_new(output, dict(schema='hand-cycle-reliability/1', status=status, run=run, manifest_sha256=manifest_hash,
                            source_sha256=sha(Path(__file__)),
                            glb_sha256={k: rows[k]['sha256'] for k in ('cycle-native', 'cycle-original', 'pip-native', 'pipdip-native')},
-                           keys=len(refined.times), samples=len(samples), frozen_vertices=int(frozen.sum()),
+                           keys=len(refined.times), samples=len(samples), subdivisions=subdivisions,
+                           collision_broad_phase='grouped' if grouped else 'original', legacy_equivalence_samples=legacy_comparisons,
+                           frozen_vertices=int(frozen.sum()),
                            minimum_edge=dict(ratio=minimum[0], time=minimum[1]), maximum_edge=dict(ratio=maximum[0], time=maximum[1]),
                            contact_samples=len(contact_times), failures=failures, contact_failures=contact_failures,
                            loop_exact=loop_exact, seconds=time.perf_counter()-start,
-                           scope='One baked motion. Discrete key/midpoint samples of deformation, isolation and proper intersections. No continuous collision, coplanar, containment or arbitrary-pose claim.'))
+                           scope='One baked motion. Discrete interval samples of deformation, isolation and proper intersections. No continuous collision, coplanar, containment or arbitrary-pose claim.'))
     return status
 
 
@@ -89,6 +107,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--run', required=True)
     parser.add_argument('--name', required=True)
+    parser.add_argument('--subdivisions', type=int, default=2, choices=range(1, 33), metavar='1..32')
+    parser.add_argument('--grouped', action='store_true', help='Use grouped collision prefilter and cross-check it periodically')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', args.name):
         parser.error('Use a lowercase output name with optional hyphens')
@@ -97,4 +117,4 @@ if __name__ == '__main__':
     output = folder/(args.name+'.json')
     if output.exists():
         raise FileExistsError(output)
-    raise SystemExit(0 if audit(args.run, output) == 'PASS' else 2)
+    raise SystemExit(0 if audit(args.run, output, subdivisions=args.subdivisions, grouped=args.grouped) == 'PASS' else 2)

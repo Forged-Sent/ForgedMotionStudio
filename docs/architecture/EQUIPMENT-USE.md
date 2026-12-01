@@ -207,3 +207,13 @@ independent rig/deformation component. Its frozen correction library can accept
 new joint poses, but full closure still fails. It neither rebuilds equipment nor
 approves a grip variation. Handhold-generated contact and bilateral fitting remain
 gated on natural articulation and review; the existing goblet evidence is unchanged.
+
+The later [hand reliability checkpoint](../HAND_OVERNIGHT_RELIABILITY_REVIEW.md)
+tests a narrower open/close path on the repaired MPFB skin. A local surface
+target changes the finger contours while keeping the existing pad, palm and
+thumb neighborhoods fixed. Each export has an independent deformation and
+parity report. Denser key-interval sampling uses the same narrow-phase
+intersection test and can compare its grouped prefilter with the original.
+Repeated browser playback tests loop timing and renderer resource counts.
+These checks apply to the exported path. Natural fist approval and equipment
+contact remain open.

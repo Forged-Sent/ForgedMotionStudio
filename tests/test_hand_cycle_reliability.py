@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from hand_cycle_reliability import key_and_midpoint_times
+from hand_cycle_reliability import interval_times, key_and_midpoint_times
 from hand_knuckle_creases import frozen_vertices
 from hand_lab_validate import self_crossings
 from hand_mcp_isolation_probe import compare_coupling
@@ -23,6 +23,15 @@ class AnimationCoverageTests(unittest.TestCase):
         for keys in ([0.], [0., 0.], [1., 0.], [0., np.nan], [0., np.inf], [[0., 1.]]):
             with self.subTest(keys=keys), self.assertRaises(ValueError):
                 key_and_midpoint_times(keys)
+
+    def test_samples_each_interval_at_higher_density(self):
+        keys = [0., .125, .75, 1.]
+        phases = interval_times(keys, 8)
+        self.assertEqual(len(phases), 25)
+        np.testing.assert_array_equal(phases[::8], keys)
+        self.assertTrue(np.all(np.diff(phases) > 0))
+        with self.assertRaisesRegex(ValueError, 'representable'):
+            interval_times([1., np.nextafter(1., 2.)], 8)
 
 
 class PreservedHandTests(unittest.TestCase):

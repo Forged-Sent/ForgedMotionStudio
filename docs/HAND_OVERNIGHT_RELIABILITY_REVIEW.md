@@ -1,0 +1,70 @@
+# MPFB hand reliability checkpoint
+
+2026-12-01 · FMS-11 · started from `7bcb320`.
+
+**The contour cycle is experimental.** The hand closes and reopens on a single
+baked motion. The contour refinements help the outer shape slightly. A natural
+fist remains visually incomplete, particularly with the validated thumb held
+in the open position and the closed finger pads still a few millimeters from
+the sampled palm surface. Human approval is pending. Handhold, equipment-grasp
+promotion and bilateral fitting stay blocked.
+
+## Review locally
+
+- [Interactive shaft comparison](http://127.0.0.1:8765/studio/hand-deformation.html?run=deform-shafts-01)
+  pairs the earlier contour and the shaft refinement. Choose the joint close-up
+  for the knuckle, or step through the open and closed positions on the timeline.
+- [Video-only 320-pixel Quick Peek](http://127.0.0.1:8765/outputs/hand-capabilities/deform-shafts-01/capture-complete/preview.html)
+  pairs palm and side videos. [Closed palm frame](../outputs/hand-reliability/shaft-palm-320.png) ·
+  [closed side frame](../outputs/hand-reliability/shaft-side-320.png) ·
+  [animated GLB](../outputs/hand-capabilities/deform-shafts-01/cycle-native.glb).
+
+## Reversible approaches
+
+| Approach | Local branch | Decision |
+|---|---|---|
+| [Phalanx shaft taper](HAND_PHALANX_SHAPE_REVIEW.md) | `codex/hand-overnight-reliability` | Slightly cleaner side contour, retained for the overnight playback test |
+| [Compression-guided palmar fold](HAND_COMPRESSION_FOLD_REVIEW.md) | `codex/hand-compression-fold` | Both static trials passed. Inner PIP change is slight and whole-hand appearance is essentially unchanged |
+| [Dorsal knuckle redistribution](HAND_KNUCKLE_REDISTRIBUTION_REVIEW.md) | `codex/hand-knuckle-redistribution` | Both static trials passed. The pronounced trial softens the close-up outline. Animated validation is running |
+
+The protected mesh and equipment were preserved. The four repaired weights,
+validated thumb, palm/pad witnesses and isolated PIP/DIP controls remain fixed
+in all the contour experiments. The [hash audit](../outputs/hand-reliability/preservation-review.json)
+passed 19,081 pre-existing local paths and the separate 1,139-file equipment
+baseline. The contour report described as complete should include its
+manifest, exact GLB hashes and the independent validation files.
+
+## Technical findings
+
+- Comparison loading now fails visibly if a slot or metadata request fails,
+  clears stale statuses and cancels a load during page disposal. The explicit
+  historical comparison URLs still load. The dedicated browser regression
+  [log](../outputs/hand-reliability/viewer-regressions.log) reports eight passing
+  checks.
+- The prior contour cycle passes over all 721 stored keys and 720 intermediate
+  midpoints with the original deformation, fixed-surface, intersection and loop
+  gates. The reported edge range is 0.571569–1.965072. The
+  [key audit](../outputs/hand-reliability/second-pass-keys-and-midpoints.json)
+  applies to one baked path. Coplanar overlap, containment, unseen timing and
+  arbitrary pose validity remain outside the screen.
+- A 74° middle MCP pose is sensitive to its neighbors. The isolated control
+  reaches 0.443988 on its shortest edge. The same middle angle in the coupled
+  control reaches 0.573762. Resetting only the index MCP in that coupled pose
+  produces 0.418281. The first passing integer index angle in this particular
+  sweep is 23°. [Coupling measurements](../outputs/hand-reliability/middle-mcp-coupling.json).
+- Browser playback at 1×, 0.5× and 0.25× crosses the loop, pauses, reloads the
+  isolated control and returns to the cycle. The three measured rates differ
+  from the requested rates by less than 0.3%. The local
+  [timing report](../outputs/hand-reliability/shaft-playback-rates.jsonl) pins the
+  viewer and GLBs. The ongoing [overnight playback log](../outputs/hand-reliability/shaft-until-0800.jsonl)
+  has a separate completion event.
+
+The remote is public. These experiments remain on local branches.
+
+```powershell
+python -m http.server 8765 --bind 127.0.0.1
+# In a second terminal:
+node studio/hand_viewer_reliability_check.mjs
+python studio/hand_cycle_reliability.py --run deform-shafts-01 --name shaft-audit-reproduction
+node studio/hand_playback_soak.mjs --run deform-shafts-01 --name shaft-speed-reproduction --rounds 3 --vary-speed
+```

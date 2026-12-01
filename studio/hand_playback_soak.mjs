@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 const { values } = parseArgs({ options: {
   run: { type: 'string' }, name: { type: 'string' }, until: { type: 'string' },
   rounds: { type: 'string', default: '1' }, interval: { type: 'string', default: '30' },
+  'vary-speed': { type: 'boolean', default: false },
 } });
 if (!/^deform-[a-z0-9-]+$/.test(values.run ?? '') || !/^[a-z0-9][a-z0-9-]*$/.test(values.name ?? '')) {
   throw Error('Expected --run and --name using lowercase letters, digits and hyphens');
@@ -25,18 +26,36 @@ const folder = `outputs/hand-capabilities/${values.run}`;
 const url = `http://127.0.0.1:8765/studio/hand-deformation.html?run=${values.run}`;
 const manifest = await readFile(`${folder}/manifest.json`);
 const manifestHash = createHash('sha256').update(manifest).digest('hex');
+const caseIds = ['cycle-original', 'cycle-native', 'pip-original', 'pip-native'];
+const cases = new Map(JSON.parse(manifest).cases.map(row => [row.id, row]));
 const reference = JSON.parse(await readFile(`${folder}/web-browser.json`, 'utf8'));
 const validation = JSON.parse(await readFile(`${folder}/lab-validation.json`, 'utf8'));
 if (reference.manifest_sha256 !== manifestHash || validation.manifest_sha256 !== manifestHash ||
-    !['cycle-original', 'cycle-native', 'pip-original', 'pip-native'].every(id =>
-      validation.cases.some(row => row.id === id && row.technical_pass === true))) {
+    !caseIds.every(id => cases.get(id)?.glb === `${id}.glb` &&
+      validation.cases.some(row => row.id === id && row.technical_pass === true && row.sha256 === cases.get(id).sha256))) {
   throw Error('Expected a verified cyclic comparison and PIP controls');
 }
+
+const sha = async path => createHash('sha256').update(await readFile(path)).digest('hex');
+const viewerPaths = ['studio/hand-deformation.html', 'studio/hand_deformation_viewer.js'];
+const viewerHashes = Object.fromEntries(await Promise.all(viewerPaths.map(async path => [path, await sha(path)])));
+const runHashes = Object.fromEntries([['manifest.json', manifestHash],
+  ...caseIds.map(id => [`${id}.glb`, cases.get(id).sha256])]);
+async function verifyInputs() {
+  for (const [name, expected] of Object.entries(runHashes)) {
+    if (await sha(`${folder}/${name}`) !== expected) throw Error(`Changed comparison input ${name}`);
+  }
+  for (const [path, expected] of Object.entries(viewerHashes)) {
+    if (await sha(path) !== expected) throw Error(`Changed viewer input ${path}`);
+  }
+}
+await verifyInputs();
 const result = 'outputs/hand-reliability';
 await mkdir(result, { recursive: true });
 const report = `${result}/${values.name}.jsonl`;
 const event = payload => appendFile(report, `${JSON.stringify({ at: new Date().toISOString(), ...payload })}\n`);
-await writeFile(report, `${JSON.stringify({ event: 'started', run: values.run, manifestHash, started, deadline })}\n`, { flag: 'wx' });
+await writeFile(report, `${JSON.stringify({ event: 'started', run: values.run, manifestHash, started, deadline,
+  runHashes, viewerHashes, varySpeed: values['vary-speed'] })}\n`, { flag: 'wx' });
 
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=d3d11'] });
 let browserErrors = [];
@@ -83,16 +102,25 @@ async function checkSample(round) {
   return maximum;
 }
 
-async function playAcrossLoop() {
-  await page.evaluate(() => handLab.seek(4.5));
-  await page.locator('#play').click();
+async function playAcrossLoop(speed) {
+  await page.locator('#speed').selectOption(speed);
+  const started = await page.evaluate(() => {
+    handLab.seek(4.5);
+    document.getElementById('play').click();
+    return performance.now();
+  });
   await page.waitForFunction(() => handLab.time > 5.2);
   await page.waitForFunction(() => handLab.time < 1.0);
   await page.waitForFunction(() => handLab.time > 1.2);
-  await page.locator('#play').click();
-  const stopped = await page.evaluate(() => handLab.time);
+  const { stopped, elapsed } = await page.evaluate(started => {
+    document.getElementById('play').click();
+    return { stopped: handLab.time, elapsed: (performance.now() - started) / 1000 };
+  }, started);
   await delay(350);
   if (await page.evaluate(() => handLab.time) !== stopped) throw Error('Playback did not pause');
+  const measured = (1.5 + stopped) / elapsed;
+  if (Math.abs(measured / Number(speed) - 1) > .15) throw Error(`Playback rate ${measured} for ${speed}×`);
+  return { requested: Number(speed), measured, wallSeconds: elapsed };
 }
 
 let done = 0;
@@ -105,7 +133,8 @@ try {
       await page.reload();
       await load('cycle');
     }
-    await playAcrossLoop();
+    const speed = values['vary-speed'] ? ['1', '.5', '.25'][done % 3] : '1';
+    const playback = await playAcrossLoop(speed);
     await load('pip');
     await load('cycle');
     const resources = await page.evaluate(() => handLab.resources());
@@ -113,13 +142,12 @@ try {
     const maximumErrorM = await checkSample(done);
     if (browserErrors.length) throw Error(browserErrors.join('; '));
     done += 1;
-    await event({ event: 'round', round: done, maximumErrorM, resources });
+    await event({ event: 'round', round: done, maximumErrorM, resources, playback });
     if ((deadline === null && done < rounds) || (deadline !== null && Date.now() < deadline)) {
       await delay(Math.min(interval * 1000, deadline === null ? Infinity : Math.max(deadline - Date.now(), 0)));
     }
   }
-  const finalHash = createHash('sha256').update(await readFile(`${folder}/manifest.json`)).digest('hex');
-  if (finalHash !== manifestHash) throw Error('Soak input manifest changed');
+  await verifyInputs();
   await event({ event: 'finished', status: 'PASS', rounds: done });
 } catch (error) {
   await event({ event: 'finished', status: 'FAIL', rounds: done, error: error.message, browserErrors });
