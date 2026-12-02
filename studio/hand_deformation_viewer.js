@@ -36,6 +36,7 @@ if(manifest.reference_study){
  const previewLink=document.querySelector('a[href*="capture-reviewed/preview.html"]');if(previewLink)previewLink.href=`../outputs/hand-capabilities/${run}/capture-complete/preview.html`;
 }
 const slots=[],loader=new GLTFLoader();let frame=null,last=0,serial=0,synchronizing=false,view='three',disposed=false,controller=null;
+const oppositionReview=manifest.diagnostic_study?.opposition_review===true;
 if(manifest.web_study){
  if(![...$('study').options].some(o=>o.value===run))$('study').add(new Option('MCP / palm-web isolation',run));$('study').value=run;
  $('motion').replaceChildren(...[['open','Neutral'],['index','Index MCP60'],['middle','Middle MCP60'],['both','Both MCP60'],['pipdip','Middle PIP84 / DIP49'],['full','Fist endpoint']].map(([v,n])=>new Option(n,v)));$('motion').value='middle';
@@ -43,13 +44,20 @@ if(manifest.web_study){
  $('left').querySelector('h2').textContent='Current exact surface';$('right').querySelector('h2').textContent='Middle MCP axis candidate';
  document.querySelector('h1').nextElementSibling.textContent='Static diagnostic poses with portable skin + morph surfaces. Only the middle MCP axis changes. Anatomy and natural fist remain unapproved.';
  const panel=document.querySelector('[data-view=palm]').parentElement;
- for(const [v,n] of [['web','Web close-up'],['forearm','Hand and forearm']]){const button=document.createElement('button');button.dataset.view=v;button.textContent=n;panel.append(button);}
+ const detailViews=oppositionReview
+  ? [['front','Knuckle front'],['thumb','Thumb opposition'],['thumb-web','Thumb web'],['pads','Finger pads']]
+  : [['web','Web close-up']];
+ for(const [v,n] of [...detailViews,['forearm','Hand and forearm']]){const button=document.createElement('button');button.dataset.view=v;button.textContent=n;panel.append(button);}
  const label=document.createElement('label');label.innerHTML='<input type="checkbox" id="witness" checked>Witness edge 38395–47559';panel.append(label);
+ if(oppositionReview){label.hidden=true;$('witness').checked=false;}
  $('witness').onchange=()=>slots.forEach(render);
  const silhouette=document.createElement('label');silhouette.innerHTML='<input type="checkbox" id="silhouette">Silhouette';panel.append(silhouette);
  $('silhouette').onchange=()=>slots.forEach(s=>{if(!s.silhouetteMaterial)s.silhouetteMaterial=new THREE.MeshBasicMaterial({color:0x000000});s.scene.overrideMaterial=$('silhouette').checked?s.silhouetteMaterial:null;s.scene.background.set($('silhouette').checked?'#ffffff':'#121b26');render(s);});
  document.querySelector('a[href*="HAND_DEFORMATION_REVIEW"]').href='../docs/HAND_MCP_WEB_REVIEW.md';
- document.querySelector('a[href*="capture-reviewed/preview"]').textContent='MCP comparison gallery';document.querySelector('a[href*="capture-reviewed/preview"]').href=base+'capture-complete/review.html';
+ const reviewLink=document.querySelector('a[href*="capture-reviewed/preview"]');
+ reviewLink.hidden=oppositionReview&&manifest.diagnostic_study.default_pose==='isolation';
+ reviewLink.textContent=oppositionReview?'320-pixel Quick Peek':'MCP comparison gallery';
+ reviewLink.href=base+(oppositionReview?'capture-complete/preview.html':'capture-complete/review.html');
  for(const id of ['play','back','next','speed','time'])$(id).disabled=true;
 }
 if(manifest.diagnostic_study){
@@ -91,8 +99,17 @@ async function select(){if(api.loading||disposed)return false;api.loading=true;a
  if(row.reference){if(!/^reference-[a-z]+\.json$/.test(row.reference))throw Error('Invalid reference path');const bytes=await bytesAt(base+row.reference,controller.signal);if(disposed||token!==serial)return false;if(await hash(bytes)!==row.reference_sha256)throw Error('Reference hash mismatch');const data=JSON.parse(new TextDecoder().decode(bytes));if(data.library_sha256!==row.library_sha256)throw Error('Reference library mismatch');s.reference=new ExactHandReference(s.mesh,data);s.scene.add(s.reference.object);}
  const v=validation?.cases?.find(x=>x.id===row.id&&x.sha256===row.sha256&&typeof x.technical_pass==='boolean'&&Number.isFinite(x.minimum_edge));const rv=referenceValidation?.cases?.find(x=>x.id===row.id&&x.glb_sha256===row.sha256&&x.reference_sha256===row.reference_sha256&&typeof x.technical_pass==='boolean'&&Number.isFinite(x.minimum_edge));s.referenceValidationText=rv?`Exact reference ${rv.technical_pass?'PASS within sampled clip scope':'FAIL'} \u00b7 minimum edge ${rv.minimum_edge.toFixed(3)}\u00d7 \u00b7 Human PENDING`:'Exact reference validation missing/stale; no acceptance claim';
  s.validationText=v?`Technical ${v.technical_pass?'PASS within measured scope':'FAIL'} · minimum edge ${v.minimum_edge.toFixed(3)}× · Human PENDING`:'Validation missing, stale or invalid; no acceptance claim';
- }if(disposed||token!==serial)return false;for(const s of slots){s.asset.scene.visible=true;s.host.querySelector('.mark').textContent=s.row.id+' · EXPERIMENTAL · HUMAN PENDING';$(s.id).querySelector('.result').textContent=s.validationText;}api.ready=true;seek(0);cameraView(view);resize();$('status').textContent=manifest.web_study?'Static exact surface exports. No trajectory interpolation claim. Witness marker is projected through the surface; hide it for unobstructed review.':manifest.reference_study?'Exact CPU reference comparison. Skeleton GLB alone does not contain this surface; no corrective library was refitted.':manifest.reusable?'Loaded fixed corrective library. Live pose controls are development-only and unapproved; exported playback uses standard glTF channels.':'Loaded. Visual assessment remains separate from numerical tests.';
- if(manifest.diagnostic_study){const animated=slots.every(s=>s.row.animation?.loop);for(const id of ['play','back','next','speed','time'])$(id).disabled=!animated;if(animated)$('status').textContent='Experimental portable path bake. Scrub or play the open/close cycle. Approximation, deformation and anatomical review have separate results.';}
+ }if(disposed||token!==serial)return false;for(const s of slots){s.asset.scene.visible=true;s.host.querySelector('.mark').textContent=s.row.id+' · EXPERIMENTAL · HUMAN PENDING';$(s.id).querySelector('.result').textContent=s.validationText;}api.ready=true;seek(0);cameraView(view);resize();
+ const diagnostic=manifest.diagnostic_study;
+ const animated=diagnostic&&slots.every(s=>s.row.animation?.loop);
+ if(diagnostic)for(const id of ['play','back','next','speed','time'])$(id).disabled=!animated;
+ if(oppositionReview){
+  $('status').textContent=animated
+   ? 'Six-second bare-hand comparison. Play or scrub to inspect the thumb and finger motion.'
+   : 'Matched static poses for close inspection.';
+ }else if(animated){
+  $('status').textContent='Experimental portable path bake. Scrub or play the open/close cycle. Approximation, deformation and anatomical review have separate results.';
+ }else $('status').textContent=manifest.web_study?'Static exact surface exports. No trajectory interpolation claim. Witness marker is projected through the surface; hide it for unobstructed review.':manifest.reference_study?'Exact CPU reference comparison. Skeleton GLB alone does not contain this surface; no corrective library was refitted.':manifest.reusable?'Loaded fixed corrective library. Live pose controls are development-only and unapproved; exported playback uses standard glTF channels.':'Loaded. Visual assessment remains separate from numerical tests.';
  if(manifest.reusable){$('digit').replaceChildren(...slots[1].driver.models.filter(m=>m.digit).map(m=>new Option(['','','Index','Middle','Ring','Pinky'][m.digit],m.digit)));$('asset-size').textContent=slots.map(s=>s.row.id+': '+(s.asset.parser.json.buffers[0].byteLength/1e6).toFixed(2)+' MB binary').join(' · ');for(const id of ['mcp','pip','dip'])$(id).value=0;}
  return true;
  }catch(error){if(!disposed){clearPair();api.ready=false;api.error=error.message;$('status').textContent='FAILED: '+error.message;}if(!disposed)throw error;return false;}finally{api.loading=false;controller=null;controlsState();}
@@ -122,7 +139,58 @@ $('digit').onchange=()=>['mcp','pip','dip'].forEach((name,i)=>$(name).value=live
 $('correctives').onchange=()=>{if(api.ready)poseNow(livePose);};$('wireframe').onchange=()=>{for(const s of slots)if(s.mesh){s.mesh.material.wireframe=$('wireframe').checked;render(s);}};
 $('exact').onchange=()=>{if(!api.ready)return;if(live)poseNow(livePose);else seek(api.time);$('status').textContent=$('exact').checked?'EXACT REFERENCE · development CPU DQS with expanded weights · not standard glTF playback · anatomy unapproved':'Compact standard glTF playback';};
 $('preset').onchange=()=>{const kind=$('preset').value,pose={};for(const m of slots[1]?.driver?.models.filter(m=>m.digit)||[]){const angles=kind==='open'?[0,0,0]:kind==='hook'?[0,82.3,51.2]:kind==='heldout'?[27.4,81.5,36.8]:[54-(m.digit-2),78+(m.digit-2),42+(m.digit-2)*2];angles.forEach((a,i)=>pose[`finger${m.digit}-${i+1}.L`]=a);}poseNow(pose);$('digit').onchange();};
-function cameraView(name){view=name;synchronizing=true;for(const s of slots){if(!s.row)continue;const f=s.row.handFrame,target=new THREE.Vector3().fromArray(s.row.focus),normal=new THREE.Vector3().fromArray(f.normal),across=new THREE.Vector3().fromArray(f.across),long=new THREE.Vector3().fromArray(f.longitudinal);let dir=normal.clone(),distance=.46;s.camera.up.copy(long);if(name==='dorsal')dir.negate();if(name==='side')dir=across;if(name==='three'||name==='joint')dir=normal.multiplyScalar(.8).addScaledVector(across,.6).addScaledVector(long,.25).normalize();if(name==='joint'){const original=slots[0],bone=original.mesh.skeleton.bones[original.pip];target.copy(bone.getWorldPosition(new THREE.Vector3()));distance=.12;}if(name==='web'&&s.row.webFocus){target.fromArray(s.row.webFocus);distance=.065;dir=normal.clone().multiplyScalar(.85).addScaledVector(across,.3).normalize();}if(name==='forearm'){target.addScaledVector(long,-.06);distance=.68;}if(name==='context'){target.set(0,.9,0);distance=3.6;dir.set(.75,.25,1).normalize();s.camera.up.set(0,1,0);}s.camera.position.copy(target).addScaledVector(dir,distance);s.orbit.target.copy(target);s.orbit.update();render(s);}synchronizing=false;}
+function cameraView(name){
+ view=name;
+ synchronizing=true;
+ try {
+  for(const s of slots){
+   if(!s.row)continue;
+   const frame=s.row.handFrame;
+   const target=new THREE.Vector3().fromArray(s.row.focus);
+   const normal=new THREE.Vector3().fromArray(frame.normal);
+   const across=new THREE.Vector3().fromArray(frame.across);
+   const long=new THREE.Vector3().fromArray(frame.longitudinal);
+   let direction=normal.clone(), distance=.46;
+   s.camera.up.copy(long);
+   const review=s.row.oppositionViews?.[name];
+   if(review){
+    target.fromArray(review.target);
+    direction.fromArray(review.direction);
+    distance=review.distance;
+   }else if(name==='dorsal')direction.negate();
+   else if(name==='side')direction=across;
+   else if(name==='three'||name==='joint'){
+    direction.multiplyScalar(.8).addScaledVector(across,.6).addScaledVector(long,.25).normalize();
+    if(name==='joint'){
+     const original=slots[0], bone=original.mesh.skeleton.bones[original.pip];
+     target.copy(bone.getWorldPosition(new THREE.Vector3()));
+     distance=.12;
+    }
+   }else if(name==='web'&&s.row.webFocus){
+    target.fromArray(s.row.webFocus);
+    distance=.065;
+    direction.multiplyScalar(.85).addScaledVector(across,.3).normalize();
+   }else if(name==='forearm'){
+    target.addScaledVector(long,-.06);
+    distance=.68;
+   }else if(name==='context'){
+    target.set(0,.9,0);
+    distance=3.6;
+    direction.set(.75,.25,1).normalize();
+    s.camera.up.set(0,1,0);
+   }
+   // Capture the hand at matched depth, leaving interactive orbit and zoom unrestricted.
+   const clipped=review&&document.body.classList.contains('capture');
+   s.camera.near=clipped?Math.max(.005,distance-.19):.005;
+   s.camera.far=clipped?distance+.19:30;
+   s.camera.updateProjectionMatrix();
+   s.camera.position.copy(target).addScaledVector(direction,distance);
+   s.orbit.target.copy(target);
+   s.orbit.update();
+   render(s);
+  }
+ }finally{synchronizing=false;}
+}
 function tick(now){seek((api.time+(now-last)/1000*Number($('speed').value))%6);last=now;frame=requestAnimationFrame(tick);}
 const safe=fn=>async()=>{try{await fn();}catch(e){api.error=e.message;$('status').textContent='FAILED: '+e.message;stop();}};
 $('load').onclick=safe(select);$('play').onclick=()=>{if(!api.ready)return;if(frame!==null)stop();else{last=performance.now();frame=requestAnimationFrame(tick);$('play').textContent='Pause';}};$('time').oninput=e=>{stop();seek(Number(e.target.value));};$('next').onclick=()=>{stop();seek(api.time+1/30);};$('back').onclick=()=>{stop();seek(api.time-1/30);};for(const id of ['overlay','edges','skeleton'])$(id).onchange=()=>{if(live)poseNow(livePose);else seek(api.time);};document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>cameraView(b.dataset.view));window.addEventListener('resize',resize);function dispose(){if(disposed)return;disposed=true;serial++;controller?.abort();stop();api.ready=false;clearPair();slots.forEach(s=>{s.orbit.dispose();s.silhouetteMaterial?.dispose();s.renderer.renderLists.dispose();s.renderer.dispose();});controlsState();}window.addEventListener('pagehide',dispose);window.addEventListener('pageshow',event=>{if(event.persisted&&disposed)location.reload();});

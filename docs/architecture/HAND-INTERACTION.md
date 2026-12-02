@@ -211,3 +211,12 @@ and its shoulders and adds a curved palmar fold. Both passes preserve the
 existing pose, corrected weights and contact neighborhoods. The report records
 the incremental and cumulative surface displacement to make the two layers
 reviewable. Human review remains open.
+
+The [thumb-opposition experiment](../HAND_THUMB_OPPOSITION_REVIEW.md) carries
+the rounded-knuckle GLB as a byte-preserved control. Only the three thumb
+rotation tracks change. A small pre-skin residual restores the affected wrist
+boundary in the same standard animation export. The independent validation
+checks actual thumb clearance, finger-pad positions and web geometry. The
+interactive viewer adds matched thumb, pad and wrist views for this study.
+This is one bare-hand derivative with human review pending. Equipment grasp
+and bilateral fitting remain gated.

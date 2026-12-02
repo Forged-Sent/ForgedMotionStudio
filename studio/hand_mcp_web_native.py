@@ -73,7 +73,7 @@ def worker(directory):
         manifest_sha256=job['manifest_sha256'],inputs=job['inputs'],blender=bpy.app.version_string,tolerance_m=TOLERANCE,
         cases=records,geometry_and_joint_parity_pass=all(r['passed'] for r in records),
         rest_matrix_component_gate_pass=all(r['rest_matrix_component_gate_pass'] for r in records),
-        limitations=['Three checkpoints for static files; five for loop files. This is sampled parity, not continuous interpolation acceptance.',
+        limitations=['Checkpoints are recorded per clip. This is sampled parity, not continuous interpolation acceptance.',
         'Symmetric vertex correspondence does not establish topology or orientation equality.',
         'Rest matrix components mix dimensionless rotations and metre translations and are reported separately.',
         'Previous native-reference-01 strict rest-matrix PARTIAL is unchanged; this report does not supersede it.',
@@ -81,8 +81,10 @@ def worker(directory):
     write_report(result)
 
 
-def main():
+def main(extra_phases=()):
     if DESTINATION.exists():raise FileExistsError('Refusing to overwrite native evidence')
+    if any(not math.isfinite(t) or not 0. <= t <= 6. for t in extra_phases):
+        raise ValueError('Additional loop checkpoints must be finite seconds in [0, 6]')
     from hand_lab_validate import LabClip
     manifest=FOLDER/'manifest.json';document=json.loads(manifest.read_text())
     if not isinstance(document['cases'],list) or not 1<=len(document['cases'])<=100:raise ValueError('Expected one to100 diagnostic cases')
@@ -96,7 +98,7 @@ def main():
         if names is None:names=case.data['names']
         if names!=case.data['names']:raise ValueError('Joint identities differ')
         samples=[];bind=f'bind{number}';payload[bind]=np.linalg.inv(case.data['ibm'])
-        checkpoints=(0.,1.5,3.,4.5,6.) if row.get('animation',{}).get('loop') is True else (0.,3.,6.)
+        checkpoints=sorted({0.,1.5,3.,4.5,6.,*extra_phases}) if row.get('animation',{}).get('loop') is True else (0.,3.,6.)
         for phase,t in enumerate(checkpoints):
             key=f'case{number}_phase{phase}';payload[key]=case.posed(t);world=case.clip.world(t)
             payload[key+'_joints']=np.array([np.asarray(world[i])[:3,3] for i in case.data['joints']])
@@ -115,6 +117,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--run',default='deform-mcp-web-01')
     parser.add_argument('--report',default='web-native.json')
+    parser.add_argument('--extra-phase',action='append',type=float,default=[])
     parser.add_argument('--worker')
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:])
     if not re.fullmatch(r'deform-[a-z0-9]+(?:-[a-z0-9]+)*',args.run):raise ValueError('Invalid native run name')
@@ -124,4 +127,4 @@ if __name__=='__main__':
     DESTINATION=(FOLDER/args.report).resolve()
     if FOLDER.parent!=parent or DESTINATION.parent!=FOLDER:raise ValueError('Native path escaped output scope')
     if args.worker:worker(args.worker)
-    else:sys.exit(main())
+    else:sys.exit(main(args.extra_phase))
