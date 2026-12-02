@@ -37,6 +37,7 @@ if(manifest.reference_study){
 }
 const slots=[],loader=new GLTFLoader();let frame=null,last=0,serial=0,synchronizing=false,view='three',disposed=false,controller=null;
 const oppositionReview=manifest.diagnostic_study?.opposition_review===true;
+const independentFist=manifest.diagnostic_study?.independent_fist===true;
 if(manifest.web_study){
  if(![...$('study').options].some(o=>o.value===run))$('study').add(new Option('MCP / palm-web isolation',run));$('study').value=run;
  $('motion').replaceChildren(...[['open','Neutral'],['index','Index MCP60'],['middle','Middle MCP60'],['both','Both MCP60'],['pipdip','Middle PIP84 / DIP49'],['full','Fist endpoint']].map(([v,n])=>new Option(n,v)));$('motion').value='middle';
@@ -44,20 +45,31 @@ if(manifest.web_study){
  $('left').querySelector('h2').textContent='Current exact surface';$('right').querySelector('h2').textContent='Middle MCP axis candidate';
  document.querySelector('h1').nextElementSibling.textContent='Static diagnostic poses with portable skin + morph surfaces. Only the middle MCP axis changes. Anatomy and natural fist remain unapproved.';
  const panel=document.querySelector('[data-view=palm]').parentElement;
- const detailViews=oppositionReview
+ const detailViews=oppositionReview||independentFist
   ? [['front','Knuckle front'],['thumb','Thumb opposition'],['thumb-web','Thumb web'],['pads','Finger pads']]
   : [['web','Web close-up']];
  for(const [v,n] of [...detailViews,['forearm','Hand and forearm']]){const button=document.createElement('button');button.dataset.view=v;button.textContent=n;panel.append(button);}
  const label=document.createElement('label');label.innerHTML='<input type="checkbox" id="witness" checked>Witness edge 38395–47559';panel.append(label);
- if(oppositionReview){label.hidden=true;$('witness').checked=false;}
+ if(oppositionReview||independentFist){label.hidden=true;$('witness').checked=false;}
  $('witness').onchange=()=>slots.forEach(render);
  const silhouette=document.createElement('label');silhouette.innerHTML='<input type="checkbox" id="silhouette">Silhouette';panel.append(silhouette);
- $('silhouette').onchange=()=>slots.forEach(s=>{if(!s.silhouetteMaterial)s.silhouetteMaterial=new THREE.MeshBasicMaterial({color:0x000000});s.scene.overrideMaterial=$('silhouette').checked?s.silhouetteMaterial:null;s.scene.background.set($('silhouette').checked?'#ffffff':'#121b26');render(s);});
+ $('silhouette').onchange=()=>slots.forEach(s=>{if(!s.silhouetteMaterial)s.silhouetteMaterial=new THREE.MeshBasicMaterial({color:0x000000});s.scene.overrideMaterial=$('silhouette').checked?s.silhouetteMaterial:s.comparisonMaterial;s.scene.background.set($('silhouette').checked?'#ffffff':'#121b26');render(s);});
  document.querySelector('a[href*="HAND_DEFORMATION_REVIEW"]').href='../docs/HAND_MCP_WEB_REVIEW.md';
  const reviewLink=document.querySelector('a[href*="capture-reviewed/preview"]');
  reviewLink.hidden=oppositionReview&&manifest.diagnostic_study.default_pose==='isolation';
  reviewLink.textContent=oppositionReview?'320-pixel Quick Peek':'MCP comparison gallery';
  reviewLink.href=base+(oppositionReview?'capture-complete/preview.html':'capture-complete/review.html');
+ if(independentFist){
+  reviewLink.textContent='Matched render gallery';
+  reviewLink.href=base+'capture/review.html';
+  $('motion').labels[0].firstChild.textContent='Pose ';
+  $('load').textContent='Load pose';
+  for(const id of ['overlay','edges','skeleton','speed','time'])$(id).closest('label').style.display='none';
+  for(const id of ['play','back','next','seconds'])$(id).hidden=true;
+  document.querySelectorAll('[data-view="joint"],[data-view="context"]').forEach(button=>button.hidden=true);
+  document.querySelector('a[href*="deform-reference02/review.html"]').hidden=true;
+  $('status').previousElementSibling.hidden=true;
+ }
  for(const id of ['play','back','next','speed','time'])$(id).disabled=true;
 }
 if(manifest.diagnostic_study){
@@ -73,7 +85,9 @@ for(const id of ['left','right']){
  const host=$(id).querySelector('.surface'),renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.9;host.prepend(renderer.domElement);
  const scene=new THREE.Scene();scene.background=new THREE.Color('#121b26');scene.add(new THREE.HemisphereLight(0xe8efff,0x34302a,2));for(const [p,i] of [[[3,5,4],2.7],[[-3,2,-3],1.3]]){const l=new THREE.DirectionalLight(0xffffff,i);l.position.set(...p);scene.add(l);}
  const camera=new THREE.PerspectiveCamera(35,1,.005,30),orbit=new OrbitControls(camera,renderer.domElement);orbit.minDistance=.035;orbit.maxDistance=5;
- const slot={id,host,renderer,scene,camera,orbit,asset:null,mixer:null,mesh:null,skeleton:null,lines:null,row:null};slots.push(slot);
+ const comparisonMaterial=independentFist?new THREE.MeshStandardMaterial({color:0xd6d6d6,roughness:.85}):null;
+ scene.overrideMaterial=comparisonMaterial;
+ const slot={id,host,renderer,scene,camera,orbit,comparisonMaterial,asset:null,mixer:null,mesh:null,skeleton:null,lines:null,row:null};slots.push(slot);
  orbit.addEventListener('change',()=>{if(synchronizing)return;synchronizing=true;for(const s of slots){if(s!==slot){s.camera.position.copy(camera.position);s.camera.up.copy(camera.up);s.orbit.target.copy(orbit.target);s.orbit.update();}render(s);}synchronizing=false;});
 }
 function render(s){if(disposed)return;if(s.reference?.object.visible){const m=s.reference.material;m.wireframe=$('wireframe').checked;m.vertexColors=s.mesh.material.vertexColors;m.color.copy(s.mesh.material.color);if(s.mesh.geometry.attributes.color)s.reference.geometry.setAttribute('color',s.mesh.geometry.attributes.color);m.needsUpdate=true;}s.renderer.render(s.scene,s.camera);
@@ -94,7 +108,10 @@ function clearPair(){slots.forEach(s=>{release(s);if(!disposed)render(s);});api.
 function stop(){if(frame!==null)cancelAnimationFrame(frame);frame=null;$('play').textContent='Play';}
 async function select(){if(api.loading||disposed)return false;api.loading=true;api.error=null;api.ready=false;live=false;livePose={};controller=new AbortController();const token=++serial;const names=[$('motion').value+'-original',$('motion').value+'-'+$('variant').value];stop();clearPair();controlsState();$('status').textContent='Loading comparison…';try{
  for(let k=0;k<2;k++){const s=slots[k];const row=manifest.cases.find(x=>x.id===names[k]);if(!row)throw Error('Comparison case missing: '+names[k]);const bytes=await bytesAt(base+row.glb,controller.signal);if(await hash(bytes)!==row.sha256)throw Error('GLB hash mismatch');const asset=await loader.parseAsync(bytes,base);if(disposed||token!==serial){disposeAsset(asset);return false;}s.row=row;s.asset=asset;asset.scene.visible=false;s.scene.add(asset.scene);s.mixer=new THREE.AnimationMixer(asset.scene);s.actions=[];for(const clip of asset.animations){const a=s.mixer.clipAction(clip);a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();s.actions.push(a);}
- asset.scene.traverse(n=>{if(n.isSkinnedMesh)s.mesh=n;});if(!s.mesh)throw Error('Missing MPFB skin');s.skeleton=new THREE.SkeletonHelper(asset.scene);s.skeleton.visible=false;s.scene.add(s.skeleton);prepare(s);
+ const staticSurface=independentFist&&row.static_surface===true;
+ asset.scene.traverse(node=>{if(staticSurface?node.isMesh&&!node.isSkinnedMesh:node.isSkinnedMesh)s.mesh=node;});
+ if(!s.mesh)throw Error(staticSurface?'Missing static hand surface':'Missing MPFB skin');
+ if(!independentFist){s.skeleton=new THREE.SkeletonHelper(asset.scene);s.skeleton.visible=false;s.scene.add(s.skeleton);prepare(s);}
  if(manifest.reusable){if(!/^driver-[a-z]+\.json$/.test(row.driver))throw Error('Invalid driver path');const bytes=await bytesAt(base+row.driver,controller.signal);if(disposed||token!==serial)return false;if(await hash(bytes)!==row.driver_sha256)throw Error('Driver hash mismatch');s.driver=JSON.parse(new TextDecoder().decode(bytes));if(s.driver.library_sha256!==row.library_sha256)throw Error('Driver library mismatch');}
  if(row.reference){if(!/^reference-[a-z]+\.json$/.test(row.reference))throw Error('Invalid reference path');const bytes=await bytesAt(base+row.reference,controller.signal);if(disposed||token!==serial)return false;if(await hash(bytes)!==row.reference_sha256)throw Error('Reference hash mismatch');const data=JSON.parse(new TextDecoder().decode(bytes));if(data.library_sha256!==row.library_sha256)throw Error('Reference library mismatch');s.reference=new ExactHandReference(s.mesh,data);s.scene.add(s.reference.object);}
  const v=validation?.cases?.find(x=>x.id===row.id&&x.sha256===row.sha256&&typeof x.technical_pass==='boolean'&&Number.isFinite(x.minimum_edge));const rv=referenceValidation?.cases?.find(x=>x.id===row.id&&x.glb_sha256===row.sha256&&x.reference_sha256===row.reference_sha256&&typeof x.technical_pass==='boolean'&&Number.isFinite(x.minimum_edge));s.referenceValidationText=rv?`Exact reference ${rv.technical_pass?'PASS within sampled clip scope':'FAIL'} \u00b7 minimum edge ${rv.minimum_edge.toFixed(3)}\u00d7 \u00b7 Human PENDING`:'Exact reference validation missing/stale; no acceptance claim';
@@ -103,7 +120,9 @@ async function select(){if(api.loading||disposed)return false;api.loading=true;a
  const diagnostic=manifest.diagnostic_study;
  const animated=diagnostic&&slots.every(s=>s.row.animation?.loop);
  if(diagnostic)for(const id of ['play','back','next','speed','time'])$(id).disabled=!animated;
- if(oppositionReview){
+ if(independentFist){
+  $('status').textContent='Matched static poses. Compare thumb placement and finger shape from both sides.';
+ }else if(oppositionReview){
   $('status').textContent=animated
    ? 'Six-second bare-hand comparison. Play or scrub to inspect the thumb and finger motion.'
    : 'Matched static poses for close inspection.';
@@ -118,7 +137,7 @@ function prepare(s){const g=s.mesh.geometry,p=g.attributes.position,index=g.inde
  const seen=new Set();s.edges=[];const a=new THREE.Vector3(),b=new THREE.Vector3();for(let i=0;i<index.length;i+=3)for(const [u,v]of [[index[i],index[i+1]],[index[i+1],index[i+2]],[index[i+2],index[i]]]){if(!s.hand[u]||!s.hand[v])continue;const key=Math.min(u,v)+':'+Math.max(u,v);if(seen.has(key))continue;seen.add(key);a.fromBufferAttribute(p,u);b.fromBufferAttribute(p,v);const length=a.distanceTo(b);if(length>=.0005)s.edges.push([u,v,length]);}
  s.originalColor=s.mesh.material.color.clone();const original=s.mesh.material;s.mesh.material=original.clone();original.dispose();s.mesh.material.vertexColors=false;
 }
-function points(s,indices){s.asset.scene.updateMatrixWorld(true);s.mesh.skeleton.update();const v=new THREE.Vector3();if(s.reference?.object.visible)return indices.map(i=>v.fromBufferAttribute(s.reference.geometry.attributes.position,i).toArray());return indices.map(i=>s.mesh.getVertexPosition(i,v).applyMatrix4(s.mesh.matrixWorld).toArray());}
+function points(s,indices){s.asset.scene.updateMatrixWorld(true);s.mesh.skeleton?.update();const v=new THREE.Vector3();if(s.reference?.object.visible)return indices.map(i=>v.fromBufferAttribute(s.reference.geometry.attributes.position,i).toArray());return indices.map(i=>s.mesh.getVertexPosition(i,v).applyMatrix4(s.mesh.matrixWorld).toArray());}
 function exact(s){if(!s.reference)return;const enabled=$('exact').checked;s.mesh.visible=!enabled;s.reference.object.visible=enabled;if(enabled)s.reference.update();s.host.querySelector('.mark').textContent=(manifest.reference_study?s.row.name:s.row.id)+(enabled?' · EXACT DQS REFERENCE · DEVELOPMENT ONLY':' · COMPACT GLTF')+' · HUMAN PENDING';$(s.id).querySelector('.result').textContent=enabled?(manifest.reference_study?(live?'Live exact-reference pose \u00b7 NOT VALIDATED \u00b7 Human PENDING':s.referenceValidationText):'Exact reference has separate validation; no anatomical acceptance claim'):s.validationText;}
 function overlay(s){if(s.lines){s.scene.remove(s.lines);s.lines.geometry.dispose();s.lines.material.dispose();s.lines=null;}s.skeleton.visible=$('skeleton').checked;const mode=$('overlay').value,show=$('edges').checked,g=s.mesh.geometry;if(mode==='none'&&!show){s.mesh.material.vertexColors=false;s.mesh.material.color.copy(s.originalColor);s.mesh.material.needsUpdate=true;return;}
  const colors=new Float32Array(g.attributes.position.count*3);colors.fill(.65);const values=new Float32Array(s.hand.length);values.fill(1);const lines=[];
@@ -126,7 +145,12 @@ function overlay(s){if(s.lines){s.scene.remove(s.lines);s.lines.geometry.dispose
  const color=new THREE.Color();for(let i=0;i<s.hand.length;i++){if(!s.hand[i])continue;if(mode==='weight')color.setRGB(s.weights[i],.2+.65*s.weights[i],1-s.weights[i]);else color.set(values[i]<.5?0xff344f:values[i]<.65?0xffbc48:0x438fbb);colors.set(color.toArray(),i*3);}g.setAttribute('color',new THREE.BufferAttribute(colors,3));s.mesh.material.vertexColors=mode!=='none';s.mesh.material.color.set(mode==='none'?s.originalColor:0xffffff);s.mesh.material.needsUpdate=true;if(lines.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(lines,3));s.lines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xff3853,depthTest:false}));s.lines.renderOrder=5;s.scene.add(s.lines);}}
 function seek(t){if(disposed||!api.ready)return;const restore=live;live=false;api.time=Math.max(0,Math.min(6,t));for(const s of slots)if(s.mixer){
  if(restore){s.mixer.stopAllAction();if(s.driver)for(const bone of s.mesh.skeleton.bones){const entry=Object.entries(s.driver.bones).find(([n])=>n.replaceAll('.','')===(bone.userData.name||bone.name).replaceAll('.',''));if(entry)bone.quaternion.fromArray(entry[1].base);}for(const action of s.actions)action.reset().play();}
- for(const action of s.actions){action.paused=false;action.enabled=true;}s.mixer.setTime(api.time);s.asset.scene.updateMatrixWorld(true);exact(s);overlay(s);render(s);}$('time').value=api.time;$('seconds').value=api.time.toFixed(2)+'s';}
+ for(const action of s.actions){action.paused=false;action.enabled=true;}
+ s.mixer.setTime(independentFist?(s.row.static_time??0):api.time);
+ s.asset.scene.updateMatrixWorld(true);
+ if(!independentFist){exact(s);overlay(s);}
+ render(s);
+ }$('time').value=api.time;$('seconds').value=api.time.toFixed(2)+'s';}
 
 function poseNow(pose){if(!manifest.reusable||!api.ready)throw Error('Reusable comparison not loaded');correctiveWeights(slots[1].driver,pose);stop();seek(0);live=true;livePose={...pose};
  for(const s of slots){for(const [name,definition]of Object.entries(s.driver.bones)){const bone=s.mesh.skeleton.bones.find(b=>(b.userData.name||b.name).replaceAll('.','')===name.replaceAll('.',''));if(!bone)throw Error('Missing live pose bone');bone.quaternion.fromArray(definition.base).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3().fromArray(definition.axis),THREE.MathUtils.degToRad(pose[name]??0)));}
@@ -193,8 +217,10 @@ function cameraView(name){
 }
 function tick(now){seek((api.time+(now-last)/1000*Number($('speed').value))%6);last=now;frame=requestAnimationFrame(tick);}
 const safe=fn=>async()=>{try{await fn();}catch(e){api.error=e.message;$('status').textContent='FAILED: '+e.message;stop();}};
-$('load').onclick=safe(select);$('play').onclick=()=>{if(!api.ready)return;if(frame!==null)stop();else{last=performance.now();frame=requestAnimationFrame(tick);$('play').textContent='Pause';}};$('time').oninput=e=>{stop();seek(Number(e.target.value));};$('next').onclick=()=>{stop();seek(api.time+1/30);};$('back').onclick=()=>{stop();seek(api.time-1/30);};for(const id of ['overlay','edges','skeleton'])$(id).onchange=()=>{if(live)poseNow(livePose);else seek(api.time);};document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>cameraView(b.dataset.view));window.addEventListener('resize',resize);function dispose(){if(disposed)return;disposed=true;serial++;controller?.abort();stop();api.ready=false;clearPair();slots.forEach(s=>{s.orbit.dispose();s.silhouetteMaterial?.dispose();s.renderer.renderLists.dispose();s.renderer.dispose();});controlsState();}window.addEventListener('pagehide',dispose);window.addEventListener('pageshow',event=>{if(event.persisted&&disposed)location.reload();});
+$('load').onclick=safe(select);$('play').onclick=()=>{if(!api.ready)return;if(frame!==null)stop();else{last=performance.now();frame=requestAnimationFrame(tick);$('play').textContent='Pause';}};$('time').oninput=e=>{stop();seek(Number(e.target.value));};$('next').onclick=()=>{stop();seek(api.time+1/30);};$('back').onclick=()=>{stop();seek(api.time-1/30);};for(const id of ['overlay','edges','skeleton'])$(id).onchange=()=>{if(live)poseNow(livePose);else seek(api.time);};document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>cameraView(b.dataset.view));window.addEventListener('resize',resize);function dispose(){if(disposed)return;disposed=true;serial++;controller?.abort();stop();api.ready=false;clearPair();slots.forEach(s=>{s.orbit.dispose();s.silhouetteMaterial?.dispose();s.comparisonMaterial?.dispose();s.renderer.renderLists.dispose();s.renderer.dispose();});controlsState();}window.addEventListener('pagehide',dispose);window.addEventListener('pageshow',event=>{if(event.persisted&&disposed)location.reload();});
 Object.assign(api,{select,seek,dispose,pose:poseNow,liveState:()=>({live,pose:livePose}),view:cameraView,points:(side,ids)=>points(slots[side],ids),resources:()=>slots.map(s=>({meshes:!!s.mesh,geometries:s.renderer.info.memory.geometries,textures:s.renderer.info.memory.textures,programs:s.renderer.info.programs.length,reference_ms:s.reference?.milliseconds??null,morph_cpu_bytes:s.mesh?Object.values(s.mesh.geometry.morphAttributes).flat().reduce((sum,a)=>sum+a.array.byteLength,0):0})),capture:(side,size=960)=>{document.body.classList.add('capture');slots.forEach((s,k)=>{$(s.id).classList.toggle('chosen',side===k);s.host.style.width=size+'px';s.host.style.height=size+'px';});resize();}});resize();
+if(independentFist)api.cameras=()=>slots.map(({camera,orbit})=>({position:camera.position.toArray(),
+ target:orbit.target.toArray(),up:camera.up.toArray(),fov:camera.fov,near:camera.near,far:camera.far}));
 controlsState();$('status').textContent=fallbackNote+'Select Load comparison. Models are loaded on demand. Human approval remains pending.';
 }
 initialize().catch(error=>{api.ready=false;api.loading=false;api.error=error.message;$('status').textContent='FAILED: '+error.message+'. Choose an available study or reload after restoring the local outputs.';$('load').disabled=true;});

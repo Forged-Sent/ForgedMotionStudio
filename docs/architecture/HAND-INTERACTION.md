@@ -220,3 +220,10 @@ checks actual thumb clearance, finger-pad positions and web geometry. The
 interactive viewer adds matched thumb, pad and wrist views for this study.
 This is one bare-hand derivative with human review pending. Equipment grasp
 and bilateral fitting remain gated.
+
+The [independent fist comparison](../HAND_INDEPENDENT_FIST_REVIEW.md) reuses
+the same viewer and places a static LibHand surface beside a held frame of
+the byte-preserved MPFB cycle. Each pair shares the wrist alignment, palm
+scale, camera and material. Blender evaluates the independent source weights
+before export. Deformation and crossing checks remain separate from export
+and browser parity. The authored LibHand fist fails the deformation limits.
