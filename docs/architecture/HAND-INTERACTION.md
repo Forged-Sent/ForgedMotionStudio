@@ -262,5 +262,14 @@ The [transverse grip study](../MPFB_TRANSVERSE_GRIP_REVIEW.md) establishes a
 level shaft near the finger roots with both heads clear. A constrained chain
 fit creates nonpenetrating palm and thumb patches. The four finger pads
 remain outside the contact band when the sampled linear skin approaches its
-deformation limits. The next feasibility test couples the grip IK with the
-existing pose-dependent deformation on this same equipment frame.
+deformation limits.
+
+The [coupled grip IK study](../MPFB_COUPLED_GRIP_IK_REVIEW.md) evaluates the
+existing hybrid deformation at every four-finger trial on the exact static
+equipment and arm frame. The chosen surface exports through one sparse
+pre-skin corrective on the repaired runtime rig. The same solved rotations
+with linear skinning retain similar pad gaps and fail deformation and
+self-crossing checks. The corrected fit passes those shape gates and seats
+the middle and ring, with the index and little patches still missing. This
+establishes one useful static export path. Grasp completion, motion, human
+approval, Handhold and bilateral progress stay gated independently.

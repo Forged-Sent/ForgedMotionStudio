@@ -71,9 +71,26 @@ async function pump(){if(loading)return;loading=true;try{while(pending){const re
 function select(id){if(disposed)return Promise.reject(Error('Viewer disposed'));const item=manifest.cases.find(c=>c.id===id);if(!item)return Promise.reject(Error('Unknown case'));const token=++serial;pending?.resolve(false);release();api.ready=false;api.error=null;document.querySelector('#loading').hidden=false;return new Promise((resolve,reject)=>{pending={token,item,resolve,reject};pump();});}
 function dispose(){if(disposed)return;disposed=true;serial++;pending?.resolve(false);pending=null;release();controls.dispose();renderer.renderLists.dispose();renderer.dispose();api.ready=false;}
 function nodeSnapshot(){render();const nodes=[];model?.traverse(node=>{nodes.push({name:node.userData.name||node.name,runtimeName:node.name,type:node.type,position:node.getWorldPosition(new THREE.Vector3()).toArray(),matrixWorld:node.matrixWorld.toArray()});});return nodes;}
+function staticSurfaceError(expected){
+ const meshes=[];
+ model?.traverse(node=>{if(node.isSkinnedMesh)meshes.push(node);});
+ if(duration||meshes.length!==1)throw Error('Expected one static skinned mesh');
+ const mesh=meshes[0],count=mesh.geometry.attributes.position.count;
+ if(expected.length!==count*3)throw Error('Unexpected surface reference length');
+ model.updateMatrixWorld(true);mesh.skeleton.update();
+ const point=new THREE.Vector3();let maxError=0,worstVertex=null;
+ for(let i=0;i<count;i++){
+  mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);
+  const error=Math.hypot(point.x-expected[3*i],point.y-expected[3*i+1],point.z-expected[3*i+2]);
+  if(!Number.isFinite(error))throw Error('Non-finite surface correspondence');
+  if(error>maxError){maxError=error;worstVertex=i;}
+ }
+ return {vertices:count,max_error_m:maxError,worst_vertex:worstVertex};
+}
 function renderCheck(){render();const gl=renderer.getContext(),w=renderer.domElement.width,h=renderer.domElement.height,pixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);const background=[...pixels.slice(0,3)];let foregroundPixels=0;for(let i=0;i<pixels.length;i+=4)if(Math.max(...background.map((v,j)=>Math.abs(v-pixels[i+j])))>8)foregroundPixels++;let meshes=0,vertices=0;model?.traverse(node=>{if(node.isMesh){meshes++;vertices+=node.geometry.attributes.position?.count||0;}});return{width:w,height:h,foregroundPixels,foregroundFraction:foregroundPixels/(w*h),meshes,vertices,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};}
 Object.assign(api,{select,view,dispose,seek,play,nodeSnapshot,renderCheck,state:()=>({id:current?.id,view:viewName,camera:camera.position.toArray(),target:controls.target.toArray(),up:camera.up.toArray(),fov:camera.fov,time:currentTime,duration,playing,frame:current?.handFrame,focus:current?.focus,diagnostics:!!contactOverlay}),resources:()=>({assetCount:active?1:0,activeMixers:mixer?1:0,animationFrame:animationFrame!==null,overlayObjects:contactOverlay?.children.length||0,loading,loads,disposals,staleDisposals,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs?.length||0})});
 Object.assign(api,{diagnostics,diagnosticSnapshot});contactToggle.onclick=()=>diagnostics(!contactOverlay);
+if(params.has('capture'))api.staticSurfaceError=staticSurfaceError;
 controls.addEventListener('change',render);document.querySelector('#case').onchange=event=>select(event.target.value).catch(()=>{});document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>view(button.dataset.view));window.addEventListener('resize',resize);window.addEventListener('pagehide',dispose);window.addEventListener('pageshow',event=>{if(event.persisted&&disposed)location.reload();});
 try{const loaded=await jsonBytes('manifest.json');manifest=loaded.value;if(!Array.isArray(manifest.cases)||!manifest.cases.length||new Set(manifest.cases.map(c=>c.id)).size!==manifest.cases.length)throw Error('Invalid case manifest');for(const item of manifest.cases){if(!/^[a-z0-9][a-z0-9_-]*$/.test(item.id))throw Error('Invalid case ID');safeFile(item.glb);vector(item.focus,'focus');frame(item);const option=document.createElement('option');option.value=item.id;option.textContent=item.name||item.id;document.querySelector('#case').append(option);}api.cases=manifest.cases.map(c=>c.id);api.manifest=manifest;await reviews(loaded.hash);await select(params.get('case')||manifest.cases[0].id);}catch(error){api.error=error.message;document.querySelector('#status').textContent='FAILED: '+error.message;document.querySelector('#loading').hidden=true;throw error;}
 </script></body></html>

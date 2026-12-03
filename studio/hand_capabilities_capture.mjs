@@ -7,7 +7,8 @@ import path from 'node:path';
 const args=process.argv.slice(2),value=flag=>{const i=args.indexOf(flag);return i<0?null:args[i+1];};
 const run=value('--run'),label=value('--capture-label'),slug=/^[a-z0-9][a-z0-9_-]{0,70}$/;
 const contactViews=args.includes('--contact-views');
-if(!run||!slug.test(run)||label&&!slug.test(label))throw Error('Use --run strict-slug [--capture-label new-slug]');
+const surfaceParity=args.includes('--surface-parity');
+if(!run||!slug.test(run)||label&&!slug.test(label))throw Error('Use --run strict-slug [--capture-label new-slug] [--surface-parity]');
 const root=`outputs/hand-capabilities/${run}`,manifestPath=root+'/manifest.json';
 const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
 if(!Array.isArray(manifest.cases)||!manifest.cases.length)throw Error('No cases');
@@ -22,11 +23,13 @@ for(const item of manifest.cases){
  if(!slug.test(item.id)||typeof item.glb!=='string'||!item.glb.endsWith('.glb')||!item.glb.split('/').every(part=>/^[a-zA-Z0-9_-]+(?:\.glb)?$/.test(part)))throw Error('Unsafe case identity/path');
  const file=root+'/'+item.glb,resolved=await realpath(file),relative=path.relative(absoluteRoot,resolved);
  if(relative.startsWith('..')||path.isAbsolute(relative))throw Error('GLB escapes run');inputs.push(file);
+ if(surfaceParity)inputs.push(`${root}/${item.id}-surface.f32`);
 }
 const initial=Object.fromEntries(await Promise.all(inputs.map(async file=>[file,await hash(file)])));
 for(const item of manifest.cases)if(item.sha256&&item.sha256!==initial[root+'/'+item.glb])throw Error('Manifest GLB hash mismatch: '+item.id);
 if(label)await mkdir(root+'/capture',{recursive:true});await mkdir(out); // intentional EEXIST refusal
 const report={schema:'hand-capabilities-browser/1',status:'FAIL',scope:'Static rendering, camera consistency, file integrity and exported node parity only; no clinical, anatomical or exercise approval',run,errors:[],file_sha256:initial,optional_presence:optionalPresence,served_sha256:{},cases:[],resource_cycles:[],screenshots:[]};
+if(surfaceParity)report.scope='Static rendering, camera consistency, file integrity, node and skinned vertex parity; human approval is separate.';
 if(contactViews){report.profile='contact-views/1';report.overlay_cycles=[];const cameraFields=['focus','handFrame','contextFocus','contextDistance','fingerFocus','wristFocus','contactDistance'];const reference=manifest.cases[0];for(const item of manifest.cases){if(!item.contactDiagnostics?.length)throw Error('Contact profile requires actual contact diagnostics for every case');for(const key of cameraFields)if(JSON.stringify(item[key])!==JSON.stringify(reference[key]))throw Error('Contact camera reference changed across cases: '+key);}}
 const server=spawn('python',['-m','http.server','0','--bind','127.0.0.1'],{env:{...process.env,PYTHONUNBUFFERED:'1'},stdio:['ignore','pipe','pipe'],windowsHide:true});let browser;
 try{
@@ -61,6 +64,19 @@ try{
   if(item.expectedPositions){for(const [name,position] of Object.entries(item.expectedPositions)){const node=nodes.find(node=>node.name===name);if(!node){parity.missing.push(name);continue;}if(!Array.isArray(position)||position.length!==3||position.some(v=>!Number.isFinite(v)))throw Error('Invalid expected node position');const error=Math.hypot(...position.map((v,i)=>v-node.position[i]));parity.compared++;if(error>parity.max_error_m){parity.max_error_m=error;parity.worst_node=name;}}parity.status=parity.compared>0&&!parity.missing.length&&parity.max_error_m<=parity.threshold_m?'PASS':'FAIL';if(parity.status==='FAIL')report.errors.push('Node parity failed: '+item.id);}
   const displayed=await page.evaluate(()=>window.handCapabilities.displayedStatuses);if(!displayed['Human approval'].startsWith('Pending')||displayed['Bilateral progression']!=='BLOCKED')throw Error('Approval/progression incorrectly promoted');
   const record={id:item.id,glb_sha256:initial[root+'/'+item.glb],statuses:item.statuses||null,displayed_statuses:displayed,nodes,parity,views:[]};
+  if(surfaceParity){
+   const file=`${root}/${item.id}-surface.f32`;
+   const surface=await page.evaluate(async ({file,sha})=>{
+    const response=await fetch('../'+file,{cache:'no-store'});
+    if(!response.ok)throw Error('Static surface reference unavailable');
+    const bytes=await response.arrayBuffer();
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    if(Array.from(digest,v=>v.toString(16).padStart(2,'0')).join('')!==sha)throw Error('Static surface reference changed');
+    return window.handCapabilities.staticSurfaceError(new Float32Array(bytes));
+   },{file,sha:initial[file]});
+   record.surface_parity={...surface,threshold_m:1e-5,status:surface.max_error_m<1e-5?'PASS':'FAIL'};
+   if(record.surface_parity.status==='FAIL')report.errors.push('Skinned surface parity failed: '+item.id);
+  }
   for(const pixels of [960,320]){
    await page.evaluate(pixels=>{const wrap=document.querySelector('#canvas-wrap');wrap.style.width=pixels+'px';wrap.style.height=pixels+'px';window.dispatchEvent(new Event('resize'));},pixels);
    for(const view of views){await page.evaluate(view=>window.handCapabilities.view(view),view);const state=await page.evaluate(()=>window.handCapabilities.state()),geometry=await page.evaluate(()=>window.handCapabilities.renderCheck());if(geometry.width!==pixels||geometry.height!==pixels||geometry.foregroundFraction<.005||!geometry.drawCalls||!geometry.triangles||!geometry.vertices)throw Error('Empty or wrong-sized render: '+item.id+'/'+view);const image=await screenshot(item.id+'-'+view+'-'+pixels);record.views.push({view,pixels,state,geometry,...image});}

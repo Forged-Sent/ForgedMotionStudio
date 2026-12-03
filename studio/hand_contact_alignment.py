@@ -77,11 +77,35 @@ def rotate_arm(g,b,joint,axis,degrees):
         pivot_world=pivot.tolist(),changed_binary_span=[start,start+16],scope='Single existing arm-joint rotation; all finger/thumb local channels retained')
 
 
+def static_morphed_body(g, b, data):
+    """Return the body inputs with static glTF POSITION targets applied before skinning."""
+    index, node = next((i, n) for i, n in enumerate(g['nodes']) if 'skin' in n)
+    mesh = g['meshes'][node['mesh']]
+    targets = mesh['primitives'][0].get('targets', [])
+    if not targets:
+        return data
+    if any(channel['target'] == {'node': index, 'path': 'weights'}
+           for animation in g.get('animations', []) for channel in animation['channels']):
+        raise ValueError('Static fixture cannot contain animated morph weights')
+    weights = np.asarray(node.get('weights', mesh.get('weights', np.zeros(len(targets)))), dtype=float)
+    if weights.shape != (len(targets),) or not np.isfinite(weights).all():
+        raise ValueError('Invalid static morph weights')
+    positions = data['attributes']['POSITION'].astype(float)
+    for weight, target in zip(weights, targets):
+        if weight and 'POSITION' in target:
+            delta = accessor(g, b, target['POSITION'])
+            if delta.shape != positions.shape or not np.isfinite(delta).all():
+                raise ValueError('Invalid static morph positions')
+            positions += weight * delta
+    return {**data, 'attributes': {**data['attributes'], 'POSITION': positions}}
+
+
 def case_data(path):
     g,b=load(path);clip=Clip(g,b)
     if clip.duration>1e-8:raise ValueError('Static fixtures only')
     data=body(g,b);world={i:np.asarray(m) for i,m in clip.world(0).items()}
-    return dict(g=g,b=b,clip=clip,data=data,world=world,local=local_matrices(clip),posed=posed_vertices(data,world))
+    posed=posed_vertices(static_morphed_body(g,b,data),world)
+    return dict(g=g,b=b,clip=clip,data=data,world=world,local=local_matrices(clip),posed=posed)
 
 
 def frame(case):
