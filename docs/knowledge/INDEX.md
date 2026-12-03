@@ -44,6 +44,7 @@ Useful historical evidence:
 - [MPFB hand readiness, measured pocket boundaries and the static contact decision](../MPFB_HAND_READINESS_DECISION.md)
 - [Single-index shaft feasibility, unchanged GLB and measured reach limit](../MPFB_INDEX_CONTACT_REVIEW.md)
 - [Rigid shaft placement, three-region contact and fixed-skin crossing evidence](../MPFB_RIGID_PLACEMENT_REVIEW.md)
+- [Reference-driven transverse grip, measured contacts and finger deformation limits](../MPFB_TRANSVERSE_GRIP_REVIEW.md)
 - [Internal visual exercise reference library](../../reference-library/INDEX.md): partial source evidence, equipment/grip catalog and continuation queue; not executable motion or human approval.
 - [Exact reference lookup and goblet comparison](../../reference-library/packets/README.md): three separate packets, verified local media and explicit view/phase mismatches. [Integration evidence](../REFERENCE_INTEGRATION_REVIEW.md).
 

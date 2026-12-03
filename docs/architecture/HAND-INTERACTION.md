@@ -257,3 +257,10 @@ regions closer and expose collisions that distance and vertex-only checks miss.
 The closest tested frames penetrate skin outside index control. The next grip
 definition should establish a transverse shaft frame and supporting surfaces
 together before considering an index-only correction or a more general solver.
+
+The [transverse grip study](../MPFB_TRANSVERSE_GRIP_REVIEW.md) establishes a
+level shaft near the finger roots with both heads clear. A constrained chain
+fit creates nonpenetrating palm and thumb patches. The four finger pads
+remain outside the contact band when the sampled linear skin approaches its
+deformation limits. The next feasibility test couples the grip IK with the
+existing pose-dependent deformation on this same equipment frame.
