@@ -241,3 +241,12 @@ dumbbell shaft. The traced relaxed-fist pocket borders continuous skin and
 includes curled-finger surfaces beyond thumb control. Static palm, thumb and
 index witnesses have their own feasibility gate, separate from bare-hand
 deformation and exercise playback. Human review remains pending.
+
+The [single-index feasibility proof](../MPFB_INDEX_CONTACT_REVIEW.md) applies
+that gate to the actual static equipment export. The index-only approach
+is blocked with the shaft over the palm heel. The distal reach bound grants
+free PIP/DIP rotation and still requires MCP travel that fails the existing
+transition-edge limits along the measured flexion plane. The evidence keeps
+the fixed equipment frame and the passing bare-hand controls distinct. The
+next proposed test is one independently scoped equipment frame with frozen
+wrist/forearm controls and explicit palm, thumb and index witnesses.
