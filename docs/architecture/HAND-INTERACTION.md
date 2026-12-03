@@ -234,3 +234,10 @@ in the existing cycle and adds a sparse thumb-side web contour. The comparison
 checks the visible side opening separately from pad clearance, deformation and
 crossings. The revised bare-hand cycle passes the sampled technical checks and
 remains an experimental visual review candidate.
+
+The [MPFB readiness decision](../MPFB_HAND_READINESS_DECISION.md) retains the
+existing rig for one isolated static index-pad engagement on the horizontal
+dumbbell shaft. The traced relaxed-fist pocket borders continuous skin and
+includes curled-finger surfaces beyond thumb control. Static palm, thumb and
+index witnesses have their own feasibility gate, separate from bare-hand
+deformation and exercise playback. Human review remains pending.

@@ -41,6 +41,7 @@ Useful historical evidence:
 - [Bare-hand thumb opposition, wrist isolation and whole-fist visual review](../HAND_THUMB_OPPOSITION_REVIEW.md)
 - [Matched MPFB and LibHand fist comparison with authored poses](../HAND_INDEPENDENT_FIST_REVIEW.md)
 - [Late MPFB thumb opposition and localized side-opening refinement](../HAND_THUMB_REFINEMENT_REVIEW.md)
+- [MPFB hand readiness, measured pocket boundaries and the static contact decision](../MPFB_HAND_READINESS_DECISION.md)
 - [Internal visual exercise reference library](../../reference-library/INDEX.md): partial source evidence, equipment/grip catalog and continuation queue; not executable motion or human approval.
 - [Exact reference lookup and goblet comparison](../../reference-library/packets/README.md): three separate packets, verified local media and explicit view/phase mismatches. [Integration evidence](../REFERENCE_INTEGRATION_REVIEW.md).
 
