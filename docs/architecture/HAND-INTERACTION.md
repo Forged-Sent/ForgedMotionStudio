@@ -250,3 +250,10 @@ transition-edge limits along the measured flexion plane. The evidence keeps
 the fixed equipment frame and the passing bare-hand controls distinct. The
 next proposed test is one independently scoped equipment frame with frozen
 wrist/forearm controls and explicit palm, thumb and index witnesses.
+
+The [rigid placement experiment](../MPFB_RIGID_PLACEMENT_REVIEW.md) holds the
+complete hand and forearm fixed. Surface-derived shaft frames bring the three
+regions closer and expose collisions that distance and vertex-only checks miss.
+The closest tested frames penetrate skin outside index control. The next grip
+definition should establish a transverse shaft frame and supporting surfaces
+together before considering an index-only correction or a more general solver.
