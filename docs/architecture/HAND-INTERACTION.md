@@ -227,3 +227,10 @@ the byte-preserved MPFB cycle. Each pair shares the wrist alignment, palm
 scale, camera and material. Blender evaluates the independent source weights
 before export. Deformation and crossing checks remain separate from export
 and browser parity. The authored LibHand fist fails the deformation limits.
+
+The [late-thumb pass](../HAND_THUMB_REFINEMENT_REVIEW.md) reads the passing MPFB
+closure as a byte-preserved control. It settles the three thumb rotations late
+in the existing cycle and adds a sparse thumb-side web contour. The comparison
+checks the visible side opening separately from pad clearance, deformation and
+crossings. The revised bare-hand cycle passes the sampled technical checks and
+remains an experimental visual review candidate.

@@ -15,7 +15,7 @@ def channel_key(channel):
     return channel['target']['node'], channel['target']['path']
 
 
-def rewrite_tracks(clip, rig, degrees, isolated):
+def rewrite_tracks(clip, rig, degrees, isolated, *, rotation_keys=None):
     """Freeze a neutral comparison or replace only the three thumb rotations."""
     document, binary = copy.deepcopy(clip.g), bytearray(clip.b)
     animation = document['animations'][0]
@@ -32,9 +32,18 @@ def rewrite_tracks(clip, rig, degrees, isolated):
             output_id = add(document, binary, values.ravel() if kind == 'SCALAR' else values, kind)
             sampler.update(input=time_id, output=output_id)
 
-    if degrees is not None:
+    if rotation_keys is not None:
+        if isolated or degrees is not None:
+            raise ValueError('Supplied thumb keys require the animated source and no angle recipe')
+        rotations = np.asarray(rotation_keys, dtype='<f4')
+        if rotations.shape != (len(times), len(rig.nodes), 4) or not np.isfinite(rotations).all():
+            raise ValueError('Expected a finite quaternion for each thumb joint and time')
+    elif degrees is not None:
         amounts = [1. if isolated else thumb_amount(float(t)) for t in times]
         rotations = np.asarray([rig.rotations(degrees, amount) for amount in amounts], dtype='<f4')
+    else:
+        rotations = None
+    if rotations is not None:
         for column, node in enumerate(rig.nodes):
             matches = [channel for channel in animation['channels'] if channel_key(channel) == (node, 'rotation')]
             if len(matches) != 1:
@@ -88,22 +97,23 @@ def wrist_residual(control, raw, ids, time):
     return position, normal
 
 
-def correction_time(amount):
+def correction_time(amount, amount_at=thumb_amount, bounds=(.6, 2.6)):
     if amount == 0.:
         return 0.
     if amount == 1.:
         return 3.
-    low, high = .6, 2.6
+    low, high = bounds
     for _ in range(48):
         middle = (low + high) * .5
-        if thumb_amount(middle) < amount:
+        if amount_at(middle) < amount:
             low = middle
         else:
             high = middle
     return (low + high) * .5
 
 
-def add_wrist_correction(control, raw, rig, path, isolated):
+def add_wrist_correction(control, raw, rig, path, isolated, *, amount_at=thumb_amount,
+                         bounds=(.6, 2.6), target_prefix='thumb-wrist-seam'):
     """Bake a sparse pose-driven residual without editing any skin weights."""
     groups = np.unique(rig.weld[rig.affected & rig.outside])
     ids = np.flatnonzero(np.isin(rig.weld, groups))
@@ -117,16 +127,16 @@ def add_wrist_correction(control, raw, rig, path, isolated):
     channel = next(ch for ch in animation['channels'] if channel_key(ch) == (node, 'weights'))
     sampler = animation['samplers'][channel['sampler']]
     levels = np.array([1.]) if isolated else np.linspace(.125, 1., 8)
-    amounts = np.ones(len(raw.times)) if isolated else np.array([thumb_amount(float(t)) for t in raw.times])
+    amounts = np.ones(len(raw.times)) if isolated else np.array([amount_at(float(t)) for t in raw.times])
     extra = []
     for level in levels:
-        time = correction_time(float(level))
+        time = correction_time(float(level), amount_at, bounds)
         point, normal = wrist_residual(control, raw, ids, time)
         p = np.zeros_like(rig.rest)
         n = np.zeros_like(rig.rest)
         p[ids], n[ids] = point, normal
         primitive['targets'].append(dict(POSITION=sparse(document, binary, p), NORMAL=sparse(document, binary, n)))
-        mesh.setdefault('extras', {}).setdefault('targetNames', []).append(f'thumb-wrist-seam-{level:.3f}')
+        mesh.setdefault('extras', {}).setdefault('targetNames', []).append(f'{target_prefix}-{level:.3f}')
         curve = amounts if isolated else np.maximum(0., 1. - 8. * np.abs(amounts - level))
         extra.append(curve)
     values = np.column_stack([raw.values, *extra])

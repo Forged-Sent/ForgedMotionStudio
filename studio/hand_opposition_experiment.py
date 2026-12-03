@@ -56,6 +56,53 @@ def prior_isolation(run, angles):
     return dict(run=run, manifest_sha256=evidence['manifest_sha256'])
 
 
+def copy_finger_controls(folder, source_dir, rows, checks):
+    cases, options = [], []
+    for name, label in (('pip', 'Preserved PIP'), ('pipdip', 'Preserved PIP / DIP')):
+        options.append((name, label))
+        original = rows[f'{name}-native']
+        clip = source_clip(source_dir, original)
+        posed = clip.posed(3.)
+        prior = checks.geometry(posed, posed, True)
+        for side in ('original', 'native'):
+            identity = f'{name}-{side}'
+            target = folder/(identity+'.glb')
+            shutil.copyfile(source_dir/original['glb'], target)
+            if sha(target) != original['sha256']:
+                raise ValueError('An independent finger control changed')
+            cases.append((identity, clip, prior['passed'], prior['hand']['minimum'], prior['hand']['maximum']))
+    return cases, options
+
+
+def write_comparison(folder, source_dir, base, rig, cases, views, study, status, report, *, extra_phases=()):
+    manifest_rows, measurements, browser = [], [], {}
+    ids = np.unique(np.r_[np.flatnonzero(rig.regions['hand']), rig.ids,
+                          np.linspace(0, len(rig.rest)-1, 2048, dtype=int)])
+    for identity, item, passed, minimum, maximum in cases:
+        loop = identity.startswith('cycle-')
+        file = identity + '.glb'
+        digest = sha(folder/file)
+        manifest_rows.append(dict(base, id=identity, glb=file, sha256=digest, oppositionViews=views,
+                                  animation=dict(duration=6., loop=loop)))
+        measurements.append(dict(id=identity, sha256=digest, technical_pass=passed,
+                                 minimum_edge=minimum, maximum_edge=maximum))
+        times = (*REVIEW_TIMES, 1.916666666666667, 3.648, 4.083333333333333, 4.3, 5.35, 6., *extra_phases) if loop else (0., 3., 6.)
+        times = sorted(set(times))
+        browser[identity] = dict(indices=ids.tolist(), samples=[dict(time=t, positions=item.posed(t)[ids].tolist()) for t in times])
+
+    draft = folder/'.manifest.pending'
+    write_new(draft, dict(schema='hand-capabilities/1', cases=manifest_rows, web_study=True, diagnostic_study=study,
+                         bilateral_allowed=False, human_approval='PENDING'))
+    identity = sha(draft)
+    write_new(folder/'lab-validation.json', dict(schema='hand-lab-validation/1', status=status,
+              manifest_sha256=identity, cases=measurements))
+    write_new(folder/'web-browser.json', dict(manifest_sha256=identity, cases=browser))
+    write_new(folder/'opposition-validation.json', dict(report, manifest_sha256=identity))
+    shutil.copytree(source_dir/'licenses', folder/'licenses')
+    shutil.copy2(source_dir/'ATTRIBUTION.md', folder/'ATTRIBUTION.md')
+    draft.rename(folder/'manifest.json')
+
+
 def build(run, angles, isolate, isolation_run=None, repair_web=False):
     source_dir, rows, clip = source()
     rig = ThumbRig(clip, rows['cycle-native'])
@@ -113,57 +160,24 @@ def build(run, angles, isolate, isolation_run=None, repair_web=False):
     cases = [(mode+'-original', control, control_status, control_min, control_max),
              (mode+'-native', candidate, status == 'PASS', geometry['minimum_edge'], geometry['maximum_edge'])]
     if not isolate:
-        # Keep independent PIP/DIP controls in the same viewer without re-exporting them.
-        for name in ('pip', 'pipdip'):
-            options.append((name, 'Preserved PIP' if name == 'pip' else 'Preserved PIP / DIP'))
-            original = rows[f'{name}-native']
-            reference_clip = source_clip(source_dir, original)
-            prior = checks.geometry(reference_clip.posed(3.), reference_clip.posed(3.), True)
-            for side in ('original', 'native'):
-                identity = f'{name}-{side}'
-                shutil.copyfile(source_dir/original['glb'], folder/(identity+'.glb'))
-                if sha(folder/(identity+'.glb')) != original['sha256']:
-                    raise ValueError('An independent finger control changed')
-                cases.append((identity, reference_clip, prior['passed'], prior['hand']['minimum'], prior['hand']['maximum']))
-    views = review_views(rig, candidate)
+        finger_cases, finger_options = copy_finger_controls(folder, source_dir, rows, checks)
+        cases.extend(finger_cases)
+        options.extend(finger_options)
     base = rows['cycle-native']
-    manifest_rows, measurements, browser = [], [], {}
-    ids = np.unique(np.r_[np.flatnonzero(rig.regions['hand']), rig.ids,
-                          np.linspace(0, len(rig.rest)-1, 2048, dtype=int)])
-    for identity, item, passed, minimum, maximum in cases:
-        loop = identity.startswith('cycle-')
-        file = identity + '.glb'
-        digest = sha(folder/file)
-        manifest_rows.append(dict(base, id=identity, glb=file, sha256=digest, oppositionViews=views,
-                                  animation=dict(duration=6., loop=loop)))
-        measurements.append(dict(id=identity, sha256=digest, technical_pass=passed,
-                                 minimum_edge=minimum, maximum_edge=maximum))
-        times = (*REVIEW_TIMES, 1.916666666666667, 3.648, 4.083333333333333, 4.3, 5.35, 6.) if loop else (0., 3., 6.)
-        times = sorted(set(times))
-        browser[identity] = dict(indices=ids.tolist(), samples=[dict(time=t, positions=item.posed(t)[ids].tolist()) for t in times])
     study = dict(title='MPFB natural closure and thumb opposition', default_pose=mode, pose_options=options,
                  baseline_label='Rounded-knuckle control', candidate_label='Thumb-opposition derivative',
                  description='Bare hand with isolated thumb joints and a local wrist seam correction. Anatomy review pending. Handhold and bilateral blocked.',
                  report=REPORT, opposition_review=True)
-    draft = folder/'.manifest.pending'
-    write_new(draft, dict(schema='hand-capabilities/1', cases=manifest_rows, web_study=True, diagnostic_study=study,
-                           bilateral_allowed=False, human_approval='PENDING'))
-    identity = sha(draft)
-    write_new(folder/'lab-validation.json', dict(schema='hand-lab-validation/1', status=status,
-              manifest_sha256=identity, cases=measurements))
-    write_new(folder/'web-browser.json', dict(manifest_sha256=identity, cases=browser))
-    write_new(folder/'opposition-validation.json', dict(schema='hand-opposition-validation/1', status=status,
-              manifest_sha256=identity, source_manifest_sha256=SOURCE_MANIFEST, source_cycle_sha256=base['sha256'],
+    report = dict(schema='hand-opposition-validation/1', status=status,
+              source_manifest_sha256=SOURCE_MANIFEST, source_cycle_sha256=base['sha256'],
               script_sha256=sha(Path(__file__)), isolated=isolate, isolation_prerequisite=prerequisite,
               angles_degrees=list(angles), angle_order=['CMC inward sweep', 'CMC volar lift', 'CMC axial rotation', 'MCP flexion', 'IP flexion'],
               actual_thumb_joint_chain=['wrist.L', *[clip.g['nodes'][node]['name'] for node in rig.nodes]],
               thumb_axes_local=[axis.tolist() for axis in rig.axes], correction=correction,
               uncorrected_endpoint=raw_endpoint, wrist_only_deformation=wrist_geometry, deformation=geometry, held_joint_and_surface_proof=preserved,
               reference=reference, normal_witnesses=normals, normal_pass=normals_pass, open_exact=open_exact,
-              phase_contacts=diagnostics, visual='PENDING', human='PENDING', bilateral='BLOCKED', handhold='BLOCKED'))
-    shutil.copytree(source_dir/'licenses', folder/'licenses')
-    shutil.copy2(source_dir/'ATTRIBUTION.md', folder/'ATTRIBUTION.md')
-    draft.rename(folder/'manifest.json')
+              phase_contacts=diagnostics, visual='PENDING', human='PENDING', bilateral='BLOCKED', handhold='BLOCKED')
+    write_comparison(folder, source_dir, base, rig, cases, review_views(rig, candidate), study, status, report)
     return status
 
 

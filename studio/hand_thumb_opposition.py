@@ -14,6 +14,10 @@ from hand_palm_closure import PalmDiagnostics
 
 SOURCE_RUN = 'deform-knuckle-redistribution-02'
 SOURCE_MANIFEST = '2ca535c5ee1177ab846272677ca84b6e221b2481f1fb994f6aa6c03a9e48267c'
+OPPOSITION_FOLDER = run_folder('deform-opposition-close-cycle-02')
+OPPOSITION_MANIFEST_SHA = '69433ea8055f70cade4d9b4c69f2e8647f9af62d65e600395b16427f785250cd'
+OPPOSITION_GLB_SHA = '2942b3d395bce596edfc784894841725c5ce7301017f3d43619122631537ce31'
+OPPOSITION_DENSE_SHA = '64360fea793c19d34180eb7ca00184b017eaf5714b5c4af1d17119b6592b4b79'
 THUMB = ('finger1-1.L', 'finger1-2.L', 'finger1-3.L')
 REVIEW_TIMES = (0., 1.318872329579295, 1.6, 1.881127670420705, 3.)
 
@@ -39,6 +43,21 @@ def source():
         if not status[name]['technical_pass'] or status[name]['sha256'] != rows[name]['sha256']:
             raise ValueError(f'Expected passing source case: {name}')
     return folder, rows, source_clip(folder, rows['cycle-native'])
+
+
+def opposition_checkpoint():
+    folder = OPPOSITION_FOLDER
+    paths = {folder/'manifest.json': OPPOSITION_MANIFEST_SHA, folder/'cycle-native.glb': OPPOSITION_GLB_SHA,
+             folder/'opposition-dense.json': OPPOSITION_DENSE_SHA}
+    if any(sha(path) != digest for path, digest in paths.items()):
+        raise ValueError('The MPFB checkpoint must match the reviewed identities')
+    manifest = json.loads((folder/'manifest.json').read_bytes())
+    rows = {row['id']: row for row in manifest['cases']}
+    dense = json.loads((folder/'opposition-dense.json').read_bytes())
+    if (rows['cycle-native']['sha256'] != OPPOSITION_GLB_SHA or dense['candidate_sha256'] != OPPOSITION_GLB_SHA
+            or dense['manifest_sha256'] != OPPOSITION_MANIFEST_SHA or not dense['passed'] or dense['samples'] != 5761):
+        raise ValueError('The MPFB checkpoint requires its passing dense comparison result')
+    return rows, dense
 
 
 def thumb_amount(time):

@@ -25,6 +25,11 @@ await mkdir(outputRoot, { recursive: true });
 await mkdir(out);
 
 function gallery(images) {
+  const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const labels = {
+    control: escape(manifest.diagnostic_study?.baseline_label ?? 'Rounded-knuckle control'),
+    candidate: escape(manifest.diagnostic_study?.candidate_label ?? 'Thumb-opposition candidate')
+  };
   const names = { open: 'Open', quarter: 'Quarter closure', half: 'Half closure', threequarter: 'Three-quarter closure',
     closed: 'Closed', opposed: 'Isolated opposition', three: 'Three-quarter', 'thumb-web': 'Thumb web' };
   const phases = [...new Set(images.map(image => image.phase))];
@@ -34,7 +39,7 @@ function gallery(images) {
     return `<section><h2>${names[phase]}</h2>${views.map(view => {
       const label = names[view] ?? view[0].toUpperCase() + view.slice(1);
       const pair = captures.filter(image => image.view === view);
-      return `<h3>${label}</h3><div class="pair">${pair.map(image => `<figure><a href="${image.file}"><img src="${image.file}" width="640" height="640" loading="lazy" alt="${label} ${image.identity} at ${names[phase]}"></a><figcaption>${image.identity === 'control' ? 'Rounded-knuckle control' : 'Thumb-opposition candidate'}</figcaption></figure>`).join('')}</div>`;
+      return `<h3>${label}</h3><div class="pair">${pair.map(image => `<figure><a href="${image.file}"><img src="${image.file}" width="640" height="640" loading="lazy" alt="${label} ${image.identity} at ${names[phase]}"></a><figcaption>${labels[image.identity]}</figcaption></figure>`).join('')}</div>`;
     }).join('')}</section>`;
   }).join('');
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hand closure review</title>

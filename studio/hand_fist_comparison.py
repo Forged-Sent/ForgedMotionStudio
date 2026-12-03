@@ -14,15 +14,12 @@ from hand_collision_candidates import grouped_pairs
 from hand_cycle_validate import measure_deformation, prepare_deformation
 from hand_lab_validate import LabClip, self_crossings
 from hand_palm_closure import distribution, write_new
+from hand_thumb_opposition import OPPOSITION_FOLDER as BASE, OPPOSITION_GLB_SHA as BASE_GLB, opposition_checkpoint
 from head_support_validate import nearest_surface
 from heatsy_gltf import accessor, load, save
 from libhand_fist_source import CACHE, REVISION, ROOT
 
 
-BASE = LANE / 'deform-opposition-close-cycle-02'
-BASE_MANIFEST = '69433ea8055f70cade4d9b4c69f2e8647f9af62d65e600395b16427f785250cd'
-BASE_GLB = '2942b3d395bce596edfc784894841725c5ce7301017f3d43619122631537ce31'
-BASE_DENSE = '64360fea793c19d34180eb7ca00184b017eaf5714b5c4af1d17119b6592b4b79'
 BLENDER = ROOT / 'work/toolchain/blender-4.5.11-windows-x64/blender.exe'
 PHASES = {'open': (0., 'Open'), 'relaxed': (0., 'Relaxed control'),
           'half': (1.6, 'Half closure'), 'closed': (3., 'Full fist')}
@@ -30,16 +27,8 @@ DIGITS = {'thumb': 5, 'index': 4, 'middle': 3, 'ring': 2, 'little': 1}
 
 
 def pinned_baseline():
-    paths = {BASE / 'manifest.json': BASE_MANIFEST, BASE / 'cycle-native.glb': BASE_GLB,
-             BASE / 'opposition-dense.json': BASE_DENSE}
-    if any(sha(path) != digest for path, digest in paths.items()):
-        raise ValueError('The preserved MPFB checkpoint files must match the reviewed identities')
-    manifest = json.loads((BASE / 'manifest.json').read_bytes())
-    row = next(row for row in manifest['cases'] if row['id'] == 'cycle-native')
-    dense = json.loads((BASE / 'opposition-dense.json').read_bytes())
-    if row['sha256'] != BASE_GLB or not dense['passed'] or dense['samples'] != 5761:
-        raise ValueError('The MPFB reference requires the passing dense comparison result')
-    return row, dense
+    rows, dense = opposition_checkpoint()
+    return rows['cycle-native'], dense
 
 
 def export_static(path, xyz, normals, faces, pose):
