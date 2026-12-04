@@ -273,3 +273,11 @@ self-crossing checks. The corrected fit passes those shape gates and seats
 the middle and ring, with the index and little patches still missing. This
 establishes one useful static export path. Grasp completion, motion, human
 approval, Handhold and bilateral progress stay gated independently.
+
+The [isolated little-finger study](../MPFB_LITTLE_FINGER_REACH_REVIEW.md)
+holds the coupled pose outside three finger joints. At matched flexion,
+a small inward rotation about the little-finger MCP clears the nearby
+head and seats the pad on the fixed shaft. The additive static skin
+corrective preserves the existing corrective and established contact
+surfaces. The index patch still blocks full grip acceptance. Motion,
+human review, Handhold and bilateral work retain their separate gates.
