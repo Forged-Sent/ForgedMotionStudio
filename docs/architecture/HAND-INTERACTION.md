@@ -281,3 +281,11 @@ head and seats the pad on the fixed shaft. The additive static skin
 corrective preserves the existing corrective and established contact
 surfaces. The index patch still blocks full grip acceptance. Motion,
 human review, Handhold and bilateral work retain their separate gates.
+
+The [final index investigation](../MPFB_FINAL_INDEX_CONTACT_REVIEW.md)
+uses the same hybrid surface with one isolated index chain. Every tested
+grid pose that qualified at the index pad crossed the shaft. One bounded
+refinement preserves both head clearances and all five original patches
+while seating two connected index faces. The third-face distance still
+blocks the full-grip gate. A grip-specific distal pad corrective is the
+next proposed experiment. Movement and bilateral work remain gated.

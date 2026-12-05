@@ -47,6 +47,7 @@ Useful historical evidence:
 - [Reference-driven transverse grip, measured contacts and finger deformation limits](../MPFB_TRANSVERSE_GRIP_REVIEW.md)
 - [Deformation-aware coupled grip IK and remaining fixed-shaft pad limits](../MPFB_COUPLED_GRIP_IK_REVIEW.md)
 - [Isolated little-finger reach with fixed shaft and measured head clearance](../MPFB_LITTLE_FINGER_REACH_REVIEW.md)
+- [Fixed-shaft index pad face diagnostics and the collision-free two-face near-miss](../MPFB_FINAL_INDEX_CONTACT_REVIEW.md)
 - [Internal visual exercise reference library](../../reference-library/INDEX.md): partial source evidence, equipment/grip catalog and continuation queue; not executable motion or human approval.
 - [Exact reference lookup and goblet comparison](../../reference-library/packets/README.md): three separate packets, verified local media and explicit view/phase mismatches. [Integration evidence](../REFERENCE_INTEGRATION_REVIEW.md).
 
