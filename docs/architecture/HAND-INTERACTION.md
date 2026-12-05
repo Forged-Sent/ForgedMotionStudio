@@ -78,10 +78,9 @@ here precludes claiming that lifecycle. No approach/release solver exists here.
 Acceptance stays layered:
 
 1. Preserved assets, valid transforms and unchanged engineering tolerances.
-2. Declared contact coverage: the full shaft test requires palm, thumb and all
-   four digit regions below the existing 5 mm gap limit; missing/nonfinite or
-   negative gaps fail. Palm-only support retains its narrower meaning. Named
-   finger-pad segmentation is still needed.
+2. The archived Handhold comparison used a 5 mm nearest-shaft test in all six
+   regions. The current transverse MPFB fixture uses the explicit face patches
+   described below. Palm-only support retains its narrower meaning.
 3. Exact-artifact penetration/crossing, edge/area deformation, joint compliance,
    self-intersection scope and continuity. Static proxy scores do not prove hold
    stability or full anatomical correctness.
@@ -296,3 +295,32 @@ distal pulp. All six static regions qualify, with consumer correspondence
 and a plausible held appearance. The fixed corrective survives four of
 seven nearby single-axis probes. PIP and radial clearance failures keep
 movement feasibility and human approval separate from the static pass.
+
+### Current transverse shaft acceptance
+
+Each designated region requires a patch of at least three faces connected by
+welded edges. The three corners and centroid of each face must all lie within
+the exposed shaft span and the applicable surface band. Palm and thumb use
+5 mm. The four finger pads use 2 mm. All samples require a hand-to-equipment
+normal dot product of at most −0.5. Perturbation and motion tests also require
+each accepted control face to remain qualified. Added faces elsewhere cannot
+compensate for lost control faces.
+
+The equipment gate screens whole-body vertex penetration against the existing
+3 mm cap, proper triangle crossings with the existing 0.1 mm margin, and
+interior entry of the changed tissue into the shaft. Both heads require positive
+arm/hand clearance. The scoped hand, wrist boundary and thumb web retain the
+0.5–2.0× edge band and 0.1 minimum triangle area ratio. Geometry, glTF validity
+and 10 µm Blender/browser correspondence establish the technical result for a
+specific export. Robustness covers independent perturbations of the pose or
+equipment. Movement feasibility covers a defined trajectory and reports its
+minimum measured margins. Visual assessment, human approval and exercise
+movement approval are tracked independently.
+
+The [isolated movement study](../MPFB_GRIP_MOVEMENT_FEASIBILITY_REVIEW.md)
+compares index articulation on a fixed shaft with shared rigid motion of the
+hand and dumbbell. A rigid transform preserves the relative geometry. It gives
+no evidence about contact under wrist articulation or load. Motion acceptance
+uses both rotation and corrective-weight interpolation from the exported GLB,
+including times between keys. The measured envelope and its limits belong to
+this hand, equipment configuration and grip only.
