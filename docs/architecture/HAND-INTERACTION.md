@@ -289,3 +289,10 @@ refinement preserves both head clearances and all five original patches
 while seating two connected index faces. The third-face distance still
 blocks the full-grip gate. A grip-specific distal pad corrective is the
 next proposed experiment. Movement and bilateral work remain gated.
+
+The [localized index-pad corrective](../MPFB_LOCALIZED_INDEX_PAD_REVIEW.md)
+retains the exact pose and uses one sparse POSITION/NORMAL target for the
+distal pulp. All six static regions qualify, with consumer correspondence
+and a plausible held appearance. The fixed corrective survives four of
+seven nearby single-axis probes. PIP and radial clearance failures keep
+movement feasibility and human approval separate from the static pass.
