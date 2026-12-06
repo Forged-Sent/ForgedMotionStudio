@@ -324,3 +324,19 @@ no evidence about contact under wrist articulation or load. Motion acceptance
 uses both rotation and corrective-weight interpolation from the exported GLB,
 including times between keys. The measured envelope and its limits belong to
 this hand, equipment configuration and grip only.
+
+### Palm-relative articulated transport
+
+The [articulated transport study](../MPFB_ARTICULATED_GRIP_TRANSPORT_REVIEW.md)
+stores `wrist_from_palm` and `palm_from_equipment` from a validated grip. The
+origin uses the accepted palm patch, and the axes use the calibrated hand
+frame. Compose the rigid wrist world transform with the two stored frames to
+place the equipment. Skin the posed arm and digits independently. This allows
+the same fixture to be measured on different paths while keeping its fitted
+palm relationship and geometry fixed.
+
+The sampled MPFB elbow arc preserves all six contact patches. The forearm and
+elbow transition fail the existing deformation limits, and the expanded
+arm-crossing scan finds proper intersections. A contact transport pass is
+separate from an arm deformation pass. Coordinated arm motion needs to satisfy
+both gates before a viewer clip or exercise variation is eligible.
