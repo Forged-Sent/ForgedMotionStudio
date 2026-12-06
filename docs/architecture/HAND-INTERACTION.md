@@ -358,3 +358,21 @@ limits while maintaining the same six contact patches. Both original crossing
 scopes still fail. Future held solvers must account for neighboring faces
 entering collision, including torso-weighted faces, and check every newly
 moving joint boundary. Human review and articulated motion remain separate gates.
+
+### Elbow reference for a held grip
+
+The [full-surface held trial](../knowledge/handoffs/ELBOW-FULL-SURFACE-RECOVERY.md)
+clears the torso interface with a bounded swivel around the shoulder-to-distal-arm
+line. The wrist world target, palm attachment and six contact patches survive.
+The two inner-crease sheets rotate together about that line. Each eligible
+two-bone skin weight moves its welded point along one line. Their bounded joint
+fit leaves a measurable crease intersection. The wider shoulder transition also
+fails its independent strain gate.
+
+The recommended next representation is a welded, collision-free posed elbow
+reference with independent local surface displacement. Pin the torso and distal
+boundaries, retain the measured grasp and qualify the target against exact
+triangles and eligible edge/area ratios. The existing pre-skin POSITION/NORMAL
+morph exporter can carry a qualified target through Blender and Three.js.
+Multi-pose reuse requires held-out bend and roll samples with the same checks.
+A collision-free reference and reusable range are both outstanding.
