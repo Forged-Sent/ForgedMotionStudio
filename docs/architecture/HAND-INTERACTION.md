@@ -349,3 +349,12 @@ crossings. Both held exports keep the six-region grip and palm attachment.
 Gate A remains blocked and the motion gates stay closed. Future elbow work
 should use explicit deformation and collision constraints on the measured held
 pose before calibrating a pose-corrective library or changing the hand rig.
+
+The [overnight calibration](../knowledge/handoffs/ELBOW-RECOVERY-OVERNIGHT.md)
+separates torso/upper-arm crossings from folds within the two-bone elbow skin.
+A shoulder-to-distal swivel preserves the wrist target. Reusing a strain-feasible
+local weight field on that pose clears the original forearm and elbow strain
+limits while maintaining the same six contact patches. Both original crossing
+scopes still fail. Future held solvers must account for neighboring faces
+entering collision, including torso-weighted faces, and check every newly
+moving joint boundary. Human review and articulated motion remain separate gates.

@@ -52,6 +52,7 @@ Useful historical evidence:
 - [Static grip movement envelope, exported trajectory and rigid-motion control](../MPFB_GRIP_MOVEMENT_FEASIBILITY_REVIEW.md)
 - [Articulated palm attachment, preserved contact and measured elbow deformation limits](../MPFB_ARTICULATED_GRIP_TRANSPORT_REVIEW.md)
 - [Exact elbow fold witnesses and rejected held-pose recovery comparisons](../MPFB_ELBOW_RECOVERY_REVIEW.md)
+- [Overnight elbow calibration, restored strain margins and remaining collisions](handoffs/ELBOW-RECOVERY-OVERNIGHT.md)
 - [Internal visual exercise reference library](../../reference-library/INDEX.md): partial source evidence, equipment/grip catalog and continuation queue; not executable motion or human approval.
 - [Exact reference lookup and goblet comparison](../../reference-library/packets/README.md): three separate packets, verified local media and explicit view/phase mismatches. [Integration evidence](../REFERENCE_INTEGRATION_REVIEW.md).
 
