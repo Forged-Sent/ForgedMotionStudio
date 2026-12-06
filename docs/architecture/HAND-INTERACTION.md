@@ -340,3 +340,12 @@ elbow transition fail the existing deformation limits, and the expanded
 arm-crossing scan finds proper intersections. A contact transport pass is
 separate from an arm deformation pass. Coordinated arm motion needs to satisfy
 both gates before a viewer clip or exercise variation is eligible.
+
+The [held elbow recovery study](../MPFB_ELBOW_RECOVERY_REVIEW.md) traces the
+observed crossings to posed folds across the original two-bone skin transition.
+Its bounded roll redistribution reduces crossing pairs but increases edge
+compression. One portable local dual-quaternion morph worsens compression and
+crossings. Both held exports keep the six-region grip and palm attachment.
+Gate A remains blocked and the motion gates stay closed. Future elbow work
+should use explicit deformation and collision constraints on the measured held
+pose before calibrating a pose-corrective library or changing the hand rig.
