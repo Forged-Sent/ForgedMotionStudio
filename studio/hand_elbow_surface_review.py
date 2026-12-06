@@ -9,14 +9,39 @@ from hand_capabilities import ROOT, digest, output_path
 from hand_contact_alignment import case_data
 from hand_elbow_calibration import extra_pair_scopes
 from hand_elbow_diagnostics import arm_crossing_pairs
-from hand_elbow_surface import DEFAULT, PRIOR, SEED_SHA, SurfaceField, read
-from hand_elbow_surface_trial import in_partition
+from hand_elbow_surface import DEFAULT, PRIOR, SEED_SHA, SurfaceField, as_set, paired_gaps, read
+from hand_elbow_surface_trial import hits, in_partition
 from hand_grip_motion import PARITY_LIMIT_M, parity_samples
 from hand_index_feasibility import write_json
 
 
 CASES = dict(control='Original held elbow',combined='Previous combined hold',placement='Full-surface arm placement',
              weights='Rest-ordered crease planes',nearest='Nearest crease planes',joint='Joint clearance trial')
+
+
+def torso_clearance(folder):
+    """Measure the closest actual triangles after the torso intersections clear."""
+    field = SurfaceField()
+    pairs = field.pairs[field.torso_face[field.pairs].any(axis=1)]
+    cases = {}
+    for ident in ('combined', 'placement', 'joint'):
+        path = folder / (ident + '.glb')
+        measurement = read(folder / (ident + '-measurement.json'))
+        sha = digest(path)
+        if sha != measurement['glb_sha256']:
+            raise ValueError('Unbound surface measurement for ' + ident)
+        points = case_data(path)['posed']
+        raw = as_set(hits(points, field.tri, pairs)[0])
+        if len(raw) != measurement['expanded']['torso_raw']:
+            raise ValueError('Torso crossing count differs from decoded endpoint scan')
+        proper = np.array([tuple(pair) in raw for pair in pairs])
+        gaps = paired_gaps(points, field.tri, pairs, proper)
+        closest = int(np.argmin(gaps))
+        cases[ident] = dict(glb_sha256=sha, proper_pairs=len(raw),
+                            minimum_gap_m=float(gaps[closest]), face_ids=pairs[closest].tolist())
+    write_json(folder/'torso-clearance.json', dict(
+        field_sha256=digest(folder/'collision-field.json'), pairs=len(pairs), cases=cases,
+        scope='Minimum Euclidean triangle gap among swept nonadjacent torso-influenced pairs at the decoded hold.'))
 
 
 def bundle(folder):
@@ -113,7 +138,7 @@ def seal(folder,repeat,protection,notes):
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=('bundle','seal'))
+    parser.add_argument('action',choices=('bundle','seal','torso-clearance'))
     parser.add_argument('--run',default=DEFAULT)
     parser.add_argument('--repeat')
     parser.add_argument('--preservation',type=Path)
@@ -121,6 +146,8 @@ if __name__=='__main__':
     args = parser.parse_args()
     if args.action=='bundle':
         bundle(output_path(args.run))
+    elif args.action=='torso-clearance':
+        torso_clearance(output_path(args.run))
     elif args.repeat and args.preservation and args.notes:
         seal(output_path(args.run),output_path(args.repeat),args.preservation,args.notes)
     else:
