@@ -1,18 +1,22 @@
 """Constrained two-bone closure of the tissue fold around the retained MPFB hold."""
 
 import argparse
+from copy import copy
+from tempfile import TemporaryDirectory
+from pathlib import Path
 
 import numpy as np
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix, eye, hstack, vstack
+from scipy.spatial.transform import Rotation
 
 from hand_contact_geometry import _point_triangle, _segments
 from hand_cycle_validate import measure_deformation
 from hand_elbow_calibration import export_weights
 from hand_elbow_diagnostics import crossing_flags
 from hand_elbow_field import crossing_depth
-from hand_elbow_surface import DEFAULT, WEIGHT_LIMIT, SurfaceField, as_set, output_path, paired_gaps
-from hand_elbow_surface_trial import exact_record, hits
+from hand_elbow_surface import DEFAULT, WEIGHT_LIMIT, SurfaceField, as_set, output_path, paired_gaps, read
+from hand_elbow_surface_trial import exact_record, hits, place
 from hand_elbow_weights import separating_axes
 from hand_index_feasibility import write_json
 
@@ -73,11 +77,27 @@ def geometry_rows(f,p):
     return mat,rhs
 
 
-def fit(s,kind):
+def fit(s,kind,joint=None):
     """Use separation of entire triangles, including all reachable initially disjoint pairs."""
     f,p = s.field,s.p
+    total_seed = np.zeros(len(f.ids))
+    angle = 0.
+    angular = np.zeros_like(p)
+    if joint is not None:
+        angle,total_seed = joint
+        f = copy(f)
+        rotation = Rotation.from_rotvec(np.deg2rad(angle)*s.axis)
+        pivot = np.eye(4)
+        pivot[:3,:3] = rotation.as_matrix()
+        pivot[:3,3] = s.origin-rotation.apply(s.origin)
+        f.operators = [pivot@op for op in f.operators]
+        vertex_offset = np.r_[total_seed,0.][f.index]
+        p = s.points(angle,total_seed)
+        angular = np.deg2rad(1.)*np.cross(s.axis,rotation.apply(s.vector+vertex_offset[:,None]*f.delta))
+        f.base,f.delta,f.initial,f.w = p,rotation.apply(f.delta),f.initial+total_seed,f.w+vertex_offset
     mobile = support(s)
-    radius = WEIGHT_LIMIT*np.linalg.norm(f.delta,axis=1)*np.r_[mobile,False][f.index]
+    step_limit = WEIGHT_LIMIT if joint is None else .05
+    radius = step_limit*np.linalg.norm(f.delta,axis=1)*np.r_[mobile,False][f.index]+np.linalg.norm(angular,axis=1)
     face_radius = radius[s.tri].max(axis=1)
     nearby = s.pairs[(face_radius[s.pairs]>0.).any(axis=1)]
     raw,_ = crossing_flags(p,s.tri,nearby)
@@ -114,16 +134,48 @@ def fit(s,kind):
     slackrows = np.flatnonzero(np.repeat(raw,9))
     slack = coo_matrix((-np.ones(len(slackrows)),(slackrows,np.repeat(np.arange(nr),9))),shape=(len(rhs),nr))
     geom,grhs = geometry_rows(f,p)
+    if joint is not None:
+        # One additional scalar controls the chord swivel in degrees. Crease
+        # planes live in the common rotating frame of the two elbow operators.
+        # The other rows keep their world frames, including all torso constraints.
+        da = np.einsum('nvc,nc->nv',angular[left],axes)*1000
+        db = np.einsum('nvc,nc->nv',angular[right],axes)*1000
+        angle_col = da[:,:,None]-db[:,None,:]
+        common = s.rigid|f.active
+        angle_col[common[s.tri[pairs]].all(axis=(1,2))] = 0.
+        jac = hstack((jac,coo_matrix(angle_col.reshape(-1,1)))).tocsr()
+        # Differentiate actual edge lengths and doubled areas at the seed.
+        dv = angular[f.edges[:,1]]-angular[f.edges[:,0]]
+        diff = p[f.edges[:,1]]-p[f.edges[:,0]]
+        edge = 1000*np.sum(diff*dv,axis=1)/np.linalg.norm(diff,axis=1)
+        t = p[f.faces]
+        cross = np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0])
+        normal = cross/np.linalg.norm(cross,axis=1)[:,None]
+        darea = sum(np.sum(angular[f.faces[:,i]]*np.cross(t[:,(i+1)%3]-t[:,(i+2)%3],normal),axis=1)
+                    for i in range(3))*1000/np.sqrt(f.area)
+        geom = hstack((geom,coo_matrix(np.r_[-edge,edge,-darea][:,None])))
+        w += 1
     I = eye(w,format='csr')
     z = lambda rows,cols: coo_matrix((rows,cols))
     matrix = vstack((hstack((jac,slack,z(len(rhs),w))),hstack((geom,z(len(grhs),nr+w))),
                      hstack((I,z(w,nr),-I)),hstack((-I,z(w,nr),-I)))).tocsr()
-    lo = np.where(mobile,np.maximum(-WEIGHT_LIMIT,.00001-f.initial),0.)
-    hi = np.where(mobile,np.minimum(WEIGHT_LIMIT,.99999-f.initial),0.)
-    result = linprog(np.r_[np.zeros(w),np.ones(nr),np.full(w,.03)],A_ub=matrix,
-        b_ub=np.r_[rhs,grhs,np.zeros(2*w)],bounds=list(zip(lo,hi))+[(0,None)]*(nr+w),method='highs')
+    lo = np.where(mobile,np.maximum.reduce([np.full_like(total_seed,-step_limit),-WEIGHT_LIMIT-total_seed,.00001-f.initial]),0.)
+    hi = np.where(mobile,np.minimum.reduce([np.full_like(total_seed,step_limit),WEIGHT_LIMIT-total_seed,.99999-f.initial]),0.)
+    linear = np.zeros(w)
+    if joint is not None:
+        lo,hi = np.r_[lo,-1.],np.r_[hi,1.]
+        linear[-1] = .04  # Prefer less total swivel if clearance is equivalent.
+    lhs = np.r_[rhs,grhs,np.zeros(2*w)]
+    def solve(slack_bounds):
+        return linprog(np.r_[linear,np.ones(nr),np.full(w,.03)],A_ub=matrix,b_ub=lhs,
+                       bounds=list(zip(lo,hi))+[slack_bounds]*nr+[(0,None)]*w,method='highs')
+    strict = solve((0,0)) if joint is not None else None
+    result = strict if strict is not None and strict.success else solve((0,None))
     detail = dict(plane_policy=kind,mobile_welds=int(mobile.sum()),reachable_pairs=len(pairs),
         protected_initially_separated=int((~raw).sum()),piercing_constraints=nr,lp_status=result.message)
+    if strict is not None:
+        detail.update(strict_linear_clearance_feasible=bool(strict.success),strict_solver_message=strict.message,
+                      starting_angle_deg=angle,local_angle_trust_deg=1.,local_weight_trust=step_limit)
     if not result.success:
         return np.zeros(w),detail
     proposal = result.x[:w]
@@ -134,8 +186,9 @@ def fit(s,kind):
     original_raw = as_set(s.pairs[s.proper])
     original_deep = as_set(s.pairs[s.margin])
     for fraction in (1.,.75,.5,.25,.125):
-        offset = fraction*proposal
-        points = f.points(offset)
+        offset = total_seed+fraction*proposal[:len(f.ids)]
+        degrees = angle+(fraction*proposal[-1] if joint is not None else 0.)
+        points = s.points(degrees,offset) if joint is not None else f.points(offset)
         elbow = measure_deformation(points,s.study.transition)
         lower = measure_deformation(points,s.study.grip.study.prepared['forearm'])
         r,d = hits(points,s.tri,s.pairs)
@@ -148,8 +201,10 @@ def fit(s,kind):
         choices.append(((not passed,len(d),len(r),peak,-fraction),offset))
     score,offset = min(choices,key=lambda v:v[0])
     detail.update(steps=tested,chosen_fraction=-score[-1],admissible=not score[0],slack_sum_mm=float(result.x[w:w+nr].sum()),
-        max_weight_change=float(abs(offset).max()),weld_ids=f.ids.tolist(),lower_before=f.initial.tolist(),
-        lower_after=(f.initial+offset).tolist())
+        max_weight_change=float(abs(offset).max()),weld_ids=f.ids.tolist(),lower_before=s.field.initial.tolist(),
+        lower_after=(s.field.initial+offset).tolist())
+    if joint is not None:
+        detail['degrees'] = float(angle-score[-1]*proposal[-1])
     return offset,detail
 
 
@@ -166,9 +221,33 @@ def run_weights(folder,s,kind,ident):
     exact_record(s,case,ident,folder,detail)
 
 
+def run_joint(folder,s):
+    if (folder/'joint.glb').exists():
+        raise FileExistsError('Use a fresh joint trial')
+    b,c = [read(folder/(name+'-measurement.json')) for name in ('placement','weights')]
+    if not all(row['geometry']['elbow_deformation']['passed'] and not row['expanded']['raw_entered']
+               and not row['expanded']['margin_entered'] for row in (b,c)):
+        raise ValueError('Individual calibration regressed')
+    if b['expanded']['torso_raw'] or c['expanded']['crease_raw']>=int((s.proper & ~s.torso_face[s.pairs].any(axis=1)).sum()):
+        raise ValueError('Separate trials did not clear or improve their target interfaces')
+    seed_offset = np.array(c['detail']['lower_after'])-s.field.initial
+    offset,detail = fit(s,'ordered',joint=(b['detail']['degrees'],seed_offset))
+    if 'degrees' not in detail:
+        write_json(folder/'joint-infeasible.json',detail)
+        return
+    with TemporaryDirectory(dir=folder) as tmp:
+        placed = place(s,detail['degrees'],Path(tmp)/'placed.glb')
+        case = export_weights(s.field,offset,placed,folder/'joint.glb')
+    np.testing.assert_allclose(case['posed'],s.points(detail['degrees'],offset),rtol=0,atol=3e-7)
+    exact_record(s,case,'joint',folder,detail)
+
+
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run',default=DEFAULT)
-    parser.add_argument('--policy',choices=('ordered','nearest'),default='ordered')
+    parser.add_argument('--policy',choices=('ordered','nearest','joint'),default='ordered')
     args = parser.parse_args()
-    run_weights(output_path(args.run),SurfaceField(),args.policy,'weights' if args.policy=='ordered' else 'nearest')
+    if args.policy=='joint':
+        run_joint(output_path(args.run),SurfaceField())
+    else:
+        run_weights(output_path(args.run),SurfaceField(),args.policy,'weights' if args.policy=='ordered' else 'nearest')
