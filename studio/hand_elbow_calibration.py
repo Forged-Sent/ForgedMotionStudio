@@ -14,6 +14,9 @@ from hand_cycle_validate import prepare_deformation, measure_deformation
 from hand_elbow_diagnostics import UPPER, DISTAL, arm_crossing_pairs, read_previous
 from hand_elbow_field import DEFAULT, PREVIOUS, crossing_depth
 from hand_elbow_recovery import compare, extra_pair_scopes, summary, write_world_rotation
+from hand_elbow_weights import WeightField
+from hand_coupled_grip_ik import skinned_mesh
+from hand_lab_export import add
 from hand_grip_motion import PARITY_LIMIT_M, REGIONS, parity_samples
 from hand_grip_transport import ELBOW, PRIOR, TransportStudy, rigid_frame, skin_groups
 from hand_index_feasibility import write_json
@@ -174,7 +177,83 @@ def pivot_packet(run):
     record(folder,study,diagnosis,'pivot',case,detail)
 
 
+def export_weights(field,offset,seed,path):
+    attrs = seed['data']['attributes']
+    weights = attrs['WEIGHTS_0'].copy()
+    ids = np.flatnonzero(field.active)
+    down = (field.initial+offset)[field.index[ids]].astype(np.float32)
+    for slot,values in zip(field.slots,(1.-down,down)):
+        row,column = np.where(attrs['JOINTS_0'][ids]==slot)
+        # Padding often repeats joint 0; neither of these arm joints is padding.
+        np.testing.assert_array_equal(row,np.arange(len(ids)))
+        weights[ids,column] = values
+    np.testing.assert_array_equal(weights>0,attrs['WEIGHTS_0']>0)
+    doc,binary = deepcopy(seed['g']),bytearray(seed['b'])
+    attr = skinned_mesh(doc)['primitives'][0]['attributes']
+    original = attr['WEIGHTS_0']
+    attr['WEIGHTS_0'] = add(doc,binary,weights,'VEC4')
+    save(path,doc,binary)
+    case = case_data(path)
+    checked = deepcopy(case['g'])
+    skinned_mesh(checked)['primitives'][0]['attributes']['WEIGHTS_0'] = original
+    checked['accessors'].pop()
+    checked['bufferViews'].pop()
+    checked['buffers'] = seed['g']['buffers']
+    if checked!=seed['g'] or not case['b'].startswith(seed['b']):
+        raise ValueError('Weight export modified an inherited asset')
+    np.testing.assert_array_equal(case['data']['attributes']['WEIGHTS_0'],weights)
+    np.testing.assert_array_equal(case['posed'][~field.active],seed['posed'][~field.active])
+    return case
+
+
+def weight_packet(run):
+    folder = output_path(run)
+    diagnosis = json.loads((folder/'diagnosis.json').read_bytes())
+    if (folder/'weights.glb').exists():
+        raise FileExistsError('Use a fresh weight experiment')
+    study = TransportStudy()
+    field = WeightField(study)
+    offset,detail = field.fit()
+    case = export_weights(field,offset,study.base,folder/'weights.glb')
+    error = np.linalg.norm(case['posed']-field.points(offset),axis=1).max()
+    if error>=PARITY_LIMIT_M:
+        raise ValueError('Local evaluator disagrees with the exported derivative')
+    detail.update(max_local_readback_error_m=float(error),weld_ids=field.ids.tolist(),
+                  lower_before=field.initial.tolist(),lower_after=(field.initial+offset).tolist())
+    record(folder,study,diagnosis,'weights',case,detail)
+
+
+def combined_packet(run):
+    folder = output_path(run)
+    def read(name):
+        return json.loads((folder/name).read_bytes())
+    if (folder/'combined.glb').exists():
+        raise FileExistsError('Use a fresh combination')
+    control,pivot,weights = [read(i+'-measurement.json') for i in ('control','pivot','weights')]
+    def improves(candidate):
+        r,b = candidate['result'],control['result']
+        return (r['grip'] and r['arm_pairs']<=b['arm_pairs'] and r['supplemental_pairs']<=b['supplemental_pairs']
+                and r['elbow_compressed']<=b['elbow_compressed'] and r['elbow_collapsed']<=b['elbow_collapsed']
+                and r['elbow_min_edge']>=b['elbow_min_edge']-1e-6
+                and candidate['geometry']['elbow_deformation']['over2']<=control['geometry']['elbow_deformation']['over2']
+                and (r['arm_pairs']<b['arm_pairs'] or r['elbow_compressed']<b['elbow_compressed']))
+    if not all(map(improves,(pivot,weights))):
+        print('Combination ineligible. At least one isolated family regressed.',flush=True)
+        return
+    study = TransportStudy()
+    field = WeightField(study)
+    np.testing.assert_array_equal(field.ids,weights['weld_ids'])
+    np.testing.assert_array_equal(field.initial,weights['lower_before'])
+    path = folder/'pivot.glb'
+    if digest(path)!=pivot['glb_sha256']:
+        raise ValueError('Pivot asset changed')
+    actual = export_weights(field,np.array(weights['lower_after'])-field.initial,case_data(path),folder/'combined.glb')
+    record(folder,study,read('diagnosis.json'),'combined',actual,dict(parents=[pivot['glb_sha256'],weights['glb_sha256']]))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run',default=DEFAULT)
-    pivot_packet(parser.parse_args().run)
+    parser.add_argument('packet',choices=('pivot','weights','combined'),nargs='?',default='pivot')
+    args = parser.parse_args()
+    {'pivot':pivot_packet,'weights':weight_packet,'combined':combined_packet}[args.packet](args.run)
