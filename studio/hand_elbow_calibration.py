@@ -11,8 +11,8 @@ from scipy.spatial.transform import Rotation
 from hand_capabilities import digest, output_path, unit
 from hand_contact_alignment import case_data
 from hand_cycle_validate import prepare_deformation, measure_deformation
-from hand_elbow_diagnostics import UPPER, DISTAL, arm_crossing_pairs, read_previous
-from hand_elbow_field import DEFAULT, PREVIOUS, crossing_depth
+from hand_elbow_diagnostics import UPPER, DISTAL, arm_crossing_pairs, read_previous, vertex_influences
+from hand_elbow_field import DEFAULT, PREVIOUS, crossing_depth, fold_clusters
 from hand_elbow_recovery import compare, extra_pair_scopes, summary, write_world_rotation
 from hand_elbow_weights import WeightField
 from hand_coupled_grip_ik import skinned_mesh
@@ -26,7 +26,8 @@ from heatsy_gltf import save
 SHOULDER = 'upperarm01.L'
 SWIVEL_LIMIT_DEG = 15.
 LABELS = {'control':'Original hold','pivot':'Fixed-endpoint swivel',
-          'weights':'Local weight field','combined':'Swivel and weight field'}
+          'weights':'Local weight field','projected':'Strain-constrained weights',
+          'retained':'Retained feasible strain step','combined':'Swivel and retained weights'}
 
 
 def descendants(study, name):
@@ -206,21 +207,79 @@ def export_weights(field,offset,seed,path):
     return case
 
 
-def weight_packet(run):
+def weight_packet(run,project=False):
     folder = output_path(run)
+    ident = 'projected' if project else 'weights'
     diagnosis = json.loads((folder/'diagnosis.json').read_bytes())
-    if (folder/'weights.glb').exists():
+    if (folder/(ident+'.glb')).exists():
         raise FileExistsError('Use a fresh weight experiment')
     study = TransportStudy()
     field = WeightField(study)
-    offset,detail = field.fit()
-    case = export_weights(field,offset,study.base,folder/'weights.glb')
+    if project:
+        source = json.loads((folder/'weights-measurement.json').read_bytes())
+        if digest(folder/'weights.glb')!=source['glb_sha256']:
+            raise ValueError('Weight seed changed')
+        np.testing.assert_array_equal(field.ids,source['weld_ids'])
+        offset,detail = field.project_strain(np.array(source['lower_after'])-field.initial)
+        detail['parent'] = source['glb_sha256']
+    else:
+        offset,detail = field.fit()
+    case = export_weights(field,offset,study.base,folder/(ident+'.glb'))
     error = np.linalg.norm(case['posed']-field.points(offset),axis=1).max()
     if error>=PARITY_LIMIT_M:
         raise ValueError('Local evaluator disagrees with the exported derivative')
     detail.update(max_local_readback_error_m=float(error),weld_ids=field.ids.tolist(),
                   lower_before=field.initial.tolist(),lower_after=(field.initial+offset).tolist())
-    record(folder,study,diagnosis,'weights',case,detail)
+    record(folder,study,diagnosis,ident,case,detail)
+
+
+def improves(candidate,control):
+    r,b = candidate['result'],control['result']
+    geometry,base = candidate['geometry'],control['geometry']
+    def respects(actual,prior):
+        return all(actual[k]<=prior[k] for k in ('below_half','over2','triangles_below_tenth_area'))
+    return (r['grip'] and r['arm_pairs']<=b['arm_pairs'] and r['supplemental_pairs']<=b['supplemental_pairs']
+            and len(geometry['additional_swivel_pairs'])<=len(base['additional_swivel_pairs'])
+            and r['elbow_min_edge']>=b['elbow_min_edge']-1e-6
+            and respects(geometry['elbow_deformation'],base['elbow_deformation'])
+            and respects(geometry['swivel_boundary'],base['swivel_boundary'])
+            and all(respects(v,base['grip']['deformation'][k]) for k,v in geometry['grip']['deformation'].items())
+            and geometry['max_gated_straddle_m']<=base['max_gated_straddle_m']+1e-8
+            and (r['arm_pairs']<b['arm_pairs'] or r['elbow_compressed']<b['elbow_compressed']))
+
+
+def retained_packet(run):
+    """Audit the already-computed optimizer steps when its last step regresses."""
+    folder = output_path(run)
+    if (folder/'iterate-audit.json').exists() or (folder/'retained.glb').exists():
+        raise FileExistsError('Use a fresh iterate audit')
+    study = TransportStudy()
+    field = WeightField(study)
+    original = json.loads((folder/'control-measurement.json').read_bytes())
+    endpoint = json.loads((folder/'weights-measurement.json').read_bytes())
+    rows,eligible = [],[]
+    def inspect(step,offset):
+        points = field.points(offset)
+        elbow = measure_deformation(points,study.transition)
+        lower = measure_deformation(points,study.grip.study.prepared['forearm'])
+        pairs = field.local_pairs(points)
+        depths = crossing_depth(points,study.tri,pairs)
+        peak = float(depths.max(initial=0.))
+        row = dict(step=step,elbow=elbow,forearm=lower,local_crossings=len(pairs),local_straddle_m=peak)
+        rows.append(row)
+        if elbow['passed'] and lower['passed'] and len(pairs)<55 and peak<=original['geometry']['max_gated_straddle_m']:
+            eligible.append((len(pairs),peak,step,offset))
+    repeated,_ = field.fit(inspect)
+    np.testing.assert_allclose(field.initial+repeated,endpoint['lower_after'],atol=1e-10,rtol=0)
+    selected = min(eligible,key=lambda row:row[:3]) if eligible else None
+    write_json(folder/'iterate-audit.json',dict(source=endpoint['glb_sha256'],steps=rows,selected=selected[2] if selected else None))
+    print([(r['step'],r['elbow']['passed'],r['local_crossings'],r['local_straddle_m']) for r in rows],flush=True)
+    if selected:
+        _,_,step,offset = selected
+        case = export_weights(field,offset,study.base,folder/'retained.glb')
+        np.testing.assert_allclose(case['posed'],field.points(offset),rtol=0,atol=PARITY_LIMIT_M)
+        record(folder,study,json.loads((folder/'diagnosis.json').read_bytes()),'retained',case,
+            dict(step=step,weld_ids=field.ids.tolist(),lower_before=field.initial.tolist(),lower_after=(field.initial+offset).tolist()))
 
 
 def combined_packet(run):
@@ -229,15 +288,9 @@ def combined_packet(run):
         return json.loads((folder/name).read_bytes())
     if (folder/'combined.glb').exists():
         raise FileExistsError('Use a fresh combination')
-    control,pivot,weights = [read(i+'-measurement.json') for i in ('control','pivot','weights')]
-    def improves(candidate):
-        r,b = candidate['result'],control['result']
-        return (r['grip'] and r['arm_pairs']<=b['arm_pairs'] and r['supplemental_pairs']<=b['supplemental_pairs']
-                and r['elbow_compressed']<=b['elbow_compressed'] and r['elbow_collapsed']<=b['elbow_collapsed']
-                and r['elbow_min_edge']>=b['elbow_min_edge']-1e-6
-                and candidate['geometry']['elbow_deformation']['over2']<=control['geometry']['elbow_deformation']['over2']
-                and (r['arm_pairs']<b['arm_pairs'] or r['elbow_compressed']<b['elbow_compressed']))
-    if not all(map(improves,(pivot,weights))):
+    weight_id = 'retained' if (folder/'retained-measurement.json').exists() else 'projected'
+    control,pivot,weights = [read(i+'-measurement.json') for i in ('control','pivot',weight_id)]
+    if not all(improves(c,control) for c in (pivot,weights)):
         print('Combination ineligible. At least one isolated family regressed.',flush=True)
         return
     study = TransportStudy()
@@ -251,9 +304,63 @@ def combined_packet(run):
     record(folder,study,read('diagnosis.json'),'combined',actual,dict(parents=[pivot['glb_sha256'],weights['glb_sha256']]))
 
 
+def bundle_packet(run):
+    """Bind each held-pose gate and each consumer's expectations to the actual GLB."""
+    folder = output_path(run)
+    if (folder/'manifest.json').exists():
+        raise FileExistsError('Use a fresh comparison bundle')
+    study = TransportStudy()
+    read_previous(study)
+    reference = json.loads((PREVIOUS/'manifest.json').read_bytes())['cases'][0]
+    entries,parity,cases,clusters = [],[],{},{}
+    for ident,label in LABELS.items():
+        path = folder/(ident+'.glb')
+        if not path.exists() and ident in ('retained','combined'):
+            continue
+        row = json.loads((folder/(ident+'-measurement.json')).read_bytes())
+        if digest(path)!=row['glb_sha256']:
+            raise ValueError('Case measurement and source GLB differ')
+        case = case_data(path)
+        entry = {key:reference[key] for key in ('handFrame','contextFocus','contextDistance','wristFocus','focus','fingerFocus','contactDistance')}
+        entry.update(id=ident,name=label,glb=path.name,sha256=digest(path),notes='Experimental held grip and elbow calibration.')
+        entries.append(entry)
+        parity.append(parity_samples(folder,entry,[(0.,case['world'],case['posed'])],study.grip))
+        metrics = row['geometry']
+        groups = {}
+        for key,pairs in (('original',metrics['arm_self_crossings']['all_face_pairs']),
+                          ('supplemental',metrics['extra_coordinated_face_pairs']),('swivel',metrics['additional_swivel_pairs'])):
+            groups[key] = []
+            if not pairs:
+                continue
+            pairs = np.array(pairs,dtype=int)
+            depth = crossing_depth(case['posed'],study.tri,pairs)
+            for cluster in fold_clusters(study.tri,study.grip.study.weld,pairs):
+                faces = np.unique(pairs[cluster])
+                torso = [int(f) for f in faces if any(n.startswith(('spine','breast')) for idx in study.tri[f]
+                        for n,_ in vertex_influences(case['data'],idx))]
+                groups[key].append(dict(pair_count=len(cluster),pairs=pairs[cluster].tolist(),torso_faces=torso,
+                    max_straddle_m=float(depth[cluster].max()),peak_pair=pairs[cluster[np.argmax(depth[cluster])]].tolist()))
+        clusters[ident] = dict(glb_sha256=entry['sha256'],groups=groups)
+        cases[ident] = row
+    write_json(folder/'remaining-folds.json',clusters)
+    manifest = folder/'manifest.json'
+    write_json(manifest,dict(schema='hand-capabilities/1',bilateral_allowed=False,side='L',cameraDistance=.47,cases=entries))
+    write_json(folder/'parity-samples.json',dict(manifest_sha256=digest(manifest),cases=parity))
+    eligible = [k for k,r in cases.items() if r['result']['gate_a']]
+    write_json(folder/'gate-a.json',dict(schema='mpfb-elbow-calibration/1',checkpoint='9bdf652',
+        diagnosis_sha256=digest(folder/'diagnosis.json'),manifest_sha256=digest(manifest),
+        gate_a='BLOCKED' if not eligible else 'PENDING CONSUMER VERIFICATION',
+        movement='BLOCKED' if not eligible else 'PENDING',accepted_motion_range_deg=None,
+        human_approved=False,exercise_approved=False,bilateral='BLOCKED',cases=cases))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run',default=DEFAULT)
-    parser.add_argument('packet',choices=('pivot','weights','combined'),nargs='?',default='pivot')
+    parser.add_argument('packet',choices=('pivot','weights','projected','retained','combined','bundle'),nargs='?',default='pivot')
     args = parser.parse_args()
-    {'pivot':pivot_packet,'weights':weight_packet,'combined':combined_packet}[args.packet](args.run)
+    if args.packet=='projected':
+        weight_packet(args.run,project=True)
+    else:
+        {'pivot':pivot_packet,'weights':weight_packet,'retained':retained_packet,'combined':combined_packet,
+         'bundle':bundle_packet}[args.packet](args.run)

@@ -1,7 +1,8 @@
 """Fit the existing two elbow weights to welded edge and fold constraints offline."""
 
 import numpy as np
-from scipy.optimize import minimize
+from scipy.optimize import linprog, minimize
+from scipy.sparse import coo_matrix, eye, hstack, vstack
 from scipy.spatial.transform import Rotation
 
 from hand_elbow_diagnostics import UPPER, crossing_flags
@@ -92,7 +93,7 @@ class WeightField:
             valid |= clear
         return pairs[valid],normals[valid]/np.linalg.norm(normals[valid],axis=1)[:,None]
 
-    def fit(self):
+    def fit(self,observe=None):
         # Active-set refinement only adds newly detected fold constraints.
         # All three rounds use identical bounds, residuals and protected anchors.
         offset = np.zeros(len(self.ids))
@@ -111,6 +112,8 @@ class WeightField:
                 raise ValueError('Nonfinite constrained fit')
             history.append(dict(constraints=len(pairs),observed=len(collisions),iterations=result.nit,
                                 objective=float(result.fun),optimizer_message=str(result.message)))
+            if observe is not None:
+                observe(len(history),offset.copy())
         return offset,dict(fit_history=history,final_local_crossings=len(self.local_pairs(self.points(offset))),
             fitted_welds=len(offset),active_vertices=int(self.active.sum()),maximum_weight_change=float(abs(offset).max()))
 
@@ -124,8 +127,7 @@ class WeightField:
         def accumulate(ids,force):
             value = np.einsum('...k,...k->...',force,self.delta[ids])*1000
             grad[:] += np.bincount(self.index[ids].ravel(),weights=value.ravel(),minlength=len(off))
-        # Weak regularizers choose among feasible weights. A half-band reserve
-        # is unnecessary; only small objective buffers protect export rounding.
+        # Weak regularizers choose among weights with similar geometric residuals.
         cost = .01*float(offset@offset)
         grad[:-1] = .02*offset
         a,b = self.edges.T
@@ -157,3 +159,36 @@ class WeightField:
         accumulate(left,-2*r.sum(axis=2)[:,:,None]*normals[:,None,:])
         accumulate(right,2*r.sum(axis=1)[:,:,None]*normals[:,None,:])
         return cost,grad[:-1]
+
+    def project_strain(self,seed):
+        """Minimal L1 weight displacement into the edge corridor, rechecking curvature."""
+        offset = seed.copy()
+        size = len(offset)
+        identity = eye(size,format='csr')
+        steps = []
+        for _ in range(4):
+            p = self.points(offset)
+            a,b = self.edges.T
+            v = p[b]-p[a]
+            length = np.linalg.norm(v,axis=1)
+            ratios = length/self.length
+            steps.append(dict(minimum=float(ratios.min()),maximum=float(ratios.max())))
+            if ratios.min()>=.5 and ratios.max()<=2.:
+                break
+            unit = v/np.maximum(length[:,None],1e-12)
+            row = np.tile(np.arange(len(a)),2)
+            col = np.r_[self.index[a],self.index[b]]
+            values = np.r_[-np.sum(unit*self.delta[a],axis=1),np.sum(unit*self.delta[b],axis=1)]
+            jac = coo_matrix((1000*values,(row,col)),shape=(len(a),size+1)).tocsr()[:,:size]
+            limits = vstack((jac,-jac))
+            matrix = vstack((hstack((limits,coo_matrix(limits.shape))),
+                hstack((identity,-identity)),hstack((-identity,-identity)))).tocsr()
+            rhs = np.r_[1000*(1.99*self.length-length),1000*(length-.505*self.length),np.zeros(2*size)]
+            bounds = list(zip(np.maximum(-.35,.0001-self.initial)-offset,
+                              np.minimum(.35,.9999-self.initial)-offset))
+            result = linprog(np.r_[np.zeros(size),np.ones(size)],A_ub=matrix,b_ub=rhs,
+                             bounds=bounds+[(0.,None)]*size,method='highs')
+            if not result.success:
+                return offset,dict(edge_projection=steps,termination=result.message)
+            offset += result.x[:size]
+        return offset,dict(edge_projection=steps,projection_changed_welds=int(np.sum(abs(offset-seed)>1e-9)))
