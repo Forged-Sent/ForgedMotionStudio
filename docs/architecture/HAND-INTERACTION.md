@@ -397,3 +397,15 @@ once a qualified held surface exists. Reuse across poses would additionally
 require independent bend and roll samples, source-preserving transfer, and
 exported Blender/browser correspondence. The representation study is proposed.
 Movement, anatomical appearance and human release decisions remain open.
+
+### Upper-limb migration decision
+
+Stop fitting the held elbow on the current skin. A welded reference spanning
+the chest collar, shoulder and elbow restored 75 of 76 wider edge bounds at
+the fixed grip. It also introduced nine crossings and collapsed an elbow face.
+The same defects survived static glTF readback. The proposed migration keeps
+the MPFB topology and distal chain. Its first deliverable is an isolated bind
+control with a shoulder transition and an independently driven elbow support,
+followed by a qualified held shape and separate held-out bend/roll checks.
+Human anatomical review and release decisions remain open.
+[Stage 3 measurements, matched views and migration slice](../knowledge/handoffs/STUDIO-NEXT-UPPER-LIMB.md)
