@@ -64,6 +64,18 @@ The command-line equivalent of the build button is
 qualification. Runs and diagnostics are in `work/squat-builds/`. Completed
 deliveries are in `outputs/squat-builds/` under their recipe IDs.
 
+After preparing the low-arm contact proof, run `python studio/squat_counterbalance_build.py`
+to generate the experimental arm path. In the contact viewer choose **Compare
+counterbalance study**. The review contains the animated GLB, synchronized
+side comparison and links to validation and provenance. Add `--repeat-export`
+to compare a fresh Blender export with the displayed model, motion and recipe.
+[Technical evidence and limitations](../docs/knowledge/handoffs/ASTRA-SQUAT-COUNTERBALANCE.md)
+
+For standalone equipment, choose **Dumbbell** in the local library and then
+**Prepare and inspect dumbbell**. The Studio can start with no generated
+equipment files. The inspection view provides the measured dimensions, nominal
+contact markers, source and license, and the verified GLB download.
+
 Validation alone, against the current bundle:
 
 ```powershell

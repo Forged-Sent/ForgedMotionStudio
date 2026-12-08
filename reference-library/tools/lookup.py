@@ -243,7 +243,7 @@ def render_markdown(packet, root=ROOT):
              f"Aliases: {compact(identity.get('aliases', []))}",
              f"Statuses (as recorded): {compact(packet['statuses'])}"]
     if packet['variation']:
-        lines += [f"Family: {identity['family']} · Equipment IDs: {', '.join(identity['equipment'])}"]
+        lines += [f"Family: {identity['family']} · Equipment IDs: {', '.join(identity['equipment']) or 'none assigned'}"]
     lines += ['', '## Equipment and configuration', '']
     for equipment in packet['equipment']:
         fields = ('dimensions', 'contacts', 'adjustments', 'moving_parts', 'basis', 'reference_status', 'review_status')
@@ -252,7 +252,8 @@ def render_markdown(packet, root=ROOT):
     for config in packet['configurations']:
         lines.append(f"- {config['id']}: {compact(config)}")
     if not packet['equipment']:
-        lines.append('Unknown: no equipment/configuration is assigned by this grip-only lookup.')
+        lines.append('The catalog lists no equipment or configuration for this variation.' if packet['variation']
+                     else 'Unknown: no equipment/configuration is assigned by this grip-only lookup.')
     grip = packet['grip']
     lines += ['', f"## Grip: {grip['id']}", '']
     for key in ('palm', 'thumb', 'fingers', 'wrist', 'contacts', 'basis', 'confidence', 'review_status'):

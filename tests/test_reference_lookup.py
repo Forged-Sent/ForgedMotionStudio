@@ -219,6 +219,12 @@ class ReferenceLookupTests(unittest.TestCase):
         self.assertTrue(all(r['owner_id'] == 'vertical-dumbbell-shaft' for r in packet['references']))
         self.assertIn('staff anecdote', packet['statuses']['confidence'])
 
+    def test_unloaded_air_squat_remains_an_exact_variation_in_markdown(self):
+        rendered = LOOKUP['render_markdown'](LOOKUP['packet_for']('air-squat'))
+        self.assertIn('exact catalogued variation', rendered)
+        self.assertIn('no equipment or configuration for this variation', rendered)
+        self.assertNotIn('grip-only lookup', rendered)
+
     def test_cli_json_search_and_required_selector(self):
         script = str(LIBRARY / 'tools/lookup.py')
         result = subprocess.run([sys.executable, script, '--name', 'goblet', '--format', 'json'],

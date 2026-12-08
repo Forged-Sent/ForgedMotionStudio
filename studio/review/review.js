@@ -72,6 +72,34 @@ function action(label, href, callback) {
   if (href) control.href = local(href);
   else control.onclick = callback;
   $('#actions').append(control);
+  return control;
+}
+
+function dumbbellInspection() {
+  const status = $('#hint');
+  status.setAttribute('role', 'status');
+  const button = action('Prepare and inspect dumbbell', null, async () => {
+    button.disabled = true;
+    button.textContent = 'Preparing dumbbell…';
+    status.textContent = 'Preparing the fixed dumbbell and checking its geometry and MIT notice…';
+    try {
+      const response = await fetch('/api/equipment/dumbbell', {method: 'POST'});
+      if (!response.headers.get('content-type')?.includes('application/json'))
+        throw Error('Start the local authoring server with python studio/serve.py and try again.');
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error || 'The local equipment build failed.');
+      if (![result.id, result.manifest_sha256].every(value => /^[0-9a-f]{64}$/.test(value)))
+        throw Error('The local builder returned an incomplete equipment receipt.');
+      const viewer = local('studio/equipment/');
+      viewer.search = new URLSearchParams({inspection: result.id, manifest: result.manifest_sha256});
+      viewer.hash = 'dumbbell';
+      location.assign(viewer);
+    } catch (error) {
+      status.textContent = 'Dumbbell unavailable. ' + error.message;
+      button.textContent = 'Retry dumbbell preparation';
+      button.disabled = false;
+    }
+  });
 }
 
 async function readPins() {
@@ -129,6 +157,7 @@ async function show(item) {
   const canVerify = report.state === 'matched' && evidence.every(path => pins[path] && !missing.has(path));
   if (item.kind === 'Exercise' && canVerify) action('Set up review', 'studio/review/setup.html' + linkTo(item.id));
   if (item.id === 'squat-technical') action('Build a timed squat', 'studio/?fixture=bodyweight-contact#rep-builder');
+  if (item.id === 'dumbbell') dumbbellInspection();
   if (previewFile) {
     const fullPreview = detailAvailable && item.previewFiles.every(p => !missing.has(p));
     action('Quick Peek', fullPreview && item.preview, () => {
@@ -153,7 +182,8 @@ async function show(item) {
   }
   if (!detailAvailable || !previewFile) {
     $('#hint').textContent = [!previewFile && 'Quick Peek is unavailable on this computer.',
-      !detailAvailable && 'The 3D view needs additional local files.'].filter(Boolean).join(' ');
+      !detailAvailable && (item.id === 'dumbbell' ? 'Prepare the dumbbell for a standalone 3D inspection.'
+        : 'The 3D view needs additional local files.')].filter(Boolean).join(' ');
   }
   function showIssues(issues) {
     const box = $('#missing');

@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 API = '/api/squat-builds'
 OPEN_REVIEW = '/api/open-review'
+DUMBBELL = '/api/equipment/dumbbell'
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -90,12 +91,28 @@ class Studio(SimpleHTTPRequestHandler):
         return self.headers.get('Host') in {f'127.0.0.1:{port}', f'localhost:{port}'}
 
     def do_POST(self):
-        if self.server.review is not None or self.path not in (API, OPEN_REVIEW):
+        if self.server.review is not None or self.path not in (API, OPEN_REVIEW, DUMBBELL):
             return self.json_response(404, {'error':'Unknown local Studio route.'})
         if not self.local_host() or self.headers.get('Origin') != 'http://' + self.headers['Host']:
             return self.json_response(403, {'error':'Open this action from the local Studio.'})
         if self.path == OPEN_REVIEW:
             return self.open_review()
+        if self.path == DUMBBELL:
+            if self.headers.get('Content-Length', '0') != '0':
+                return self.json_response(400, {'error': 'The standalone dumbbell uses its fixed geometry.'})
+            # Fresh sources and one publication at a time, including a double click
+            # in two tabs. This small build needs neither a queue nor a job poller.
+            with self.server.equipment_lock:
+                command = [sys.executable, 'studio/dumbbell_inspection.py']
+                try:
+                    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True,
+                                            errors='replace', timeout=300)
+                    if result.returncode:
+                        raise ValueError(result.stderr.strip().splitlines()[-1] if result.stderr.strip()
+                                         else 'The dumbbell build failed.')
+                    return self.json_response(200, json.loads(result.stdout))
+                except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+                    return self.json_response(422, {'error': str(error)})
         if self.headers.get_content_type() != 'application/json':
             return self.json_response(415, {'error':'Expected an application/json build request.'})
         try:
@@ -192,6 +209,7 @@ def main():
     port = args.port if args.port is not None else (0 if review is not None else 8000)
     with ThreadingHTTPServer(('127.0.0.1', port), partial(Studio, directory=ROOT)) as server:
         server.review = review
+        server.equipment_lock = Lock()
         server.builds = Builds() if review is None else None
         route = 'studio/?fixture=portable-review' if review is not None else ''
         print(f'Forged Motion Studio http://127.0.0.1:{server.server_port}/{route}', flush=True)

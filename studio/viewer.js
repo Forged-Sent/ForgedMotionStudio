@@ -40,10 +40,11 @@ let contactBuildControls;
 let missingContactPreview = false;
 try {
  const fixture = params.get('fixture') ?? 'bodyweight';
- if (!['bodyweight', 'bodyweight-contact', 'bodyweight-timed', 'portable-review', 'review-file'].includes(fixture)) throw Error('Unknown bodyweight fixture');
+ if (!['bodyweight', 'bodyweight-contact', 'bodyweight-counterbalance', 'bodyweight-timed', 'portable-review', 'review-file'].includes(fixture)) throw Error('Unknown bodyweight fixture');
  const picked = fixture === 'review-file';
  const portable = picked || fixture === 'portable-review';
  const contact = fixture === 'bodyweight-contact';
+ const counterbalance = fixture === 'bodyweight-counterbalance';
  const timed = fixture === 'bodyweight-timed';
  const id = params.get('build');
  const authoring = (timed || (contact && !capture)) && await import('./squat_build_controls.js');
@@ -60,7 +61,7 @@ try {
      else link.target = '_blank';
    }
  }
- document.querySelector('#author-link').hidden = contact || timed || portable;
+ document.querySelector('#author-link').hidden = contact || counterbalance || timed || portable;
  if (portable) {
    document.querySelector('header p').hidden = !picked;
    if (picked) {
@@ -77,8 +78,11 @@ try {
    const switcher = document.querySelector('#switch-fixture');
    switcher.href = '?fixture=bodyweight';
    switcher.textContent = 'Open original squat';
+ } else if (counterbalance) {
+   document.querySelector('aside h2').textContent = 'Air squat · counterbalance study';
+   document.querySelector('#switch-fixture').textContent = 'Open low-arm control';
  }
- if (!capture && !contact && !timed && !portable) {
+ if (!capture && !contact && !counterbalance && !timed && !portable) {
    const video = document.querySelector('video');
    video.poster = base + 'squat-technical.png';
    video.src = base + 'squat-technical.mp4';
@@ -86,7 +90,7 @@ try {
  const model = fileUrl('squat-technical.glb');
  const loader = new GLTFLoader();
  let displayedBytes, gltf;
- if ((contact || timed || portable) && !capture) {
+ if ((contact || counterbalance || timed || portable) && !capture) {
    const response = await fetch(model, {cache: 'no-store'});
    if (!response.ok) {
      missingContactPreview = contact && response.status === 404;
@@ -127,6 +131,26 @@ try {
    video.before(note);
    archivedStatus = `Stored rep: ${duration.toFixed(3)} s\nRecorded engineering checks passed. Movement and anatomy are unapproved. Redistribution is unreviewed.\n` +
      `${session.expected_hash_matched ? 'Matched supplied ZIP SHA-256' : 'ZIP SHA-256'}: ${session.archive_sha256}`;
+ } else if (counterbalance && !capture) {
+   const {sha256} = await import('./review/packet.js');
+   const response = await fetch(base + 'validation.json', {cache:'no-store'});
+   const verdict = response.ok && await response.json();
+   if (verdict.fixture !== 'mpfb-counterbalance' || verdict.technical_pass !== true ||
+       verdict.movement_approved !== false || verdict.appearance_approved !== false ||
+       verdict.public_ready !== false || verdict.glb_sha256 !== await sha256(displayedBytes)) {
+     throw Error('The counterbalance study requires a matching qualified model and validation record.');
+   }
+   const video = document.querySelector('video');
+   const recording = await fetch(base + 'comparison/side-before-after.mp4', {cache:'no-store'});
+   if (!recording.ok) throw Error('Missing comparison recording.');
+   const bytes = await recording.arrayBuffer();
+   if (await sha256(bytes) !== verdict.comparison_sha256) throw Error('Comparison recording changed.');
+   video.src = URL.createObjectURL(new Blob([bytes], {type:'video/mp4'}));
+   window.addEventListener('pagehide', event => { if (!event.persisted) URL.revokeObjectURL(video.src); }, {once:true});
+   const caption = document.createElement('p');
+   caption.textContent = 'Side comparison · low-arm control on the left, counterbalance on the right.';
+   video.before(caption);
+   archivedStatus = 'Arm path and planted-foot checks passed. The inherited hip crease intersects at depth. Movement and anatomy await review.';
  } else if (displayedBytes) {
    const {enableArchive} = await import('./squat_archive.js');
    const suspendArchive = await enableArchive(base, displayedBytes, build);
@@ -146,6 +170,18 @@ try {
  document.querySelector('#play').disabled = false;
  document.querySelector('#scrub').disabled = false;
  setPlaying(!capture);
+ if (contact && !capture) {
+   // A source-only checkout may have no qualified comparison yet.
+   fetch('../outputs/bodyweight-counterbalance/validation.json', {cache:'no-store'})
+     .then(response => response.ok && response.json()).then(verdict => {
+       if (verdict?.fixture === 'mpfb-counterbalance' && verdict.technical_pass === true) {
+         const link = document.createElement('a');
+         link.href = '?fixture=bodyweight-counterbalance';
+         link.textContent = 'Compare counterbalance study';
+         document.querySelector('#switch-fixture').after(' · ', link);
+       }
+     }).catch(() => {});
+ }
 } catch(e) {
  document.querySelector('#status').textContent = missingContactPreview ?
    'Choose a duration and build to load the squat preview.' : `FAILED: ${e.message}`;

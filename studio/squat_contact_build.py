@@ -22,12 +22,15 @@ def dump(path, record):
 
 
 def export(out=OUT, work=WORK):
+    export_motion(out, work, generate(), 'squat-contact.json', 'Air squat - synthetic low-arm contact study')
+
+
+def export_motion(out, work, normalized, filename, title):
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
-    normalized = generate()
-    motion.save(normalized, out/'squat-contact.json')
+    motion.save(normalized, out/filename)
     recipe = json.loads((ROOT/'studio/squat.json').read_text())
-    recipe.update(name='Air squat - synthetic low-arm contact study', mocap='squat-contact.json')
+    recipe.update(name=title, mocap=filename)
     dump(out/'recipe.json', recipe)
     env = dict(os.environ, FITX_ECORCHE='0', FMS_EXPORT_ONLY='1',
                FMS_ADDONS=str(ROOT/'work/toolchain/addons'), FITX_MOTIONS_DIR=str(out),

@@ -15,3 +15,6 @@
   #grip-wrap select{display:block;margin:4px 0 0}
 }
 #grip-wrap{margin:0 0 14px}#grip-wrap select{margin-left:8px;max-width:100%}#prototype-notice{padding:10px;border:1px solid #a57639;color:#ffbd77}body.capture #grip-wrap,body.capture #prototype-notice{display:none}#visual-limitations{padding-left:18px}
+
+.standalone main{max-width:1120px;grid-template-columns:minmax(0,1fr) 280px}
+@media(max-width:650px){.standalone main{display:block}}

@@ -38,18 +38,33 @@ def self_crossings(posed,faces,weld,*,broad_phase=None):
     pairs=(cKDTree(centres).query_pairs(2*radii.max(),output_type='ndarray') if broad_phase is None
            else broad_phase(triangles,centres,radii))
     if not len(pairs):return dict(proper=0,margin=0,pairs=[])
-    a,b=pairs.T;lo=triangles.min(axis=1);hi=triangles.max(axis=1)
-    keep=np.all(np.maximum(lo[a],lo[b])<=np.minimum(hi[a],hi[b])+1e-12,axis=1)
-    a,b=a[keep],b[keep];wf=weld[faces]
-    keep=~np.any(wf[a,:,None]==wf[b,None,:],axis=(1,2));a,b=a[keep],b[keep]
-    hits=[];deep=[]
-    for start in range(0,len(a),8192):
-        aa=a[start:start+8192];bb=b[start:start+8192];p=triangles[aa];q=triangles[bb];h=np.zeros(len(p),bool);m=h.copy()
+    lo, hi = triangles.min(axis=1), triangles.max(axis=1)
+    welded = weld[faces]
+    proper_count = margin_count = 0
+    witnesses = []
+    # A single long face can admit millions of broad-phase pairs. Bound the
+    # indexed box/corner arrays as well as the triangle intersection scratch.
+    for start in range(0, len(pairs), 8192):
+        a, b = pairs[start:start+8192].T
+        overlap = np.ones(len(a), dtype=bool)
+        for axis in range(3):
+            overlap &= (lo[a, axis] <= hi[b, axis] + 1e-12) & (lo[b, axis] <= hi[a, axis] + 1e-12)
+        a, b = a[overlap], b[overlap]
+        disjoint = ~np.any(welded[a, :, None] == welded[b, None, :], axis=(1, 2))
+        a, b = a[disjoint], b[disjoint]
+        if not len(a):
+            continue
+        p, q = triangles[a], triangles[b]
+        h = np.zeros(len(p), bool)
+        m = h.copy()
         for k in range(3):
             for left,right in ((p,q),(q,p)):
                 hit,margin=segment_triangle_hits(left[:,k],left[:,(k+1)%3],right,proper=True);h|=hit;m|=margin
-        hits.extend(np.column_stack([aa[h],bb[h]]).tolist());deep.extend(np.column_stack([aa[m],bb[m]]).tolist())
-    return dict(proper=len(hits),margin=len(deep),pairs=deep[:10],scope='Weld-adjacent faces excluded; proper intersections only, existing0.1mm margin; no coplanar/containment claim')
+        proper_count += int(h.sum())
+        margin_count += int(m.sum())
+        if len(witnesses) < 10:
+            witnesses.extend(np.column_stack((a[m], b[m]))[:10-len(witnesses)].tolist())
+    return dict(proper=proper_count,margin=margin_count,pairs=witnesses,scope='Weld-adjacent faces excluded; proper intersections only, existing0.1mm margin; no coplanar/containment claim')
 
 
 def validate(run):

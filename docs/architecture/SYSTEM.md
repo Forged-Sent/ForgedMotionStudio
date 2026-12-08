@@ -88,6 +88,12 @@ proof remains read-only. Catalog and browser lifecycle gates complement the
 existing exported-mesh contact validator. See the
 [equipment architecture](EQUIPMENT-USE.md#initial-reusable-catalog) for ownership.
 
+The loopback Studio can also prepare the standalone dumbbell from a source-only
+checkout. Its fixed-item builder reuses the catalog mesh exporter, verifies the
+reviewed GLB, dimensions, nominal contact sites and license, then supplies a
+fingerprinted inspection receipt. The equipment viewer reads that receipt
+before opening the model. [Builder](../../studio/dumbbell_inspection.py)
+
 ## Current limitations and non-goals
 
 The local [evidence library](../../studio/review/index.html) selects existing MPFB proofs and standalone equipment. The repository root opens this static page. Saved renders, videos and interactive views have independent availability checks. Reference notes open as text. The page labels the recorded check while local file verification is pending. **Save packet** hashes the selected source and outputs on demand, checks the recorded verdict and model identity, and displays the result recorded in the downloaded metadata-only JSON. Equipment fragments open the matching implement through the gallery’s existing selection and disposal logic. The packet includes the generated metadata required by the viewer, the local route for the selected example and any affected file paths. Changed or unavailable evidence yields **NOT VERIFIED**. The browser loads ES modules through ordinary JavaScript URLs on the local HTTP server. [Packet exporter](../../studio/review/packet.js) · [Reviewed fingerprints](../../studio/review/reviewed-files.json) · [Verified reviewer workflow](../knowledge/handoffs/STUDIO-NEXT-PRODUCT.md)
@@ -96,6 +102,13 @@ Both squat proofs also offer a [review setup](../../studio/review/setup.html). A
 
 The bodyweight viewer also opens an isolated [low-arm contact study](../../studio/?fixture=bodyweight-contact).
 Its [builder](../../studio/squat_contact_build.py) calibrates a normalized motion against the original MPFB export and runs the same Blender exporter, glTF, motion, browser and media checks. The additional gates measure both feet, the standing reversal and distal-arm clearance on the exported skin. Selecting Front or Side chooses the recording packaged with the same pose and model. The local ZIP includes the GLB, normalized motion, recipe, review evidence, component notices and a member hash manifest. Movement, anatomy and redistribution remain unapproved. [Measured comparison and reproduction](../knowledge/handoffs/ASTRA-SQUAT-CONTACT.md)
+
+The [counterbalance builder](../../studio/squat_counterbalance_build.py) reads
+the verified low-arm pose source and changes the shallow upper-arm swing and
+forearm reach. It checks the resulting Blender export against the parent at
+matched phases, including individual proximal skin crossings. The contact view
+links to the comparison once a qualified local bundle exists. The timed
+authoring recipe continues to identify its original low-arm parent. [Evidence and limits](../knowledge/handoffs/ASTRA-SQUAT-COUNTERBALANCE.md)
 
 Each **Save packet** reads the current fingerprint list. If that list disappears after the page opens, the downloaded packet identifies it and records the files with unknown expectations. Saving again after restoration refreshes the verdict. When a gallery selection changes, its address and evidence link follow the request immediately. The canvas, item controls, guidance and approval details become visible once that model loads. [Integration checks and downloads](../knowledge/handoffs/STUDIO-NEXT-MORNING.md)
 
