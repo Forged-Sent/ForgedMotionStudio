@@ -64,6 +64,40 @@ try{
  // Navigate through the actual lightweight link and back to a different item.
  await page.goto(url);await page.waitForFunction(()=>window.equipment?.ready);await page.locator('.preview-link').click();await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2);report.quick_peek_navigation={path:new URL(page.url()).pathname,width:await page.locator('video').evaluate(v=>v.videoWidth)};if(report.quick_peek_navigation.width!==320)throw Error('Quick Peek is not a 320px asset');
  await page.goBack();await page.waitForFunction(()=>window.equipment?.ready);await page.locator('#kettlebell').click();await page.waitForFunction(()=>window.equipment.ready&&window.equipment.state().selectedId==='kettlebell');report.return_navigation=await page.evaluate(()=>window.equipment.state());
+ // Switching out of a loaded demo must retire its guidance before the next asset arrives.
+ await page.goto(url+'?demo');
+ await page.locator('#guidance').waitFor({state:'visible'});
+ let releaseRequest;
+ const holdRequest=new Promise(resolve=>{releaseRequest=resolve;});
+ await page.route('**/kettlebell.glb',async route=>{
+  await holdRequest;
+  await route.fulfill({status:404,body:'Missing test fixture'});
+ });
+ await page.locator('#kettlebell').click();
+ async function checkUnavailableView(){
+  for(const selector of ['aside','#canvas-wrap','.controls','.tabs','#grip-wrap','#scrub','.preview-link']){
+   if(await page.locator(selector).isVisible())throw Error('Stale equipment UI visible: '+selector);
+  }
+  if(await page.locator('#viewer-title').innerText()!=='Kettlebell'||new URL(page.url()).hash!=='#kettlebell'
+    ||await page.locator('#evidence-link').getAttribute('href')!=='../review/?item=kettlebell'
+    ||!await page.locator('#gallery-back').isVisible())throw Error('Missing item recovery navigation');
+ }
+ try{
+  await page.getByRole('status').filter({hasText:'Loading Kettlebell'}).waitFor();
+  await checkUnavailableView();
+ }finally{releaseRequest();}
+ await page.getByRole('status').filter({hasText:'Model unavailable'}).waitFor();
+ await checkUnavailableView();
+ report.failed_switch={from:'goblet-squat-experimental',target:'kettlebell',status:await page.locator('#status').innerText()};
+ await page.screenshot({path:out+'/missing-kettlebell.png'});
+ report.screenshots.push(out+'/missing-kettlebell.png');
+ await page.unroute('**/kettlebell.glb');
+ await page.locator('#kettlebell').click();
+ await page.locator('#inspection').waitFor({state:'visible'});
+ if(await page.locator('#equipment-name').innerText()!=='Kettlebell'||!await page.locator('#guidance').isHidden()){
+  throw Error('Restored equipment selection did not show its own inspection');
+ }
+ report.failed_switch.recovered=await page.evaluate(()=>window.equipment.state().selectedId);
  for(const name of files)if(await hash(out+'/'+name)!==initial[name])throw Error('Asset changed during catalog check: '+name);
  for(const name of ['index.html','style.css','viewer.js','preview.html'])report.file_sha256['studio/equipment/'+name]=await hash('studio/equipment/'+name);
  for(const name of ['studio/equipment_capture.mjs','studio/equipment_catalog_check.mjs'])report.file_sha256[name]=await hash(name);

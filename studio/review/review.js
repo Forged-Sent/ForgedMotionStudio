@@ -1,5 +1,5 @@
 import {examples, outputPaths, viewerDependencies} from './catalog.js';
-import {checkReport, makePacket} from './packet.js';
+import {checkReport, fingerprintManifest, makePacket} from './packet.js';
 
 const $ = selector => document.querySelector(selector);
 const local = path => new URL('../../' + path, import.meta.url);
@@ -74,6 +74,17 @@ function action(label, href, callback) {
   $('#actions').append(control);
 }
 
+async function readPins() {
+  try {
+    const response = await read(fingerprintManifest);
+    if (response.ok) {
+      const pins = await response.json();
+      if (pins && typeof pins === 'object' && !Array.isArray(pins)) return pins;
+    }
+  } catch { /* Report an unavailable fingerprint list alongside the affected evidence. */ }
+  return null;
+}
+
 async function show(item) {
   $('#kind').textContent = item.kind + (item.kind === 'Exercise' ? ' proof' : ' model');
   $('#title').textContent = item.name;
@@ -83,20 +94,12 @@ async function show(item) {
   note('Technical notes', item.notes, item.technicalSummary);
   note('Reference notes', item.reference, item.referenceSummary);
   const missing = new Set();
-  let pins = {};
-  try {
-    const response = await fetch('reviewed-files.json', {cache: 'no-store'});
-    if (!response.ok) throw Error();
-    const data = await response.json();
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error();
-    pins = data;
-  } catch {
-    missing.add('studio/review/reviewed-files.json');
-  }
+  const pins = await readPins();
+  if (!pins) missing.add(fingerprintManifest);
   const required = viewerDependencies(item);
   const evidence = [item.source, ...outputPaths(item)];
   const paths = [...new Set([...evidence, ...required])];
-  const reportCheck = checkReport(item, pins, read);
+  const reportCheck = checkReport(item, pins ?? {}, read);
   await Promise.all(paths.filter(path => path !== item.report).map(async path => {
     try {
       if ((await fetch(local(path), {method: 'HEAD', cache: 'no-store'})).ok) return;
@@ -180,10 +183,11 @@ async function show(item) {
     save.disabled = true;
     $('#feedback').textContent = 'Checking the selected files…';
     try {
-      const packet = await makePacket(item, pins, read);
+      const packet = await makePacket(item, await readPins(), read);
       showStatus(packet.statuses.technical, packet.statuses.visual);
       // Availability of viewer-only dependencies was checked when this page opened.
       const currentIssues = new Map(issues);
+      currentIssues.delete(fingerprintManifest);
       for (const path of evidence) currentIssues.delete(path);
       for (const file of packet.affectedFiles) currentIssues.set(file.path, file.state);
       showIssues(currentIssues);

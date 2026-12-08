@@ -31,6 +31,8 @@
 
 ## Completed engineering proofs (not product approvals)
 
+- **FMS-13 · Morning integration PASS.** The 1280px and 320px browser checks cover packet downloads, saved views and recovery from a failed equipment switch. Next, observe a first-time reviewer explain the downloaded verdict on a physical phone. Held arm Gate A remains blocked under FMS-11. [Morning demo, evidence and decisions](handoffs/STUDIO-NEXT-MORNING.md)
+
 - **FMS-13 · Internal reviewer workflow.** Five examples support direct equipment selection, return to the selected evidence and a downloadable list of changed or missing files. Next, observe a first-time reviewer using a physical phone. [Stage 1 demo and verification](handoffs/STUDIO-NEXT-PRODUCT.md)
 
 - **FMS-13 · Saved review setup.** Both recorded squat proofs support front/side preview, playback speed and a reproducible local manifest with checked evidence and licenses. Next, have a first-time reviewer reopen a saved view and identify the outstanding human gate. [Stage 2 walkthrough and evidence](handoffs/STUDIO-NEXT-AUTHORING.md)

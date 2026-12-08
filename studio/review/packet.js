@@ -1,5 +1,7 @@
 import {outputPaths} from './catalog.js';
 
+export const fingerprintManifest = 'studio/review/reviewed-files.json';
+
 export async function sha256(bytes) {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
@@ -17,12 +19,14 @@ export async function fingerprint(path, expected, read) {
 }
 
 export async function makePacket(item, pins, read) {
+  const expected = pins ?? {};
   const paths = [item.source, ...outputPaths(item)];
   const [source, ...outputs] = await Promise.all(paths.map(path => path === item.report
-    ? checkReport(item, pins, read) : fingerprint(path, pins[path], read)));
+    ? checkReport(item, expected, read) : fingerprint(path, expected[path], read)));
   const affectedFiles = [source, ...outputs]
     .filter(file => file.state !== 'matched')
     .map(({path, state}) => ({path, state}));
+  if (!pins) affectedFiles.unshift({path: fingerprintManifest, state: 'unavailable'});
   const matched = affectedFiles.length === 0;
   return {
     schema: 'fms-local-review/1', internalOnly: true, publicReady: false,
@@ -31,7 +35,7 @@ export async function makePacket(item, pins, read) {
     sourceKind: item.kind === 'Exercise' ? 'Synthetic exercise motion' : 'Procedural equipment generator',
     source, outputs, reportPath: item.report, modelPath: item.model,
     reviewPage: 'studio/review/?item=' + encodeURIComponent(item.id),
-    fingerprintManifest: 'studio/review/reviewed-files.json',
+    fingerprintManifest,
     rightsStatus: 'Unreviewed for public use',
     affectedFiles,
     recovery: matched ? null : 'Restore the reviewed files at the listed paths and save again. A regenerated proof with different bytes needs a new technical review.',

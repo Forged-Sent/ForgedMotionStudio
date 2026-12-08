@@ -62,6 +62,8 @@ The local [evidence library](../../studio/review/index.html) selects existing MP
 
 Both squat proofs also offer a [review setup](../../studio/review/setup.html). A reviewer selects a stored camera recording and playback rate. The browser displays the verified MP4 bytes, then rereads the evidence before downloading a metadata-only `fms-review-setup/1` manifest. Its SHA-256 revision covers the presentation, nested review packet, ID mapping, licensing and additional evidence. A failed check clears the preview and blocks the manifest. The original asset generators and technical/human approval gates own their respective results. [Manifest implementation](../../studio/review/setup-manifest.js) · [Stage 2 verification](../knowledge/handoffs/STUDIO-NEXT-AUTHORING.md)
 
+Each **Save packet** reads the current fingerprint list. If that list disappears after the page opens, the downloaded packet identifies it and records the files with unknown expectations. Saving again after restoration refreshes the verdict. When a gallery selection changes, its address and evidence link follow the request immediately. The canvas, item controls, guidance and approval details become visible once that model loads. [Integration checks and downloads](../knowledge/handoffs/STUDIO-NEXT-MORNING.md)
+
 The separate [visual reference library](../../reference-library/INDEX.md) stores
 internal research as JSON, CSV and Markdown with source links, explicit visual
 inspection limits and unreviewed status. Its equipment configurations and grip
