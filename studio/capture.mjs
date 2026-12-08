@@ -5,18 +5,19 @@ import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 const [mode, build, ...extra] = process.argv.slice(2);
 const timed = mode === '--timed';
-if (extra.length || (timed
+const stagedContact = mode === '--staged-contact';
+if (extra.length || (timed || stagedContact
   ? build?.length !== 32 || /[^0-9a-f]/.test(build)
   : build !== undefined || ![undefined, '--contact', '--baseline-stills'].includes(mode))) {
-  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 lowercase hex characters>]');
+  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 hex> | --staged-contact <32 hex>]');
 }
-const candidate = mode === '--contact';
+const candidate = stagedContact || mode === '--contact';
 const fixture = timed ? 'bodyweight-timed' : candidate ? 'bodyweight-contact' : 'bodyweight';
 function assetDirectory(name, run) {
   return run ? `work/squat-builds/${run}` : `outputs/${name}`;
 }
 const out = assetDirectory(fixture, build);
-const framesRoot = timed ? out : candidate ? 'work/bodyweight-contact' : 'work';
+const framesRoot = stagedContact ? out + '-contact-work' : timed ? out : candidate ? 'work/bodyweight-contact' : 'work';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Both local fixtures retain the Blender export's one-frame start offset.
@@ -25,6 +26,7 @@ const phases = {standing: 1, descent: 23, bottom: 46, ascent: 69};
 
 async function openFixture(page, origin, name, run) {
   const asset = `${assetDirectory(name, run)}/squat-technical.glb`;
+  const localFile = stagedContact && name === fixture ? out + '/squat-technical.glb' : asset;
   const url = `${origin}/studio/?capture&fixture=${name}` + (run ? `&build=${run}` : '');
   const [model] = await Promise.all([
     page.waitForResponse(response => response.url() === origin + '/' + asset),
@@ -32,7 +34,7 @@ async function openFixture(page, origin, name, run) {
   ]);
   if (!model.ok()) throw Error(`Cannot load ${asset}: HTTP ${model.status()}`);
   const sha256 = digest(await model.body());
-  if (sha256 !== digest(await readFile(asset))) throw Error('Served GLB differs from disk: ' + asset);
+  if (sha256 !== digest(await readFile(localFile))) throw Error('Served GLB differs from disk: ' + localFile);
   await page.waitForFunction(() => window.fms?.ready || window.fms?.error);
   const duration = await page.evaluate(() => window.fms.duration);
   if (!duration) throw Error('Missing animation: ' + asset);
@@ -71,7 +73,7 @@ async function phaseStills(page, origin, name, dir) {
 
 async function captureClip(page, origin, errors) {
   await page.setViewportSize({width:512,height:512});
-  const {duration, sha256: hash} = await openFixture(page, origin, fixture, build);
+  const {duration, sha256: hash} = await openFixture(page, origin, fixture, timed ? build : undefined);
   const fps=30,count=Math.round(duration*fps),samples={},floor=[];
   const bottomTime = timed ? duration / 2 : candidate ? phases.bottom / fps : 1.5;
   for(const view of ['front','side','three']) {
@@ -132,6 +134,12 @@ try {
  const page=await browser.newPage({viewport:{width:512,height:512},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const origin = `http://127.0.0.1:${port}`;
+ if (stagedContact) {
+   // The ordinary contact viewer requests its canonical URL. Only this isolated
+   // page receives the staged bytes; openFixture verifies its response body.
+   await page.route(origin + '/outputs/bodyweight-contact/squat-technical.glb',
+     route => route.fulfill({path: out + '/squat-technical.glb', contentType: 'model/gltf-binary'}));
+ }
  if (candidate || mode === '--baseline-stills') {
    const dir = candidate ? out + '/comparison' : 'work/bodyweight-contact/comparison';
    const before = await phaseStills(page, origin, 'bodyweight', dir + '/before');

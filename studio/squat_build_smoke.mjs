@@ -1,14 +1,16 @@
-// From the repository root: node studio/squat_build_smoke.mjs [--expect-cold | --expect-warm]
+// --expect-recovery starts in a prepared disposable checkout with the contact GLB missing.
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {copyFile, mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
+import {access, copyFile, mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {dirname, resolve} from 'node:path';
 import {chromium} from 'playwright';
 
 const options = process.argv.slice(2);
-assert(options.length <= 1 && options.every(x => ['--expect-cold', '--expect-warm'].includes(x)),
-  'Expected --expect-cold, --expect-warm, or no argument');
+assert(options.length <= 1 && options.every(x =>
+  ['--expect-cold', '--expect-warm', '--expect-recovery', '--expect-bootstrap'].includes(x)), 'Unknown smoke mode');
+const bootstrap = options[0] === '--expect-bootstrap';
+const recovering = bootstrap || options[0] === '--expect-recovery';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const json = async file => JSON.parse(await readFile(file, 'utf8'));
 const timeout = 45 * 60_000;
@@ -55,14 +57,21 @@ let stderr = '';
 server.stderr.on('data', bytes => { stderr = (stderr + bytes).slice(-4096); });
 let browser;
 
-async function openStudy(page, origin) {
+async function openStudy(page, origin, missing = false) {
   await page.goto(origin + '/');
   await page.waitForURL('**/studio/review/');
   await page.getByRole('link', {name: 'Bodyweight squat', exact: true}).click();
   await page.getByRole('link', {name: 'Build a timed squat', exact: true}).click();
   assert.equal(new URL(page.url()).searchParams.get('fixture'), 'bodyweight-contact');
   await page.locator('#build-start').waitFor();
-  await page.waitForFunction(() => window.fms?.ready);
+  if (missing) {
+    await page.waitForFunction(() => window.fms?.error);
+    assert.match(await page.evaluate(() => window.fms.error), /HTTP 404/);
+    assert.match(await page.locator('#status').textContent(), /build to load/i);
+    assert(await page.locator('#archive-save').isHidden());
+  } else {
+    await page.waitForFunction(() => window.fms?.ready);
+  }
 }
 
 async function samplePoses(page, start) {
@@ -101,20 +110,25 @@ async function build(page, origin, duration, expectCached) {
   const select = page.locator('#build-duration');
   await select.selectOption(String(duration));
   const started = page.waitForResponse(r => r.url() === api && r.request().method() === 'POST');
-  const done = page.waitForResponse(async r => {
-    if (r.url() !== api && !r.url().startsWith(api + '/')) return false;
-    if (!r.ok()) throw Error('Build request failed: HTTP ' + r.status() + ' ' + await r.text());
-    const job = await r.json();
-    if (job.duration_s !== duration) return false;
+  const polling = page.waitForRequest(r => r.method() === 'GET' && r.url().startsWith(api + '/'));
+  const [submitted, firstPoll] = await Promise.all([started, polling, page.locator('#build-start').click()]);
+  assert.deepEqual(submitted.request().postDataJSON(), {variation: 'air-squat', duration_s: duration});
+  const deadline = Date.now() + timeout;
+  let job;
+  // The UI navigates immediately on a cache hit. Read status independently
+  // from its actual polling URL so navigation cannot discard the response body.
+  while (Date.now() < deadline) {
+    const response = await page.request.get(firstPoll.url());
+    assert(response.ok(), 'Build poll failed: HTTP ' + response.status());
+    job = await response.json();
+    assert.equal(job.duration_s, duration);
     if (entry.stages.at(-1) !== job.stage) {
       entry.stages.push(job.stage);
       console.log(duration + 's · ' + job.stage);
     }
-    return ['ready', 'failed'].includes(job.state);
-  }, {timeout});
-  const [submitted, terminal] = await Promise.all([started, done, page.locator('#build-start').click()]);
-  assert.deepEqual(submitted.request().postDataJSON(), {variation: 'air-squat', duration_s: duration});
-  const job = await terminal.json();
+    if (['ready', 'failed'].includes(job.state)) break;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
   assert.equal(job.state, 'ready', JSON.stringify(job));
   assert.match(job.id, /^[a-f0-9]{64}$/);
   assert.equal(typeof job.cached, 'boolean', 'Missing cache disposition');
@@ -267,11 +281,31 @@ try {
   page.on('pageerror', error => report.errors.push(error.message));
   let downloads = 0;
   page.on('download', () => downloads++);
+  if (recovering) {
+    const model = '/outputs/bodyweight-contact/squat-technical.glb';
+    if (bootstrap) await assert.rejects(access('outputs/bodyweight-contact'), {code: 'ENOENT'});
+    assert.equal((await page.request.get(origin + model)).status(), 404);
+    await openStudy(page, origin, true);
+    const result = await build(page, origin, 3, false);
+    const restored = await page.request.get(origin + model);
+    assert.equal(restored.status(), 200);
+    const parentHash = digest(await restored.body());
+    assert.equal(parentHash, 'f24d278caaa1268293a0612c88de342e3a83fa436e3574c02e3797eb00b23e97');
+    report.recovery = {parent_sha256: parentHash, recovered_build: result.id, initial_http_status: 404,
+      source: bootstrap ? 'prepared MPFB control' : 'contact review ZIP'};
+    if (bootstrap) {
+      const evidence = await json('outputs/bodyweight-contact/provenance.json');
+      assert.equal(evidence.glb_sha256, parentHash);
+      assert.equal(evidence.public_ready, false);
+      assert((await json('outputs/bodyweight-contact/validation.json')).technical_pass);
+      assert(report.builds[0].stages.some(stage => /contact study|contact.*Blender/i.test(stage)));
+    }
+  }
   await openStudy(page, origin);
   const sourceSeconds = await page.evaluate(() => window.fms.duration);
   assert(Math.abs(sourceSeconds - 91 / 30) < 1e-6, 'Unexpected Cycle 1 contact source');
   const reference = await samplePoses(page, 1 / 30);
-  const initialCache = options.length ? options[0] === '--expect-warm' : undefined;
+  const initialCache = options.length && !recovering ? options[0] === '--expect-warm' : undefined;
   const verified = [];
   for (const duration of [3, 4]) {
     if (duration === 4) {
@@ -286,7 +320,7 @@ try {
       assert(await page.locator('#build-start').isEnabled());
       assert.equal(new URL(page.url()).searchParams.get('build'), verified[0].id);
     }
-    const result = await build(page, origin, duration, initialCache);
+    const result = await build(page, origin, duration, recovering ? duration === 3 : initialCache);
     const entry = report.builds.at(-1);
     entry.wrap = await observePlayback(page);
     entry.pose_parity = comparePoses(reference, await samplePoses(page, 0));

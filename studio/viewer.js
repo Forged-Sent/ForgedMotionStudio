@@ -36,6 +36,8 @@ function setPlaying(active) {
 }
 document.querySelector('#play').onclick=()=>setPlaying(!playing);
 document.querySelector('#scrub').oninput=e=>{setPlaying(false);seek(Number(e.target.value)/1000*duration);};
+let contactBuildControls;
+let missingContactPreview = false;
 try {
  const fixture = params.get('fixture') ?? 'bodyweight';
  if (!['bodyweight', 'bodyweight-contact', 'bodyweight-timed', 'portable-review'].includes(fixture)) throw Error('Unknown bodyweight fixture');
@@ -44,6 +46,7 @@ try {
  const timed = fixture === 'bodyweight-timed';
  const id = params.get('build');
  const authoring = (timed || (contact && !capture)) && await import('./squat_build_controls.js');
+ if (contact && !capture) contactBuildControls = authoring.enableBuildControls;
  const base = portable ? '/portable-review/' : timed ? authoring.timedDirectory(id, capture) : `../outputs/${fixture}/`;
  for (const link of document.querySelectorAll('aside [data-file]')) {
    link.href = base + link.dataset.file;
@@ -71,7 +74,10 @@ try {
  let displayedBytes, gltf;
  if ((contact || timed || portable) && !capture) {
    const response = await fetch(model, {cache: 'no-store'});
-   if (!response.ok) throw Error(`Candidate GLB is unavailable (HTTP ${response.status}).`);
+   if (!response.ok) {
+     missingContactPreview = contact && response.status === 404;
+     throw Error(`Candidate GLB is unavailable (HTTP ${response.status}).`);
+   }
    displayedBytes = await response.arrayBuffer();
    gltf = await loader.parseAsync(displayedBytes, base);
  } else {
@@ -125,4 +131,13 @@ try {
  document.querySelector('#play').disabled = false;
  document.querySelector('#scrub').disabled = false;
  setPlaying(!capture);
-} catch(e){document.querySelector('#status').textContent=`FAILED: ${e.message}`;window.fms={error:e.message};}
+} catch(e) {
+ document.querySelector('#status').textContent = missingContactPreview ?
+   'Choose a duration and build to load the squat preview.' : `FAILED: ${e.message}`;
+ window.fms = {error:e.message};
+ if (contactBuildControls) {
+   contactBuildControls();
+   document.querySelector('#build-status').textContent =
+     'The local builder checks the contact files, recovers a missing model from a verified review ZIP, or generates a new study from the prepared MPFB control.';
+ }
+}

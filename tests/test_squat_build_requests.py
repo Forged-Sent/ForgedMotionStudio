@@ -16,10 +16,34 @@ class BuildRequests(unittest.TestCase):
         import squat_timed_build
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            with patch.multiple(squat_timed_build, PARENT=root/'missing', WORK=root/'scratch', OUTPUT=root/'out'):
+            with patch.multiple(squat_timed_build, PARENT=root/'missing', CONTROL=root/'missing-control.glb',
+                                WORK=root/'scratch', OUTPUT=root/'out'):
                 with self.assertRaisesRegex(ValueError, 'python studio/squat_contact_build.py'):
                     squat_timed_build.build(3, progress=lambda stage: None)
             self.assertFalse((root/'out').exists())
+
+    def test_parent_generation_can_retry_after_rejected_staged_evidence(self):
+        import squat_timed_build as builder
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root/'parent'
+            control = root/'control.glb'
+            control.write_bytes(b'prepared control')
+            def generate(stage, progress):
+                stage.mkdir()
+                (stage/builder.MODEL).write_bytes(b'staged export')
+            with (patch.multiple(builder, PARENT=parent, CONTROL=control, CONTROL_SHA=builder.sha(control),
+                                 WORK=root/'scratch'),
+                  patch('squat_contact_build.build_staged', side_effect=generate) as exporter,
+                  patch.object(builder, 'inputs', side_effect=[ValueError('rejected geometry'), ({}, {})])):
+                with self.assertRaisesRegex(ValueError, 'rejected geometry'):
+                    builder.prepare_contact(lambda stage: None)
+                self.assertFalse(parent.exists())
+                builder.prepare_contact(lambda stage: None)
+                self.assertEqual((parent/builder.MODEL).read_bytes(), b'staged export')
+                builder.prepare_contact(lambda stage: None)
+                self.assertEqual(exporter.call_count, 2)
+                self.assertNotEqual(exporter.call_args_list[0].args[0], exporter.call_args_list[1].args[0])
 
     def test_only_supported_integer_durations_identify_a_recipe(self):
         for invalid in (True, False, 3.0, '3', 0, 2, 5, None):

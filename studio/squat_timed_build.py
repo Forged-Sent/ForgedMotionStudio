@@ -1,18 +1,23 @@
 """Build, qualify and cache a duration-specific internal squat review asset."""
 import argparse
 from contextlib import contextmanager
+from io import BytesIO
 import json
 import os
+from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 from uuid import uuid4
+from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 from squat_contact import CONTROL, CONTROL_SHA, OUT as PARENT, ROOT, SOURCE_LF_SHA, SOURCE_SHA, sha
 from squat_contact_build import BLENDER, dump, run, finish_media, verify_camera_videos
 from squat_contact_measure import compare
-from squat_review_archive import digest, encoded, package, review_payload
+from squat_review_archive import digest, encoded, package, payload_names, review_payload
 from squat_timing import DURATIONS, MODEL, PARENT_SHA, build_id, recipe_for, write_timed
 from validate_squat import aggregate
 
@@ -57,10 +62,12 @@ def build_lock(key):
         yield
 
 
-def inputs():
+def inputs(parent_dir=None):
     try:
-        files, identity = review_payload(PARENT)
+        files, identity = review_payload(PARENT if parent_dir is None else parent_dir)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+        if parent_dir is not None:
+            raise
         raise ValueError(f'Restore the verified contact export or run python studio/squat_contact_build.py. {error}') from error
     if identity['model_sha256'] != PARENT_SHA or sha(CONTROL) != CONTROL_SHA:
         raise ValueError('Restore the reviewed contact and original MPFB exports.')
@@ -87,6 +94,112 @@ def inputs():
     revision = {path:sha(ROOT/path) for path in SOURCES}
     revision.update({'parent/' + name:digest(files[name]) for name in files})
     return files, revision
+
+
+def archived_contact(index, camera, progress):
+    entry = index['archives'][camera]
+    checksum = entry['sha256']
+    if not isinstance(checksum, str) or not re.fullmatch('[a-f0-9]{64}', checksum):
+        raise ValueError('Invalid archive digest.')
+    filename = f'air-squat-{camera}-{checksum[:16]}.zip'
+    if entry['file'] != filename:
+        raise ValueError('Invalid archive filename.')
+    progress(f'Checking the {camera} review ZIP for the missing contact GLB')
+    with (PARENT/filename).open('rb') as stream:
+        blob = stream.read(32 * 1024 * 1024 + 1)
+    if len(blob) > 32 * 1024 * 1024 or digest(blob) != checksum:
+        raise ValueError('Contact review ZIP failed its SHA-256 or size check.')
+    with ZipFile(BytesIO(blob)) as archive:
+        items = archive.infolist()
+        names = set(payload_names()) | {camera + '.mp4', 'manifest.json'}
+        if (len(items) != len(names) or {item.filename for item in items} != names or
+                any(item.compress_type != ZIP_STORED or item.compress_size != item.file_size
+                    or item.file_size <= 0 or item.flag_bits & 1 for item in items)):
+            raise ValueError('Unexpected contact review ZIP contents.')
+        model = archive.read(MODEL)
+        manifest = json.loads(archive.read('manifest.json'))
+        if (digest(model) != PARENT_SHA or manifest['model'] != MODEL or
+                manifest['schema'] != 'fms-squat-review/1' or
+                manifest['identity']['fixture'] != 'mpfb-low-arm-contact' or
+                manifest['identity']['model_sha256'] != PARENT_SHA or
+                manifest['files'][MODEL] != dict(bytes=len(model), sha256=PARENT_SHA) or
+                manifest['files']['validation.json']['sha256'] != index['validation_sha256']):
+            raise ValueError('The archived model or its validation differs from the pinned contact fixture.')
+    return model, filename
+
+
+def recover_contact(progress):
+    """Restore only the pinned GLB after checking its archive and remaining local evidence."""
+    target = PARENT/MODEL
+    if os.path.lexists(target):
+        return
+    try:
+        index = read(PARENT/'review-archives.json')
+        if (index['schema'] != 'fms-squat-archives/1' or index['glb_sha256'] != PARENT_SHA or
+                index['validation_sha256'] != sha(PARENT/'validation.json')):
+            raise ValueError('Contact archive index disagrees with the parent or its validation.')
+        errors = []
+        for camera in ('front', 'side'):
+            try:
+                model, filename = archived_contact(index, camera, progress)
+                break
+            except (OSError, BadZipFile, ValueError, KeyError, TypeError, RuntimeError) as error:
+                errors.append(f'{camera}: {error}')
+        else:
+            raise ValueError('No verified contact review ZIP (' + ' / '.join(errors) + ').')
+
+        # Run the original parent gates against the surviving loose files before
+        # making the recovered model visible. Only the GLB comes from the ZIP.
+        with TemporaryDirectory(prefix='.contact-recovery-', dir=PARENT) as scratch:
+            staged = Path(scratch)
+            (staged/MODEL).write_bytes(model)
+            checks = {'preview.json', 'squat-technical.mp4', 'squat-technical.png', 'squat-technical.sheet.png'}
+            for name in (set(payload_names()) | checks) - {MODEL}:
+                (staged/name).parent.mkdir(exist_ok=True)
+                shutil.copyfile(PARENT/name, staged/name)
+            inputs(staged)
+            try:
+                # An atomic create prevents competing builds or a user restore
+                # from having their file replaced. The staging link is removed on exit.
+                os.link(staged/MODEL, target)
+            except FileExistsError:
+                if sha(target) != PARENT_SHA:
+                    raise ValueError('A different contact GLB appeared during recovery.')
+        progress('Recovered the verified contact GLB from ' + filename)
+    except (OSError, BadZipFile, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f'Restore the verified contact export or run python studio/squat_contact_build.py. {error}') from error
+
+
+def prepare_contact(progress):
+    """Materialize the pinned parent once, across independent duration builds."""
+    if os.path.lexists(PARENT/MODEL):
+        return
+    with build_lock('contact-parent'):
+        if os.path.lexists(PARENT):
+            recover_contact(progress)
+            return
+        from squat_contact_build import build_staged
+
+        progress('Generating the missing contact study from the original MPFB control')
+        stage = WORK/uuid4().hex
+        try:
+            if not CONTROL.is_file() or sha(CONTROL) != CONTROL_SHA:
+                raise ValueError('The original bodyweight GLB is missing or differs from the pinned MPFB control.')
+            build_staged(stage, progress)
+            # Qualify the same normalized poses, provenance and emitted bytes that
+            # an existing parent must supply, before the bundle becomes visible.
+            inputs(stage)
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
+            detail = f'Build evidence: {stage}' if stage.is_dir() else ''
+            raise ValueError(f'Contact generation failed. {error} '
+                             f'Check the prepared model and source evidence for python studio/squat_contact_build.py. '
+                             f'{detail}'.rstrip()) from error
+        if os.path.lexists(PARENT):
+            # A separately restored directory takes precedence. The caller
+            # checks its contents and will refuse partial or mismatched files.
+            return
+        stage.rename(PARENT)
+        progress('Generated and verified the contact study')
 
 
 def deliverables(out, files):
@@ -128,6 +241,7 @@ def build(seconds, progress=print, *, force=False):
     key = build_id(recipe)
     with build_lock(key):
         progress('Checking the parent fixture and local cache')
+        prepare_contact(progress)
         parent_files, revision = inputs()
         out = OUTPUT/key
         if not force and current(out, recipe, revision):

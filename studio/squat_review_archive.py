@@ -30,22 +30,26 @@ def archive_bytes(files):
     return stream.getvalue()
 
 
-def review_payload(out, timed=False):
-    model = 'squat-technical.glb'
-    payload_names = [
-        model, 'recipe.json', 'squat-contact.json', 'provenance.json', 'validation.json',
+def payload_names(timed=False):
+    names = [
+        'squat-technical.glb', 'recipe.json', 'squat-contact.json', 'provenance.json', 'validation.json',
         'sole-motion.json', 'arm-clearance.json', 'blender-parity.json', 'strict-motion.json', 'viewer-parity.json',
         'squat-technical.glb.gltf.json', 'squat-technical.glb.qa.json', 'media.json',
         'ATTRIBUTION.md', 'licenses/MPFB-ASSETS-CC0.md', 'licenses/MPFB-LICENSE.md',
         'licenses/MPFB-CODE-GPL3.md', 'licenses/OPENGYM-MIT.txt', 'licenses/THREE-LICENSE.txt',
     ]
     if timed:
-        payload_names += ['build.json', 'timeline.json']
-    files = {name:(out/name).read_bytes() for name in payload_names}
+        names += ['build.json', 'timeline.json']
+    return names
+
+
+def review_payload(out, timed=False):
+    model = 'squat-technical.glb'
+    files = {name:(out/name).read_bytes() for name in payload_names(timed)}
     def record(name):
         return json.loads(files[name])
     model_hash = digest(files[model])
-    reports = [key for key in payload_names if key.endswith('.json')
+    reports = [key for key in files if key.endswith('.json')
                and key not in ('recipe.json', 'squat-contact.json')]
     if any(record(name).get('glb_sha256') != model_hash for name in reports):
         raise ValueError('Evidence belongs to a different export')

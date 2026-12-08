@@ -25,11 +25,20 @@ MP4 looping is a player setting (`loop` is enabled in the viewer), not an MP4 fl
 
 ### Generate a timed air squat
 
-On the prepared local toolchain, the timed builder reads the reviewed contact
-export and its evidence from `outputs/bodyweight-contact/`. Generate that parent
-with `python studio/squat_contact_build.py` after preparing the original
-bodyweight proof. Start `python studio/serve.py`, open the repository
-root in the browser and choose **Bodyweight squat → Build a timed squat**.
+With the local toolchain and the original bodyweight proof prepared, start
+`python studio/serve.py`, open the repository root in the browser and choose
+**Bodyweight squat → Build a timed squat**. When `outputs/bodyweight-contact/`
+is absent, the first request generates and verifies that study in an isolated
+directory. It appears at the usual path after its Blender, browser, geometry,
+media, identity and provenance checks pass. If only the GLB is missing, Studio
+can recover its exact bytes from either indexed camera ZIP and verify them
+against the surviving evidence. An existing mismatched model or incomplete
+evidence produces a build error.
+The prepared original proof supplies its GLB, side recording and provenance
+under `outputs/bodyweight/`. On an otherwise clean checkout, four missing
+generated hand fixtures currently stop the original `studio/build.py` test
+stage. The [clean-checkout reproduction](../docs/knowledge/handoffs/ASTRA-SARTORIUS-AND-BOOTSTRAP.md#clean-checkout-boundary)
+records the exact files and original model and recording hashes.
 Select a duration and choose **Build and preview**. The initial build runs native
 Blender readback, motion checks and three Chromium recordings. Studio checks the
 saved files before reusing a completed build. **Preview speed** affects viewing.

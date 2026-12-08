@@ -48,9 +48,9 @@ export function enableBuildControls(activeBuild, suspendArchive) {
   section.hidden = false;
 
   function suspendReview() {
-    suspendArchive();
+    suspendArchive?.();
     document.querySelector('#asset-files').hidden = true;
-    document.querySelector('#restore-review').hidden = false;
+    document.querySelector('#restore-review').hidden = !suspendArchive;
   }
 
   selector.onchange = () => {

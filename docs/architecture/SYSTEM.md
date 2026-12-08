@@ -49,6 +49,12 @@ re-expresses two joint frames and compensates their inverse binds and child anim
 [verifier](../../studio/heatsy_thigh_verify.py) reads both the parent and derivative in Blender and the derivative in the existing Chromium viewer.
 Deformation and release decisions stay independent of consumer parity. [Cycle 3 evidence](../knowledge/handoffs/ASTRA-ARM-LATTICE.md)
 
+The [sartorius builder](../../studio/heatsy_sartorius.py) consumes that precision
+control and the source skin to isolate a pelvic tendon attachment. Its
+[collision readback](../../studio/heatsy_sartorius_crossings.py) compares
+individual triangle pairs and reconstructs the rigid tip independently.
+The fixture stays experimental. [Cycle 4 decision](../knowledge/handoffs/ASTRA-SARTORIUS-AND-BOOTSTRAP.md)
+
 The separately authorized MPFB equipment-use proof introduces the bounded
 [equipment-use contracts](EQUIPMENT-USE.md): standalone inspection, explicit
 variation attachments and presentation guidance. It does not resolve Heatsy
@@ -58,6 +64,13 @@ physics remain future work.
 The loopback [Studio server](../../studio/serve.py) accepts one air-squat build request with a 3- or 4-second duration. The [timing transform](../../studio/squat_timing.py) uses the pinned Blender contact export, places its first standing key at zero and preserves every pose accessor. The [builder](../../studio/squat_timed_build.py) qualifies the resulting GLB with the existing contact, native, browser and media gates. A recipe ID addresses a local build. The GLB identifies its bytes, and each camera ZIP has its own revision. A completed build can be reused after its inputs and delivered files pass verification. [Commands and reviewer workflow](../../studio/README.md#generate-a-timed-air-squat)
 
 The same server can reopen a downloaded timed ZIP with the [portable reader](../../studio/squat_portable.py). In this mode the viewer receives the archived model, report and recording from memory. The reader checks the known fixture, timing, member hashes and recorded engineering status. A supplied full ZIP digest also checks the revision against the sender's fingerprint. Movement, appearance and redistribution decisions remain with their reviewers.
+
+If the contact study directory is absent, a shared parent-build lock serializes
+generation from the prepared original MPFB proof. The contact builder stages
+the full study under `work/squat-builds/`. The timed builder verifies the parent
+and promotes the directory before producing a timed export. When an existing
+study lacks only the model, it can recover the pinned bytes from a verified
+camera archive and validate the remaining local evidence before restoring them.
 
 The equipment continuation reuses the same viewer and procedural builders for a
 three-item inspection catalog. `equipment_catalog.py` can rebuild its static
@@ -99,7 +112,7 @@ player's reported seek time. Sample coverage still does not imply continuous
 motion review or executable timing.
 
 - Synthetic squat is an engineering fixture, **not** approved exercise instruction.
-- Heatsy shoulder/back attachment, hip compression and knee attachments remain visually unacceptable. The latest repair deliberately exits **2** and fails strict Blender parity by a small margin.
+- Heatsy shoulder/back attachment, hip compression and knee attachments remain visually unacceptable. The historical 35 mm repair exits **2** and fails its strict Blender parity check. The two-thigh basis and isolated sartorius derivatives pass native parity. New surface crossings reject the sartorius attachment.
 - The standard GLB does **not** encode Blender's preserve-volume modifier; its diagnostic improvement is not an exported fix.
 - Browser GPU profiling does not validate Android/iOS performance.
 - There is no nontechnical exercise editor, workout composer, production publication pipeline, versioned release contract or Flutter consumer.
