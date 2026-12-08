@@ -31,7 +31,7 @@
 
 ## Completed engineering proofs (not product approvals)
 
-- **FMS-13 · Internal reviewer workflow.** Five existing examples support local inspection and packet export. The next product check is an observed session with a nontechnical reviewer. [Morning demo, verification and next tasks](handoffs/STUDIO-OVERNIGHT-SUMMARY.md)
+- **FMS-13 · Internal reviewer workflow.** Five examples support direct equipment selection, return to the selected evidence and a downloadable list of changed or missing files. Next, observe a first-time reviewer using a physical phone. [Stage 1 demo and verification](handoffs/STUDIO-NEXT-PRODUCT.md)
 
 - **MPFB squat:** local synthetic GLB, MP4 and viewer path; [milestone review](../MILESTONE_REVIEW.md).
 - **Static Heatsy:** loss-tested geometry and muscle attributes; [compatibility evidence](../HEATSY_COMPATIBILITY_REVIEW.md).

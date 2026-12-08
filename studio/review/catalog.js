@@ -54,7 +54,7 @@ export const examples = [
 
 export function outputPaths(item) {
   return [...new Set([item.model, item.report, ...item.frames.map(([, path]) => path),
-    ...item.previewFiles, ...item.records])];
+    ...item.previewFiles, ...item.records, ...item.detailFiles])];
 }
 
 export function viewerDependencies(item) {

@@ -63,6 +63,41 @@ test('even a pinned report must pass for this output and equipment identity', as
   }
 });
 
+test('a packet can reopen and recheck one selection after partial restoration', async () => {
+  const item = examples[0];
+  const sample = fixture(item);
+  const complete = await sample.packet();
+  assert.deepEqual(complete, await sample.packet());
+  assert.equal(complete.reviewPage, 'studio/review/?item=' + item.id);
+  assert.equal(complete.fingerprintManifest, 'studio/review/reviewed-files.json');
+  assert.equal(complete.rightsStatus, 'Unreviewed for public use');
+  assert.deepEqual(complete.affectedFiles, []);
+  assert.equal(complete.recovery, null);
+  sample.files.set(item.model, 'regenerated');
+  sample.files.delete(item.previewFiles[1]);
+  const incomplete = await sample.packet();
+  assert.deepEqual(incomplete.affectedFiles, [
+    {path:item.model, state:'changed'}, {path:item.previewFiles[1], state:'unavailable'},
+  ]);
+  assert.match(incomplete.recovery, /new technical review/);
+  sample.files.set(item.previewFiles[1], item.previewFiles[1]);
+  assert.equal((await sample.packet()).statuses.technical, 'NOT VERIFIED');
+  sample.files.set(item.model, item.model);
+  assert.deepEqual(await sample.packet(), complete);
+});
+
+test('the packet checks the generated metadata the 3D viewer consumes', async () => {
+  for (const item of examples.filter(entry => entry.detailFiles.length)) {
+    for (const path of item.detailFiles) {
+      const sample = fixture(item);
+      sample.files.delete(path);
+      const packet = await sample.packet();
+      assert.deepEqual(packet.affectedFiles, [{path, state:'unavailable'}]);
+      assert.equal(packet.statuses.technical, 'NOT VERIFIED');
+    }
+  }
+});
+
 test('a missing fingerprint keeps the observed digest and exports an explicit unknown expectation', async () => {
   const item = examples[0];
   const sample = fixture(item);

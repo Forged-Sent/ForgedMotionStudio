@@ -53,7 +53,7 @@ function metadata(item){document.querySelector('#equipment-name').textContent=it
  const range=item.configuration?.scale;document.querySelector('#size').min=String((range?.min??.8)*100);document.querySelector('#size').max=String((range?.max??1.2)*100);
  const compatible=item.id==='dumbbell'&&(item.compatibleVariations||[]).includes('goblet-squat-experimental');document.querySelector('#choose-demo').hidden=!compatible;document.querySelector('#no-demo').hidden=compatible;document.querySelector('#demo').disabled=!compatible;}
 function variationMetadata(){
- const statuses=document.querySelector('#approval-status');statuses.replaceChildren();for(const [key,label] of [['technical','Technical'],['visual','Visual'],['movement','Movement'],['humanApproval','Human approval']]){const term=document.createElement('dt'),value=document.createElement('dd');term.textContent=label;value.textContent=variation[key]||'Not verified';statuses.append(term,value);}
+ const statuses=document.querySelector('#approval-status');statuses.replaceChildren();for(const [key,label] of [['technical','Recorded technical check'],['visual','Recorded visual review'],['movement','Movement'],['humanApproval','Human approval']]){const term=document.createElement('dt'),value=document.createElement('dd');term.textContent=label;value.textContent=variation[key]||'Not verified';statuses.append(term,value);}
  document.querySelector('#variation-title').textContent=selectedGrip==='head-support'?'Upper-head support':'Vertical shaft hold';
  document.querySelector('#variation-description').textContent=staticPrototype?'MPFB static grip prototype · held setup only. No exercise repetition is demonstrated.':'MPFB character · synthetic squat · experimental interaction proof.';
  document.querySelector('#setup').replaceChildren(...(variation.setupSteps||[]).map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
@@ -63,8 +63,39 @@ function variationMetadata(){
  document.querySelector('#prototype-notice').hidden=!staticPrototype;
 }
 function addMarkers(asset,item){if(asset.scene.userData.markers)return;const markers=new THREE.Group();markers.name='inspection-contact-markers';for(const point of item.contactPoints||[]){const dot=new THREE.Mesh(new THREE.SphereGeometry(.007,12,8),new THREE.MeshBasicMaterial({color:0xff9d47}));dot.position.fromArray(point.position);dot.userData.contact=true;dot.name=point.id;markers.add(dot);}asset.scene.add(markers);asset.scene.userData.markers=markers;}
+const evidenceLink=document.querySelector('#evidence-link');
+const viewerTitle=document.querySelector('#viewer-title');
+function updateNavigation(id, next, grip) {
+ document.querySelector('#gallery-status').textContent='';
+ document.querySelector('#gallery-back').hidden=false;
+ const demo=next==='demo';
+ const item=catalog.items.find(entry=>entry.id===id);
+ const example=demo?'goblet-squat-experimental':id;
+ const hasEvidence=output==='library' && (!demo || grip==='shaft');
+ evidenceLink.href=hasEvidence?'../review/?item='+encodeURIComponent(example):'../review/';
+ const demoTitle=grip==='head-support'?'Goblet squat · upper-head support':'Dumbbell goblet squat';
+ viewerTitle.textContent=demo?demoTitle:item.name;
+ document.title=viewerTitle.textContent+' | Forged Motion Studio';
+ const preview=document.querySelector('.preview-link');
+ preview.hidden=!demo;
+ preview.href='preview.html?output='+output+'&grip='+grip;
+}
+function syncAddress(id, next, grip) {
+ if(capture)return;
+ const address=new URL(location.href);
+ address.hash=next==='inspect'?id:'';
+ if(next==='demo'){
+  address.searchParams.set('demo','');
+  address.searchParams.set('grip',grip);
+ }else{
+  address.searchParams.delete('view');
+  address.searchParams.delete('demo');
+  address.searchParams.delete('grip');
+ }
+ history.replaceState(null,'',address);
+}
 function activate(asset,request){detach();model=asset.scene;scene.add(model);currentKey=request.key;mode=request.mode;selectedId=request.id;document.body.classList.remove('gallery');grid.visible=mode==='demo';document.querySelector('#gallery-back').hidden=false;
- const item=catalog.items.find(i=>i.id===selectedId);metadata(item);document.querySelectorAll('#catalog button').forEach(b=>b.setAttribute('aria-pressed',String(b.id===selectedId)));
+ const item=catalog.items.find(i=>i.id===selectedId);metadata(item);document.querySelector('.tabs').hidden=document.querySelector('#demo').disabled;document.querySelectorAll('#catalog button').forEach(b=>b.setAttribute('aria-pressed',String(b.id===selectedId)));
  staticPrototype=false;duration=0;start=0;
  if(mode==='demo'){selectedGrip=request.grip;variation=request.variation;staticPrototype=variation.staticPrototype===true;
   if(!staticPrototype&&!asset.animations.length)throw Error('Demonstration has no animation');
@@ -75,26 +106,43 @@ function activate(asset,request){detach();model=asset.scene;scene.add(model);cur
  else{addMarkers(asset,item);document.querySelector('#size').value='100';document.querySelector('#finish').value='original';model.scale.setScalar(1);model.userData.markers.visible=document.querySelector('#contacts').checked;}
  for(const id of ['play','scrub','speed-wrap','guidance','grip-view','front-close-view','thumb-side-view'])document.getElementById(id).hidden=mode!=='demo';for(const id of ['play','scrub','speed','indicators'])document.getElementById(id).disabled=staticPrototype;document.querySelector('#grip-wrap').hidden=selectedId!=='dumbbell'||output==='baseline';document.querySelector('#grip').value=selectedGrip;document.querySelector('#inspection').hidden=mode!=='inspect';document.querySelector('#direction').hidden=mode!=='demo'||staticPrototype||!document.querySelector('#indicators').checked;document.querySelector('#prototype-notice').hidden=mode!=='demo'||!staticPrototype;
  document.querySelector('#inspect').setAttribute('aria-pressed',String(mode==='inspect'));document.querySelector('#demo').setAttribute('aria-pressed',String(mode==='demo'));
- document.querySelector('#watermark').textContent=staticPrototype?'EXPERIMENTAL STATIC GRIP PROTOTYPE · NO REPETITION':'EXPERIMENTAL TECHNICAL DEMONSTRATION · UNAPPROVED';
+ document.querySelector('#watermark').textContent=mode==='inspect'?'EQUIPMENT MODEL · INTERNAL REVIEW':staticPrototype?'EXPERIMENTAL STATIC GRIP PROTOTYPE · NO REPETITION':'EXPERIMENTAL TECHNICAL DEMONSTRATION · UNAPPROVED';
  resize();if(mode==='inspect')configure();seek(0);view('three');document.querySelector('#status').textContent=mode==='demo'?(staticPrototype?'Experimental static grip prototype · no full repetition · drag to orbit':`Experimental interaction proof · ${duration.toFixed(3)} s loop · drag to orbit`):`${item.name} · drag to rotate · orange contact frames`;
+ syncAddress(selectedId,mode,selectedGrip);
  Object.assign(api,{ready:true,error:null,mode,duration,start,selectedId,grip:selectedGrip,staticPrototype});}
 async function pump(){if(loading)return;loading=true;try{while(pending){const request=pending;pending=null;let asset,fromCache=false;try{if(request.mode==='demo')request.variation=await getVariation(request.grip);if(disposed||request.token!==serial){request.resolve(false);continue;}asset=cache.get(request.key);fromCache=!!asset;if(!asset){loads++;asset=await loader.loadAsync(request.url);}
  if(disposed||request.token!==serial){if(!fromCache){disposeAsset(asset);staleDisposals++;}request.resolve(false);continue;}
  cache.delete(request.key);cache.set(request.key,asset);activate(asset,request);trimCache();api.lastSelection={id:request.id,mode:request.mode,cacheHit:fromCache,elapsed_ms:performance.now()-request.startedAt,method:'Selection request to parsed scene setup and first render submission; excludes GPU completion'};document.querySelector('#loading').hidden=true;request.resolve(true);
- }catch(error){if(request.token===serial&&!disposed){detach();if(asset){cache.delete(request.key);disposeAsset(asset);}api.error=error.message;api.ready=false;document.querySelector('#loading').hidden=true;document.querySelector('#status').textContent='FAILED: '+error.message;request.reject(error);}else{if(asset&&!cache.has(request.key))disposeAsset(asset);request.resolve(false);}}}}finally{loading=false;}}
+ }catch(error){if(request.token===serial&&!disposed){detach();if(asset){cache.delete(request.key);disposeAsset(asset);}api.error=error.message;api.ready=false;document.querySelector('#loading').hidden=true;document.querySelector('#status').textContent='Model unavailable. Return to the evidence library or choose another item.';request.reject(error);}else{if(asset&&!cache.has(request.key))disposeAsset(asset);request.resolve(false);}}}}finally{loading=false;}}
 function select(id,next='inspect'){if(disposed)return Promise.reject(Error('Viewer has been disposed'));const item=catalog?.items.find(i=>i.id===id);if(!item)return Promise.reject(Error('Unknown equipment'));if(next==='demo'&&(id!=='dumbbell'||!item.compatibleVariations.includes('goblet-squat-experimental')))return Promise.reject(Error('No compatible demonstration'));
+ updateNavigation(id,next,selectedGrip);
  const token=++serial;pending?.resolve(false);detach();mode='loading';api.ready=false;api.error=null;document.body.classList.remove('gallery');document.querySelector('#loading').hidden=false;
  const grip=selectedGrip,url=next==='demo'?demoBase(grip)+'goblet.glb':base+safeFile(item.geometry);return new Promise((resolve,reject)=>{pending={token,id,mode:next,grip,key:next==='demo'?(grip==='shaft'?'demo:goblet':'demo:head-support'):`inspect:${id}`,url,startedAt:performance.now(),resolve,reject};pump();});}
 function switchMode(next){return select(selectedId||'dumbbell',next);}
 function setGrip(grip){if(!['shaft','head-support'].includes(grip)||output==='baseline'&&grip!=='shaft')return Promise.reject(Error('Unknown grip'));selectedGrip=grip;document.querySelector('#grip').value=grip;return select('dumbbell','demo');}
-function gallery(){serial++;pending?.resolve(false);pending=null;detach();mode='gallery';grid.visible=false;api.ready=true;api.mode='gallery';document.body.classList.add('gallery');document.querySelector('#gallery-back').hidden=true;document.querySelector('#loading').hidden=true;}
+function gallery(){
+ serial++;pending?.resolve(false);pending=null;detach();
+ mode='gallery';grid.visible=false;api.ready=true;api.mode=mode;api.error=null;
+ document.body.classList.add('gallery');
+ document.querySelector('#gallery-back').hidden=true;
+ document.querySelector('#loading').hidden=true;
+ document.querySelector('.preview-link').hidden=false;
+ viewerTitle.textContent='Equipment gallery';
+ document.title='Equipment gallery | Forged Motion Studio';
+}
 function dispose(){if(disposed)return;disposed=true;serial++;pending?.resolve(false);pending=null;detach();cache.forEach(disposeAsset);cache.clear();grid.geometry.dispose();for(const material of (Array.isArray(grid.material)?grid.material:[grid.material]))material.dispose();renderer.setAnimationLoop(null);controls.dispose();renderer.renderLists.dispose();renderer.dispose();api.ready=false;}
 Object.assign(api,{select,switchMode,setGrip,gallery,seek,view,pause,configure,dispose,
  state:()=>({mode,selectedId,grip:selectedGrip,staticPrototype,phase,playing,camera:camera.position.toArray(),target:controls.target.toArray(),scale:mode==='inspect'?model?.scale.x:undefined,contacts:model?.userData.markers?.visible,times:actions.map(a=>a.time)}),
  resources:()=>({cacheKeys:[...cache.keys()],cacheLimit:CACHE_LIMIT,activeMixers,loads,evictions,staleDisposals,loading,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs?.length||0,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles}),
  gpu:()=>{const gl=renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');return{vendor:gl.getParameter(gl.VENDOR),renderer:gl.getParameter(gl.RENDERER),unmaskedRenderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null};},
  positions:()=>{const values={};model?.updateMatrixWorld(true);model?.traverse(o=>{if(o.isBone||/grip|contact|dumbbell/i.test(o.name))values[o.name]=o.getWorldPosition(new THREE.Vector3()).toArray();});return values;}});
-document.querySelector('#gallery-back').onclick=gallery;document.querySelector('#inspect').onclick=()=>switchMode('inspect');for(const id of ['demo','choose-demo'])document.getElementById(id).onclick=()=>switchMode('demo');
+document.querySelector('#gallery-back').onclick=()=>{
+ gallery();
+ syncAddress(null,'gallery',selectedGrip);
+ (document.getElementById(selectedId)||document.querySelector('#catalog button'))?.focus();
+};
+document.querySelector('#inspect').onclick=()=>switchMode('inspect').catch(()=>{});
+for(const id of ['demo','choose-demo'])document.getElementById(id).onclick=()=>switchMode('demo').catch(()=>{});
 document.querySelector('#grip').onchange=event=>setGrip(event.target.value).catch(()=>{});
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));document.querySelector('#play').onclick=()=>{if(staticPrototype||!mixer)return;playing=!playing;clock.getDelta();document.querySelector('#play').textContent=playing?'Pause':'Play';};
 document.querySelector('#scrub').oninput=e=>{pause();seek(Number(e.target.value)/1000);};document.querySelector('#setup-view').onclick=()=>{pause();seek(0);view('three');};for(const id of ['size','finish'])document.getElementById(id).oninput=configure;
@@ -104,9 +152,27 @@ window.addEventListener('resize',resize);window.addEventListener('pagehide',disp
 try{const get=async file=>{const r=await fetch(base+file);if(!r.ok)throw Error('Missing '+file);return r.json();};
  [catalog,variation]=await Promise.all([output==='baseline'?get('equipment.json').then(item=>({schema:'equipment-catalog/1',items:[{...item,geometry:'dumbbell.glb',thumbnail:'inspection.png'}]})):get('catalog.json'),get('variation.json')]);
  if(catalog.schema!=='equipment-catalog/1'||!Array.isArray(catalog.items)||new Set(catalog.items.map(i=>i.id)).size!==catalog.items.length)throw Error('Invalid catalog');
- for(const item of catalog.items){if(!/^[a-z0-9-]+$/.test(item.id))throw Error('Invalid catalog id');safeFile(item.geometry);const card=document.createElement('button');card.id=item.id;card.className='card';card.setAttribute('aria-pressed','false');const img=document.createElement('img');img.src=base+safeFile(item.thumbnail);img.alt='';img.width=300;img.height=180;const title=document.createElement('strong');title.textContent=item.name;const caption=document.createElement('span');caption.textContent=item.compatibleVariations?.length?'Inspection + experimental demonstration':'Equipment inspection';card.append(img,title,caption);card.onclick=()=>select(item.id);document.querySelector('#catalog').append(card);}
+ for(const item of catalog.items){if(!/^[a-z0-9-]+$/.test(item.id))throw Error('Invalid catalog id');safeFile(item.geometry);const card=document.createElement('button');card.id=item.id;card.className='card';card.setAttribute('aria-pressed','false');const img=document.createElement('img');img.src=base+safeFile(item.thumbnail);img.alt='';img.width=300;img.height=180;const title=document.createElement('strong');title.textContent=item.name;const caption=document.createElement('span');caption.textContent=item.compatibleVariations?.length?'Inspection + experimental demonstration':'Equipment inspection';card.append(img,title,caption);card.onclick=async()=>{
+  if(await select(item.id).catch(()=>false))viewerTitle.focus();
+ };document.querySelector('#catalog').append(card);}
  variations.set('shaft',variation);document.querySelector('.preview-link').href=`preview.html?output=${output}&grip=${selectedGrip}`;
  api.items=catalog.items.map(i=>i.id);api.output=output;api.ready=true;
- if(params.has('demo')||capture)await select('dumbbell','demo');
+ const galleryStatus=document.querySelector('#gallery-status');
+ async function openFragment(){
+  const id=location.hash.slice(1);
+  if(api.items.includes(id)){
+   await select(id).catch(()=>false);
+  }else{
+   gallery();
+   galleryStatus.textContent=id?'Unknown equipment. Choose an item below.':'';
+   if(!catalog.items.length)galleryStatus.textContent='No equipment is available in this catalog.';
+  }
+ }
+ if(params.has('demo')||capture){
+  const loaded=await select('dumbbell','demo').catch(()=>false);
+  if(loaded && ['front','side'].includes(params.get('view')))view(params.get('view'));
+ }
+ else await openFragment();
+ window.addEventListener('hashchange',()=>openFragment().catch(()=>{}));
  renderer.setAnimationLoop(()=>{const delta=clock.getDelta();if(playing&&mode==='demo'&&!staticPrototype&&duration>0)seek((phase+delta*Number(document.querySelector('#speed').value)/duration)%1);});
-}catch(error){api.error=error.message;document.querySelector('#status').textContent='FAILED: '+error.message;throw error;}
+}catch(error){api.error=error.message;api.ready=false;document.querySelector('#gallery-status').textContent='Equipment unavailable. Return to the evidence library or restore the local files.';document.querySelector('#status').textContent='Could not open this view: '+error.message;}

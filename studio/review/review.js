@@ -133,24 +133,34 @@ async function show(item) {
       media.onerror = () => media.replaceWith(element('p', 'Preview could not be decoded. Restore the reviewed local media.'));
       media.src = local(previewFile);
       openDialog(item.name + ' · Quick Peek', media);
+      if (detailAvailable) {
+        const next = element('a', item.kind === 'Equipment' ? 'Inspect ' + item.name + ' in 3D' : 'Open 3D view');
+        next.className = 'action';
+        next.href = local(item.detail);
+        dialogBody.append(next);
+      }
     });
   }
   if (detailAvailable) {
     action(item.kind === 'Equipment' ? 'Open 3D gallery' : 'Open 3D view', item.detail);
-    if (item.kind === 'Equipment') $('#hint').textContent = 'Choose ' + item.name + ' in the gallery, then drag the model to rotate it.';
+    if (item.kind === 'Equipment') $('#hint').textContent = 'Drag to rotate the ' + item.name.toLowerCase() + ' or use the Front and Side buttons.';
   }
   if (!detailAvailable || !previewFile) {
     $('#hint').textContent = [!previewFile && 'Quick Peek is unavailable on this computer.',
       !detailAvailable && 'The 3D view needs additional local files.'].filter(Boolean).join(' ');
   }
-  if (missing.size || report.state !== 'matched') {
+  function showIssues(issues) {
     const box = $('#missing');
-    box.hidden = false;
-    for (const path of [...missing].sort()) box.querySelector('ul').append(element('li', path));
-    if (!missing.has(item.report) && report.state !== 'matched') {
-      box.querySelector('ul').append(element('li', 'Validation record differs or is unreadable: ' + item.report));
-    }
+    const list = box.querySelector('ul');
+    list.replaceChildren();
+    const labels = {unavailable: 'Unavailable', changed: 'Changed', unverified: 'Missing fingerprint',
+      unverified_record: 'Validation record does not confirm this model'};
+    for (const [path, state] of issues) list.append(element('li', labels[state] + ' · ' + path));
+    box.hidden = issues.size === 0;
   }
+  const issues = new Map([...missing].sort().map(path => [path, 'unavailable']));
+  if (report.state !== 'matched') issues.set(item.report, report.state);
+  showIssues(issues);
   function showStatus(technical, visual) {
     const status = $('#status');
     status.replaceChildren();
@@ -171,13 +181,18 @@ async function show(item) {
     try {
       const packet = await makePacket(item, pins, read);
       showStatus(packet.statuses.technical, packet.statuses.visual);
+      // Availability of viewer-only dependencies was checked when this page opened.
+      const currentIssues = new Map(issues);
+      for (const path of evidence) currentIssues.delete(path);
+      for (const file of packet.affectedFiles) currentIssues.set(file.path, file.state);
+      showIssues(currentIssues);
       const url = URL.createObjectURL(new Blob([JSON.stringify(packet, null, 2) + '\n'], {type: 'application/json'}));
       const link = document.createElement('a');
       link.href = url;
       link.download = item.id + '-internal-review.json';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      $('#feedback').textContent = 'Packet prepared. Technical status: ' + packet.statuses.technical + '.';
+      $('#feedback').textContent = packet.affectedFiles.length ? 'Packet prepared. See affected files for what needs review.' : 'Packet prepared. All reviewed files match.';
     } catch { $('#feedback').textContent = 'The packet could not be prepared. Reload the local review page and try again.'; }
     finally { save.disabled = false; }
   };

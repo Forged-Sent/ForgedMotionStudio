@@ -16,12 +16,21 @@ export async function makePacket(item, pins, read) {
   const paths = [item.source, ...outputPaths(item)];
   const [source, ...outputs] = await Promise.all(paths.map(path => path === item.report
     ? checkReport(item, pins, read) : fingerprint(path, pins[path], read)));
-  const matched = [source, ...outputs].every(file => file.state === 'matched');
+  const affectedFiles = [source, ...outputs]
+    .filter(file => file.state !== 'matched')
+    .map(({path, state}) => ({path, state}));
+  const matched = affectedFiles.length === 0;
   return {
     schema: 'fms-local-review/1', internalOnly: true, publicReady: false,
     title: item.name, variationId: item.kind === 'Exercise' ? item.id : null,
     equipmentId: item.equipment, gripId: item.grip ?? null,
+    sourceKind: item.kind === 'Exercise' ? 'Synthetic exercise motion' : 'Procedural equipment generator',
     source, outputs, reportPath: item.report, modelPath: item.model,
+    reviewPage: 'studio/review/?item=' + encodeURIComponent(item.id),
+    fingerprintManifest: 'studio/review/reviewed-files.json',
+    rightsStatus: 'Unreviewed for public use',
+    affectedFiles,
+    recovery: matched ? null : 'Restore the reviewed files at the listed paths and save again. A regenerated proof with different bytes needs a new technical review.',
     statuses: {
       technical: matched ? 'PASS (recorded technical checks)' : 'NOT VERIFIED',
       visual: matched ? item.visual : 'Not verified', movement: item.movement, human: 'Unapproved',

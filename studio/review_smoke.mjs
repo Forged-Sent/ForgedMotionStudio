@@ -91,7 +91,9 @@ try {
   await page.waitForTimeout(1500);
   await page.getByRole('link',{name:'Quick Peek'}).click();
   await page.waitForFunction(() => document.querySelector('video')?.videoWidth === 320);
-  await page.getByRole('button',{name:'Side'}).click();
+  await page.getByRole('button',{name:'Side'}).press('Enter');
+  assert.equal(await page.getByRole('button',{name:'Side'}).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.getByRole('link',{name:'Evidence library'}).getAttribute('href'),'../review/?item=goblet-squat-experimental');
   await page.waitForFunction(() => {
     const video = document.querySelector('video');
     return video?.currentSrc.endsWith('/quick-side.mp4') && video.currentTime > 1.5;
@@ -115,7 +117,8 @@ try {
   for (const key of ['activeMixers','geometries','textures','programs']) assert.equal(report.disposed[key], 0);
   assert.deepEqual(report.disposed.cacheKeys, []);
   await page.goBack();
-  await page.goBack();
+  await page.waitForFunction(() => document.querySelector('video')?.currentSrc.endsWith('/quick-side.mp4'));
+  await page.getByRole('link',{name:'Evidence library'}).press('Enter');
   await ready(page);
   await page.getByRole('button',{name:'Reference notes'}).click();
   await page.waitForTimeout(1400);
@@ -169,11 +172,37 @@ try {
     await verifyDownload(packet);
     await mobile.getByRole('button',{name:'Quick Peek'}).click();
     await mobile.locator('dialog img').evaluate(img => img.decode());
-    await mobile.keyboard.press('Escape');
-    await mobile.getByRole('link',{name:'Open 3D gallery'}).click();
-    await mobile.locator('#' + id).click();
+    if (id === 'dumbbell') {
+      await mobile.getByRole('link',{name:'Inspect Dumbbell in 3D'}).press('Enter');
+    } else {
+      await mobile.keyboard.press('Escape');
+      assert(await mobile.getByRole('button',{name:'Quick Peek'}).evaluate(button => button === document.activeElement));
+      await mobile.getByRole('link',{name:'Open 3D gallery'}).press('Enter');
+    }
     await mobile.waitForFunction(id => window.equipment?.state().selectedId === id && window.equipment.mode === 'inspect', id);
-    await mobile.goBack();
+    assert.equal(await mobile.evaluate(() => window.equipment.resources().loads),1);
+    const frame = await mobile.locator('canvas').boundingBox();
+    (report.mobileInspection ??= {})[id] = {modelLoads:1, canvas:frame};
+    assert(frame.y >= 0 && frame.y + frame.height <= 800, 'Selected model must be visible immediately at 320px');
+    if (id === 'kettlebell') {
+      await mobile.getByRole('button',{name:'Side',exact:true}).press('Enter');
+      const sideCamera = await mobile.evaluate(() => window.equipment.state().camera);
+      await mobile.getByRole('button',{name:'Front',exact:true}).press('Enter');
+      assert.notDeepEqual(await mobile.evaluate(() => window.equipment.state().camera),sideCamera);
+      await capture(mobile,'kettlebell-inspection-320');
+      await mobile.getByRole('button',{name:'All equipment'}).press('Enter');
+      assert(await mobile.locator('#kettlebell').evaluate(button => button === document.activeElement));
+      await mobile.locator('#barbell').press('Enter');
+      await mobile.waitForFunction(() => window.equipment?.mode==='inspect' && window.equipment.selectedId==='barbell');
+      await mobile.reload();
+      await mobile.waitForFunction(() => window.equipment?.ready && window.equipment.selectedId==='barbell');
+      await mobile.getByRole('link',{name:'Evidence library'}).press('Enter');
+      await ready(mobile);
+      assert.equal(await mobile.locator('#picker').inputValue(),'barbell');
+      continue;
+    }
+    if (id === 'barbell') await mobile.goBack();
+    else await mobile.getByRole('link',{name:'Evidence library'}).press('Enter');
     await ready(mobile);
     assert.equal(await mobile.locator('#picker').inputValue(), id);
   }
@@ -204,10 +233,19 @@ try {
   await negative.reload();
   await ready(negative);
   assert.match(await negative.locator('#status').innerText(), /files unchecked/);
-  assert.equal((await download(negative)).statuses.technical, 'NOT VERIFIED');
+  const changed = await download(negative,'changed-packet.json');
+  assert.equal(changed.statuses.technical, 'NOT VERIFIED');
+  assert.deepEqual(changed.affectedFiles,[{path:'outputs/equipment-library/goblet.glb',state:'changed'}]);
   assert.match(await negative.locator('#status').innerText(), /NOT VERIFIED/);
   assert.doesNotMatch(await negative.locator('#status').innerText(), /Recorded pass/);
+  await negative.getByText('Show affected files').click();
+  assert((await negative.locator('#missing').innerText()).includes('Changed · outputs/equipment-library/goblet.glb'));
+  await capture(negative,'changed-file-320');
   await negative.unroute('**/goblet.glb');
+  const restored = await download(negative);
+  assert.deepEqual(restored.affectedFiles,[]);
+  assert.equal(await negative.locator('#missing').isHidden(),true);
+  assert.match(restored.statuses.technical,/^PASS/);
   await negative.route('**/squat-technical.mp4', route => route.fulfill({status:404}));
   await negative.goto(url + '?item=squat-technical');
   await ready(negative);
@@ -231,6 +269,32 @@ try {
   await negative.goto(url + '?item=unknown');
   await negative.getByRole('heading',{name:'Unknown example'}).waitFor();
   assert.equal(await negative.locator('#actions>*').count(),0);
+  // A direct link must still offer a way out if the model disappeared.
+  await negative.route('**/kettlebell.glb', route => route.fulfill({status:404}));
+  await negative.goto(origin + '/studio/equipment/#kettlebell');
+  await negative.getByRole('status').filter({hasText:'Model unavailable'}).waitFor();
+  await negative.getByRole('link',{name:'Evidence library'}).press('Enter');
+  await ready(negative);
+  assert.equal(await negative.locator('#picker').inputValue(),'kettlebell');
+
+  { // Direct gallery entry and older equipment routes.
+    await mobile.goto(origin + '/studio/equipment/#unknown');
+    await mobile.getByRole('status').filter({hasText:'Unknown equipment'}).waitFor();
+    assert.equal(await mobile.evaluate(() => window.equipment.resources().loads),0);
+    for (const [query, output, staticPrototype] of [['?baseline&demo','baseline',false],['?demo&grip=head-support','library',true]]) {
+      await mobile.goto(origin + '/studio/equipment/' + query);
+      await mobile.waitForFunction(() => window.equipment?.ready && window.equipment.mode==='demo');
+      assert.deepEqual(await mobile.evaluate(() => [window.equipment.output,window.equipment.staticPrototype]),[output,staticPrototype]);
+      assert.equal(await mobile.locator('#play').isDisabled(),staticPrototype);
+      await mobile.locator('.preview-link').click();
+      await mobile.waitForFunction(() => window.quickPeek?.ready);
+      assert.equal(await mobile.evaluate(() => window.quickPeek.staticPrototype),staticPrototype);
+      assert.equal(await mobile.locator('#evidence-link').getAttribute('href'),'../review/');
+    }
+  }
+  const sources=['studio/equipment/index.html','studio/equipment/preview.html','studio/equipment/style.css','studio/equipment/viewer.js',
+    'studio/review/catalog.js','studio/review/style.css','studio/review/index.html','studio/review/review.js','studio/review/packet.js','studio/review_smoke.mjs'];
+  report.sourceSha256=Object.fromEntries(await Promise.all(sources.map(async path => [path,createHash('sha256').update(await readFile(path)).digest('hex')])));
   assert.deepEqual(report.errors,[]);
   report.status = 'PASS';
 } catch (error) {
