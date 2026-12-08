@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evidence library | Forged Motion Studio</title>
+  <link rel="icon" href="../../favicon.ico">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#selection">Skip to selected example</a>
+  <header><div class="bar"><strong>Forged Motion Studio</strong><span>Internal review</span></div></header>
+  <main>
+    <div class="intro"><h1>Evidence library</h1><p>Choose an example to inspect its model, compare views and review the evidence.</p></div>
+    <noscript>Enable JavaScript to browse the local review examples.</noscript>
+    <div class="workspace">
+      <nav aria-label="Examples"><div id="choices"></div><label class="picker">Choose an example<select id="picker"></select></label></nav>
+      <article id="selection" tabindex="-1" aria-labelledby="title">
+        <div class="identity"><span id="kind"></span><span class="flag">Experimental</span></div>
+        <h2 id="title">Opening library…</h2><p id="subtitle"></p>
+        <div id="frames" class="frames"></div>
+        <div class="actions" id="actions"></div>
+        <p id="hint"></p>
+        <section id="missing" hidden><h3>Local evidence is incomplete</h3><p>Ask the Studio maintainer to restore the files for this example, then reload.</p><details><summary>Show affected files</summary><ul></ul></details></section>
+        <div class="columns">
+          <section><h3>Review status</h3><dl id="status"></dl></section>
+          <section><h3>What needs review</h3><p id="gap"></p><div id="notes"></div></section>
+        </div>
+        <footer><div><h3>Local review packet</h3><p>Download the file paths, fingerprints and review status as JSON.</p></div>
+          <button id="export" disabled>Save packet ↓</button><p role="status" id="feedback"></p></footer>
+      </article>
+    </div>
+    <p class="scope">Internal evidence only. Exercise instruction and public use are unapproved.</p>
+  </main>
+  <dialog aria-labelledby="dialog-title"><form method="dialog"><button aria-label="Close dialog">Close ×</button></form><h2 id="dialog-title"></h2><div id="dialog-body"></div></dialog>
+  <script type="module" src="review.js"></script>
+</body></html>

@@ -58,6 +58,8 @@ existing exported-mesh contact validator. See the
 
 ## Current limitations and non-goals
 
+The local [evidence library](../../studio/review/index.html) selects existing MPFB proofs and standalone equipment. The repository root opens this static page. Saved renders, videos and interactive views have independent availability checks. Reference notes open as text. The page labels the recorded check while local file verification is pending. **Save packet** hashes the selected source and outputs on demand, checks the recorded verdict and model identity, and displays the result recorded in the downloaded metadata-only JSON. Changed or unavailable evidence yields **NOT VERIFIED**. The browser loads ES modules through ordinary JavaScript URLs on the local HTTP server. [Packet exporter](../../studio/review/packet.js) · [Reviewed fingerprints](../../studio/review/reviewed-files.json) · [Verified reviewer workflow](../knowledge/handoffs/STUDIO-OVERNIGHT-SUMMARY.md)
+
 The separate [visual reference library](../../reference-library/INDEX.md) stores
 internal research as JSON, CSV and Markdown with source links, explicit visual
 inspection limits and unreviewed status. Its equipment configurations and grip

@@ -376,3 +376,24 @@ triangles and eligible edge/area ratios. The existing pre-skin POSITION/NORMAL
 morph exporter can carry a qualified target through Blender and Three.js.
 Multi-pose reuse requires held-out bend and roll samples with the same checks.
 A collision-free reference and reusable range are both outstanding.
+
+### Decision after the bounded welded reference
+
+Retire crease-only target fitting at this fixed dumbbell hold. The welded
+target kept the six grip patches and torso clearance, but retained all 33
+proper crease pairs. The closest endpoint of any failing wider edge is 19
+welded edges away. Even a perfect crease inside the tested collar would leave
+76 wider failures. The longest overstretched witness connects a spine,
+clavicle and breast blend to a shoulder and upper-arm blend. Its endpoints
+need 27.297257 mm of combined travel to reach the inherited edge limit.
+[Held reference, witnesses and matched views](../knowledge/handoffs/STUDIO-OVERNIGHT-ELBOW.md)
+
+For the next representation study, retain the MPFB topology, hand and equipment
+and investigate the **upper-limb rig/skin transition from the shoulder girdle
+through the elbow**. First demonstrate a credible bind-to-held deformation
+for those remote edges under the fixed wrist and torso contact constraints.
+A reusable pose-conditioned corrective remains a possible delivery format
+once a qualified held surface exists. Reuse across poses would additionally
+require independent bend and roll samples, source-preserving transfer, and
+exported Blender/browser correspondence. The representation study is proposed.
+Movement, anatomical appearance and human release decisions remain open.
