@@ -42,6 +42,13 @@ allowlisted `repair=attachment-05` route exposes an **unapproved, non-promoted**
 candidate; the previous repair remains unchanged. See [the attachment
 report](../HEATSY_ATTACHMENT_REVIEW.md) for tradeoffs and native rest-matrix probes.
 
+Two isolated rig experiments operate on pinned GLBs. The [MPFB arm lattice](../../studio/hand_arm_lattice_build.py)
+binds a shoulder and elbow collar to auxiliary skin joints and verifies a separate neutral GLB before the held endpoint.
+Its fold guard still blocks articulation. The [Heatsy thigh derivative](../../studio/heatsy_thigh_basis.py)
+re-expresses two joint frames and compensates their inverse binds and child animation. Its
+[verifier](../../studio/heatsy_thigh_verify.py) reads both the parent and derivative in Blender and the derivative in the existing Chromium viewer.
+Deformation and release decisions stay independent of consumer parity. [Cycle 3 evidence](../knowledge/handoffs/ASTRA-ARM-LATTICE.md)
+
 The separately authorized MPFB equipment-use proof introduces the bounded
 [equipment-use contracts](EQUIPMENT-USE.md): standalone inspection, explicit
 variation attachments and presentation guidance. It does not resolve Heatsy
