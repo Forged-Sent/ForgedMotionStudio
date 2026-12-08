@@ -1,12 +1,16 @@
 import {outputPaths} from './catalog.js';
 
+export async function sha256(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+}
+
 export async function fingerprint(path, expected, read) {
   const result = {path, expectedSha256: expected ?? null, sha256: null, state: 'unavailable'};
   try {
     const response = await read(path);
     if (!response.ok) return result;
-    const digest = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
-    result.sha256 = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+    result.sha256 = await sha256(await response.arrayBuffer());
     result.state = expected == null ? 'unverified' : result.sha256 === expected ? 'matched' : 'changed';
   } catch { /* An unreadable file cannot support the recorded result. */ }
   return result;

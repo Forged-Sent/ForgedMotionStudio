@@ -123,6 +123,8 @@ async function show(item) {
   }
   const detailAvailable = required.every(p => !missing.has(p));
   const previewFile = item.previewFiles.find(path => !missing.has(path));
+  const canVerify = report.state === 'matched' && evidence.every(path => pins[path] && !missing.has(path));
+  if (item.kind === 'Exercise' && canVerify) action('Set up review', 'studio/review/setup.html' + linkTo(item.id));
   if (previewFile) {
     const fullPreview = detailAvailable && item.previewFiles.every(p => !missing.has(p));
     action('Quick Peek', fullPreview && item.preview, () => {
@@ -169,7 +171,6 @@ async function show(item) {
       'Movement': item.movement, 'Human approval': 'Unapproved',
     })) status.append(element('dt', label), element('dd', value));
   }
-  const canVerify = report.state === 'matched' && evidence.every(path => pins[path] && !missing.has(path));
   showStatus(canVerify ? 'Recorded pass · files unchecked' : 'Not verified',
     canVerify ? item.visual + ' (recorded)' : 'Not verified');
 

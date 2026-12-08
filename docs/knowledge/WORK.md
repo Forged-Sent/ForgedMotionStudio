@@ -33,6 +33,8 @@
 
 - **FMS-13 · Internal reviewer workflow.** Five examples support direct equipment selection, return to the selected evidence and a downloadable list of changed or missing files. Next, observe a first-time reviewer using a physical phone. [Stage 1 demo and verification](handoffs/STUDIO-NEXT-PRODUCT.md)
 
+- **FMS-13 · Saved review setup.** Both recorded squat proofs support front/side preview, playback speed and a reproducible local manifest with checked evidence and licenses. Next, have a first-time reviewer reopen a saved view and identify the outstanding human gate. [Stage 2 walkthrough and evidence](handoffs/STUDIO-NEXT-AUTHORING.md)
+
 - **MPFB squat:** local synthetic GLB, MP4 and viewer path; [milestone review](../MILESTONE_REVIEW.md).
 - **Static Heatsy:** loss-tested geometry and muscle attributes; [compatibility evidence](../HEATSY_COMPATIBILITY_REVIEW.md).
 - **Animated Heatsy diagnostic:** technical loop and comparisons; **deformation PARTIAL**. [Report](../HEATSY_BODYWEIGHT_REVIEW.md).

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set up review | Forged Motion Studio</title>
+  <link rel="icon" href="../../favicon.ico">
+  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="setup.css">
+</head>
+<body>
+  <header><div class="bar"><strong>Forged Motion Studio</strong><span>Internal review</span></div></header>
+  <main class="setup">
+    <a id="back" href="./">← Evidence library</a>
+    <h1>Set up review</h1>
+    <p class="lead">Choose a recorded squat and save the view you want someone to review.</p>
+    <noscript>Enable JavaScript to verify the local evidence and preview a recording.</noscript>
+    <div class="bench">
+      <div class="player">
+        <div class="player-head"><h2 id="proof-title">Squat preview</h2><span id="view-label"></span></div>
+        <div class="screen" id="screen"><p id="placeholder">Checking local files…</p><video id="preview" hidden></video></div>
+        <p id="gate">Experimental · Human approval pending</p>
+      </div>
+      <section class="settings" aria-label="Review settings">
+        <label for="variation">Recorded variation</label><select id="variation"></select>
+        <div class="pair">
+          <div><label for="camera">Camera</label><select id="camera"><option value="front">Front</option><option value="side">Side</option></select></div>
+          <div><label for="speed">Playback speed</label><select id="speed"><option value="1">Normal · 1×</option><option value="0.5">Slow · ½×</option></select></div>
+        </div>
+        <div class="fixed">
+          <div><label for="equipment">Equipment</label><select id="equipment" disabled aria-describedby="equipment-note"></select>
+            <p id="equipment-note">The equipment and grip are fixed in this recording.</p></div>
+          <div><label for="muscle">Muscle highlights</label><select id="muscle" disabled aria-describedby="muscle-note"><option>As recorded</option></select>
+            <p id="muscle-note">The video has no editable muscle layer.</p></div>
+        </div>
+        <button id="save" class="primary" disabled>Save review manifest</button>
+        <p role="status" id="feedback">Checking the selected evidence…</p>
+        <div id="failure" hidden><pre id="issues"></pre><button id="retry">Recheck files</button></div>
+      </section>
+    </div>
+    <section class="review-note"><h2>Review limits</h2><p id="gap"></p><p id="rights">Movement and public use are unapproved. The local JSON records file hashes, component licenses and the review gate.</p></section>
+  </main>
+  <script type="module" src="setup.js"></script>
+</body>
+</html>
