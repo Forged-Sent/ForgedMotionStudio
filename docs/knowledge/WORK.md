@@ -21,6 +21,8 @@
 | FMS-03 | Anatomical and movement acceptance | **Waiting** | Named reviewer approves representative poses and complete playback, with recorded caveats | Review actual exported front/side videos; bring appearance references |
 | FMS-04 | Rights-cleared squat motion | **Waiting** | Reusable input has source, performer consent and redistribution/derivative grant | Prepare controlled capture or suitable licensed skeletal motion |
 
+FMS-03 now has an [exported low-arm bodyweight comparison](handoffs/ASTRA-SQUAT-CONTACT.md) with fixed heel and forefoot witnesses, distal-arm clearance, loop timing and a downloadable asset for each recorded camera. Review the identified candidate against its original control.
+
 ## Later, gated by accepted bodyweight proof
 
 | ID | Task | State | Done when | Next action |

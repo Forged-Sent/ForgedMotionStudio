@@ -3,49 +3,136 @@ import {chromium} from 'playwright';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
-import {setTimeout as delay} from 'node:timers/promises';
-const out='outputs/bodyweight';
+const [mode, ...extra] = process.argv.slice(2);
+if (extra.length || ![undefined, '--contact', '--baseline-stills'].includes(mode)) {
+  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills]');
+}
+const candidate = mode === '--contact';
+const fixture = candidate ? 'bodyweight-contact' : 'bodyweight';
+const out = `outputs/${fixture}`;
+const framesRoot = candidate ? 'work/bodyweight-contact' : 'work';
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+// Both local fixtures retain the Blender export's one-frame start offset.
+// Use matching keyed samples through descent and ascent.
+const phases = {standing: 1, descent: 23, bottom: 46, ascent: 69};
+
+async function openFixture(page, origin, name) {
+  const asset = `outputs/${name}/squat-technical.glb`;
+  const [model] = await Promise.all([
+    page.waitForResponse(response => response.url() === origin + '/' + asset),
+    page.goto(`${origin}/studio/?capture&fixture=${name}`),
+  ]);
+  if (!model.ok()) throw Error(`Cannot load ${asset}: HTTP ${model.status()}`);
+  const sha256 = digest(await model.body());
+  if (sha256 !== digest(await readFile(asset))) throw Error('Served GLB differs from disk: ' + asset);
+  await page.waitForFunction(() => window.fms?.ready || window.fms?.error);
+  const duration = await page.evaluate(() => window.fms.duration);
+  if (!duration) throw Error('Missing animation: ' + asset);
+  return {asset, sha256, duration};
+}
+
+async function phaseStills(page, origin, name, dir) {
+  const result = await openFixture(page, origin, name);
+  result.frames = [];
+  await mkdir(dir, {recursive: true});
+  for (const pixels of [960, 320]) {
+    await page.setViewportSize({width: pixels, height: pixels});
+    await page.waitForFunction(size => {
+      const canvas = document.querySelector('canvas');
+      return canvas.width === size && canvas.height === size && window.devicePixelRatio === 1;
+    }, pixels);
+    for (const view of ['front', 'side']) {
+      await page.evaluate(v => window.fms.view(v), view);
+      for (const [phase, frame] of Object.entries(phases)) {
+        const seconds = frame / 30;
+        const tracks = await page.evaluate(t => {
+          window.fms.seek(t);
+          return window.fms.trackTimes();
+        }, seconds);
+        if (!tracks.length || tracks.some(t => Math.abs(t - seconds) > 1e-5)) {
+          throw Error(`Seek failed for ${name} ${phase}`);
+        }
+        const file = `${view}-${phase}-${pixels}.png`;
+        const bytes = await page.screenshot({path: dir + '/' + file});
+        result.frames.push({file, pixels, view, phase, seconds, sha256: digest(bytes)});
+      }
+    }
+  }
+  return result;
+}
+
+async function captureClip(page, origin, errors) {
+  await page.setViewportSize({width:512,height:512});
+  const {duration, sha256: hash} = await openFixture(page, origin, fixture);
+  const fps=30,count=Math.round(duration*fps),samples={},floor=[];
+  for(const view of ['front','side','three']) {
+    const dir=`${framesRoot}/frames-${view}`;await mkdir(dir,{recursive:true});
+    await page.evaluate(v=>window.fms.view(v),view);
+    for(let i=0;i<count;i++) {
+      await page.evaluate(t=>window.fms.seek(t),i/fps);
+      await page.screenshot({path:`${dir}/${String(i).padStart(4,'0')}.png`});
+      if(view==='front')floor.push(await page.evaluate(()=>window.fms.floor()));
+      if(view==='front'&&i%15===0)samples[i]=await page.evaluate(()=>window.fms.positions());
+    }
+    await page.evaluate(t=>window.fms.seek(t),candidate ? phases.bottom/30 : 1.5);
+    await page.screenshot({path:`${out}/${view}-bottom.png`});
+  }
+  await page.screenshot({path:`${out}/squat-technical.png`});
+  await page.evaluate(()=>{window.fms.view('front');window.fms.seek(.75);});
+  const times=await page.evaluate(()=>window.fms.trackTimes());
+  if(times.some(t=>Math.abs(t-.75)>1e-5))errors.push('Clip seeking not synchronized');
+  // Exercise real playback through > one complete loop in each required view.
+  await page.evaluate(()=>document.body.classList.remove('capture'));
+  const playback=[];
+  for(const view of ['front','side']){
+    await page.evaluate(v=>{window.fms.pause();window.fms.view(v);window.fms.seek(0);},view);
+    await page.locator('#play').click();
+    // Observe the playback cursor crossing the seam in this camera view.
+    const wrap = await page.evaluate(() => new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(Error('Timed out waiting for loop')), 15000);
+      let previous = 0;
+      function observe() {
+        const current = window.fms.trackTimes()[0];
+        if (previous > window.fms.duration / 2 && current < previous) {
+          clearTimeout(timeout);
+          resolve({from:previous, to:current});
+        } else {
+          previous = current;
+          requestAnimationFrame(observe);
+        }
+      }
+      observe();
+    }));
+    const times=await page.evaluate(()=>window.fms.trackTimes());
+    playback.push({view,times,wrap});
+  }
+  if (hash !== digest(await readFile(`${out}/squat-technical.glb`))) throw Error('GLB changed during capture');
+  await writeFile(`${out}/preview.json`,JSON.stringify({status:errors.length?'FAIL':'PASS',glb_sha256:hash,duration,fps,frame_count:count,views:['front','side','three'],capture:'Three.js final GLB, exact i/fps timestamps, endpoint omitted for loop',browser:browser.version(),errors,playback,minimum_mesh_y:Math.min(...floor),mesh_floor_by_frame:floor,synchronized_seek_times:times,sampled_bones:samples},null,2));
+  if(errors.length)throw new Error(errors.join('\n'));
+  console.log(`Captured ${count} frames per view, ${duration}s; ${hash}`);
+}
+
 const server=spawn('python',['-m','http.server','0','--bind','127.0.0.1'],{env:{...process.env,PYTHONUNBUFFERED:'1'},stdio:['ignore','pipe','pipe']});
+// The request log for a long capture can fill the child's pipe.
+server.stderr.resume();
 let browser;
 try {
  const port=await new Promise((resolve,reject)=>{server.stdout.on('data',d=>{const m=d.toString().match(/port (\d+)/);if(m)resolve(m[1]);});server.on('error',reject);server.on('exit',c=>reject(new Error(`server exited ${c}`)));});
  browser=await chromium.launch();
- const page=await browser.newPage({viewport:{width:512,height:512}});
+ const page=await browser.newPage({viewport:{width:512,height:512},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(`http://127.0.0.1:${port}/studio/?capture`);
- await page.waitForFunction(()=>window.fms?.ready||window.fms?.error);
- const duration=await page.evaluate(()=>window.fms.duration);
- if(!duration)throw new Error('No exported animation');
- const fps=30,count=Math.round(duration*fps),samples={},floor=[];
- for(const view of ['front','side','three']) {
-   const dir=`work/frames-${view}`;await mkdir(dir,{recursive:true});
-   await page.evaluate(v=>window.fms.view(v),view);
-   for(let i=0;i<count;i++) {
-     await page.evaluate(t=>window.fms.seek(t),i/fps);
-     await page.screenshot({path:`${dir}/${String(i).padStart(4,'0')}.png`});
-     if(view==='front')floor.push(await page.evaluate(()=>window.fms.floor()));
-     if(view==='front'&&i%15===0)samples[i]=await page.evaluate(()=>window.fms.positions());
+ const origin = `http://127.0.0.1:${port}`;
+ if (mode) {
+   const dir = candidate ? out + '/comparison' : 'work/bodyweight-contact/comparison';
+   const before = await phaseStills(page, origin, 'bodyweight', dir + '/before');
+   const after = candidate ? await phaseStills(page, origin, fixture, dir + '/after') : undefined;
+   if (after && Math.abs(before.duration - after.duration) > 1e-5) {
+     throw Error('The comparison requires matching clip durations');
    }
-   await page.evaluate(()=>window.fms.seek(1.5));
-   await page.screenshot({path:`${out}/${view}-bottom.png`});
+   if (errors.length) throw Error(errors.join('\n'));
+   await writeFile(dir + '/frames.json', JSON.stringify({browser: browser.version(), before, after}, null, 2));
+   console.log('Captured matched phases to ' + dir);
  }
- await page.screenshot({path:`${out}/squat-technical.png`});
- await page.evaluate(()=>{window.fms.view('front');window.fms.seek(.75);});
- const times=await page.evaluate(()=>window.fms.trackTimes());
- if(times.some(t=>Math.abs(t-.75)>1e-5))errors.push('Clip seeking not synchronized');
- // Exercise real playback through > one complete loop in each required view.
- await page.evaluate(()=>document.body.classList.remove('capture'));
- const playback=[];
- for(const view of ['front','side']){
-   await page.evaluate(v=>{window.fms.pause();window.fms.view(v);window.fms.seek(0);},view);
-   await page.locator('#play').click();
-   await delay((duration+.5)*1000);
-   const times=await page.evaluate(()=>window.fms.trackTimes());
-   playback.push({view,times});
-   if(times.every(t=>t===0))errors.push(`Playback did not advance: ${view}`);
- }
- const hash=createHash('sha256').update(await readFile(`${out}/squat-technical.glb`)).digest('hex');
- await writeFile(`${out}/preview.json`,JSON.stringify({status:errors.length?'FAIL':'PASS',glb_sha256:hash,duration,fps,frame_count:count,views:['front','side','three'],capture:'Three.js final GLB, exact i/fps timestamps, endpoint omitted for loop',browser:browser.version(),errors,playback,minimum_mesh_y:Math.min(...floor),mesh_floor_by_frame:floor,synchronized_seek_times:times,sampled_bones:samples},null,2));
- if(errors.length)throw new Error(errors.join('\n'));
- console.log(`Captured ${count} frames per view, ${duration}s; ${hash}`);
+ if (mode !== '--baseline-stills') await captureClip(page, origin, errors);
 } finally {await browser?.close();server.kill();}

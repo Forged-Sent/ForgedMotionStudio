@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-const capture = new URLSearchParams(location.search).has('capture');
+const params = new URLSearchParams(location.search);
+const capture = params.has('capture');
 document.body.classList.toggle('capture', capture);
 const wrap = document.querySelector('#canvas-wrap');
 const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:capture});
@@ -25,7 +26,35 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset
 document.querySelector('#play').onclick=()=>{playing=!playing;document.querySelector('#play').textContent=playing?'Pause':'Play';};
 document.querySelector('#scrub').oninput=e=>{playing=false;document.querySelector('#play').textContent='Play';seek(Number(e.target.value)/1000*duration);};
 try {
- const gltf=await new GLTFLoader().loadAsync('../outputs/bodyweight/squat-technical.glb');
+ const fixture = params.get('fixture') ?? 'bodyweight';
+ if (!['bodyweight', 'bodyweight-contact'].includes(fixture)) throw Error('Unknown bodyweight fixture');
+ const base = `../outputs/${fixture}/`;
+ for (const link of document.querySelectorAll('aside [data-file]')) {
+   link.href = base + link.dataset.file;
+ }
+ const contact = fixture === 'bodyweight-contact';
+ if (contact) {
+   document.querySelector('aside h2').textContent = 'Bodyweight squat · contact experiment';
+   const switcher = document.querySelector('#switch-fixture');
+   switcher.href = '?fixture=bodyweight';
+   switcher.textContent = 'Open original squat';
+ }
+ if (!capture && !contact) {
+   const video = document.querySelector('video');
+   video.poster = base + 'squat-technical.png';
+   video.src = base + 'squat-technical.mp4';
+ }
+ const model = base + 'squat-technical.glb';
+ const loader = new GLTFLoader();
+ let displayedBytes, gltf;
+ if (contact && !capture) {
+   const response = await fetch(model, {cache: 'no-store'});
+   if (!response.ok) throw Error(`Candidate GLB is unavailable (HTTP ${response.status}).`);
+   displayedBytes = await response.arrayBuffer();
+   gltf = await loader.parseAsync(displayedBytes, base);
+ } else {
+   gltf = await loader.loadAsync(model);
+ }
  if(!gltf.animations.length) throw new Error('Missing animation');
  scene.add(gltf.scene);mixer=new THREE.AnimationMixer(gltf.scene);
  duration=Math.max(...gltf.animations.map(c=>c.duration));
@@ -33,5 +62,9 @@ try {
  document.querySelector('#status').textContent=`${gltf.animations.length} clip(s) · ${duration.toFixed(3)} s\nFinal GLB loaded. Drag to orbit.`;
  window.fms={ready:true,duration,seek,view,pause:()=>{playing=false;},trackTimes:()=>actions.map(a=>a.time),positions:()=>{const p={};gltf.scene.updateMatrixWorld(true);gltf.scene.traverse(o=>{if(o.isBone)p[o.name]=o.getWorldPosition(new THREE.Vector3()).toArray();});return p;},floor:()=>{let min=Infinity;const v=new THREE.Vector3();gltf.scene.updateMatrixWorld(true);gltf.scene.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();for(let i=0;i<o.geometry.attributes.position.count;i++){o.getVertexPosition(i,v);v.applyMatrix4(o.matrixWorld);min=Math.min(min,v.y);}}});return min;}};
  seek(0);
+ if (displayedBytes) {
+   const {enableArchive} = await import('./squat_archive.js');
+   await enableArchive(base, displayedBytes);
+ }
  renderer.setAnimationLoop(()=>{const delta=clock.getDelta();if(playing)seek((time+delta*Number(document.querySelector('#speed').value))%duration);else render();});
 } catch(e){document.querySelector('#status').textContent=`FAILED: ${e.message}`;window.fms={error:e.message};throw e;}

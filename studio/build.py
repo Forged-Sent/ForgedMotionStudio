@@ -21,14 +21,13 @@ def run(args, log=None, check=True, **kwargs):
     return subprocess.run(args, cwd=ROOT, check=check, **kwargs)
 
 
-def finish_media():
-    out = ROOT / 'outputs/bodyweight'
+def finish_media(out=ROOT / 'outputs/bodyweight', frames_root=ROOT / 'work'):
     preview = json.loads((out / 'preview.json').read_text())
     n, fps = preview['frame_count'], preview['fps']
     for view in ('front', 'side', 'three'):
         dest = out / ('squat-technical.mp4' if view == 'three' else f'{view}.mp4')
         run(['ffmpeg', '-y', '-v', 'error', '-framerate', str(fps), '-i',
-             f'work/frames-{view}/%04d.png', '-frames:v', str(n), '-c:v', 'libx264',
+             str(frames_root / f'frames-{view}/%04d.png'), '-frames:v', str(n), '-c:v', 'libx264',
              '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(dest)])
         # Decode actual MP4 for review (not merely the pre-encode source frames).
         run(['ffmpeg', '-y', '-v', 'error', '-i', str(dest), '-vf',
@@ -43,7 +42,7 @@ def finish_media():
     mp4_duration = float(metadata['format']['duration'])
     # PSNR checks the encoded video against the exact viewer frames, every frame.
     stats = subprocess.run(['ffmpeg', '-v', 'info', '-i', str(out / 'squat-technical.mp4'),
-        '-framerate', str(fps), '-i', 'work/frames-three/%04d.png', '-lavfi',
+        '-framerate', str(fps), '-i', str(frames_root / 'frames-three/%04d.png'), '-lavfi',
         '[0:v][1:v]psnr', '-frames:v', str(n), '-f', 'null', '-'], cwd=ROOT,
         capture_output=True, text=True, check=True).stderr
     import re
