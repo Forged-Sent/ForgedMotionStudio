@@ -14,6 +14,7 @@ import time
 from uuid import uuid4
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
+from build import build_original
 from squat_contact import CONTROL, CONTROL_SHA, OUT as PARENT, ROOT, SOURCE_LF_SHA, SOURCE_SHA, sha
 from squat_contact_build import BLENDER, dump, run, finish_media, verify_camera_videos
 from squat_contact_measure import compare
@@ -170,11 +171,52 @@ def recover_contact(progress):
         raise ValueError(f'Restore the verified contact export or run python studio/squat_contact_build.py. {error}') from error
 
 
+def verify_original(folder):
+    """Admit only the recorded model and renders after independent technical checks."""
+    verdict = aggregate(folder)
+    if not verdict['technical_pass'] or read(folder/'validation.json') != verdict:
+        raise ValueError(f'Original squat failed its technical evidence checks in {folder}.')
+    if sha(folder/MODEL) != CONTROL_SHA:
+        raise ValueError('Original bodyweight GLB differs from the pinned MPFB control.')
+    model_pins = read(ROOT/'studio/review/reviewed-files.json')
+    media_pins = read(ROOT/'studio/review/setup-files.json')
+    for name in ('front-bottom.png', 'side-bottom.png', 'squat-technical.png', 'squat-technical.mp4',
+                 'front.mp4', 'side.mp4'):
+        pins = media_pins if name in ('front.mp4', 'side.mp4') else model_pins
+        if sha(folder/name) != pins['outputs/bodyweight/' + name]:
+            raise ValueError(f'Original recording or still differs from its reviewed bytes: {name}.')
+
+
+def prepare_original(progress):
+    """Called with the shared parent lock. Preserve incomplete existing evidence."""
+    original = CONTROL.parent
+    if os.path.lexists(original):
+        if not CONTROL.is_file() or sha(CONTROL) != CONTROL_SHA:
+            raise ValueError(f'Original bodyweight GLB is missing or changed. Restore the original proof in {original}.')
+        return
+    if not BLENDER.is_file():
+        raise ValueError('The original proof needs the installed Blender and MPFB toolchain. Run python studio/setup.py.')
+    stage = WORK/uuid4().hex
+    progress('Building the original bodyweight proof from local source')
+    try:
+        build_original(stage, stage.with_name(stage.name + '-original-work'), progress)
+        verify_original(stage)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        raise ValueError(f'Original squat build failed. {error} Build evidence: {stage}') from error
+    original.parent.mkdir(parents=True, exist_ok=True)
+    if os.path.lexists(original):
+        verify_original(original)
+    else:
+        stage.rename(original)
+    progress('Verified the original MPFB model, camera recordings and stills')
+
+
 def prepare_contact(progress):
     """Materialize the pinned parent once, across independent duration builds."""
-    if os.path.lexists(PARENT/MODEL):
+    if os.path.lexists(PARENT/MODEL) and CONTROL.is_file():
         return
     with build_lock('contact-parent'):
+        prepare_original(progress)
         if os.path.lexists(PARENT):
             recover_contact(progress)
             return
@@ -183,8 +225,6 @@ def prepare_contact(progress):
         progress('Generating the missing contact study from the original MPFB control')
         stage = WORK/uuid4().hex
         try:
-            if not CONTROL.is_file() or sha(CONTROL) != CONTROL_SHA:
-                raise ValueError('The original bodyweight GLB is missing or differs from the pinned MPFB control.')
             build_staged(stage, progress)
             # Qualify the same normalized poses, provenance and emitted bytes that
             # an existing parent must supply, before the bundle becomes visible.

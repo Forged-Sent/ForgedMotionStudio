@@ -1,5 +1,4 @@
 """One local bodyweight build. Required failures return nonzero; never publishes."""
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +9,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'pipeline'))
 from validate_squat import sha
+from synthetic_squat import generate, motion
+
+ORIGINAL = ROOT/'outputs/bodyweight'
 
 
 def run(args, log=None, check=True, **kwargs):
@@ -57,8 +59,7 @@ def finish_media(out=ROOT / 'outputs/bodyweight', frames_root=ROOT / 'work'):
     (out/'media.json').write_text(json.dumps(report, indent=2))
 
 
-def provenance():
-    out = ROOT/'outputs/bodyweight'
+def provenance(out=ORIGINAL):
     motion = json.loads((ROOT/'motions/synthetic/squat.json').read_text())
     sources = ['pipeline/synthetic_squat.py', 'pipeline/build_exercise.py', 'studio/squat.json',
                'studio/viewer.js', 'studio/capture.mjs', 'package-lock.json', 'motions/synthetic/squat.json']
@@ -84,30 +85,48 @@ def provenance():
     shutil.copy2(ROOT/'studio/ATTRIBUTION.md',out/'ATTRIBUTION.md')
 
 
-def main():
-    os.chdir(ROOT)
-    out=ROOT/'outputs/bodyweight'
-    out.mkdir(parents=True,exist_ok=True)
-    (ROOT/'work').mkdir(exist_ok=True)
+def build_original(out, work, progress=print):
+    """Run every original proof stage, including discovery, against this output."""
+    out.mkdir(parents=True, exist_ok=True)
+    work.mkdir(parents=True, exist_ok=True)
     # Invalidate any previous successful verdict before starting another build.
     (out/'validation.json').write_text(json.dumps({'technical_pass':False,'public_ready':False,'status':'BUILDING'}))
+    progress('Running regression tests before building the original MPFB squat')
     run([sys.executable,'-m','unittest','discover','-s','tests','-v'],out/'tests.log')
-    run([sys.executable,'pipeline/synthetic_squat.py'])
+    progress('Regenerating the original synthetic motion and exporting it in Blender')
+    # A build must not overwrite the tracked authoring source. Compare the
+    # freshly generated input, allowing Git's two checkout line endings.
+    normalized = work/'motions/synthetic/squat.json'
+    normalized.parent.mkdir(parents=True, exist_ok=True)
+    motion.save(generate(), normalized)
+    tracked = ROOT/'motions/synthetic/squat.json'
+    if normalized.read_text() != tracked.read_text():
+        raise ValueError('Generated motion differs from motions/synthetic/squat.json.')
+    # Export the checkout's exact line endings as identified by provenance.
+    shutil.copyfile(tracked, normalized)
     env=dict(os.environ,FITX_ECORCHE='0',FMS_EXPORT_ONLY='1',
-             FMS_ADDONS=str(ROOT/'work/toolchain/addons'),BLENDER_USER_RESOURCES=str(ROOT/'work/blender-user'))
+             FITX_MOTIONS_DIR=str(work/'motions'), FMS_ADDONS=str(ROOT/'work/toolchain/addons'),
+             BLENDER_USER_RESOURCES=str(work/'blender-user'))
     run([str(ROOT/'work/toolchain/blender-4.5.11-windows-x64/blender.exe'),'-b','--factory-startup',
          '--python-exit-code','1','-P','pipeline/build_exercise.py','--','studio/squat.json',str(out)],
          out/'export.log',env=env)
-    run(['node','studio/validate_gltf.mjs'])
+    run(['node','studio/validate_gltf.mjs',str(out/'squat-technical.glb')])
     run([sys.executable,'pipeline/sheet_glb.py',str(out/'squat-technical.glb')])
-    run(['node','studio/capture.mjs'],out/'capture.log')
-    finish_media()
-    provenance()
+    progress('Recording the original squat in three Chromium camera views')
+    capture = [] if out == ORIGINAL else ['--staged-original', out.name]
+    run(['node','studio/capture.mjs',*capture],out/'capture.log')
+    progress('Checking decoded original media, provenance and exported motion')
+    finish_media(out, work)
+    provenance(out)
     run([sys.executable,'pipeline/validate_squat.py',str(out)])
     files = {str(p.relative_to(out)).replace('\\','/'):{'bytes':p.stat().st_size,'sha256':sha(p)}
              for p in out.rglob('*') if p.is_file() and p.name != 'bundle.json'}
     (out/'bundle.json').write_text(json.dumps({'local_only':True,'files':files},indent=2))
     print('Local technical preview complete; movement/appearance approval remains pending.')
+
+
+def main():
+    build_original(ORIGINAL, ROOT/'work')
 
 
 if __name__ == '__main__':

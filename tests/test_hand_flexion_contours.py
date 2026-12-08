@@ -5,7 +5,7 @@ import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 from hand_flexion_contours import profiles,closed_target,comparisons,geometric_plane
 from hand_mcp_web import POSES,JOINT
-from hand_deformation_lab import worlds,masks
+from hand_deformation_lab import SOURCE,worlds,masks
 from hand_reference_contours import hybrid
 from hand_cycle_validate import prepare_deformation,measure_deformation
 from hand_lab_validate import self_crossings
@@ -13,6 +13,11 @@ from hand_flexion_cycle import reference_errors
 
 
 class ReferenceProbeTests(unittest.TestCase):
+    def test_only_mcp_target_changes(self):
+        a=closed_target(0);b=closed_target()
+        for name in a:self.assertEqual(b[name]-a[name],15 if '-1.' in name else 0)
+        with self.assertRaises(ValueError):closed_target(30)
+
     def test_nonfinite_half_key_probe_fails_closed(self):
         good=np.zeros((2,3))
         for value in (np.nan,np.inf,-np.inf):
@@ -22,6 +27,7 @@ class ReferenceProbeTests(unittest.TestCase):
         np.testing.assert_array_equal(reference_errors(good,good),[0.,0.])
 
 
+@unittest.skipUnless(SOURCE.parent.exists(), 'combined-bare hand fixture is not installed')
 class FlexionContourTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -55,11 +61,5 @@ class FlexionContourTests(unittest.TestCase):
         p=hybrid(c,d,t,angles,r)
         self.assertTrue(measure_deformation(p,self.prep)['passed'])
         self.assertGreater(self_crossings(p,self.faces,self.weld)['margin'],0)
-
-    def test_only_mcp_target_changes(self):
-        a=closed_target(0);b=closed_target()
-        for name in a:self.assertEqual(b[name]-a[name],15 if '-1.' in name else 0)
-        with self.assertRaises(ValueError):closed_target(30)
-
 
 if __name__=='__main__':unittest.main()

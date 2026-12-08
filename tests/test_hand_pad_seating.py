@@ -6,11 +6,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from hand_lab_validate import self_crossings
-from hand_pad_seating import candidate, repaired_state, source_clip, source_rows
+from hand_deformation_lab import SOURCE
+from hand_mcp_web import run_folder
+from hand_pad_seating import REPAIRED_RUN, candidate, repaired_state, source_clip, source_rows
 from hand_palm_closure import PalmDiagnostics, isolation_metrics, target
 from hand_reference_contours import hybrid
 
 
+@unittest.skipUnless(SOURCE.parent.exists(), 'combined-bare hand fixture is not installed')
 class PadSeatingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -29,6 +32,7 @@ class PadSeatingTests(unittest.TestCase):
         crossings = self_crossings(self.after, self.diagnostic.faces, self.diagnostic.weld)
         self.assertEqual((crossings['proper'], crossings['margin']), (0, 0))
 
+    @unittest.skipUnless(run_folder(REPAIRED_RUN).exists(), 'Repaired hand reference is not installed')
     def test_repaired_skin_and_isolation(self):
         folder, rows = source_rows()
         protected = source_clip(folder, rows['full-native'])

@@ -7,9 +7,16 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 from hand_mcp_web import setup,axis_case,POSES,JOINT,run_folder
 from hand_reference_contours import hybrid
 from hand_cycle_validate import prepare_deformation,measure_deformation
-from hand_deformation_lab import masks
+from hand_deformation_lab import SOURCE, masks
 
 
+class OutputScopeTests(unittest.TestCase):
+    def test_output_scope(self):
+        for value in ('../deform-test','deform-../../test','other'):
+            with self.assertRaises(ValueError):run_folder(value)
+
+
+@unittest.skipUnless(SOURCE.parent.exists(), 'combined-bare hand fixture is not installed')
 class MCPWebTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -40,10 +47,6 @@ class MCPWebTests(unittest.TestCase):
         self.assertIs(candidate['data'],self.c['data'])
         np.testing.assert_array_equal(candidate['axes'][JOINT],[1,0,0])
         with self.assertRaises(ValueError):axis_case(self.c,'unknown')
-
-    def test_output_scope(self):
-        for value in ('../deform-test','deform-../../test','other'):
-            with self.assertRaises(ValueError):run_folder(value)
 
     def test_thumb_and_outside_core_preserved(self):
         outside=~masks(self.c['data'],'L')['nonthumb_core']

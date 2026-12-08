@@ -13,6 +13,7 @@ from hand_palm_closure import isolation_metrics
 from hand_capabilities_validate import masks
 
 
+@unittest.skipUnless(run_folder(SOURCE_RUN).exists(), 'deform-palm-02 hand fixture is not installed')
 class CrossWeightRepairTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

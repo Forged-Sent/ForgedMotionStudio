@@ -8,8 +8,9 @@ import {chromium} from 'playwright';
 
 const options = process.argv.slice(2);
 assert(options.length <= 1 && options.every(x =>
-  ['--expect-cold', '--expect-warm', '--expect-recovery', '--expect-bootstrap'].includes(x)), 'Unknown smoke mode');
-const bootstrap = options[0] === '--expect-bootstrap';
+  ['--expect-cold', '--expect-warm', '--expect-recovery', '--expect-bootstrap', '--expect-source'].includes(x)), 'Unknown smoke mode');
+const fromSource = options[0] === '--expect-source';
+const bootstrap = fromSource || options[0] === '--expect-bootstrap';
 const recovering = bootstrap || options[0] === '--expect-recovery';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const json = async file => JSON.parse(await readFile(file, 'utf8'));
@@ -60,8 +61,12 @@ let browser;
 async function openStudy(page, origin, missing = false) {
   await page.goto(origin + '/');
   await page.waitForURL('**/studio/review/');
-  await page.getByRole('link', {name: 'Bodyweight squat', exact: true}).click();
-  await page.getByRole('link', {name: 'Build a timed squat', exact: true}).click();
+  if (fromSource && missing) {
+    await page.getByRole('link', {name: 'Build a timed air squat', exact: true}).click();
+  } else {
+    await page.getByRole('link', {name: 'Bodyweight squat', exact: true}).click();
+    await page.getByRole('link', {name: 'Build a timed squat', exact: true}).click();
+  }
   assert.equal(new URL(page.url()).searchParams.get('fixture'), 'bodyweight-contact');
   await page.locator('#build-start').waitFor();
   if (missing) {
@@ -113,6 +118,22 @@ async function build(page, origin, duration, expectCached) {
   const polling = page.waitForRequest(r => r.method() === 'GET' && r.url().startsWith(api + '/'));
   const [submitted, firstPoll] = await Promise.all([started, polling, page.locator('#build-start').click()]);
   assert.deepEqual(submitted.request().postDataJSON(), {variation: 'air-squat', duration_s: duration});
+  if (fromSource && report.builds.length === 1) {
+    const id = firstPoll.url().split('/').at(-1);
+    assert.equal(new URL(page.url()).searchParams.get('pending'), id);
+    let submissions = 0;
+    const observe = request => { if (request.method() === 'POST') submissions++; };
+    page.on('request', observe);
+    await page.reload();
+    await page.waitForFunction(() => ['queued', 'building'].includes(document.querySelector('#build-status').dataset.state));
+    page.off('request', observe);
+    assert.equal(submissions, 0);
+    assert(await page.locator('#build-start').isDisabled());
+    assert.equal(await select.inputValue(), String(duration));
+    assert.equal(new URL(page.url()).searchParams.get('pending'), id);
+    report.reconnected = {id, posts_after_reload: submissions, stage: await page.locator('#build-status').textContent()};
+    await page.screenshot({path: out + '/resumed-build.png', fullPage: true});
+  }
   const deadline = Date.now() + timeout;
   let job;
   // The UI navigates immediately on a cache hit. Read status independently
@@ -199,13 +220,14 @@ async function observePlayback(page) {
   return result;
 }
 
-async function reopenDownload(download, expected) {
+async function reopenDownload(download, expected, pickFile = false) {
   // Simulate a receiver with the small viewer, standard Python and Three.
   // No parent model, outputs, generator, NumPy, Blender or capture folders.
   const receiver = resolve(out, 'receiver');
   const runtime = [
     'studio/serve.py', 'studio/squat_portable.py', 'studio/squat_timing.py',
-    'studio/index.html', 'studio/viewer.js', 'studio/review/packet.js', 'studio/review/catalog.js',
+    'index.html', 'studio/index.html', 'studio/viewer.js', 'studio/open_review.js', 'studio/review/index.html',
+    'studio/review/review.js', 'studio/review/style.css', 'studio/review/packet.js', 'studio/review/catalog.js',
     'node_modules/three/build/three.module.js', 'node_modules/three/LICENSE',
     ...['controls/OrbitControls.js','loaders/GLTFLoader.js','utils/BufferGeometryUtils.js']
       .map(file => 'node_modules/three/examples/jsm/' + file),
@@ -216,8 +238,8 @@ async function reopenDownload(download, expected) {
     await copyFile(file, dest);
   }
   const archive = resolve(out, download.file);
-  const reader = spawn('python', ['-S', '-u', 'studio/serve.py',
-    '--review-zip', archive, '--sha256', download.sha256],
+  const args = pickFile ? ['--port', '0'] : ['--review-zip', archive, '--sha256', download.sha256];
+  const reader = spawn('python', ['-S', '-u', 'studio/serve.py', ...args],
     {cwd: receiver, windowsHide: true, stdio: ['ignore','pipe','pipe']});
   const page = await browser.newPage({viewport: {width: 800, height: 800}});
   let stderr = '';
@@ -228,26 +250,54 @@ async function reopenDownload(download, expected) {
       let output = '';
       reader.stdout.on('data', bytes => {
         output += bytes;
-        const match = output.match(/http:\/\/127\.0\.0\.1:\d+\/studio\/\?fixture=portable-review/);
+        const match = output.match(/http:\/\/127\.0\.0\.1:\d+\/\S*/);
         if (match) ok(match[0]);
       });
       reader.once('error', fail);
       reader.once('exit', code => fail(Error('Portable viewer exited ' + code + '\n' + stderr)));
     });
     await page.goto(url);
+    if (pickFile) {
+      await page.getByRole('link', {name: 'Open a timed review ZIP'}).click();
+      const source = page.locator('#open-review').getByLabel('Review ZIP', {exact: true});
+      const submit = page.getByRole('button', {name: 'Open package'});
+      await source.setInputFiles({name: 'incomplete.zip', mimeType: 'application/zip', buffer: Buffer.from('incomplete')});
+      await submit.click();
+      await page.waitForFunction(() => document.querySelector('#review-feedback').textContent.includes('Invalid timed review'));
+      assert(await page.locator('#asset-files').isHidden());
+      report.blocked.push(await page.locator('#review-feedback').textContent());
+      await source.setInputFiles(archive);
+      await page.getByText('Match a sender’s SHA-256').click();
+      await page.getByLabel('Expected ZIP SHA-256').fill('0'.repeat(64));
+      await submit.click();
+      await page.waitForFunction(() => document.querySelector('#review-feedback').textContent.includes('supplied SHA-256'));
+      assert(await page.locator('#asset-files').isHidden());
+      report.blocked.push(await page.locator('#review-feedback').textContent());
+      await page.getByLabel('Expected ZIP SHA-256').fill(download.sha256);
+      await submit.click();
+    }
     await page.waitForFunction(() => window.fms?.ready || window.fms?.error);
     assert.equal(await page.evaluate(() => window.fms.duration), expected.duration);
     assert((await page.locator('#status').textContent()).includes(download.sha256));
     assert(await page.locator('#build-start').isHidden());
     await page.waitForFunction(() => document.querySelector('video').readyState >= 2);
     assert.equal(await page.locator('video').evaluate(v => v.duration), expected.duration);
-    const link = await page.locator('[data-file="squat-technical.glb"]').getAttribute('href');
-    const response = await page.request.get(new URL(link, url).href);
-    assert.equal(digest(await response.body()), expected.modelHash);
+    const hashes = await page.evaluate(async () => {
+      async function fingerprint(url) {
+        const response = await fetch(url);
+        const bytes = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
+        return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+      }
+      return {model: await fingerprint(document.querySelector('[data-file="squat-technical.glb"]').href),
+        recording: await fingerprint(document.querySelector('video').currentSrc)};
+    });
+    assert.equal(hashes.model, expected.modelHash);
+    assert.equal(hashes.recording, download.preview.sha256);
     assert.equal((await page.request.get(new URL('/outputs/bodyweight-contact/squat-technical.glb', url).href)).status(), 404);
     const wrap = await observePlayback(page);
     await page.evaluate(() => {window.fms.pause(); window.fms.seek(window.fms.duration / 2);});
-    await page.screenshot({path: out + '/received-side.png', fullPage: true});
+    const label = pickFile ? 'opened-file' : 'received';
+    await page.screenshot({path: out + '/' + label + '-side.png', fullPage: true});
     await page.setViewportSize({width: 320, height: 640});
     await page.waitForFunction(() => {
       const wrap = document.querySelector('#canvas-wrap'), canvas = wrap.querySelector('canvas');
@@ -255,8 +305,9 @@ async function reopenDownload(download, expected) {
         wrap.clientHeight === 280 && canvas.width === 280 && canvas.height === 280 &&
         !document.querySelector('#label').getClientRects().length && document.querySelector('header small').getClientRects().length > 0;
     });
-    await page.screenshot({path: out + '/received-320.png', fullPage: true});
-    report.portable = {zip: download.file, sha256: download.sha256, model: expected.modelHash,
+    await page.screenshot({path: out + '/' + label + '-320.png', fullPage: true});
+    report[pickFile ? 'file_open' : 'portable'] = {zip: download.file, sha256: download.sha256, model: expected.modelHash,
+      recording_sha256: hashes.recording,
       duration: expected.duration, camera: download.camera, wrap, mobile_canvas_px: [280,280], runtime};
   } finally {
     await page.close();
@@ -283,16 +334,39 @@ try {
   page.on('download', () => downloads++);
   if (recovering) {
     const model = '/outputs/bodyweight-contact/squat-technical.glb';
+    if (fromSource) await assert.rejects(access('outputs'), {code: 'ENOENT'});
     if (bootstrap) await assert.rejects(access('outputs/bodyweight-contact'), {code: 'ENOENT'});
     assert.equal((await page.request.get(origin + model)).status(), 404);
     await openStudy(page, origin, true);
+    if (fromSource) {
+      const expired = new URL(page.url());
+      expired.searchParams.set('pending', '0'.repeat(64));
+      await page.goto(expired.href);
+      await page.waitForFunction(() => document.querySelector('#build-status').dataset.state === 'failed');
+      assert.match(await page.locator('#build-status').textContent(), /Build request not found/);
+      assert(await page.locator('#build-start').isEnabled());
+      assert.equal(new URL(page.url()).searchParams.has('pending'), false);
+      report.blocked.push(await page.locator('#build-status').textContent());
+    }
     const result = await build(page, origin, 3, false);
     const restored = await page.request.get(origin + model);
     assert.equal(restored.status(), 200);
     const parentHash = digest(await restored.body());
     assert.equal(parentHash, 'f24d278caaa1268293a0612c88de342e3a83fa436e3574c02e3797eb00b23e97');
     report.recovery = {parent_sha256: parentHash, recovered_build: result.id, initial_http_status: 404,
-      source: bootstrap ? 'prepared MPFB control' : 'contact review ZIP'};
+      source: fromSource ? 'source-only checkout with installed dependencies' :
+        bootstrap ? 'prepared MPFB control' : 'contact review ZIP'};
+    if (fromSource) {
+      const dir = 'outputs/bodyweight/';
+      const glb = digest(await readFile(dir + 'squat-technical.glb'));
+      const side = digest(await readFile(dir + 'side.mp4'));
+      assert.equal(glb, 'd5338f85672114c0b0d40dfb07f4249009e8e97990800dd657775594dfc43ca7');
+      assert.equal(side, 'd50d3e97ea4fa7db3885ad030d2921309d9496582980b6c901239a8da88da803');
+      assert.equal((await json(dir + 'validation.json')).technical_pass, true);
+      const tests = await readFile(dir + 'tests.log', 'utf8');
+      assert.match(tests, /^OK(?: \(skipped=\d+\))?\s*$/m);
+      report.original = {glb_sha256: glb, side_sha256: side, regression_summary: tests.trim().split(/\r?\n/).slice(-3)};
+    }
     if (bootstrap) {
       const evidence = await json('outputs/bodyweight-contact/provenance.json');
       assert.equal(evidence.glb_sha256, parentHash);
@@ -349,7 +423,9 @@ try {
   assert.equal(await download(page, restored, 'front'), three.assetId);
   assert.equal(downloads, report.downloads.length);
   await page.close();
-  await reopenDownload(report.downloads.find(d => d.duration === 4 && d.camera === 'side'), four);
+  const delivery = report.downloads.find(d => d.duration === 4 && d.camera === 'side');
+  await reopenDownload(delivery, four);
+  await reopenDownload(delivery, four, true);
   assert.deepEqual(report.errors, []);
   report.status = 'PASS';
 } catch (error) {

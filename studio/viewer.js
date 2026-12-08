@@ -40,20 +40,34 @@ let contactBuildControls;
 let missingContactPreview = false;
 try {
  const fixture = params.get('fixture') ?? 'bodyweight';
- if (!['bodyweight', 'bodyweight-contact', 'bodyweight-timed', 'portable-review'].includes(fixture)) throw Error('Unknown bodyweight fixture');
- const portable = fixture === 'portable-review';
+ if (!['bodyweight', 'bodyweight-contact', 'bodyweight-timed', 'portable-review', 'review-file'].includes(fixture)) throw Error('Unknown bodyweight fixture');
+ const picked = fixture === 'review-file';
+ const portable = picked || fixture === 'portable-review';
  const contact = fixture === 'bodyweight-contact';
  const timed = fixture === 'bodyweight-timed';
  const id = params.get('build');
  const authoring = (timed || (contact && !capture)) && await import('./squat_build_controls.js');
  if (contact && !capture) contactBuildControls = authoring.enableBuildControls;
  const base = portable ? '/portable-review/' : timed ? authoring.timedDirectory(id, capture) : `../outputs/${fixture}/`;
+ const selection = picked ? await (await import('./open_review.js')).chooseReview() : null;
+ const fileUrl = name => selection ? selection.urls[name] : base + name;
+ if (selection) resize();
  for (const link of document.querySelectorAll('aside [data-file]')) {
-   link.href = base + link.dataset.file;
+   const name = link.dataset.file;
+   link.href = fileUrl(name);
+   if (selection) {
+     if (name.endsWith('.glb')) link.download = name;
+     else link.target = '_blank';
+   }
  }
  document.querySelector('#author-link').hidden = contact || timed || portable;
  if (portable) {
-   document.querySelector('header p').hidden = true;
+   document.querySelector('header p').hidden = !picked;
+   if (picked) {
+     const next = document.querySelector('header p a:last-child');
+     next.href = '?fixture=review-file';
+     next.textContent = 'Open another review ZIP';
+   }
    document.querySelector('#switch-fixture').parentElement.hidden = true;
    document.querySelector('aside h2').textContent = 'Bodyweight squat · archived review';
  } else if (timed) {
@@ -69,7 +83,7 @@ try {
    video.poster = base + 'squat-technical.png';
    video.src = base + 'squat-technical.mp4';
  }
- const model = base + 'squat-technical.glb';
+ const model = fileUrl('squat-technical.glb');
  const loader = new GLTFLoader();
  let displayedBytes, gltf;
  if ((contact || timed || portable) && !capture) {
@@ -100,17 +114,18 @@ try {
      if (!response.ok) throw Error('Missing archived ' + file);
      return response.json();
    };
-   const [manifest, session] = await Promise.all([read('manifest.json'), read('session.json')]);
+   const [manifest, session] = selection ? [selection.manifest, selection.session] :
+     await Promise.all([read('manifest.json'), read('session.json')]);
    const identity = manifest.identity;
    if (gltf.animations.length !== 1 || duration !== identity.duration_s ||
        await sha256(displayedBytes) !== identity.model_sha256) throw Error('Archive model or duration mismatch.');
    view(session.camera);
    const video = document.querySelector('video');
-   video.src = base + manifest.presentation.preview;
+   video.src = fileUrl(manifest.presentation.preview);
    const note = document.createElement('p');
    note.textContent = `Packaged ${session.camera} recording`;
    video.before(note);
-   archivedStatus = `Stored rep: ${duration.toFixed(3)} s\nRecorded engineering checks passed.\n` +
+   archivedStatus = `Stored rep: ${duration.toFixed(3)} s\nRecorded engineering checks passed. Movement and anatomy are unapproved. Redistribution is unreviewed.\n` +
      `${session.expected_hash_matched ? 'Matched supplied ZIP SHA-256' : 'ZIP SHA-256'}: ${session.archive_sha256}`;
  } else if (displayedBytes) {
    const {enableArchive} = await import('./squat_archive.js');
@@ -138,6 +153,6 @@ try {
  if (contactBuildControls) {
    contactBuildControls();
    document.querySelector('#build-status').textContent =
-     'The local builder checks the contact files, recovers a missing model from a verified review ZIP, or generates a new study from the prepared MPFB control.';
+     'The first build can take several minutes. Studio checks the local files and generates missing squat models with the installed Blender and MPFB tools.';
  }
 }

@@ -18,9 +18,27 @@ class BuildRequests(unittest.TestCase):
             root = Path(directory)
             with patch.multiple(squat_timed_build, PARENT=root/'missing', CONTROL=root/'missing-control.glb',
                                 WORK=root/'scratch', OUTPUT=root/'out'):
-                with self.assertRaisesRegex(ValueError, 'python studio/squat_contact_build.py'):
+                with self.assertRaisesRegex(ValueError, 'Restore the original proof'):
                     squat_timed_build.build(3, progress=lambda stage: None)
             self.assertFalse((root/'out').exists())
+
+    def test_rejected_original_stays_private_and_can_be_rebuilt(self):
+        import squat_timed_build as builder
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            control = root/'outputs/bodyweight'/builder.MODEL
+            def export(stage, work, progress):
+                stage.mkdir(parents=True)
+                (stage/builder.MODEL).write_bytes(b'original')
+            with (patch.multiple(builder, CONTROL=control, WORK=root/'scratch', BLENDER=Path(__file__)),
+                  patch.object(builder, 'build_original', side_effect=export) as exporter,
+                  patch.object(builder, 'verify_original', side_effect=[ValueError('side.mp4 mismatch'), None])):
+                with self.assertRaisesRegex(ValueError, 'side.mp4 mismatch'):
+                    builder.prepare_original(lambda stage: None)
+                self.assertFalse(control.parent.exists())
+                builder.prepare_original(lambda stage: None)
+                self.assertEqual(control.read_bytes(), b'original')
+                self.assertNotEqual(exporter.call_args_list[0].args[0], exporter.call_args_list[1].args[0])
 
     def test_parent_generation_can_retry_after_rejected_staged_evidence(self):
         import squat_timed_build as builder

@@ -6,10 +6,11 @@ import {spawn} from 'node:child_process';
 const [mode, build, ...extra] = process.argv.slice(2);
 const timed = mode === '--timed';
 const stagedContact = mode === '--staged-contact';
-if (extra.length || (timed || stagedContact
+const stagedOriginal = mode === '--staged-original';
+if (extra.length || (timed || stagedContact || stagedOriginal
   ? build?.length !== 32 || /[^0-9a-f]/.test(build)
   : build !== undefined || ![undefined, '--contact', '--baseline-stills'].includes(mode))) {
-  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 hex> | --staged-contact <32 hex>]');
+  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 hex> | --staged-contact <32 hex> | --staged-original <32 hex>]');
 }
 const candidate = stagedContact || mode === '--contact';
 const fixture = timed ? 'bodyweight-timed' : candidate ? 'bodyweight-contact' : 'bodyweight';
@@ -17,7 +18,8 @@ function assetDirectory(name, run) {
   return run ? `work/squat-builds/${run}` : `outputs/${name}`;
 }
 const out = assetDirectory(fixture, build);
-const framesRoot = stagedContact ? out + '-contact-work' : timed ? out : candidate ? 'work/bodyweight-contact' : 'work';
+const framesRoot = stagedOriginal ? out + '-original-work' : stagedContact ? out + '-contact-work' :
+  timed ? out : candidate ? 'work/bodyweight-contact' : 'work';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Both local fixtures retain the Blender export's one-frame start offset.
@@ -26,7 +28,7 @@ const phases = {standing: 1, descent: 23, bottom: 46, ascent: 69};
 
 async function openFixture(page, origin, name, run) {
   const asset = `${assetDirectory(name, run)}/squat-technical.glb`;
-  const localFile = stagedContact && name === fixture ? out + '/squat-technical.glb' : asset;
+  const localFile = (stagedOriginal || stagedContact) && name === fixture ? out + '/squat-technical.glb' : asset;
   const url = `${origin}/studio/?capture&fixture=${name}` + (run ? `&build=${run}` : '');
   const [model] = await Promise.all([
     page.waitForResponse(response => response.url() === origin + '/' + asset),
@@ -134,10 +136,10 @@ try {
  const page=await browser.newPage({viewport:{width:512,height:512},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const origin = `http://127.0.0.1:${port}`;
- if (stagedContact) {
-   // The ordinary contact viewer requests its canonical URL. Only this isolated
+ if (stagedOriginal || stagedContact) {
+   // The ordinary viewer requests its canonical URL. Only this isolated
    // page receives the staged bytes; openFixture verifies its response body.
-   await page.route(origin + '/outputs/bodyweight-contact/squat-technical.glb',
+   await page.route(origin + '/outputs/' + fixture + '/squat-technical.glb',
      route => route.fulfill({path: out + '/squat-technical.glb', contentType: 'model/gltf-binary'}));
  }
  if (candidate || mode === '--baseline-stills') {

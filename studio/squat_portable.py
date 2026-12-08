@@ -161,6 +161,7 @@ def verify(files):
     fields(provenance['motion'], license='MIT', technical_preview=True)
     fields(provenance['motion']['source'], kind='synthetic', reference_variation='air-squat')
     inputs = provenance['input_sha256']
+    require(isinstance(inputs, dict), 'Expected a provenance input hash record')
     require(inputs.get('parent/' + MODEL) == PARENT_SHA, 'Missing Blender parent input digest')
     for name in ('recipe.json', MOTION):
         require(inputs.get(name) == hashes[name], 'Changed input: ' + name)
@@ -178,7 +179,10 @@ def load_review(path, expected_sha256=None):
     build. To establish authenticity, compare to an independently trusted digest.
     """
     with Path(path).open('rb') as stream:
-        data = stream.read(MAX_BYTES + 1)
+        return verify_archive(stream.read(MAX_BYTES + 1), expected_sha256)
+
+
+def verify_archive(data, expected_sha256=None):
     require(len(data) <= MAX_BYTES, 'Review archive exceeds 32 MiB')
     archive_sha = digest(data)
     if expected_sha256 is not None:
@@ -196,3 +200,20 @@ def load_review(path, expected_sha256=None):
         return verify(files), files, archive_sha
     except (BadZipFile, KeyError, TypeError, IndexError, struct.error, RecursionError, NotImplementedError) as error:
         raise ValueError(f'Invalid timed review archive: {error}') from error
+
+
+def browser_review(data, expected_sha256=None):
+    """Point the browser at verified stored bytes in its own selected File."""
+    manifest, files, checksum = verify_archive(data, expected_sha256)
+    names = (MODEL, manifest['presentation']['preview'], 'validation.json', 'provenance.json')
+    members = {}
+    for name in names:
+        # Every accepted member is ZIP_STORED. Matching the complete payload
+        # avoids a second ZIP parser and works with noncanonical entry order.
+        content = files[name]
+        start = data.find(content)
+        require(start >= 0, 'Cannot locate verified stored member: ' + name)
+        members[name] = dict(start=start, **manifest['files'][name])
+    return dict(manifest=manifest, members=members, session=dict(
+        archive_sha256=checksum, expected_hash_matched=expected_sha256 is not None,
+        camera=manifest['presentation']['camera']))

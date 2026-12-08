@@ -6,13 +6,15 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from hand_contour_refinement import inputs, make_target
+from hand_contour_refinement import SOURCE_RUN, inputs, make_target
+from hand_mcp_web import run_folder
 from hand_knuckle_creases import export_corrective, verify_carryover
 from hand_lab_validate import LabClip, self_crossings
 from hand_pad_seating import repaired_state, source_clip
 from hand_palm_closure import PalmDiagnostics
 
 
+@unittest.skipUnless(run_folder(SOURCE_RUN).exists(), 'deform-knuckle-crease-01 hand fixture is not installed')
 class ContourRefinementTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -6,7 +6,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from hand_mcp_web_metrics import prepare_web, measure_web, bisect_onset
-from hand_deformation_lab import fixture, worlds
+from hand_deformation_lab import SOURCE, fixture, worlds
 from hand_reference_contours import reference, hybrid
 
 
@@ -60,6 +60,7 @@ class WebMetricGeometryTests(unittest.TestCase):
         self.assertEqual(posed[4, 2], .002)
 
 
+@unittest.skipUnless(SOURCE.parent.exists(), 'combined-bare hand fixture is not installed')
 class WebMetricMPFBTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

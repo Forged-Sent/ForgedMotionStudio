@@ -7,51 +7,57 @@ approved exercise demonstration. No private repository or MOCAP_TOKEN is needed.
 
 ## Windows commands
 
-Prerequisites: Python 3.13, Node/npm, FFmpeg and ffprobe on PATH. The tested FFmpeg
+The tested Windows build uses Python 3.13 with NumPy 2.3.5, SciPy 1.17.0 and
+Pillow 11.3.0, plus Node/npm, FFmpeg and ffprobe on PATH. The tested FFmpeg
 build is recorded in each provenance.json; identical encoded bytes across other
 FFmpeg/GPU versions are not promised. Setup downloads ~400 MB Blender plus MPFB
 and Chromium. After setup, building and viewing use local files only.
 
 ```powershell
 Set-Location C:\ws_c\ForgedMotionStudio
+python -m pip install -r studio/requirements-repair.txt Pillow==11.3.0
 python studio/setup.py
-python studio/build.py
-python -m http.server 8765 --bind 127.0.0.1
+python studio/serve.py --port 8765
 ```
 
-Open http://127.0.0.1:8765/studio/ . Stop the server with Ctrl+C. The viewer offers
+Open http://127.0.0.1:8765/ for the Studio library. Stop the server with Ctrl+C.
+To prepare the original control alone, run `python studio/build.py` and open
+http://127.0.0.1:8765/studio/ on the running server. The viewer offers
 orbit, front/side/rear/three-quarter views, pause, speed and synchronized scrubbing.
 MP4 looping is a player setting (`loop` is enabled in the viewer), not an MP4 flag.
 
 ### Generate a timed air squat
 
-With the local toolchain and the original bodyweight proof prepared, start
-`python studio/serve.py`, open the repository root in the browser and choose
-**Bodyweight squat → Build a timed squat**. When `outputs/bodyweight-contact/`
-is absent, the first request generates and verifies that study in an isolated
-directory. It appears at the usual path after its Blender, browser, geometry,
-media, identity and provenance checks pass. If only the GLB is missing, Studio
-can recover its exact bytes from either indexed camera ZIP and verify them
-against the surviving evidence. An existing mismatched model or incomplete
-evidence produces a build error.
-The prepared original proof supplies its GLB, side recording and provenance
-under `outputs/bodyweight/`. On an otherwise clean checkout, four missing
-generated hand fixtures currently stop the original `studio/build.py` test
-stage. The [clean-checkout reproduction](../docs/knowledge/handoffs/ASTRA-SARTORIUS-AND-BOOTSTRAP.md#clean-checkout-boundary)
-records the exact files and original model and recording hashes.
-Select a duration and choose **Build and preview**. The initial build runs native
+With the local build dependencies installed, start `python studio/serve.py`,
+open the printed address and choose **Build a timed air squat**. Select
+**3 seconds** or **4 seconds**, then **Build and preview**. A checkout can
+start with zero generated outputs. Studio runs regression discovery, reproduces
+the original MPFB squat and checks its model, recordings and stills against the
+reviewed bytes. It then generates the contact study. Both builds use private
+staging directories before their verified files appear under `outputs/`.
+Refreshing the page reconnects to the same request while the server is running.
+If a contact bundle lacks only its GLB, Studio can restore its exact bytes from
+an indexed camera ZIP after checking the surviving evidence. A partial original
+directory or a failed gate surfaces a build error and retains the local evidence.
+
+The initial timed build runs native
 Blender readback, motion checks and three Chromium recordings. Studio checks the
 saved files before reusing a completed build. **Preview speed** affects viewing.
 **Exported rep duration** changes the timestamps stored in the GLB.
 
 After the build opens, choose a recorded camera and **Download review ZIP**.
 The ZIP includes the GLB, parent pose source, timing recipe, license notices,
-per-file hashes and the engineering checks for that duration. To reopen a
-download on another local checkout with the Three.js viewer dependency present,
-run `python studio/serve.py --review-zip "path/to/download.zip"` and open the
-printed address. Studio displays the full ZIP fingerprint after download.
-Supply `--sha256 FULL_DIGEST` to match the sender's fingerprint. The receiver reads the package in memory and replays its model
-and recording. Its technical result comes from the recorded build.
+per-file hashes and the engineering checks for that duration. From the local
+Studio library, choose **Open a timed review ZIP**, select the file, then
+**Open package**. A receiver needs standard Python, the Studio viewer and its
+local Three.js runtime. To identify the sender's exact revision, paste their
+full ZIP SHA-256 under **Match a sender’s SHA-256**. The local reader verifies
+the archive in memory. The browser uses the selected file for 3D playback, its
+camera recording and the validation and provenance links.
+
+The command-line reader is `python studio/serve.py --review-zip "path/to/download.zip"`.
+Add `--sha256 FULL_DIGEST` to match a supplied fingerprint. The engineering
+verdict comes from the recorded build. Movement, appearance and public use await review.
 
 The command-line equivalent of the build button is
 `python studio/squat_timed_build.py --seconds 4`. Add `--rebuild` to repeat the

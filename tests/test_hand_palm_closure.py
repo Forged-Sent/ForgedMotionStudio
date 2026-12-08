@@ -6,9 +6,38 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from hand_palm_closure import PalmDiagnostics, target, distribution, isolation_metrics
 from hand_flexion_contours import profiles, closed_target
+from hand_deformation_lab import SOURCE
 from hand_reference_contours import hybrid
 
 
+class ClosureParameterTests(unittest.TestCase):
+    def test_nonfinite_and_empty_samples_fail_closed(self):
+        for values in ([], [np.nan], [np.inf], [-np.inf], [[0.]]):
+            with self.assertRaises(ValueError): distribution(values)
+
+    def test_unchanged_isolation_threshold_and_invalid_inputs(self):
+        base = np.zeros((3, 3)); posed = base.copy()
+        regions = dict(hand=np.array([False, True, True]), thumb=np.array([False, True, False]))
+        posed[0, 0] = 1e-5
+        self.assertFalse(isolation_metrics(posed, base, regions)['passed'])
+        posed[0, 0] = np.nextafter(1e-5, 0.)
+        self.assertTrue(isolation_metrics(posed, base, regions)['passed'])
+        posed[1, 0] = 1e-12
+        self.assertFalse(isolation_metrics(posed, base, regions)['passed'])
+        for value in (np.nan, np.inf, -np.inf):
+            bad = base.copy(); bad[0, 0] = value
+            with self.assertRaises(ValueError): isolation_metrics(bad, base, regions)
+        with self.assertRaises(ValueError): isolation_metrics(base[:2], base, regions)
+
+    def test_only_three_mcp_coordinates_change(self):
+        base = closed_target(); proposed = target()
+        changed = {name for name in base if base[name] != proposed[name]}
+        self.assertEqual(changed, {'finger3-1.L', 'finger4-1.L', 'finger5-1.L'})
+        for name in base:
+            if '-1.' not in name: self.assertEqual(base[name], proposed[name])
+
+
+@unittest.skipUnless(SOURCE.parent.exists(), 'combined-bare hand fixture is not installed')
 class PalmClosureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -37,13 +66,6 @@ class PalmClosureTests(unittest.TestCase):
         self.assertGreater(result['crossings']['margin'], 0)
         self.assertFalse(result['geometric_screen_pass'])
 
-    def test_only_three_mcp_coordinates_change(self):
-        base = closed_target(); proposed = target()
-        changed = {name for name in base if base[name] != proposed[name]}
-        self.assertEqual(changed, {'finger3-1.L', 'finger4-1.L', 'finger5-1.L'})
-        for name in base:
-            if '-1.' not in name: self.assertEqual(base[name], proposed[name])
-
     def test_thumb_unchanged_but_opposite_hand_leak_is_rejected(self):
         case, data, translations, runtime = self.state
         a = hybrid(case, data, translations, closed_target(), runtime)
@@ -64,26 +86,9 @@ class PalmClosureTests(unittest.TestCase):
         # Distribution exposes floating patch regions even near a touching sample.
         self.assertGreater(self.candidate['contact'][3]['pad_mm']['p90'], 5.)
 
-    def test_nonfinite_and_empty_samples_fail_closed(self):
-        for values in ([], [np.nan], [np.inf], [-np.inf], [[0.]]):
-            with self.assertRaises(ValueError): distribution(values)
+    def test_nonfinite_diagnostic_surface_fails_closed(self):
         bad = self.diagnostic.rest.copy(); bad[0, 0] = np.nan
         with self.assertRaises(ValueError): self.diagnostic.contact(bad)
-
-    def test_unchanged_isolation_threshold_and_invalid_inputs(self):
-        base = np.zeros((3, 3)); posed = base.copy()
-        regions = dict(hand=np.array([False, True, True]), thumb=np.array([False, True, False]))
-        posed[0, 0] = 1e-5
-        self.assertFalse(isolation_metrics(posed, base, regions)['passed'])
-        posed[0, 0] = np.nextafter(1e-5, 0.)
-        self.assertTrue(isolation_metrics(posed, base, regions)['passed'])
-        posed[1, 0] = 1e-12
-        self.assertFalse(isolation_metrics(posed, base, regions)['passed'])
-        for value in (np.nan, np.inf, -np.inf):
-            bad = base.copy(); bad[0, 0] = value
-            with self.assertRaises(ValueError): isolation_metrics(bad, base, regions)
-        with self.assertRaises(ValueError): isolation_metrics(base[:2], base, regions)
-
 
 if __name__ == '__main__':
     unittest.main()

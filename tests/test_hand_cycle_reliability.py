@@ -11,7 +11,9 @@ from hand_lab_validate import self_crossings
 from hand_mcp_isolation_probe import compare_coupling
 from hand_pad_seating import repaired_state, source_clip
 from hand_palm_closure import PalmDiagnostics
-from hand_phalanx_shape import boundary_taper, inputs, make_target
+from hand_deformation_lab import SOURCE
+from hand_mcp_web import run_folder
+from hand_phalanx_shape import SOURCE_RUN, boundary_taper, inputs, make_target
 
 
 class AnimationCoverageTests(unittest.TestCase):
@@ -34,6 +36,17 @@ class AnimationCoverageTests(unittest.TestCase):
             interval_times([1., np.nextafter(1., 2.)], 8)
 
 
+@unittest.skipUnless(SOURCE.parent.exists(), 'combined-bare hand fixture is not installed')
+class CouplingTests(unittest.TestCase):
+    def test_equal_middle_angle_is_not_equal_deformation(self):
+        state, _ = repaired_state()
+        result = compare_coupling(state, PalmDiagnostics(state))
+        self.assertFalse(result['isolated']['passed'])
+        self.assertTrue(result['coupled']['passed'])
+        self.assertFalse(result['index_reset']['passed'])
+
+
+@unittest.skipUnless(run_folder(SOURCE_RUN).exists(), 'deform-contour-refine-01 hand fixture is not installed')
 class PreservedHandTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -42,12 +55,6 @@ class PreservedHandTests(unittest.TestCase):
         folder, rows = inputs()
         cls.closed = source_clip(folder, rows['full-native'])
         cls.neutral = source_clip(folder, rows['cycle-native']).posed(0.)
-
-    def test_equal_middle_angle_is_not_equal_deformation(self):
-        result = compare_coupling(self.state, self.diagnostic)
-        self.assertFalse(result['isolated']['passed'])
-        self.assertTrue(result['coupled']['passed'])
-        self.assertFalse(result['index_reset']['passed'])
 
     def test_contact_boundary_taper_is_weld_consistent(self):
         fixed = frozen_vertices(self.diagnostic)

@@ -14,6 +14,7 @@ from threading import Lock
 from urllib.parse import urlsplit
 
 API = '/api/squat-builds'
+OPEN_REVIEW = '/api/open-review'
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -43,6 +44,8 @@ class Builds:
             # Each request runs the currently fingerprinted sources. A server
             # left open across edits must never qualify bytes with old imports.
             failure, result = None, None
+            if not (ROOT/'studio/squat_timed_build.py').is_file():
+                raise ValueError('Generating a squat requires the Studio build sources and dependencies listed in studio/README.md.')
             cmd = [sys.executable, '-u', 'studio/squat_timed_build.py', '--seconds', str(seconds), '--events']
             with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding='utf-8', errors='replace',
@@ -56,6 +59,9 @@ class Builds:
                             result = event['result']
                         elif 'error' in event:
                             failure = event['error']
+                    elif line.startswith('ModuleNotFoundError:') and failure is None:
+                        failure = (line.partition(':')[2].strip() + '. Check the Python build dependencies in '
+                                   f'studio/README.md for this interpreter ({sys.executable}).')
                 if child.wait() or not result or result.get('id') != key or result.get('duration_s') != seconds:
                     raise RuntimeError(failure or 'Local builder exited without a matching completed build.')
             with self.lock:
@@ -84,10 +90,12 @@ class Studio(SimpleHTTPRequestHandler):
         return self.headers.get('Host') in {f'127.0.0.1:{port}', f'localhost:{port}'}
 
     def do_POST(self):
-        if self.server.review is not None or self.path != API:
-            return self.json_response(404, {'error':'Unknown build route.'})
+        if self.server.review is not None or self.path not in (API, OPEN_REVIEW):
+            return self.json_response(404, {'error':'Unknown local Studio route.'})
         if not self.local_host() or self.headers.get('Origin') != 'http://' + self.headers['Host']:
-            return self.json_response(403, {'error':'Start builds from this local Studio.'})
+            return self.json_response(403, {'error':'Open this action from the local Studio.'})
+        if self.path == OPEN_REVIEW:
+            return self.open_review()
         if self.headers.get_content_type() != 'application/json':
             return self.json_response(415, {'error':'Expected an application/json build request.'})
         try:
@@ -101,6 +109,22 @@ class Studio(SimpleHTTPRequestHandler):
         except (ValueError, UnicodeError) as error:
             return self.json_response(400, {'error':str(error)})
         self.json_response(202, job)
+
+    def open_review(self):
+        from squat_portable import MAX_BYTES, browser_review
+        if self.headers.get_content_type() != 'application/zip':
+            return self.json_response(415, {'error':'Choose a timed review ZIP.'})
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= MAX_BYTES:
+                raise ValueError('Choose a nonempty review ZIP up to 32 MiB.')
+            data = self.rfile.read(length)
+            if len(data) != length:
+                raise ValueError('The selected ZIP could not be read in full.')
+            selection = browser_review(data, self.headers.get('X-Review-SHA256'))
+        except ValueError as error:
+            return self.json_response(400, {'error':str(error)})
+        self.json_response(200, selection)
 
     def do_GET(self):
         if not self.local_host():

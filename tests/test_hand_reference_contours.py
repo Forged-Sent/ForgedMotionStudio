@@ -5,11 +5,20 @@ from pathlib import Path
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 from hand_reference_contours import reference,hybrid
-from hand_deformation_lab import fixture,masks,prepare_deformation,measure_deformation
+from hand_deformation_lab import SOURCE,fixture,masks,prepare_deformation,measure_deformation
 from hand_rig_calibration import calibrate
 from hand_reusable_export import pose
 
 
+LIBRARY = Path(__file__).resolve().parents[1]/'outputs/hand-reusable/library-full-final'
+
+
+class ProfileValidationTests(unittest.TestCase):
+    def test_invalid_profile_rejected(self):
+        with self.assertRaises(ValueError):reference({},'unreviewed')
+
+
+@unittest.skipUnless(SOURCE.parent.exists(), 'combined-bare hand fixture is not installed')
 class ReferenceContourTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -37,12 +46,9 @@ class ReferenceContourTests(unittest.TestCase):
         b=hybrid(self.case,self.after,self.at,pose('full',3),self.runtime)
         np.testing.assert_array_equal(a[outside],b[outside])
 
-    def test_invalid_profile_rejected(self):
-        with self.assertRaises(ValueError):reference(self.case,'unreviewed')
-
+    @unittest.skipUnless(LIBRARY.exists(), 'Frozen hand reference library is not installed')
     def test_default_calibration_matches_frozen_reference_bitwise(self):
-        path=Path(__file__).resolve().parents[1]/'outputs/hand-reusable/library-full-final/library.npz'
-        with np.load(path,allow_pickle=False) as old:
+        with np.load(LIBRARY/'library.npz',allow_pickle=False) as old:
             np.testing.assert_array_equal(self.before['ibm'],old['ibm'])
             np.testing.assert_array_equal(self.before['attributes']['JOINTS_0'],old['reference_joints'])
             np.testing.assert_array_equal(self.before['attributes']['WEIGHTS_0'],old['reference_weights'])
