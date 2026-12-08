@@ -30,7 +30,7 @@ def archive_bytes(files):
     return stream.getvalue()
 
 
-def package(out):
+def review_payload(out, timed=False):
     model = 'squat-technical.glb'
     payload_names = [
         model, 'recipe.json', 'squat-contact.json', 'provenance.json', 'validation.json',
@@ -39,6 +39,8 @@ def package(out):
         'ATTRIBUTION.md', 'licenses/MPFB-ASSETS-CC0.md', 'licenses/MPFB-LICENSE.md',
         'licenses/MPFB-CODE-GPL3.md', 'licenses/OPENGYM-MIT.txt', 'licenses/THREE-LICENSE.txt',
     ]
+    if timed:
+        payload_names += ['build.json', 'timeline.json']
     files = {name:(out/name).read_bytes() for name in payload_names}
     def record(name):
         return json.loads(files[name])
@@ -48,7 +50,8 @@ def package(out):
     if any(record(name).get('glb_sha256') != model_hash for name in reports):
         raise ValueError('Evidence belongs to a different export')
     verdict = record('validation.json')
-    if (verdict.get('fixture') != 'mpfb-low-arm-contact' or not aggregate(out)['technical_pass']
+    fixture = 'mpfb-low-arm-timed' if timed else 'mpfb-low-arm-contact'
+    if (verdict.get('fixture') != fixture or not aggregate(out)['technical_pass']
             or verdict.get('technical_pass') is not True or verdict.get('movement_approved') is not False
             or verdict.get('appearance_approved') is not False or verdict.get('public_ready') is not False):
         raise ValueError('Requires passing local engineering checks and the unapproved review state')
@@ -61,16 +64,32 @@ def package(out):
         raise ValueError('Missing measured sole or arm clearance')
     provenance = record('provenance.json')
     for name in ('recipe.json', 'squat-contact.json'):
-        if digest(files[name]) != provenance['input_sha256']['outputs/bodyweight-contact/' + name]:
+        input_path = name if timed else 'outputs/bodyweight-contact/' + name
+        if digest(files[name]) != provenance['input_sha256'][input_path]:
             raise ValueError('Changed authored input: ' + name)
-    identity = {'variation':'air-squat', 'fixture':'mpfb-low-arm-contact',
+    identity = {'variation':'air-squat', 'fixture':fixture,
                 'model_sha256':model_hash, 'motion_sha256':digest(files['squat-contact.json'])}
-    index = dict(schema='fms-squat-archives/1', glb_sha256=model_hash,
+    if timed:
+        recipe, build, timeline = (record(n) for n in ('recipe.json','build.json','timeline.json'))
+        build_id = digest(encoded(recipe))
+        duration = recipe['duration_s']
+        if (any(r.get('build_id') != build_id or r.get('duration_s') != duration for r in (build,verdict,timeline))
+                or timeline.get('status') != 'PASS' or verdict.get('timeline_sha256') != digest(files['timeline.json'])):
+            raise ValueError('Timed build evidence does not identify the selected recipe')
+        identity.update(build_id=build_id, duration_s=duration)
+    return files, identity
+
+
+def package(out, timed=False):
+    files, identity = review_payload(out, timed)
+    model = 'squat-technical.glb'
+    media = json.loads(files['media.json'])
+    index = dict(schema='fms-squat-archives/1', glb_sha256=identity['model_sha256'],
                  validation_sha256=digest(files['validation.json']), archives={})
     for view in ('front','side'):
         preview = view + '.mp4'
         members = {**files, preview:(out/preview).read_bytes()}
-        video = record('media.json')['camera_previews'][view]
+        video = media['camera_previews'][view]
         if video['status'] != 'PASS' or video['sha256'] != digest(members[preview]):
             raise ValueError('Changed or unverified recording: ' + preview)
         manifest = dict(schema=SCHEMA, asset_id=digest(encoded(identity)), identity=identity,

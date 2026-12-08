@@ -31,25 +31,31 @@ async function archiveEntry(base, modelHash, camera) {
   return {entry, validationHash: index.validation_sha256};
 }
 
-async function reviewArchive(base, modelHash, camera, previewHash) {
+function requirePass(verdict, modelHash, build) {
+  if (verdict?.technical_pass !== true || verdict.glb_sha256 !== modelHash ||
+      verdict.public_ready !== false || verdict.movement_approved !== false || verdict.appearance_approved !== false) {
+    throw Error('The displayed model has no matching technical pass for internal review.');
+  }
+  if (build) {
+    if (verdict.fixture !== 'mpfb-low-arm-timed' || verdict.build_id !== build.build_id ||
+        verdict.duration_s !== build.duration_s) throw Error('Validation does not match this timed build.');
+  } else if (verdict.fixture !== 'mpfb-low-arm-contact') {
+    throw Error('Validation does not identify the low-arm contact fixture.');
+  }
+}
+
+async function reviewArchive(base, modelHash, camera, previewHash, build) {
   const {entry, validationHash} = await archiveEntry(base, modelHash, camera);
   if (entry.preview_sha256 !== previewHash) throw Error('The index no longer matches the displayed recording.');
   const bytes = await (await read(base, entry.file)).arrayBuffer();
   if (await sha256(bytes) !== entry.sha256) throw Error(`${entry.file} failed its SHA-256 check.`);
   const response = await read(base, 'validation.json');
-  const verdict = await response.clone().json();
-  if (verdict?.technical_pass !== true || verdict.glb_sha256 !== modelHash ||
-      verdict.public_ready !== false || verdict.movement_approved !== false || verdict.appearance_approved !== false) {
-    throw Error('The displayed model has no matching technical pass for internal review.');
-  }
-  if (verdict.fixture !== 'mpfb-low-arm-contact') {
-    throw Error('Validation does not identify the low-arm contact fixture.');
-  }
+  requirePass(await response.clone().json(), modelHash, build);
   if (await sha256(await response.arrayBuffer()) !== validationHash) throw Error('validation.json failed its SHA-256 check.');
-  return {file: entry.file, bytes};
+  return {file: entry.file, bytes, sha256: entry.sha256};
 }
 
-export async function enableArchive(base, displayedBytes) {
+export async function enableArchive(base, displayedBytes, build = null) {
   const controls = document.querySelector('#archive-controls');
   const camera = document.querySelector('#archive-camera');
   const button = document.querySelector('#archive-save');
@@ -57,6 +63,10 @@ export async function enableArchive(base, displayedBytes) {
   const retry = document.querySelector('#archive-retry');
   const preview = document.querySelector('video');
   const modelHash = await sha256(displayedBytes);
+  if (build) {
+    if (modelHash !== build.glb_sha256) throw Error('The displayed GLB failed the build SHA-256 check.');
+    requirePass(await record(base, 'validation.json'), modelHash, build);
+  }
   let request = 0, previewHash, previewUrl;
   function clearPreview() {
     previewHash = null;
@@ -110,7 +120,7 @@ export async function enableArchive(base, displayedBytes) {
     camera.disabled = button.disabled = true;
     status.textContent = 'Checking the review ZIP…';
     try {
-      const {file, bytes} = await reviewArchive(base, modelHash, view, previewHash);
+      const {file, bytes, sha256} = await reviewArchive(base, modelHash, view, previewHash, build);
       if (id !== request) return;
       const url = URL.createObjectURL(new Blob([bytes], {type: 'application/zip'}));
       const link = document.createElement('a');
@@ -118,12 +128,17 @@ export async function enableArchive(base, displayedBytes) {
       link.download = file;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = `Verified ${view} review ZIP. Download started.`;
+      status.textContent = `Verified ${view} review ZIP. Download started. ZIP SHA-256 ${sha256}`;
     } catch (error) {
-      status.textContent = 'Download unavailable. ' + error.message;
+      if (id === request) status.textContent = 'Download unavailable. ' + error.message;
     } finally {
       camera.disabled = false;
       if (id === request) button.disabled = !previewHash;
     }
+  };
+  return () => {
+    ++request;
+    clearPreview();
+    controls.hidden = true;
   };
 }

@@ -14,7 +14,7 @@ const server = process.argv.includes('--demo-server') ? null : spawn('python', [
   {windowsHide:true, stdio:['ignore','pipe','ignore']});
 let browser;
 try {
-  const port = server === null ? 8765 : await new Promise((resolve, reject) => {
+  const port = server === null ? Number(process.env.FMS_DEMO_PORT || 8765) : await new Promise((resolve, reject) => {
     server.stdout.on('data', chunk => { const m = String(chunk).match(/port (\d+)/); if (m) resolve(m[1]); });
     server.once('error', reject);
     server.once('exit', code => reject(Error('Local server exited ' + code)));

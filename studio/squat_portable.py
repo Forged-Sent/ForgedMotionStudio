@@ -1,0 +1,198 @@
+"""Read a local v1 timed air-squat review ZIP without a checkout or build tools.
+
+The member hashes establish content consistency. A trusted, independently
+supplied ZIP fingerprint identifies an exact review revision. The caller owns
+the decision to open the model and the provenance of any trusted fingerprint.
+"""
+import hashlib
+import io
+import json
+from pathlib import Path
+import struct
+from zipfile import BadZipFile, ZIP_STORED, ZipFile
+from squat_timing import MODEL, PARENT_SHA, build_id, recipe_for
+
+
+MAX_BYTES = 32 * 1024 * 1024
+MOTION = 'squat-contact.json'
+REVIEW_MODELS = {3:'38d4a2a728173515d359d2a0f1232cfbc98fed95b2bf11abb6aceca49623ef2f',
+                 4:'d0ca2db42a084b0fd20c9a018f5def2c662f03784e48a986a6b0b7df9d83e496'}
+CONTROL_SHA = 'd5338f85672114c0b0d40dfb07f4249009e8e97990800dd657775594dfc43ca7'
+GEOMETRY = ('sole-motion.json', 'arm-clearance.json', 'blender-parity.json')
+NOTICES = {'ATTRIBUTION.md', 'licenses/MPFB-ASSETS-CC0.md', 'licenses/MPFB-LICENSE.md',
+           'licenses/MPFB-CODE-GPL3.md', 'licenses/OPENGYM-MIT.txt', 'licenses/THREE-LICENSE.txt'}
+REPORTS = {'validation.json', 'provenance.json', 'build.json', 'timeline.json',
+           'strict-motion.json', 'viewer-parity.json', MODEL + '.gltf.json',
+           MODEL + '.qa.json', 'media.json', *GEOMETRY}
+MEMBERS = {MODEL, MOTION, 'recipe.json', 'manifest.json', *REPORTS, *NOTICES}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encoded(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def json_record(data):
+    def unique(pairs):
+        result = dict(pairs)
+        require(len(result) == len(pairs), 'Duplicate JSON field')
+        return result
+
+    def invalid(token):
+        raise ValueError('Invalid JSON number: ' + token)
+
+    value = json.loads(data, object_pairs_hook=unique, parse_constant=invalid)
+    require(isinstance(value, dict), 'Expected a JSON record')
+    return value
+
+
+def fields(record, **expected):
+    """Match required fields, including the JSON types of approval flags."""
+    for name, value in expected.items():
+        require(name in record and encoded(record[name]) == encoded(value),
+                'Missing or inconsistent field: ' + name)
+
+
+def index(sequence, key):
+    require(type(key) is int and 0 <= key < len(sequence), 'Invalid GLB array index')
+    return sequence[key]
+
+
+def check_clock(model, seconds, timeline):
+    magic, version, size, json_size, kind = struct.unpack_from('<4sIII4s', model)
+    require((magic, version, size, kind) == (b'glTF', 2, len(model), b'JSON'), 'Invalid GLB header')
+    meta_end = 20 + json_size
+    binary_size, binary_type = struct.unpack_from('<I4s', model, meta_end)
+    require(binary_type == b'BIN\0' and meta_end + 8 + binary_size == size, 'Invalid GLB binary chunk')
+    doc = json_record(model[20:meta_end])
+    fields(doc['asset'], version='2.0')
+    buffer, = doc['buffers']
+    length = buffer['byteLength']
+    require(type(length) is int and 0 < length <= binary_size <= length + 3, 'Invalid embedded buffer')
+    # Reject URI resources, including URI references inside extension payloads.
+    queue = [doc]
+    while queue:
+        item = queue.pop()
+        if isinstance(item, dict):
+            require('uri' not in item, 'Expected a self-contained GLB')
+            queue.extend(item.values())
+        elif isinstance(item, list):
+            queue.extend(item)
+    animation, = doc['animations']
+    sample_ids = sorted({sampler['input'] for sampler in animation['samplers']})
+    require(bool(sample_ids), 'No animation time inputs')
+    fields(timeline, channels=len(animation['channels']), time_accessors=sample_ids,
+           unchanged_accessors=len(doc['accessors']) - len(sample_ids))
+    binary = memoryview(model)[meta_end + 8:]
+    for key in sample_ids:
+        acc = index(doc['accessors'], key)
+        view = index(doc['bufferViews'], acc['bufferView'])
+        require(acc['type'] == 'SCALAR' and acc['componentType'] == 5126 and 'sparse' not in acc
+                and view.get('byteStride', 4) == 4 and view['buffer'] == 0,
+                'Expected packed scalar float animation times')
+        count, view_start, relative, span = (acc['count'], view.get('byteOffset', 0),
+                                             acc.get('byteOffset', 0), view['byteLength'])
+        require(all(type(n) is int and n >= 0 for n in (count, view_start, relative, span))
+                and count in (2, 91) and view_start + span <= length and relative + count * 4 <= span,
+                'Invalid time accessor range')
+        require(acc['min'] == [0] and acc['max'] == [seconds], 'GLB declared duration mismatch')
+        # For this fixture each sampler stores either both endpoints or every
+        # keyed phase. Check the stored float32 clock, independently of JSON.
+        expected = struct.pack(f'<{count}f', *(i * seconds / (count - 1) for i in range(count)))
+        start = view_start + relative
+        require(binary[start:start + len(expected)] == expected, 'GLB stored animation times differ from recipe')
+
+
+def verify(files):
+    manifest = json_record(files['manifest.json'])
+    presentation = manifest['presentation']
+    camera = presentation['camera']
+    require(camera in ('front', 'side'), 'Unknown review camera')
+    recording = camera + '.mp4'
+    require(set(files) == MEMBERS | {recording}, 'Archive member set differs from the timed review schema')
+    hashes = {name:digest(data) for name, data in files.items() if name != 'manifest.json'}
+    fields(manifest, schema='fms-squat-review/1', model=MODEL, recipe='recipe.json', motion=MOTION,
+           presentation=dict(camera=camera, preview=recording, playback_rate=1),
+           files={name:dict(sha256=h, bytes=len(files[name])) for name, h in hashes.items()},
+           approval=dict(technical='PASS', movement='unapproved', anatomy='unapproved',
+                         redistribution='unreviewed', public_ready=False))
+
+    recipe = json_record(files['recipe.json'])
+    seconds = recipe['duration_s']
+    require(type(seconds) is int and seconds in (3, 4), 'Unsupported timed review duration')
+    require(recipe == recipe_for(seconds), 'Unknown timing recipe or parent export')
+    key = build_id(recipe)
+    model_sha = hashes[MODEL]
+    require(model_sha == REVIEW_MODELS[seconds], 'Model differs from the recorded timed fixture')
+    identity = dict(variation='air-squat', fixture='mpfb-low-arm-timed', build_id=key, duration_s=seconds,
+                    model_sha256=model_sha, motion_sha256=hashes[MOTION])
+    fields(manifest, asset_id=digest(encoded(identity)), identity=identity)
+    reports = {name:json_record(files[name]) for name in REPORTS}
+    for report in reports.values():
+        fields(report, glb_sha256=model_sha)
+    fields(reports['build.json'], schema='fms-squat-build/1', build_id=key, duration_s=seconds,
+           variation='air-squat', public_ready=False)
+    fields(reports['validation.json'], build_id=key, duration_s=seconds, fixture=identity['fixture'],
+           technical_pass=True, movement_approved=False, appearance_approved=False, public_ready=False,
+           errors=[], geometry_sha256={name:hashes[name] for name in GEOMETRY}, timeline_sha256=hashes['timeline.json'])
+    timeline = reports['timeline.json']
+    fields(timeline, parent_glb_sha256=PARENT_SHA, status='PASS', build_id=key, duration_s=seconds)
+    check_clock(files[MODEL], seconds, timeline)
+    for name in ('strict-motion.json', 'viewer-parity.json', 'blender-parity.json', 'media.json'):
+        fields(reports[name], status='PASS')
+    fields(reports[MODEL + '.gltf.json'], status='PASS')
+    fields(reports[MODEL + '.gltf.json']['issues'], numErrors=0)
+    require(reports[MODEL + '.qa.json']['summary']['pass'] is True, 'Recorded OpenGym QA failed')
+    fields(reports['sole-motion.json'], status='PASS', control_sha256=CONTROL_SHA)
+    fields(reports['arm-clearance.json'], sampled_surfaces_separated=True)
+    fields(reports['media.json']['camera_previews'][camera], status='PASS', sha256=hashes[recording])
+
+    provenance = reports['provenance.json']
+    fields(provenance, build_id=key, parent_glb_sha256=PARENT_SHA, public_ready=False)
+    fields(provenance['reference'], id='air-squat', included_media=False, rights_review='unreviewed')
+    fields(provenance['motion'], license='MIT', technical_preview=True)
+    fields(provenance['motion']['source'], kind='synthetic', reference_variation='air-squat')
+    inputs = provenance['input_sha256']
+    require(inputs.get('parent/' + MODEL) == PARENT_SHA, 'Missing Blender parent input digest')
+    for name in ('recipe.json', MOTION):
+        require(inputs.get(name) == hashes[name], 'Changed input: ' + name)
+    for name in NOTICES:
+        require(bool(files[name].strip()), 'Missing attribution or license text: ' + name)
+        if name.startswith('licenses/'):
+            require(inputs.get('parent/' + name) == hashes[name], 'Changed component notice: ' + name)
+    return manifest
+
+
+def load_review(path, expected_sha256=None):
+    """Return (manifest, member bytes, exact ZIP SHA-256) after verifying a timed review.
+
+    No entries are extracted. The embedded passing reports describe the original
+    build. To establish authenticity, compare to an independently trusted digest.
+    """
+    with Path(path).open('rb') as stream:
+        data = stream.read(MAX_BYTES + 1)
+    require(len(data) <= MAX_BYTES, 'Review archive exceeds 32 MiB')
+    archive_sha = digest(data)
+    if expected_sha256 is not None:
+        require(expected_sha256 == archive_sha, 'Review ZIP differs from the supplied SHA-256')
+    try:
+        with ZipFile(io.BytesIO(data)) as archive:
+            items = archive.infolist()
+            names = {item.filename for item in items}
+            require(len(items) == len(names) == len(MEMBERS) + 1 and MEMBERS <= names
+                    and names - MEMBERS in ({'front.mp4'}, {'side.mp4'}), 'Unexpected or duplicate ZIP members')
+            require(all(item.compress_type == ZIP_STORED and item.compress_size == item.file_size
+                        and item.file_size > 0 and not item.flag_bits & 1 for item in items)
+                    and sum(item.file_size for item in items) <= MAX_BYTES, 'Invalid stored ZIP payload')
+            files = {item.filename:archive.read(item) for item in items}
+        return verify(files), files, archive_sha
+    except (BadZipFile, KeyError, TypeError, IndexError, struct.error, RecursionError, NotImplementedError) as error:
+        raise ValueError(f'Invalid timed review archive: {error}') from error

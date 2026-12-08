@@ -128,6 +128,7 @@ async function show(item) {
   const previewFile = item.previewFiles.find(path => !missing.has(path));
   const canVerify = report.state === 'matched' && evidence.every(path => pins[path] && !missing.has(path));
   if (item.kind === 'Exercise' && canVerify) action('Set up review', 'studio/review/setup.html' + linkTo(item.id));
+  if (item.id === 'squat-technical') action('Build a timed squat', 'studio/?fixture=bodyweight-contact#rep-builder');
   if (previewFile) {
     const fullPreview = detailAvailable && item.previewFiles.every(p => !missing.has(p));
     action('Quick Peek', fullPreview && item.preview, () => {

@@ -29,7 +29,7 @@ FMS-03 now has an [exported low-arm bodyweight comparison](handoffs/ASTRA-SQUAT-
 | --- | --- | --- | --- | --- |
 | FMS-05 | Goblet and dual-dumbbell variations | **Later** | Three distinct technique/equipment variants export and pass separate movement/grip review | Reuse one approved lower-body base; define grip/contact presets |
 | FMS-06 | Portable versioned release bundle | **Later** | GLB, MP4/WebP, poster and manifest agree on timing, rights, IDs, hashes and approvals | Define small consumer contract without Flutter coupling |
-| FMS-07 | Minimal nontechnical authoring UI | **Later** | Person can pick exercise/variation/muscles/camera and preview/export without code | Only after core animated quality is acceptable |
+| FMS-07 | Minimal nontechnical authoring UI | **Internal air-squat timing implemented. Broader authoring deferred** | Person can select a supported exercise, configure its generated animation, preview and export a review asset | Review the [timed air squat](handoffs/ASTRA-TIMED-SQUAT.md) through build and portable playback. Further technique controls need variation-specific evidence |
 
 ## Completed engineering proofs (not product approvals)
 

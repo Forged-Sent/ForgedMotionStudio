@@ -79,18 +79,18 @@ def provenance():
                    'and a different StrengthLog arm position. No third-party reference images are bundled.\n')
 
 
-def verify_camera_videos():
+def verify_camera_videos(out=OUT, frames_root=WORK):
     """Bind each encoded camera to the exact GLB frames used to render it."""
-    path = OUT/'media.json'
+    path = out/'media.json'
     report = json.loads(path.read_text())
     previews = {}
     for view in ('front','side'):
-        video = OUT/(view+'.mp4')
+        video = out/(view+'.mp4')
         stream = json.loads(subprocess.check_output([
             'ffprobe','-v','error','-select_streams','v:0','-show_streams','-of','json',str(video)
         ]))['streams'][0]
         stats = subprocess.run([
-            'ffmpeg','-i',str(video),'-framerate','30','-i',str(WORK/('frames-'+view)/'%04d.png'),
+            'ffmpeg','-i',str(video),'-framerate','30','-i',str(frames_root/('frames-'+view)/'%04d.png'),
             '-lavfi','[0:v][1:v]psnr','-frames:v',str(report['frames']),'-f','null','-'
         ], capture_output=True, text=True, check=True).stderr
         match = re.search(r'average:([\d.]+|inf)', stats)

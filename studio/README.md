@@ -23,6 +23,32 @@ Open http://127.0.0.1:8765/studio/ . Stop the server with Ctrl+C. The viewer off
 orbit, front/side/rear/three-quarter views, pause, speed and synchronized scrubbing.
 MP4 looping is a player setting (`loop` is enabled in the viewer), not an MP4 flag.
 
+### Generate a timed air squat
+
+On the prepared local toolchain, the timed builder reads the reviewed contact
+export and its evidence from `outputs/bodyweight-contact/`. Generate that parent
+with `python studio/squat_contact_build.py` after preparing the original
+bodyweight proof. Start `python studio/serve.py`, open the repository
+root in the browser and choose **Bodyweight squat → Build a timed squat**.
+Select a duration and choose **Build and preview**. The initial build runs native
+Blender readback, motion checks and three Chromium recordings. Studio checks the
+saved files before reusing a completed build. **Preview speed** affects viewing.
+**Exported rep duration** changes the timestamps stored in the GLB.
+
+After the build opens, choose a recorded camera and **Download review ZIP**.
+The ZIP includes the GLB, parent pose source, timing recipe, license notices,
+per-file hashes and the engineering checks for that duration. To reopen a
+download on another local checkout with the Three.js viewer dependency present,
+run `python studio/serve.py --review-zip "path/to/download.zip"` and open the
+printed address. Studio displays the full ZIP fingerprint after download.
+Supply `--sha256 FULL_DIGEST` to match the sender's fingerprint. The receiver reads the package in memory and replays its model
+and recording. Its technical result comes from the recorded build.
+
+The command-line equivalent of the build button is
+`python studio/squat_timed_build.py --seconds 4`. Add `--rebuild` to repeat the
+qualification. Runs and diagnostics are in `work/squat-builds/`. Completed
+deliveries are in `outputs/squat-builds/` under their recipe IDs.
+
 Validation alone, against the current bundle:
 
 ```powershell

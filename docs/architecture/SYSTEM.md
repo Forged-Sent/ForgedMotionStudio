@@ -48,6 +48,10 @@ variation attachments and presentation guidance. It does not resolve Heatsy
 deformation or approve exercise instruction. General articulated machines and
 physics remain future work.
 
+The loopback [Studio server](../../studio/serve.py) accepts one air-squat build request with a 3- or 4-second duration. The [timing transform](../../studio/squat_timing.py) uses the pinned Blender contact export, places its first standing key at zero and preserves every pose accessor. The [builder](../../studio/squat_timed_build.py) qualifies the resulting GLB with the existing contact, native, browser and media gates. A recipe ID addresses a local build. The GLB identifies its bytes, and each camera ZIP has its own revision. A completed build can be reused after its inputs and delivered files pass verification. [Commands and reviewer workflow](../../studio/README.md#generate-a-timed-air-squat)
+
+The same server can reopen a downloaded timed ZIP with the [portable reader](../../studio/squat_portable.py). In this mode the viewer receives the archived model, report and recording from memory. The reader checks the known fixture, timing, member hashes and recorded engineering status. A supplied full ZIP digest also checks the revision against the sender's fingerprint. Movement, appearance and redistribution decisions remain with their reviewers.
+
 The equipment continuation reuses the same viewer and procedural builders for a
 three-item inspection catalog. `equipment_catalog.py` can rebuild its static
 assets and thumbnails without invoking an exercise build. `equipment_paths.py`

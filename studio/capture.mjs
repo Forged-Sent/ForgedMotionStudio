@@ -3,25 +3,32 @@ import {chromium} from 'playwright';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
-const [mode, ...extra] = process.argv.slice(2);
-if (extra.length || ![undefined, '--contact', '--baseline-stills'].includes(mode)) {
-  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills]');
+const [mode, build, ...extra] = process.argv.slice(2);
+const timed = mode === '--timed';
+if (extra.length || (timed
+  ? build?.length !== 32 || /[^0-9a-f]/.test(build)
+  : build !== undefined || ![undefined, '--contact', '--baseline-stills'].includes(mode))) {
+  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 lowercase hex characters>]');
 }
 const candidate = mode === '--contact';
-const fixture = candidate ? 'bodyweight-contact' : 'bodyweight';
-const out = `outputs/${fixture}`;
-const framesRoot = candidate ? 'work/bodyweight-contact' : 'work';
+const fixture = timed ? 'bodyweight-timed' : candidate ? 'bodyweight-contact' : 'bodyweight';
+function assetDirectory(name, run) {
+  return run ? `work/squat-builds/${run}` : `outputs/${name}`;
+}
+const out = assetDirectory(fixture, build);
+const framesRoot = timed ? out : candidate ? 'work/bodyweight-contact' : 'work';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Both local fixtures retain the Blender export's one-frame start offset.
 // Use matching keyed samples through descent and ascent.
 const phases = {standing: 1, descent: 23, bottom: 46, ascent: 69};
 
-async function openFixture(page, origin, name) {
-  const asset = `outputs/${name}/squat-technical.glb`;
+async function openFixture(page, origin, name, run) {
+  const asset = `${assetDirectory(name, run)}/squat-technical.glb`;
+  const url = `${origin}/studio/?capture&fixture=${name}` + (run ? `&build=${run}` : '');
   const [model] = await Promise.all([
     page.waitForResponse(response => response.url() === origin + '/' + asset),
-    page.goto(`${origin}/studio/?capture&fixture=${name}`),
+    page.goto(url),
   ]);
   if (!model.ok()) throw Error(`Cannot load ${asset}: HTTP ${model.status()}`);
   const sha256 = digest(await model.body());
@@ -64,8 +71,9 @@ async function phaseStills(page, origin, name, dir) {
 
 async function captureClip(page, origin, errors) {
   await page.setViewportSize({width:512,height:512});
-  const {duration, sha256: hash} = await openFixture(page, origin, fixture);
+  const {duration, sha256: hash} = await openFixture(page, origin, fixture, build);
   const fps=30,count=Math.round(duration*fps),samples={},floor=[];
+  const bottomTime = timed ? duration / 2 : candidate ? phases.bottom / fps : 1.5;
   for(const view of ['front','side','three']) {
     const dir=`${framesRoot}/frames-${view}`;await mkdir(dir,{recursive:true});
     await page.evaluate(v=>window.fms.view(v),view);
@@ -75,13 +83,14 @@ async function captureClip(page, origin, errors) {
       if(view==='front')floor.push(await page.evaluate(()=>window.fms.floor()));
       if(view==='front'&&i%15===0)samples[i]=await page.evaluate(()=>window.fms.positions());
     }
-    await page.evaluate(t=>window.fms.seek(t),candidate ? phases.bottom/30 : 1.5);
+    await page.evaluate(t=>window.fms.seek(t),bottomTime);
     await page.screenshot({path:`${out}/${view}-bottom.png`});
   }
   await page.screenshot({path:`${out}/squat-technical.png`});
-  await page.evaluate(()=>{window.fms.view('front');window.fms.seek(.75);});
+  const seekTime = timed ? duration / 4 : .75;
+  await page.evaluate(t=>{window.fms.view('front');window.fms.seek(t);},seekTime);
   const times=await page.evaluate(()=>window.fms.trackTimes());
-  if(times.some(t=>Math.abs(t-.75)>1e-5))errors.push('Clip seeking not synchronized');
+  if(!times.length || times.some(t=>Math.abs(t-seekTime)>1e-5))errors.push('Clip seeking not synchronized');
   // Exercise real playback through > one complete loop in each required view.
   await page.evaluate(()=>document.body.classList.remove('capture'));
   const playback=[];
@@ -123,7 +132,7 @@ try {
  const page=await browser.newPage({viewport:{width:512,height:512},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const origin = `http://127.0.0.1:${port}`;
- if (mode) {
+ if (candidate || mode === '--baseline-stills') {
    const dir = candidate ? out + '/comparison' : 'work/bodyweight-contact/comparison';
    const before = await phaseStills(page, origin, 'bodyweight', dir + '/before');
    const after = candidate ? await phaseStills(page, origin, fixture, dir + '/after') : undefined;
