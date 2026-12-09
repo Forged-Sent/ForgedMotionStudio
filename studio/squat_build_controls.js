@@ -1,7 +1,12 @@
 const buildId = /^[0-9a-f]{64}$/;
 const durations = [3, 4];
+// The original 91-key Low Arm contact study retains its one-frame lead-in.
+export const contactStudy = Object.freeze({
+  glb_sha256: 'f24d278caaa1268293a0612c88de342e3a83fa436e3574c02e3797eb00b23e97',
+  duration_s: Math.fround(91 / 30),
+});
 const paths = new Map([
-  ['low-arm', 'f24d278caaa1268293a0612c88de342e3a83fa436e3574c02e3797eb00b23e97'],
+  ['low-arm', contactStudy.glb_sha256],
   ['counterbalance', 'c7db900a67c026ce1574c9a6824d7282da7da3e77f3e9f616f8e1860cde4974c'],
 ]);
 // Stable build_id(recipe_for(...)) values, including existing version-1 links.

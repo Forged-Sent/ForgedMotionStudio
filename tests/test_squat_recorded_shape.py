@@ -7,13 +7,46 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from squat_recorded_body import SEGMENTS, SIZE, check_camera
+from squat_capture_holds import verify_repeated_captures
+from squat_portable import check_capture_holds
 from squat_recorded_shape import silhouette
 
 
 class RecordedShape(unittest.TestCase):
+    def test_only_equal_scene_pixels_trigger_a_replay_including_the_loop_seam(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            source, witness = folder/'frames-front', folder/'hold-check-front'
+            source.mkdir()
+            witness.mkdir()
+            # Frames 0 and 3 genuinely have the same pose. Frame 1 accidentally
+            # repeats frame 0. The moving caption stays outside the scene.
+            for i, color in enumerate([80, 80, 130, 80]):
+                image = Image.new('RGB', (SIZE, SIZE), (color,) * 3)
+                image.putpixel((40, SIZE - 1), (i, i, i))
+                image.save(source/f'{i:04d}.png')
+
+            def replay(view, frames):
+                self.assertEqual((view, frames), ('front', [3, 1, 0]))
+                for i in frames:
+                    color = 90 if i == 1 else 80
+                    Image.new('RGBA', (SIZE, SIZE), (color, color, color, 255)).save(witness/f'{i:04d}.png')
+
+            proof = verify_repeated_captures(folder, 'front', 4, replay)
+            self.assertEqual(proof['repeated_at'], [0, 1])
+            self.assertEqual(proof['failed_frames'], [1])
+            self.assertEqual(proof['status'], 'FAIL')
+            # The true hold alone is complete evidence for the seam.
+            valid = {**proof, 'status':'PASS', 'failed_frames':[], 'repeated_at':[0],
+                     'replayed':[row for row in proof['replayed'] if row['frame'] in (0, 3)]}
+            check_capture_holds(valid, 4)
+            with self.assertRaisesRegex(ValueError, 'Incomplete exact-time'):
+                check_capture_holds({**valid, 'replayed':[]}, 4)
+
     def test_triangle_union_uses_pixel_centers_and_half_open_shared_edges(self):
         points = np.array([[50.5, 60.5], [68.5, 60.5], [68.5, 78.5], [50.5, 78.5]])
         expected = np.zeros((SIZE, SIZE), dtype=bool)
@@ -67,3 +100,31 @@ class RecordedShape(unittest.TestCase):
                 self.assertEqual(phase['status'], 'PASS' if offset == 0 else 'FAIL')
                 costs = phase['different_pixels']
                 self.assertEqual(min(costs, key=costs.get), 'authored' if offset == 0 else 'previous')
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg is required for the decoded camera test')
+    def test_short_hold_inside_a_correctly_timed_loop_fails_local_motion(self):
+        shifts = np.roll(list(range(12)) + list(range(12, 0, -1)), 4)
+        masks = np.zeros((len(shifts), SIZE, SIZE), dtype=bool)
+        for i, x in enumerate(shifts):
+            masks[i, 140:240, 210+x:290+x] = True
+        packed = [np.packbits(mask) for mask in masks]
+        landmarks = np.full((len(masks), len(SEGMENTS), 2), [256, 190])
+        with TemporaryDirectory() as tmp:
+            for held in (False, True):
+                # Freeze the final sample into the next repetition's standing
+                # frame. The silhouette edge tolerance admits the one-pixel error.
+                frames = np.repeat(masks[..., None], 3, axis=3).astype(np.uint8) * 160
+                if held:
+                    frames[0] = frames[-1]
+                path = Path(tmp) / f'front-{held}.mp4'
+                subprocess.run(['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-s', '512x512',
+                                '-pix_fmt', 'rgb24', '-r', '30', '-i', 'pipe:0', '-c:v', 'libx264',
+                                '-pix_fmt', 'yuv420p', str(path)], input=frames.tobytes(), check=True)
+                proof = check_camera(path, landmarks, packed)
+                self.assertEqual(proof['failed_frames'], [])
+                self.assertEqual(proof['phase_alignment']['status'], 'PASS')
+                local = proof['local_motion']
+                self.assertEqual(local['compared_pairs'] + local['below_resolution_pairs'], 4 * len(masks))
+                self.assertEqual(local['status'], 'FAIL' if held else 'PASS')
+                if held:
+                    self.assertEqual(local['weakest']['to_frame'], 0)

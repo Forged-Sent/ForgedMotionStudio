@@ -34,7 +34,8 @@ SOURCES = (
     'studio/squat_timing.py', 'studio/squat_timed_build.py', 'studio/heatsy_gltf.py',
     'studio/squat_contact.py', 'studio/squat_contact_build.py', 'studio/build.py',
     'studio/squat_contact_measure.py', 'studio/squat_contact_native.py', 'studio/squat_arm_clearance.py',
-    'studio/squat_recorded_body.py', 'studio/squat_recorded_shape.py',
+    'studio/squat_recorded_body.py', 'studio/squat_recorded_shape.py', 'studio/squat_recorded_motion.py',
+    'studio/squat_capture_holds.py',
     'studio/hand_capabilities_validate.py', 'studio/hand_contact_geometry.py', 'studio/hand_grip_motion_native.py',
     'studio/validate_gltf.mjs', 'studio/squat_review_archive.py', 'studio/squat_portable.py', 'studio/capture.mjs', 'studio/viewer.js',
     'pipeline/validate_squat.py', 'pipeline/qa_glb.py', 'pipeline/anatomy_qa.py', 'pipeline/sheet_glb.py',
@@ -515,13 +516,17 @@ class RecordedPoseMismatch(ValueError):
     def __init__(self, failures):
         self.views = tuple(failures)
         details = ', '.join(f'{view} {reason}' for view, reason in failures.items())
-        super().__init__('The decoded recording differs from the projected body at ' + details + '.')
+        super().__init__('The camera recording differs from its timed model at ' + details + '.')
 
 
 def verify_visible_recordings(folder):
     path = folder/'media.json'
     media = read(path)
-    proof = recorded_body(folder)
+    def render_held(view, frames):
+        run(['node', 'studio/capture.mjs', '--timed-hold-check', folder.name, view, ','.join(map(str, frames))],
+            folder/f'hold-check-{view}.log')
+
+    proof = recorded_body(folder, render_held)
     failures = {}
     for view, camera in proof['cameras'].items():
         expected = media['mp4_sha256'] if view == 'three' else media['camera_previews'][view]['sha256']
@@ -530,8 +535,15 @@ def verify_visible_recordings(folder):
         if camera['failed_frames']:
             frames = camera['failed_frames']
             failures[view] = f'frame {frames[0]} ({len(frames)} affected)'
+        elif camera['capture_holds']['failed_frames']:
+            frames = camera['capture_holds']['failed_frames']
+            failures[view] = f'frame {frames[0]} ({len(frames)} stale captures differ from an exact-time canvas replay)'
         elif camera['phase_alignment']['status'] != 'PASS':
             failures[view] = 'sequence (authored time did not fit better than a one-frame shift)'
+        elif camera['local_motion']['status'] != 'PASS':
+            row = camera['local_motion']['first_failure']
+            failures[view] = (f"frames {row['from_frame']} to {row['to_frame']} (missing local motion)"
+                              if row else 'sequence (no measurable local motion)')
     media['recorded_body'] = proof
     if failures:
         media['status'] = 'FAIL'
@@ -558,6 +570,10 @@ def finish_timed_recordings(folder, model_sha, stage):
     initial.mkdir()
     (folder/'media.json').rename(initial/'media.json')
     cameras = read(initial/'media.json')['recorded_body']['cameras']
+    for view in cameras:
+        for name in (f'hold-check-{view}', f'hold-check-{view}.log'):
+            if (folder/name).exists():
+                (folder/name).rename(initial/name)
     for view in retry_views:
         video = 'squat-technical.mp4' if view == 'three' else view + '.mp4'
         names = ['frames-' + view, video, view + '-bottom.png']

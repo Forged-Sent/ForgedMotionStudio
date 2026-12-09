@@ -49,15 +49,25 @@ try {
     await page.getByRole('link', {name:'Build a timed air squat', exact:true}).click();
     if (arm === 'counterbalance' && seconds === 4) {
       // The preceding build prepared the original contact study, even on a cold checkout.
+      const runtime = '**/node_modules/three/**';
+      await page.route(runtime, route => route.abort());
+      await page.reload();
+      const contactPreview = await recording();
+      assert.match(await page.locator('#renderer-status').innerText(), /Three.js runtime/);
+      const contactIndex = await json('outputs/bodyweight-contact/review-archives.json');
+      assert.equal(contactPreview.sha256, contactIndex.archives.front.preview_sha256);
       const contactSave = page.getByRole('button', {name:'Download contact study ZIP', exact:true});
       const [contact] = await Promise.all([page.waitForEvent('download'), contactSave.click()]);
       const contactPath = resolve(out, contact.suggestedFilename());
       await contact.saveAs(contactPath);
+      assert.equal(hash(await readFile(contactPath)), contactIndex.archives.front.sha256);
       await page.goto(url + 'studio/?fixture=review-file');
       await page.locator('#review-file').setInputFiles(contactPath);
       await page.getByRole('button', {name:'Open package'}).click();
       await page.waitForFunction(() => document.querySelector('#review-feedback').textContent.includes('original Low Arm contact study'));
-      report.contact_study = {archive:contact.suggestedFilename(), recovery:await page.locator('#review-feedback').textContent()};
+      report.contact_study = {archive:contact.suggestedFilename(), recording:contactPreview,
+        withoutThree:true, recovery:await page.locator('#review-feedback').textContent()};
+      await page.unroute(runtime);
       await page.getByRole('link', {name:'build a timed air squat', exact:true}).click();
 
       // A saved Counterbalance job from an earlier server has no in-memory status.

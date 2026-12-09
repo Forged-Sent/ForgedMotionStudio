@@ -55,7 +55,7 @@ def bottom_scopes(original, pelvis, trial, world, first, weld, pelvis_rows, curr
     return scopes
 
 
-def measure(candidate, expected_sha, destination):
+def measure(candidate, expected_sha, destination, *, skin_reader=check_skin):
     candidate, destination = Path(candidate), Path(destination)
     if destination.exists():
         raise ValueError('Expected a fresh shape report path')
@@ -63,8 +63,8 @@ def measure(candidate, expected_sha, destination):
     fingerprints = [sha(path) for path in paths]
     if fingerprints[:3] != [PARENT_SHA, CONTROL_SHA, expected_sha]:
         raise ValueError('Unexpected original, pelvis control or candidate GLB fingerprint')
-    original, pelvis, clip, half_keys, first, weld, previous = check_skin(PARENT, CONTROL)
-    _, trial, _, _, _, _, changed = check_skin(CONTROL, candidate)
+    original, pelvis, clip, half_keys, first, weld, previous = skin_reader(PARENT, CONTROL)
+    _, trial, _, _, _, _, changed = skin_reader(CONTROL, candidate)
     tri = original['tri']
     region = prepare_shape(pelvis, first, weld, changed)
     edges, lengths, faces, areas, hinges = region

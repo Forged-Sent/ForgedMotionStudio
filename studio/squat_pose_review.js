@@ -133,16 +133,24 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
         throw Error('Recording evidence differs from the timed model or its build record.');
       }
       let summary = 'Earlier build checked the encoded recording against its captured frames.';
-      if (schema === 'fms-recorded-body/2' || schema === 'fms-recorded-body/3') {
+      if (['fms-recorded-body/2', 'fms-recorded-body/3', 'fms-recorded-body/4', 'fms-recorded-body/5'].includes(schema)) {
         if (proof.glb_sha256 !== modelHash || !['front', 'side', 'three'].every(view => {
           const camera = proof.cameras?.[view];
           const shape = camera?.silhouette;
           const phasePassed = schema === 'fms-recorded-body/2' || camera?.phase_alignment?.status === 'PASS';
-          return phasePassed && camera?.frames === count && camera.failed_frames?.length === 0 && shape?.frames === count &&
+          const motion = camera?.local_motion;
+          const motionPassed = !['fms-recorded-body/4', 'fms-recorded-body/5'].includes(schema) || (motion?.status === 'PASS' &&
+            motion.failed_pairs === 0 && motion.compared_pairs > 0 && motion.compared_pairs + motion.below_resolution_pairs === count * 4);
+          const holds = camera?.capture_holds;
+          const holdsPassed = schema !== 'fms-recorded-body/5' || (holds?.status === 'PASS' &&
+            holds.frames === count && holds.failed_frames?.length === 0);
+          return phasePassed && motionPassed && holdsPassed && camera?.frames === count && camera.failed_frames?.length === 0 && shape?.frames === count &&
             shape.maximum_missing_patches === 0 && shape.maximum_extra_patches === 0 && shape.first_failure === null;
         })) throw Error('The recorded silhouettes lack a passing check for every frame.');
         summary = `All ${count} frames per camera passed the projected skin silhouette check.`;
-        if (schema === 'fms-recorded-body/3') summary += ' The full rep also passed the one-frame timing check.';
+        if (schema !== 'fms-recorded-body/2') summary += ' The full rep also passed the one-frame timing check.';
+        if (['fms-recorded-body/4', 'fms-recorded-body/5'].includes(schema)) summary += ' Short intervals with measurable silhouette movement passed the local motion check.';
+        if (schema === 'fms-recorded-body/5') summary += ' Each camera was also screened for repeated captures.';
       } else if (schema === 'fms-recorded-body/1') {
         summary = 'Earlier build checked body landmarks in each frame. Silhouette comparison was unavailable.';
       } else if (schema !== undefined) {

@@ -47,8 +47,9 @@ class BuildRequests(unittest.TestCase):
                 frames.mkdir()  # Each retry starts with a fresh frame directory.
                 (frames/'0045.png').write_bytes(view.encode())
 
-            def body(out):
+            def body(out, render_held):
                 return dict(cameras={v:dict(video_sha256=builder.sha(out/name), frames=90, phase_alignment=dict(status='PASS'),
+                    local_motion=dict(status='PASS'), capture_holds=dict(failed_frames=[]),
                     failed_frames=[0] if len(encoded) == 1 and v != 'side' else [])
                     for v, name in filenames.items()})
 

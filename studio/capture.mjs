@@ -4,15 +4,17 @@ import {copyFile,mkdir,writeFile,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 const [mode, build, camera, ...extra] = process.argv.slice(2);
-const timed = mode === '--timed';
+const holdCheck = mode === '--timed-hold-check';
+const timed = mode === '--timed' || holdCheck;
 const counterbalance = mode === '--counterbalance';
 const stagedContact = mode === '--staged-contact';
 const stagedOriginal = mode === '--staged-original';
-if (extra.length || (camera !== undefined && (!timed || !['front','side','three'].includes(camera))) ||
+if ((holdCheck ? (!camera || extra.length !== 1 || !/^\d+(,\d+)*$/.test(extra[0])) : extra.length) ||
+  (camera !== undefined && (!timed || !['front','side','three'].includes(camera))) ||
   (timed || stagedContact || stagedOriginal || counterbalance
   ? build?.length !== 32 || /[^0-9a-f]/.test(build)
   : build !== undefined || ![undefined, '--contact', '--baseline-stills'].includes(mode))) {
-  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 hex> [front|side|three] | --staged-contact <32 hex> | --staged-original <32 hex> | --counterbalance <32 hex>]');
+  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 hex> [front|side|three] | --timed-hold-check <32 hex> <camera> <frames> | --staged-contact <32 hex> | --staged-original <32 hex> | --counterbalance <32 hex>]');
 }
 const candidate = stagedContact || mode === '--contact' || counterbalance;
 const fixture = timed ? 'bodyweight-timed' : counterbalance ? 'bodyweight-counterbalance' : candidate ? 'bodyweight-contact' : 'bodyweight';
@@ -54,7 +56,7 @@ async function openFixture(page, origin, name, run) {
   return {asset, sha256, duration};
 }
 
-async function capturePose(page, seconds, file) {
+async function capturePose(page, seconds, file, readCanvas = false) {
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt) {
       console.warn(`WebGL context lost at ${seconds}s. Waiting to recapture ${file}.`);
@@ -69,7 +71,17 @@ async function capturePose(page, seconds, file) {
       return window.fms.captureEpoch();
     }, seconds);
     if (epoch === null) continue;
-    const bytes = await page.screenshot();
+    let bytes;
+    if (readCanvas) {
+      const data = await page.evaluate(t => {
+        const times = window.fms.trackTimes();
+        if (!times.length || times.some(v => Math.abs(v - t) > 1e-5)) throw Error('Independent camera seek differs from its requested timestamp.');
+        return document.querySelector('canvas').toDataURL('image/png');
+      }, seconds);
+      bytes = Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
+    } else {
+      bytes = await page.screenshot();
+    }
     if (await page.evaluate(start => window.fms.captureEpoch() === start, epoch)) {
       await writeFile(file, bytes);
       return bytes;
@@ -109,19 +121,23 @@ async function captureClip(page, origin, errors) {
   await page.setViewportSize({width:512,height:512});
   const {duration, sha256: hash} = await openFixture(page, origin, fixture, timed ? build : undefined);
   const fps=30,count=Math.round(duration*fps),samples={},floor=[];
+  const frames = holdCheck ? extra[0].split(',').map(Number) : Array.from({length:count}, (_, i) => i);
+  if (frames.some(i => !Number.isSafeInteger(i) || i >= count) || new Set(frames).size !== frames.length) {
+    throw Error('Invalid frames requested for the timed camera.');
+  }
   const bottomTime = timed ? duration / 2 : candidate ? phases.bottom / fps : 1.5;
   for(const view of camera ? [camera] : ['front','side','three']) {
-    const dir=`${framesRoot}/frames-${view}`;await mkdir(dir,{recursive:true});
+    const dir=`${framesRoot}/${holdCheck ? 'hold-check' : 'frames'}-${view}`;await mkdir(dir,{recursive:true});
     await page.evaluate(v=>window.fms.view(v),view);
-    for(let i=0;i<count;i++) {
-      await capturePose(page,i/fps,`${dir}/${String(i).padStart(4,'0')}.png`);
+    for(const i of frames) {
+      await capturePose(page,i/fps,`${dir}/${String(i).padStart(4,'0')}.png`,holdCheck);
       if(!camera && view==='front')floor.push(await page.evaluate(()=>window.fms.floor()));
       if(!camera && view==='front'&&i%15===0)samples[i]=await page.evaluate(()=>window.fms.positions());
     }
     if (camera) {
       if (hash !== digest(await readFile(`${out}/squat-technical.glb`))) throw Error('GLB changed during capture');
       if (errors.length) throw Error(errors.join('\n'));
-      console.log(`Captured ${count} ${view} frames at ${fps} fps from ${hash}`);
+      console.log(`Captured ${frames.length} ${view} ${holdCheck ? 'canvas' : 'screenshot'} frames at ${fps} fps from ${hash}`);
       return;
     }
     await capturePose(page,bottomTime,`${out}/${view}-bottom.png`);

@@ -1,4 +1,5 @@
 import {sha256} from './review/packet.js';
+import {contactStudy} from './squat_build_controls.js';
 
 // The four qualified exports in squat_timing.ARM_PATHS. A receiver without
 // Three.js can identify the exact stored clip independently of the loose reports.
@@ -67,6 +68,12 @@ function requirePass(verdict, modelHash, build) {
   }
 }
 
+async function verifyValidation(base, modelHash, build, expectedHash) {
+  const response = await read(base, 'validation.json');
+  requirePass(await response.clone().json(), modelHash, build);
+  if (await sha256(await response.arrayBuffer()) !== expectedHash) throw Error('validation.json failed its SHA-256 check.');
+}
+
 async function reviewArchive(base, modelHash, camera, previewHash, build, hashes) {
   const {entry, validationHash} = await archiveEntry(base, modelHash, camera, hashes);
   if (entry.preview_sha256 !== previewHash) throw Error('The index no longer matches the displayed recording.');
@@ -77,9 +84,7 @@ async function reviewArchive(base, modelHash, camera, previewHash, build, hashes
   } : undefined;
   const bytes = await (await read(base, entry.file, null, headers)).arrayBuffer();
   if (await sha256(bytes) !== entry.sha256) throw Error(`${entry.file} failed its SHA-256 check.`);
-  const response = await read(base, 'validation.json');
-  requirePass(await response.clone().json(), modelHash, build);
-  if (await sha256(await response.arrayBuffer()) !== validationHash) throw Error('validation.json failed its SHA-256 check.');
+  await verifyValidation(base, modelHash, build, validationHash);
   return {file: entry.file, bytes, sha256: entry.sha256};
 }
 
@@ -94,6 +99,9 @@ export async function enableArchive(base, displayedBytes, build = null, poses = 
   const packageName = build ? 'review ZIP' : 'contact study ZIP';
   button.textContent = 'Download ' + packageName;
   const modelHash = await sha256(displayedBytes);
+  if (!build && modelHash !== contactStudy.glb_sha256) {
+    throw Error('The contact model differs from the qualified Low Arm export.');
+  }
   let hashes;
   if (build) {
     if (modelHash !== build.glb_sha256) throw Error('The displayed GLB failed the build SHA-256 check.');
@@ -150,7 +158,8 @@ export async function enableArchive(base, displayedBytes, build = null, poses = 
     retry.hidden = true;
     status.textContent = `Checking the ${view} recording…`;
     try {
-      const {entry} = await archiveEntry(base, modelHash, view, hashes);
+      const {entry, validationHash} = await archiveEntry(base, modelHash, view, hashes);
+      if (!build) await verifyValidation(base, modelHash, null, validationHash);
       const bytes = await (await read(base, view + '.mp4')).arrayBuffer();
       const actual = await sha256(bytes);
       if (id !== request) return;

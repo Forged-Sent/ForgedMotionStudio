@@ -4,6 +4,7 @@ const fixture = params.get('fixture') ?? 'bodyweight';
 const picked = fixture === 'review-file';
 const portable = picked || fixture === 'portable-review';
 const capture = params.has('capture');
+const recordingAvailable = portable || !capture && ['bodyweight-contact', 'bodyweight-timed'].includes(fixture);
 document.body.classList.toggle('capture', capture);
 const wrap = document.querySelector('#canvas-wrap');
 let THREE, loader, renderer, rendererError, scene, camera, controls, clock;
@@ -29,7 +30,7 @@ try {
   document.body.classList.add('recording-only');
   wrap.closest('section').hidden = true;
   const status = document.querySelector('#renderer-status');
-  if (!loader) status.textContent = portable || fixture === 'bodyweight-timed' && !capture
+  if (!loader) status.textContent = recordingAvailable
     ? 'Recording view. Install the Studio’s local Three.js runtime and reload for interactive 3D.'
     : 'The Studio’s local Three.js runtime is unavailable. Install the project dependencies and reload for 3D.';
   status.hidden = false;
@@ -198,7 +199,7 @@ try {
    video.src = base + 'squat-technical.mp4';
  }
  const model = fileUrl('squat-technical.glb');
- if (!loader && !portable && !(timed && !capture)) throw Error('The local 3D runtime is required to load this fixture.');
+ if (!loader && !recordingAvailable) throw Error('The local 3D runtime is required to load this fixture.');
  let displayedBytes, gltf;
  if ((contact || counterbalance || timed || portable) && !capture) {
    const response = await fetch(model, {cache: 'no-store'});
@@ -284,6 +285,10 @@ try {
    const {enableArchive} = await import('./squat_archive.js');
    poses = build ? poseReview.enablePoseReview(duration, align) : null;
    const suspendArchive = await enableArchive(base, displayedBytes, build, poses);
+   if (contact && !gltf) {
+     duration = authoring.contactStudy.duration_s;
+     archivedStatus = `Original Low Arm contact study · ${duration.toFixed(3)} s. Movement and anatomy are unapproved.`;
+   }
    authoring.enableBuildControls(build, () => {
      setPlaying(false);
      suspendArchive();

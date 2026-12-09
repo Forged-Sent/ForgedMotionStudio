@@ -19,7 +19,11 @@ MAX_BYTES = 32 * 1024 * 1024
 SHAPE_SCREEN = dict(image_size=512, edge_band_px=2, patch_width_px=3, caption_rows=32,
                     interior_red_below=36, exterior_red_above=60)
 PHASE_FOREGROUND_RED = 48
-RECORDING_SCHEMA = 'fms-recorded-body/3'
+# Small projected areas near standing can be indistinguishable after H.264
+# quantization. Compare sign and amplitude only with 64 or more edge samples.
+MOTION_SCREEN = dict(lookback_frames=4, minimum_changed_pixels=64, minimum_mean_red_change=1)
+LOCAL_MOTION_SCHEMA = 'fms-recorded-body/4'
+RECORDING_SCHEMA = 'fms-recorded-body/5'
 CONTROL_SHA = 'd5338f85672114c0b0d40dfb07f4249009e8e97990800dd657775594dfc43ca7'
 GEOMETRY = ('sole-motion.json', 'arm-clearance.json', 'blender-parity.json')
 NOTICES = {'ATTRIBUTION.md', 'licenses/MPFB-ASSETS-CC0.md', 'licenses/MPFB-LICENSE.md',
@@ -62,6 +66,42 @@ def fields(record, **expected):
     for name, value in expected.items():
         require(name in record and encoded(record[name]) == encoded(value),
                 'Missing or inconsistent field: ' + name)
+
+
+def check_local_motion(report, count):
+    fields(report, status='PASS', failed_pairs=0, first_failure=None)
+    compared, below = report['compared_pairs'], report['below_resolution_pairs']
+    span = MOTION_SCREEN['lookback_frames']
+    require(type(compared) is int and type(below) is int and compared > 0 and below >= 0
+            and compared + below == count * span, 'Incomplete local camera motion coverage.')
+    row = report['weakest']
+    start, stop = row['from_frame'], row['to_frame']
+    require(type(start) is int and type(stop) is int and 0 <= start < count and 0 <= stop < count
+            and 1 <= (stop - start) % count <= span, 'Invalid local motion frame pair.')
+    pixels, change = row['changed_pixels'], row['signed_red_change']
+    max_pixels = SHAPE_SCREEN['image_size'] * (SHAPE_SCREEN['image_size'] - SHAPE_SCREEN['caption_rows'])
+    require(type(pixels) is int and MOTION_SCREEN['minimum_changed_pixels'] <= pixels <= max_pixels
+            and type(change) is int and pixels * MOTION_SCREEN['minimum_mean_red_change'] < change <= 255 * pixels,
+            'Local recording motion lacks the projected skin change.')
+
+
+def check_capture_holds(report, count):
+    fields(report, status='PASS', frames=count, failed_frames=[])
+    repeats = report['repeated_at']
+    require(isinstance(repeats, list) and all(type(i) is int and 0 <= i < count for i in repeats)
+            and repeats == sorted(set(repeats)), 'Invalid repeated capture frame list.')
+    frames = sorted(set(repeats) | {(i - 1) % count for i in repeats})
+    rows = report['replayed']
+    require(isinstance(rows, list) and len(rows) == len(frames), 'Incomplete exact-time camera replay.')
+    captures = {}
+    for i, row in zip(frames, rows):
+        checksum = row['capture_rgb_sha256']
+        require(isinstance(checksum, str) and len(checksum) == 64 and all(c in '0123456789abcdef' for c in checksum),
+                'Invalid capture RGB fingerprint.')
+        fields(row, frame=i, canvas_rgb_sha256=checksum)
+        captures[i] = checksum
+    require(all(captures[i] == captures[(i - 1) % count] for i in repeats),
+            'The reported repeated camera captures differ.')
 
 
 def index(sequence, key):
@@ -173,15 +213,25 @@ def verify(files):
     inputs = provenance['input_sha256']
     require(isinstance(inputs, dict), 'Expected a provenance input hash record')
     measured_shape = 'studio/squat_recorded_shape.py' in inputs
-    if 'recording_evidence' in reports['build.json'] or 'studio/squat_recorded_body.py' in inputs or measured_shape:
+    measured_motion = 'studio/squat_recorded_motion.py' in inputs
+    checked_holds = 'studio/squat_capture_holds.py' in inputs
+    if 'recording_evidence' in reports['build.json'] or 'studio/squat_recorded_body.py' in inputs or measured_shape or measured_motion or checked_holds:
         schema = reports['build.json'].get('recording_evidence')
-        allowed = ('fms-recorded-body/2', RECORDING_SCHEMA) if measured_shape else ('fms-recorded-body/1',)
+        allowed = ('fms-recorded-body/2', 'fms-recorded-body/3') if measured_shape else ('fms-recorded-body/1',)
+        if measured_motion:
+            require(measured_shape, 'Local motion evidence requires the projected skin.')
+            allowed = (LOCAL_MOTION_SCHEMA,)
+        if checked_holds:
+            require(measured_motion, 'Exact-time capture evidence requires the decoded motion check.')
+            allowed = (RECORDING_SCHEMA,)
         require(schema in allowed, 'Unknown recording evidence for this generator.')
         proof = media['recorded_body']
         fields(proof, schema=schema, fps=30, minimum_contrast=20,
                landmarks=['torso','upper_arm.L','thigh.L','shin.L','upper_arm.R','thigh.R','shin.R'])
         if measured_shape:
             fields(proof, glb_sha256=model_sha, silhouette_screen=SHAPE_SCREEN)
+        if measured_motion:
+            fields(proof, local_motion_screen=MOTION_SCREEN)
         for view in ('front','side','three'):
             expected = media['mp4_sha256'] if view == 'three' else media['camera_previews'][view]['sha256']
             screen = proof['cameras'][view]
@@ -191,7 +241,7 @@ def verify(files):
             if measured_shape:
                 fields(screen['silhouette'], frames=seconds * 30, maximum_missing_patches=0,
                        maximum_extra_patches=0, first_failure=None)
-            if schema == RECORDING_SCHEMA:
+            if schema in ('fms-recorded-body/3', LOCAL_MOTION_SCHEMA, RECORDING_SCHEMA):
                 phase = screen['phase_alignment']
                 fields(phase, status='PASS', foreground_red_at_least=PHASE_FOREGROUND_RED)
                 previous, authored, following = (phase['different_pixels'][offset]
@@ -202,6 +252,14 @@ def verify(files):
                         'Recording sequence does not fit its authored camera timestamps.')
             elif 'phase_alignment' in screen:
                 raise ValueError('Recording phase evidence differs from its declared version.')
+            if measured_motion:
+                check_local_motion(screen['local_motion'], seconds * 30)
+            elif 'local_motion' in screen:
+                raise ValueError('Local camera motion differs from its declared evidence version.')
+            if checked_holds:
+                check_capture_holds(screen['capture_holds'], seconds * 30)
+            elif 'capture_holds' in screen:
+                raise ValueError('Repeated camera evidence differs from its declared version.')
 
     fields(provenance, build_id=key, parent_glb_sha256=source['parent'], public_ready=False)
     if modern:

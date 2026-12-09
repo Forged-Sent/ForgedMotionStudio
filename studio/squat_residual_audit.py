@@ -20,7 +20,7 @@ def incident_pairs(points, triangles, welded_triangles, affected, unaffected):
     return [set(map(tuple, a.tolist())) | set(map(tuple, b.tolist())) for a, b in zip(internal, external)]
 
 
-def audit(model, folder, abdominal_control=False):
+def audit(model, folder, abdominal_control=False, *, skin_reader=check_skin):
     read_control()
     model_sha = sha(model)
     parent, parent_sha = CONTROL, CONTROL_SHA
@@ -28,7 +28,7 @@ def audit(model, folder, abdominal_control=False):
         from squat_knee_support import ABDOMEN, ABDOMEN_SHA, source
         source()
         parent, parent_sha = ABDOMEN, ABDOMEN_SHA
-    control, other, clip, times, first, weld, changed = check_skin(parent, model)
+    control, other, clip, times, first, weld, changed = skin_reader(parent, model)
     tri, welded_tri = control['tri'], weld[control['tri']]
     affected = np.flatnonzero(changed[tri].any(axis=1))
     if not len(affected):

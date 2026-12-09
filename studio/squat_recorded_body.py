@@ -4,7 +4,9 @@ import subprocess
 import numpy as np
 
 from squat_contact import Clip, body, load, posed_vertices, sha
-from squat_portable import PHASE_FOREGROUND_RED, RECORDING_SCHEMA, SHAPE_SCREEN
+from squat_capture_holds import verify_repeated_captures
+from squat_portable import LOCAL_MOTION_SCHEMA, MOTION_SCREEN, PHASE_FOREGROUND_RED, RECORDING_SCHEMA, SHAPE_SCREEN
+from squat_recorded_motion import LocalMotion
 from squat_recorded_shape import SIZE, disagreements, silhouette
 from squat_timing import MODEL
 
@@ -60,7 +62,7 @@ def projected(points, view):
 
 
 def check_camera(video, pixels, masks=None):
-    # Keep memory bounded to one frame. The decoded video is independent of
+    # Keep a bounded window of red samples. The decoded video is independent of
     # the Chromium screenshots already used by the encoder's PSNR check.
     frame_bytes = SIZE * SIZE * 3
     args = ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(video), '-map', '0:v:0',
@@ -69,6 +71,7 @@ def check_camera(video, pixels, masks=None):
     failed_frames = []
     shape = dict(frames=0, maximum_missing_patches=0, maximum_extra_patches=0, first_failure=None)
     phase_costs = dict(previous=0, authored=0, following=0)
+    motion = LocalMotion(masks) if masks is not None else None
     with subprocess.Popen(args, stdout=subprocess.PIPE) as decoder:
         for i, samples in enumerate(pixels):
             data = decoder.stdout.read(frame_bytes)
@@ -83,6 +86,7 @@ def check_camera(video, pixels, masks=None):
             minimum = min(scores)
             mismatch = False
             if masks is not None:
+                motion.sample(i, frame)
                 expected = np.unpackbits(masks[i]).reshape(SIZE, SIZE).view(bool)
                 missing, extra = disagreements(frame, expected)
                 # Grid and lighting errors are common to all three comparisons.
@@ -113,13 +117,14 @@ def check_camera(video, pixels, masks=None):
     report = dict(video_sha256=sha(video), frames=len(pixels), failed_frames=failed_frames, weakest=weakest)
     if masks is not None:
         report['silhouette'] = shape
+        report['local_motion'] = motion.finish()
         aligned = phase_costs['authored'] < min(phase_costs['previous'], phase_costs['following'])
         report['phase_alignment'] = dict(status='PASS' if aligned else 'FAIL',
             foreground_red_at_least=PHASE_FOREGROUND_RED, different_pixels=phase_costs)
     return report
 
 
-def recorded_body(folder):
+def recorded_body(folder, render_held=None):
     model = folder/MODEL
     model_sha = sha(model)
     gltf, blob = load(model)
@@ -139,7 +144,11 @@ def recorded_body(folder):
     for view in EYES:
         filename = 'squat-technical.mp4' if view == 'three' else view + '.mp4'
         cameras[view] = check_camera(folder/filename, projected(np.asarray(points), view), masks[view])
+        if render_held is not None:
+            cameras[view]['capture_holds'] = verify_repeated_captures(folder, view, len(points), render_held)
     if sha(model) != model_sha:
         raise ValueError('Timed model changed during the recorded silhouette check.')
-    return dict(schema=RECORDING_SCHEMA, glb_sha256=model_sha, fps=FPS, landmarks=list(SEGMENTS),
-                minimum_contrast=MIN_CONTRAST, silhouette_screen=SHAPE_SCREEN, cameras=cameras)
+    return dict(schema=RECORDING_SCHEMA if render_held is not None else LOCAL_MOTION_SCHEMA,
+                glb_sha256=model_sha, fps=FPS, landmarks=list(SEGMENTS),
+                minimum_contrast=MIN_CONTRAST, silhouette_screen=SHAPE_SCREEN,
+                local_motion_screen=MOTION_SCREEN, cameras=cameras)
