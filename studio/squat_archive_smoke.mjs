@@ -32,7 +32,7 @@ try {
   let downloads = 0;
   page.on('download', () => downloads++);
   const status = page.locator('#archive-status');
-  const save = page.getByRole('button', {name: 'Download review ZIP'});
+  const save = page.getByRole('button', {name: 'Download contact study ZIP', exact: true});
   const origin = 'http://127.0.0.1:' + port;
   await page.goto(origin + '/');
   await page.waitForURL('**/studio/review/');

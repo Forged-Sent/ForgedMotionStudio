@@ -162,7 +162,7 @@ def geometry(field, source, decoded, mobile, distal, witnesses):
                 geometry_pass=held_gate(raw, metrics, local, grip, seam, folds.max()))
 
 
-def run(run_name, strain_only=False):
+def run(run_name, strain_only=False, axillary=False):
     source, _, witnesses = load_checkpoint()
     folder = output_path(run_name)
     folder.mkdir()
@@ -172,10 +172,14 @@ def run(run_name, strain_only=False):
     field = SurfaceField()
     index, _, distal = support(field, source, witnesses)
     mobile = index >= 0
-    lattice = pose_lattice(source, field, mobile)
-    bending = None
-    if not strain_only:
-        lattice, bending = limit_bending(source, field, mobile, lattice)
+    if axillary:
+        from hand_axillary_support import refit_axilla
+        lattice, bending = refit_axilla(source, field, mobile)
+    else:
+        lattice = pose_lattice(source, field, mobile)
+        bending = None
+        if not strain_only:
+            lattice, bending = limit_bending(source, field, mobile, lattice)
     anchors, rotations, centers, slots, weights, spacing = lattice
     mapping = folder/'support-map.npz'
     np.savez_compressed(mapping, vertices=np.flatnonzero(mobile), bind_m=anchors, held_m=centers,
@@ -189,6 +193,10 @@ def run(run_name, strain_only=False):
     held, held_world, expected, error = export(source, folder/'held.glb', mobile, lattice, False)
     np.save(folder/'held-world-m.npy', held['posed'], allow_pickle=False)
     results = geometry(field, source, held, mobile, distal, witnesses)
+    if axillary:
+        from hand_axillary_support import decoded_parent_turn
+        results['parent_turn'] = decoded_parent_turn(field, mobile, held)
+        results['geometry_pass'] = results['geometry_pass'] and results['parent_turn']['failures'] == 0
     manifest = read(CHECKPOINT/'manifest.json')
     template, = manifest['cases']
     manifest['cases'] = []
@@ -229,6 +237,8 @@ def run(run_name, strain_only=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run', required=True, help='Fresh isolated output directory name')
-    parser.add_argument('--strain-only', action='store_true', help='Reproduce the initial lattice without bending constraints')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--strain-only', action='store_true', help='Reproduce the initial lattice without bending constraints')
+    mode.add_argument('--axillary', action='store_true', help='Refit local skin weights on the pinned 290-joint lattice')
     args = parser.parse_args()
-    raise SystemExit(0 if run(args.run, args.strain_only) else 2)
+    raise SystemExit(0 if run(args.run, args.strain_only, args.axillary) else 2)

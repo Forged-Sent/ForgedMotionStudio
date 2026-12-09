@@ -47,8 +47,32 @@ try {
   for (const arm of ['counterbalance','low-arm']) for (const seconds of [3,4]) {
     await page.goto(url);
     await page.getByRole('link', {name:'Build a timed air squat', exact:true}).click();
-    await page.locator('#build-arm-path').selectOption(arm);
-    await page.locator('#build-duration').selectOption(String(seconds));
+    if (arm === 'counterbalance' && seconds === 4) {
+      // The preceding build prepared the original contact study, even on a cold checkout.
+      const contactSave = page.getByRole('button', {name:'Download contact study ZIP', exact:true});
+      const [contact] = await Promise.all([page.waitForEvent('download'), contactSave.click()]);
+      const contactPath = resolve(out, contact.suggestedFilename());
+      await contact.saveAs(contactPath);
+      await page.goto(url + 'studio/?fixture=review-file');
+      await page.locator('#review-file').setInputFiles(contactPath);
+      await page.getByRole('button', {name:'Open package'}).click();
+      await page.waitForFunction(() => document.querySelector('#review-feedback').textContent.includes('original Low Arm contact study'));
+      report.contact_study = {archive:contact.suggestedFilename(), recovery:await page.locator('#review-feedback').textContent()};
+      await page.getByRole('link', {name:'build a timed air squat', exact:true}).click();
+
+      // A saved Counterbalance job from an earlier server has no in-memory status.
+      const expired = new URL(page.url());
+      expired.searchParams.set('pending', 'c144fd8167214b13ec6319e0d15f6daf37b777a20a6de88a01efd94448be0675');
+      await page.goto(expired.href);
+      await page.waitForFunction(() => document.querySelector('#build-status').dataset.state === 'failed');
+      report.expired_job = await page.locator('#build-status').textContent();
+      assert.match(report.expired_job, /expired.*4-second Counterbalance/);
+      assert.equal(await page.locator('#build-arm-path').inputValue(), arm);
+      assert.equal(await page.locator('#build-duration').inputValue(), String(seconds));
+    } else {
+      await page.locator('#build-arm-path').selectOption(arm);
+      await page.locator('#build-duration').selectOption(String(seconds));
+    }
     const [submitted] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api/squat-builds')),
       page.locator('#build-start').click(),

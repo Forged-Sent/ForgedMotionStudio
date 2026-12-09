@@ -62,6 +62,10 @@ try {
   if (motion) {
     await page.locator('#case').selectOption(motion.id);
     await ready(motion.id);
+    if (motion.animation.reviewView && (await state()).view !== motion.animation.reviewView) throw Error('Wrong initial motion view');
+    if (motion.animation.geometryPassed === false && !(await page.locator('#watermark').innerText()).includes('REJECTED ARM GEOMETRY')) {
+      throw Error('Rejected arc lacks its diagnostic label');
+    }
     await page.locator('#play').click();
     await page.waitForFunction(() => window.handCapabilities.state().time > .12);
     await page.locator('#play').click();
@@ -218,7 +222,9 @@ try {
     console.log(item.id, passed ? 'PASS' : 'FAIL', Math.max(...samples.map(s => s.surface_m)));
     if (!passed) throw Error(`Chromium correspondence failed for ${item.id}`);
 
+    const reviewView = item.animation?.reviewView ?? 'fingers';
     const shots = item.id === 'control' ? [[0, ['palm', 'dorsal', 'side', 'three', 'fingers', 'wrist', 'context']]]
+      : item.animation && reviewView === 'context' ? [0, .5, 1, 1.5, 2].map(t => [t, ['context', 'front']])
       : item.animation ? [[0, ['three', 'fingers']], [.5, ['fingers']], [1, ['palm', 'three', 'fingers', 'wrist']],
         [1.5, ['fingers']], [2, ['three', 'fingers']]]
       : [[0, ['three', 'fingers', item.id.startsWith('radial') ? 'palm' : 'side']]];
@@ -229,8 +235,9 @@ try {
       const shotEnd = report.screenshots.find(s => s.id === item.id && s.time === 2 && s.view === view && s.pixels === pixels);
       if (shot0.sha256 !== shotEnd?.sha256) throw Error('Loop endpoint screenshots differ');
     }
+    if (item.animation.geometryPassed === false) continue;
     await mkdir(`${capture}/frames`);
-    await page.evaluate(() => window.handCapabilities.view('fingers'));
+    await page.evaluate(view => window.handCapabilities.view(view), reviewView);
     const { duration, fps } = item.animation;
     const frameHashes = [];
     for (let i = 0; i < duration * fps; i++) {

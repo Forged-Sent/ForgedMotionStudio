@@ -77,6 +77,8 @@ export async function enableArchive(base, displayedBytes, build = null) {
   const status = document.querySelector('#archive-status');
   const retry = document.querySelector('#archive-retry');
   const preview = document.querySelector('video');
+  const packageName = build ? 'review ZIP' : 'contact study ZIP';
+  button.textContent = 'Download ' + packageName;
   const modelHash = await sha256(displayedBytes);
   let hashes;
   if (build) {
@@ -166,7 +168,7 @@ export async function enableArchive(base, displayedBytes, build = null) {
       link.download = file;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = `Verified ${view} review ZIP. Download started. ZIP SHA-256 ${sha256}`;
+      status.textContent = `Verified ${view} ${packageName}. Download started. ZIP SHA-256 ${sha256}`;
     } catch (error) {
       if (id === request) status.textContent = 'Download unavailable. ' + error.message;
     } finally {

@@ -44,7 +44,10 @@ report](../HEATSY_ATTACHMENT_REVIEW.md) for tradeoffs and native rest-matrix pro
 
 Two isolated rig experiments operate on pinned GLBs. The [MPFB arm lattice](../../studio/hand_arm_lattice_build.py)
 binds a shoulder and elbow collar to auxiliary skin joints and verifies a separate neutral GLB before the held endpoint.
-Its fold guard still blocks articulation. The [Heatsy thigh derivative](../../studio/heatsy_thigh_basis.py)
+The [axillary refit](../../studio/hand_axillary_support.py) redistributes four existing influences on local welded skin rows. The
+[held readback](../../studio/hand_axillary_check.py) verifies both fold controls, shader corners, shared-corner piercings and consumer identities.
+The [small swivel study](../../studio/hand_arm_swivel.py) starts from the qualified held GLB and measures interpolated poses at a fixed wrist target.
+The [Heatsy thigh derivative](../../studio/heatsy_thigh_basis.py)
 re-expresses two joint frames and compensates their inverse binds and child animation. Its
 [verifier](../../studio/heatsy_thigh_verify.py) reads both the parent and derivative in Blender and the derivative in the existing Chromium viewer.
 Deformation and release decisions stay independent of consumer parity. [Cycle 3 evidence](../knowledge/handoffs/ASTRA-ARM-LATTICE.md)

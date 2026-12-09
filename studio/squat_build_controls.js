@@ -57,7 +57,9 @@ async function requestJob(path, options) {
     throw Error('Local build service unavailable. ' + startServer);
   }
   const job = await response.json();
-  if (!response.ok) throw Error(job.error || `Build request failed (HTTP ${response.status}).`);
+  if (!response.ok) {
+    throw Object.assign(Error(job.error || `Build request failed (HTTP ${response.status}).`), {status: response.status});
+  }
   return job;
 }
 
@@ -91,6 +93,7 @@ export function enableBuildControls(activeBuild, suspendArchive) {
   async function follow(existingId) {
     let seconds = Number(selector.value);
     let variant = armPath.value;
+    let id = existingId;
     suspendReview();
     selector.disabled = armPath.disabled = start.disabled = true;
     status.dataset.state = 'requesting';
@@ -102,14 +105,18 @@ export function enableBuildControls(activeBuild, suspendArchive) {
           body: JSON.stringify({variation: 'air-squat', duration_s: seconds, arm_path: variant})});
       } else {
         if (!buildId.test(existingId)) throw Error('Invalid pending build ID. Choose a duration and build again.');
+        // The recipe survives a local service restart even when the job no longer exists.
+        const saved = timedRecipes.get(existingId);
+        if (saved) {
+          seconds = saved.duration_s;
+          variant = saved.arm_path;
+          selector.value = String(seconds);
+          armPath.value = variant;
+        }
         job = await requestJob(api + '/' + existingId);
-        seconds = job.duration_s;
-        variant = job.arm_path;
-        if (!durations.includes(seconds) || !paths.has(variant)) throw Error('Unrecognized pending build recipe.');
-        selector.value = String(seconds);
-        armPath.value = variant;
+        if (!saved) throw Error('Unrecognized pending build recipe.');
       }
-      const id = existingId ?? job.id;
+      id = existingId ?? job.id;
       if (typeof id !== 'string' || !buildId.test(id)) throw Error('Invalid local build ID.');
       const address = new URL(assetAddress);
       address.searchParams.set('pending', id);
@@ -135,7 +142,9 @@ export function enableBuildControls(activeBuild, suspendArchive) {
     } catch (error) {
       history.replaceState(null, '', assetAddress);
       status.dataset.state = 'failed';
-      status.textContent = 'Build unavailable. ' + error.message;
+      status.textContent = error.status === 404 && timedRecipes.has(id)
+        ? `The local build request expired. Choose Build and preview to retry the ${seconds}-second ${armPath.selectedOptions[0].text} rep.`
+        : 'Build unavailable. ' + error.message;
       selector.disabled = armPath.disabled = start.disabled = false;
     }
   }

@@ -1,6 +1,7 @@
 """Concurrent clicks join an active build and a later click can retry it."""
 from pathlib import Path
 import io
+import json
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -15,6 +16,27 @@ from squat_timing import ARM_PATHS, MODEL, build_id, recipe_for, write_timed
 
 
 class BuildRequests(unittest.TestCase):
+    def test_contact_study_and_incomplete_timed_review_have_different_recovery(self):
+        outputs = Path(__file__).resolve().parents[1]/'outputs'
+        contact = outputs/'bodyweight-contact'
+        timed = outputs/'squat-builds'/build_id(recipe_for(3))
+        def front_zip(folder):
+            index = folder/'review-archives.json'
+            if not index.is_file():
+                self.skipTest('Prepared contact and Low Arm timed ZIPs are required')
+            return folder/json.loads(index.read_bytes())['archives']['front']['file']
+
+        with self.assertRaisesRegex(ValueError, 'original Low Arm contact study'):
+            verify_archive(front_zip(contact).read_bytes())
+        # A damaged timed delivery can have the same member names as the parent.
+        stream = io.BytesIO()
+        with ZipFile(front_zip(timed)) as source, ZipFile(stream, 'w') as damaged:
+            for name in source.namelist():
+                if name not in ('build.json', 'timeline.json'):
+                    damaged.writestr(name, source.read(name))
+        with self.assertRaisesRegex(ValueError, 'Missing ZIP members: build.json, timeline.json'):
+            verify_archive(stream.getvalue())
+
     def test_zip_fingerprint_accepts_powershell_case_before_diagnosing_missing_camera(self):
         # Member checks run after the externally supplied ZIP fingerprint.
         stream = io.BytesIO()

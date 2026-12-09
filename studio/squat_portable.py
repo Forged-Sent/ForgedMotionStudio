@@ -206,14 +206,19 @@ def verify_archive(data, expected_sha256=None):
             names = {item.filename for item in items}
             expected = [MEMBERS | {s['motion'], camera + '.mp4'} for s in ARM_PATHS.values() for camera in ('front','side')]
             require(len(items) == len(names), 'Duplicate ZIP members. Download the camera ZIP again.')
+            require(all(item.compress_type == ZIP_STORED and item.compress_size == item.file_size
+                        and item.file_size > 0 and not item.flag_bits & 1 for item in items)
+                    and sum(item.file_size for item in items) <= MAX_BYTES, 'Invalid stored ZIP payload')
             missing = sorted(MEMBERS - names)
+            if missing == ['build.json', 'timeline.json'] and names | set(missing) in expected:
+                if digest(archive.read(MODEL)) == ARM_PATHS[LOW_ARM]['parent']:
+                    raise ValueError('This ZIP contains the original Low Arm contact study. '
+                                     'Choose Build a timed air squat, build a 3- or 4-second rep, '
+                                     'then download its review ZIP.')
             require(not missing, 'Missing ZIP members: ' + ', '.join(missing) + '. Download the camera ZIP again.')
             require(names.intersection({'front.mp4', 'side.mp4'}),
                     'Missing camera recording. Download the camera ZIP again.')
             require(names in expected, 'Unexpected ZIP member set. Download the camera ZIP again.')
-            require(all(item.compress_type == ZIP_STORED and item.compress_size == item.file_size
-                        and item.file_size > 0 and not item.flag_bits & 1 for item in items)
-                    and sum(item.file_size for item in items) <= MAX_BYTES, 'Invalid stored ZIP payload')
             files = {item.filename:archive.read(item) for item in items}
         return verify(files), files, archive_sha
     except (BadZipFile, KeyError, TypeError, IndexError, struct.error, RecursionError, NotImplementedError) as error:
