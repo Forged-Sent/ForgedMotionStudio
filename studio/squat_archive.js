@@ -1,5 +1,18 @@
 import {sha256} from './review/packet.js';
 
+// The four qualified exports in squat_timing.ARM_PATHS. A receiver without
+// Three.js can identify the exact stored clip independently of the loose reports.
+const timedModels = {
+  'low-arm': {
+    3: '38d4a2a728173515d359d2a0f1232cfbc98fed95b2bf11abb6aceca49623ef2f',
+    4: 'd0ca2db42a084b0fd20c9a018f5def2c662f03784e48a986a6b0b7df9d83e496',
+  },
+  counterbalance: {
+    3: '7e09c37e862778d74c42be2a4f9f53c64b766ac7976e7c4ec2e1da1cc3bbd6db',
+    4: '1b1e1b5cf489b2e9279b8405c09b5b02ec9e77c7cb2ab5ae5f17f39bc9fb49bf',
+  },
+};
+
 async function read(base, file, hashes, headers) {
   const response = await fetch(base + file, {cache: 'no-store', headers});
   if (!response.ok) {
@@ -84,6 +97,9 @@ export async function enableArchive(base, displayedBytes, build = null, poses = 
   let hashes;
   if (build) {
     if (modelHash !== build.glb_sha256) throw Error('The displayed GLB failed the build SHA-256 check.');
+    if (modelHash !== timedModels[build.arm_path]?.[build.duration_s]) {
+      throw Error('The stored GLB differs from the qualified export for this arm path and duration.');
+    }
     hashes = (await record(base, 'receipt.json'))?.files_sha256;
     if (hashes?.['squat-technical.glb'] !== modelHash) throw Error('The timed build receipt identifies a different GLB.');
     const evidence = ['validation.json', 'provenance.json', 'timeline.json'];

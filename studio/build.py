@@ -23,14 +23,18 @@ def run(args, log=None, check=True, **kwargs):
     return subprocess.run(args, cwd=ROOT, check=check, **kwargs)
 
 
+def encode_recording(frames, dest, fps, count):
+    run(['ffmpeg', '-y', '-v', 'error', '-framerate', str(fps), '-i',
+         str(frames / '%04d.png'), '-frames:v', str(count), '-c:v', 'libx264',
+         '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(dest)])
+
+
 def finish_media(out=ROOT / 'outputs/bodyweight', frames_root=ROOT / 'work'):
     preview = json.loads((out / 'preview.json').read_text())
     n, fps = preview['frame_count'], preview['fps']
     for view in ('front', 'side', 'three'):
         dest = out / ('squat-technical.mp4' if view == 'three' else f'{view}.mp4')
-        run(['ffmpeg', '-y', '-v', 'error', '-framerate', str(fps), '-i',
-             str(frames_root / f'frames-{view}/%04d.png'), '-frames:v', str(n), '-c:v', 'libx264',
-             '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(dest)])
+        encode_recording(frames_root / f'frames-{view}', dest, fps, n)
         # Decode actual MP4 for review (not merely the pre-encode source frames).
         run(['ffmpeg', '-y', '-v', 'error', '-i', str(dest), '-vf',
              rf'select=not(mod(n\,{max(1, n//6)})),scale=256:256,tile=6x1',

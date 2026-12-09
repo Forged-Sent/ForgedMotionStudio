@@ -29,7 +29,7 @@ FMS-03 retains the [abdominal correction](handoffs/ASTRA-SQUAT-RESIDUALS.md) on 
 | --- | --- | --- | --- | --- |
 | FMS-05 | Goblet and dual-dumbbell variations | **Later** | Three distinct technique/equipment variants export and pass separate movement/grip review | Reuse one approved lower-body base; define grip/contact presets |
 | FMS-06 | Portable versioned release bundle | **Later** | GLB, MP4/WebP, poster and manifest agree on timing, rights, IDs, hashes and approvals | Define small consumer contract without Flutter coupling |
-| FMS-07 | Minimal nontechnical authoring UI | **Four timed recipes with measured poses and exact-frame ZIP reopening** | Person can generate an air squat, compare its shape across cameras and reopen the inspected frame | Have movement and anatomy reviewers inspect [the arm reach during descent and the hip crease at bottom](handoffs/ASTRA-TIMED-SHAPE-REVIEW.md). Record their observations with the ZIP digest, camera and frame. |
+| FMS-07 | Minimal nontechnical authoring UI | **Four timed recipes with verified camera recovery and exact-frame ZIP reopening** | Person can generate an air squat, compare its shape across cameras and reopen the inspected frame | Use the [recovered camera or saved recording](handoffs/ASTRA-TIMED-CAMERA-RECOVERY.md) for review of [arm reach and the hip crease](handoffs/ASTRA-TIMED-SHAPE-REVIEW.md). Record the ZIP digest, camera and frame with each observation. |
 
 ## Completed engineering proofs (not product approvals)
 

@@ -70,12 +70,21 @@ in the picker. The viewer restores the camera, time and pose after checking
 the ZIP fingerprint. Browsers that report presented video frames support
 frame links. Earlier timed ZIPs retain their timing evidence.
 
-A browser without WebGL 2 can use the same build, recorded playback, evidence
-and ZIP controls. The generator still needs a working Chromium renderer on the
-build machine. If a timed file differs from its receipt, **Build and preview**
-checks the recipe again. For a restored recording, **Retry recording** checks
-it on the current page. The loopback server checks the contents of each timed
-ZIP against its URL and an open review's recording and evidence before download.
+A browser without WebGL 2 can use the build, recorded playback, evidence and
+ZIP controls. Saved timed links can also play their verified recordings when
+the local Three.js files are missing. Generating recordings requires a working
+Chromium renderer on the build machine.
+
+If a model, camera recording or ZIP is missing or damaged, select its arm path
+and duration and choose **Build and preview**. For the current source revision,
+Studio can restore the model from an intact camera ZIP. If one camera has lost
+both copies, Studio can render that camera and restore the original ZIP when the
+recording and archive hashes match. If an encoder produces different bytes, the
+error identifies the recording to restore. To create a new review revision,
+run the timed build with the same arm path and duration and add `--rebuild`.
+**Retry recording** reloads a restored recording on an already open review.
+The loopback server checks each timed ZIP against its URL and the open review's
+recording and evidence before download.
 
 The command-line reader is `python studio/serve.py --review-zip "path/to/download.zip"`.
 Add `--sha256 FULL_DIGEST` to match a supplied fingerprint. The engineering

@@ -92,6 +92,10 @@ try {
     report.builds.push({id, arm, seconds, model, cached:job.cached});
     console.log(arm, seconds, model);
     for (const camera of ['front','side']) {
+      // Exercise a saved timed link and its ZIP without the Three.js runtime.
+      const withoutThree = camera === 'side';
+      const runtime = '**/node_modules/three/**';
+      if (withoutThree) await page.route(runtime, route => route.abort());
       await page.goto(url + 'studio/?fixture=bodyweight-timed&build=' + id);
       await page.locator('#archive-camera').selectOption(camera);
       await page.waitForFunction(() => !document.querySelector('#archive-save').disabled);
@@ -104,11 +108,6 @@ try {
       const path = resolve(out, entry.file);
       await download.saveAs(path);
       assert.equal(hash(await readFile(path)), entry.sha256);
-      // A receiving machine can have only the Python reader and Studio sources.
-      // Remove the browser's Three.js runtime for one actual file-picker review.
-      const withoutThree = arm === 'counterbalance' && seconds === 4 && camera === 'side';
-      const runtime = '**/node_modules/three/**';
-      if (withoutThree) await page.route(runtime, route => route.abort());
       await page.goto(url + 'studio/?fixture=review-file');
       await page.locator('#review-file').setInputFiles(path);
       await page.getByText('Match a sender’s SHA-256').click();
@@ -123,7 +122,9 @@ try {
       report.packages.push({id, camera, file:entry.file, zip_sha256:entry.sha256, preview, reopened, withoutThree});
       if (withoutThree) {
         assert.match(await page.locator('#renderer-status').textContent(), /Three.js runtime/);
-        await page.screenshot({path:out + '/opened-side-320.png', fullPage:true});
+        if (arm === 'counterbalance' && seconds === 4) {
+          await page.screenshot({path:out + '/opened-side-320.png', fullPage:true});
+        }
         await page.unroute(runtime);
       }
     }

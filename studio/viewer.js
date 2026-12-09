@@ -29,7 +29,7 @@ try {
   document.body.classList.add('recording-only');
   wrap.closest('section').hidden = true;
   const status = document.querySelector('#renderer-status');
-  if (!loader) status.textContent = portable
+  if (!loader) status.textContent = portable || fixture === 'bodyweight-timed' && !capture
     ? 'Recording view. Install the Studio’s local Three.js runtime and reload for interactive 3D.'
     : 'The Studio’s local Three.js runtime is unavailable. Install the project dependencies and reload for 3D.';
   status.hidden = false;
@@ -183,7 +183,7 @@ try {
    video.src = base + 'squat-technical.mp4';
  }
  const model = fileUrl('squat-technical.glb');
- if (!loader && !portable) throw Error('The local 3D runtime is required to load this fixture.');
+ if (!loader && !portable && !(timed && !capture)) throw Error('The local 3D runtime is required to load this fixture.');
  let displayedBytes, gltf;
  if ((contact || counterbalance || timed || portable) && !capture) {
    const response = await fetch(model, {cache: 'no-store'});
@@ -203,9 +203,11 @@ try {
  let build;
  if (timed && !capture) {
    build = await authoring.readBuild(id, recipe.duration_s, recipe.arm_path);
-   if (gltf.animations.length !== 1 || duration !== build.duration_s) {
+   if (gltf && (gltf.animations.length !== 1 || duration !== build.duration_s)) {
      throw Error('The decoded GLB duration does not match the timed build.');
    }
+   // enableArchive checks the exact exported bytes for this duration and arm path.
+   duration = build.duration_s;
  }
  let archivedStatus;
  const poseReview = (portable || build) && await import('./squat_pose_review.js');

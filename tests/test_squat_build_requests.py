@@ -17,6 +17,67 @@ from squat_timing import ARM_PATHS, MODEL, build_id, recipe_for, write_timed
 
 
 class BuildRequests(unittest.TestCase):
+    def test_interrupted_model_recovery_reuses_the_verified_zip_on_retry(self):
+        import squat_timed_build as builder
+        recipe = recipe_for(4, 'counterbalance')
+        source = builder.OUTPUT/build_id(recipe)
+        if not (source/'receipt.json').is_file():
+            self.skipTest('Prepared four-second Counterbalance delivery required')
+        with TemporaryDirectory() as directory:
+            scratch = Path(directory)
+            out = scratch/'delivery'
+            shutil.copytree(source, out)
+            revision = builder.read(out/'receipt.json')['inputs_sha256']
+            archive = builder.read(out/'review-archives.json')['archives']['front']['file']
+            (out/archive).unlink()
+            (out/MODEL).write_bytes(b'incomplete model')
+            replace = Path.replace
+            def interrupt(path, target):
+                if target == out/MODEL:
+                    raise PermissionError('file is open')
+                return replace(path, target)
+            with patch.object(builder, 'WORK', scratch), patch.object(builder, 'render_missing_camera') as render:
+                with patch.object(Path, 'replace', interrupt), self.assertRaisesRegex(RuntimeError, MODEL):
+                    builder.restore_cameras(out, recipe, revision)
+                self.assertEqual(builder.sha(out/archive), builder.sha(source/archive))
+                self.assertEqual((out/MODEL).read_bytes(), b'incomplete model')
+                self.assertFalse(builder.current(out, recipe, revision))
+                self.assertEqual(builder.restore_cameras(out, recipe, revision), [MODEL])
+                render.assert_not_called()
+            self.assertTrue(builder.current(out, recipe, revision))
+
+    def test_single_camera_render_requires_the_original_proof_and_exact_bytes(self):
+        import squat_timed_build as builder
+        recipe = recipe_for(4, 'counterbalance')
+        source = builder.OUTPUT/build_id(recipe)
+        if not (source/'receipt.json').is_file():
+            self.skipTest('Prepared four-second Counterbalance delivery required')
+        with TemporaryDirectory() as directory:
+            scratch = Path(directory)
+            out = scratch/'delivery'
+            shutil.copytree(source, out)
+            revision = builder.read(out/'receipt.json')['inputs_sha256']
+            camera = builder.read(out/'review-archives.json')['archives']['side']
+            for name in ('side.mp4', camera['file']):
+                (out/name).unlink()
+            kept = {p:p.stat().st_mtime_ns for p in out.rglob('*') if p.is_file()}
+
+            def render(staged, view, seconds, expected_hash, stage):
+                self.assertEqual((view, seconds, expected_hash), ('side', 4, camera['preview_sha256']))
+                self.assertEqual(builder.sha(staged/MODEL), ARM_PATHS['counterbalance']['timed'][4])
+                shutil.copyfile(source/'side.mp4', staged/'side.mp4')
+
+            with patch.object(builder, 'WORK', scratch), patch.object(builder, 'render_missing_camera', side_effect=render) as worker:
+                (out/'validation.json').write_bytes(b'{}')
+                self.assertEqual(builder.restore_cameras(out, recipe, revision), [])
+                worker.assert_not_called()
+                shutil.copy2(source/'validation.json', out/'validation.json')
+                self.assertCountEqual(builder.restore_cameras(out, recipe, revision), ['side.mp4', camera['file']])
+                worker.assert_called_once()
+            self.assertTrue(builder.current(out, recipe, revision))
+            self.assertEqual(builder.sha(out/camera['file']), camera['sha256'])
+            self.assertTrue(all(p.stat().st_mtime_ns == stamp for p, stamp in kept.items()))
+
     def test_timed_camera_recovery_preserves_the_exact_delivery(self):
         import squat_timed_build as builder
         recipe = recipe_for(4, 'counterbalance')

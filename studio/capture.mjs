@@ -3,15 +3,16 @@ import {chromium} from 'playwright';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
-const [mode, build, ...extra] = process.argv.slice(2);
+const [mode, build, camera, ...extra] = process.argv.slice(2);
 const timed = mode === '--timed';
 const counterbalance = mode === '--counterbalance';
 const stagedContact = mode === '--staged-contact';
 const stagedOriginal = mode === '--staged-original';
-if (extra.length || (timed || stagedContact || stagedOriginal || counterbalance
+if (extra.length || (camera !== undefined && (!timed || !['front','side'].includes(camera))) ||
+  (timed || stagedContact || stagedOriginal || counterbalance
   ? build?.length !== 32 || /[^0-9a-f]/.test(build)
   : build !== undefined || ![undefined, '--contact', '--baseline-stills'].includes(mode))) {
-  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 hex> | --staged-contact <32 hex> | --staged-original <32 hex> | --counterbalance <32 hex>]');
+  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 hex> [front|side] | --staged-contact <32 hex> | --staged-original <32 hex> | --counterbalance <32 hex>]');
 }
 const candidate = stagedContact || mode === '--contact' || counterbalance;
 const fixture = timed ? 'bodyweight-timed' : counterbalance ? 'bodyweight-counterbalance' : candidate ? 'bodyweight-contact' : 'bodyweight';
@@ -80,14 +81,19 @@ async function captureClip(page, origin, errors) {
   const {duration, sha256: hash} = await openFixture(page, origin, fixture, timed ? build : undefined);
   const fps=30,count=Math.round(duration*fps),samples={},floor=[];
   const bottomTime = timed ? duration / 2 : candidate ? phases.bottom / fps : 1.5;
-  for(const view of ['front','side','three']) {
+  for(const view of camera ? [camera] : ['front','side','three']) {
     const dir=`${framesRoot}/frames-${view}`;await mkdir(dir,{recursive:true});
     await page.evaluate(v=>window.fms.view(v),view);
     for(let i=0;i<count;i++) {
       await page.evaluate(t=>window.fms.seek(t),i/fps);
       await page.screenshot({path:`${dir}/${String(i).padStart(4,'0')}.png`});
-      if(view==='front')floor.push(await page.evaluate(()=>window.fms.floor()));
-      if(view==='front'&&i%15===0)samples[i]=await page.evaluate(()=>window.fms.positions());
+      if(!camera && view==='front')floor.push(await page.evaluate(()=>window.fms.floor()));
+      if(!camera && view==='front'&&i%15===0)samples[i]=await page.evaluate(()=>window.fms.positions());
+    }
+    if (camera) {
+      if (errors.length) throw Error(errors.join('\n'));
+      console.log(`Captured ${count} ${view} frames at ${fps} fps from ${hash}`);
+      return;
     }
     await page.evaluate(t=>window.fms.seek(t),bottomTime);
     await page.screenshot({path:`${out}/${view}-bottom.png`});

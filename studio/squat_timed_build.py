@@ -14,7 +14,7 @@ import time
 from uuid import uuid4
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
-from build import build_original
+from build import build_original, encode_recording
 from squat_contact import CONTROL, CONTROL_SHA, OUT as PARENT, ROOT, sha
 from squat_contact_build import BLENDER, dump, run, finish_media, verify_camera_videos
 from squat_contact_measure import compare
@@ -320,25 +320,59 @@ def deliverables(out, files):
     return hashes
 
 
+def qualified_files(out, recipe, revision):
+    files, identity = review_payload(out, timed=True)
+    motion = ARM_PATHS[recipe_arm_path(recipe)]['motion']
+    expected = {**revision, 'recipe.json': digest(files['recipe.json']), motion: digest(files[motion])}
+    if (json.loads(files['recipe.json']) != recipe or identity['build_id'] != build_id(recipe)
+            or json.loads(files['provenance.json'])['input_sha256'] != expected):
+        raise ValueError('The timed delivery belongs to a different recipe or source revision.')
+    return files
+
+
 def current(out, recipe, revision):
     try:
-        if read(out/'recipe.json') != recipe:
-            return False
         receipt = read(out/'receipt.json')
         if receipt['inputs_sha256'] != revision:
             return False
-        files, identity = review_payload(out, timed=True)
-        motion = ARM_PATHS[recipe_arm_path(recipe)]['motion']
-        expected_inputs = {**revision, 'recipe.json': digest(files['recipe.json']), motion: digest(files[motion])}
-        return (identity['build_id'] == build_id(recipe)
-                and json.loads(files['provenance.json'])['input_sha256'] == expected_inputs
-                and receipt['files_sha256'] == deliverables(out, files))
+        return receipt['files_sha256'] == deliverables(out, qualified_files(out, recipe, revision))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         return False
 
 
-def restore_cameras(out, recipe, revision):
-    """Recover only the indexed camera files, at the exact existing revision."""
+def confirm_inputs(arm_path, revision):
+    files, live_revision = inputs()
+    if arm_path == COUNTERBALANCE:
+        _, live_revision = counterbalance_inputs(COUNTER_PARENT, files)
+    if live_revision != revision:
+        raise RuntimeError('Build inputs changed during validation. Request the build again.')
+
+
+def render_missing_camera(staged, view, seconds, expected_hash, stage):
+    # Use the same viewer, clock and encoder as the qualified build. Only a
+    # byte-for-byte match can stand in for the original camera recording.
+    capture = WORK/uuid4().hex
+    capture.mkdir()
+    try:
+        shutil.copyfile(staged/MODEL, capture/MODEL)
+        stage('render', f'Rendering the missing {view} camera from the verified {seconds}-second GLB')
+        run(['node', 'studio/capture.mjs', '--timed', capture.name, view], capture/'capture.log')
+        stage('encode', f'Checking the {view} recording against its original SHA-256')
+        target = capture/(view + '.mp4')
+        encode_recording(capture/('frames-' + view), target, 30, seconds * 30)
+        actual = sha(target)
+        if actual != expected_hash:
+            raise ValueError(f'Expected SHA-256 {expected_hash}, rendered {actual}.')
+        target.replace(staged/target.name)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise RuntimeError(f'Could not reproduce the original {view} camera. {error} '
+                           f'Restore its indexed ZIP or recording, or use --rebuild for a new review revision. '
+                           f'Capture evidence: {capture}') from error
+    shutil.rmtree(capture)
+
+
+def restore_cameras(out, recipe, revision, stage=lambda code, message: None, *, before_install=None):
+    """Recover the timed model and indexed cameras at the exact existing revision."""
     try:
         receipt = read(out/'receipt.json')
         if receipt['inputs_sha256'] != revision or read(out/'recipe.json') != recipe:
@@ -360,18 +394,46 @@ def restore_cameras(out, recipe, revision):
             for name in (view + '.mp4', archive):
                 if not (out/name).is_file() or sha(out/name) != hashes[name]:
                     damaged.append(name)
+        if not (out/MODEL).is_file() or sha(out/MODEL) != hashes[MODEL]:
+            damaged.append(MODEL)
         if not damaged:
             return []
 
+        rerender = [view for view, archive in archives.items() if view + '.mp4' in damaged and archive in damaged]
+        witness = None
+        if rerender or MODEL in damaged:
+            # An intact indexed ZIP supplies a second copy of the model and
+            # shared evidence. A camera missing both copies uses its sibling.
+            camera = next((view for view, archive in archives.items() if archive not in damaged), None)
+            if camera is None:
+                return []
+            source = archives[camera]
+            _, witness, _ = load_review(out/source, hashes[source])
+            if camera + '.mp4' not in witness:
+                return []
         with TemporaryDirectory(prefix='camera-recovery-', dir=WORK) as scratch:
             staged = Path(scratch)
             shared = set(payload_names(timed=True, arm_path=recipe_arm_path(recipe))) | set(MEDIA)
             for name in sorted((shared - {'front.mp4', 'side.mp4'}) | {'receipt.json'}):
                 (staged/name).parent.mkdir(exist_ok=True)
-                shutil.copyfile(out/name, staged/name)
+                if name == MODEL and MODEL in damaged:
+                    (staged/name).write_bytes(witness[name])
+                else:
+                    shutil.copyfile(out/name, staged/name)
+            if witness is not None:
+                files = qualified_files(staged, recipe, revision)
+                if (any(witness[name] != data for name, data in files.items())
+                        or any(sha(staged/name) != hashes[name] for name in shared - {'front.mp4', 'side.mp4'})):
+                    return []
             for view, archive in archives.items():
                 preview = view + '.mp4'
-                if preview in damaged:
+                if view in rerender:
+                    recorded = json.loads(files['media.json'])['camera_previews'][view]
+                    if (recorded['status'] != 'PASS' or recorded['sha256'] != hashes[preview]
+                            or entries[view]['preview_sha256'] != hashes[preview]):
+                        return []
+                    render_missing_camera(staged, view, recipe['duration_s'], hashes[preview], stage)
+                elif preview in damaged:
                     _, members, _ = load_review(out/archive, hashes[archive])
                     (staged/preview).write_bytes(members[preview])
                 else:
@@ -381,8 +443,16 @@ def restore_cameras(out, recipe, revision):
             package(staged, timed=True)
             if not current(staged, recipe, revision):
                 return []
+            if before_install:
+                before_install()
+            if (out/'receipt.json').read_bytes() != (staged/'receipt.json').read_bytes():
+                raise RuntimeError('The delivery receipt changed during recovery. Request the build again.')
             for name in damaged:
-                (staged/name).replace(out/name)
+                try:
+                    (staged/name).replace(out/name)
+                except OSError as error:
+                    raise RuntimeError(f'Could not restore {name}. Close any application holding it open '
+                                       'and request the build again.') from error
         return damaged
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         return []
@@ -403,9 +473,10 @@ def build(seconds, progress=print, *, arm_path=LOW_ARM, force=False, on_stage=No
         if not force and current(out, recipe, revision):
             return {**cached, 'glb_sha256': sha(out/MODEL)}
         if not force:
-            restored = restore_cameras(out, recipe, revision)
+            restored = restore_cameras(out, recipe, revision, stage,
+                                       before_install=lambda: confirm_inputs(arm_path, revision))
             if restored and current(out, recipe, revision):
-                stage('package', 'Restored verified camera files: ' + ', '.join(restored))
+                stage('package', 'Restored verified files: ' + ', '.join(restored))
                 return {**cached, 'glb_sha256': sha(out/MODEL), 'restored': restored}
 
         folder = WORK/uuid4().hex
@@ -495,9 +566,7 @@ def qualify(folder, out, recipe, parent_files, revision, stage):
     OUTPUT.mkdir(parents=True, exist_ok=True)
     if out.resolve().parent != OUTPUT.resolve() or out.name != build_id(recipe):
         raise ValueError('Invalid output directory')
-    checked = inputs() if arm_path == LOW_ARM else counterbalance_inputs(parent_dir, inputs()[0])
-    if checked[1] != revision:
-        raise ValueError('Build inputs changed during validation. Request the build again.')
+    confirm_inputs(arm_path, revision)
     if not out.exists():
         candidate.rename(out)
     else:
