@@ -240,6 +240,43 @@ async function observePlayback(page) {
   return result;
 }
 
+async function inspectRecordedFrame(page, seconds, camera) {
+  const video = page.locator('video');
+  await video.scrollIntoViewIfNeeded();
+  const presented = await video.evaluate(async (v, time) => {
+    v.pause();
+    const shown = new Promise((resolve, reject) => {
+      let last;
+      const timeout = setTimeout(() => reject(Error(
+        `Requested frame ${time} s, last presented ${last} s, media clock ${v.currentTime} s, readyState ${v.readyState}.`)), 30000);
+      function observe(_, frame) {
+        last = frame.mediaTime;
+        if (Math.abs(frame.mediaTime - time) < .00001) {
+          clearTimeout(timeout);
+          resolve(frame.mediaTime);
+        } else {
+          v.requestVideoFrameCallback(observe);
+        }
+      }
+      v.requestVideoFrameCallback(observe);
+    });
+    const sought = new Promise(resolve => v.addEventListener('seeked', resolve, {once:true}));
+    v.currentTime = time + .008;
+    const [timestamp] = await Promise.all([shown, sought]);
+    return timestamp;
+  }, seconds);
+  assert(Math.abs(presented - seconds) < .00001);
+  await page.getByRole('button', {name:'Inspect this frame in 3D'}).click();
+  const state = await page.evaluate(() => ({
+    paused:document.querySelector('video').paused && document.querySelector('#play').textContent === 'Play',
+    clip_times:window.fms.trackTimes(),
+    status:document.querySelector('#frame-status').textContent,
+  }));
+  assert(state.paused && state.clip_times.every(t => Math.abs(t - presented) < .00001));
+  assert(state.status.includes(camera) && state.status.includes(presented.toFixed(3)));
+  return {camera, presented_s:presented, ...state};
+}
+
 async function reopenDownload(download, expected, pickFile = false) {
   // Simulate a receiver with the small viewer, standard Python and Three.
   // No parent model, outputs, generator, NumPy, Blender or capture folders.
@@ -276,6 +313,21 @@ async function reopenDownload(download, expected, pickFile = false) {
       reader.once('error', fail);
       reader.once('exit', code => fail(Error('Portable viewer exited ' + code + '\n' + stderr)));
     });
+    if (!pickFile) {
+      const clip = download.camera + '.mp4';
+      const bytes = await readFile(expected.base + clip);
+      const mediaUrl = new URL('/portable-review/' + clip, url).href;
+      for (const [range, start, stop] of [['bytes=17-63',17,64], ['bytes=-17',bytes.length-17,bytes.length],
+        [`bytes=${bytes.length-6}-`,bytes.length-6,bytes.length]]) {
+        const part = await page.request.get(mediaUrl, {headers:{Range:range}});
+        assert.equal(part.status(), 206);
+        assert.equal(part.headers()['content-range'], `bytes ${start}-${stop-1}/${bytes.length}`);
+        assert.deepEqual(await part.body(), bytes.subarray(start, stop));
+      }
+      const pastEnd = await page.request.get(mediaUrl, {headers:{Range:`bytes=${bytes.length}-`}});
+      assert.equal(pastEnd.status(), 416);
+      assert.equal(pastEnd.headers()['content-range'], `bytes */${bytes.length}`);
+    }
     await page.goto(url);
     if (pickFile) {
       await page.getByRole('link', {name: 'Open a timed review ZIP'}).click();
@@ -316,7 +368,7 @@ async function reopenDownload(download, expected, pickFile = false) {
     assert.equal(hashes.recording, download.preview.sha256);
     assert.equal((await page.request.get(new URL('/outputs/bodyweight-contact/squat-technical.glb', url).href)).status(), 404);
     const wrap = await observePlayback(page);
-    await page.evaluate(() => {window.fms.pause(); window.fms.seek(window.fms.duration / 2);});
+    const inspected = await inspectRecordedFrame(page, expected.duration / 2, download.camera);
     const label = pickFile ? 'opened-file' : 'received';
     await page.screenshot({path: out + '/' + label + '-side.png', fullPage: true});
     await page.setViewportSize({width: 320, height: 640});
@@ -329,7 +381,7 @@ async function reopenDownload(download, expected, pickFile = false) {
     await page.screenshot({path: out + '/' + label + '-320.png', fullPage: true});
     report[pickFile ? 'file_open' : 'portable'] = {zip: download.file, sha256: download.sha256, model: expected.modelHash,
       recording_sha256: hashes.recording,
-      duration: expected.duration, camera: download.camera, wrap, mobile_canvas_px: [280,280], runtime};
+      duration: expected.duration, camera: download.camera, wrap, inspected, mobile_canvas_px: [280,280], runtime};
   } finally {
     await page.close();
     reader.kill();
@@ -455,6 +507,19 @@ try {
 
   // An internally valid 3-second verdict cannot authorize a 4-second download.
   const before = downloads;
+  const wrongIndex = await json(four.base + 'review-archives.json');
+  const staleEvidence = await page.request.get(origin + '/' + four.base + wrongIndex.archives.side.file, {
+    headers:{'X-Review-Provenance':'0'.repeat(64)},
+  });
+  assert.equal(staleEvidence.status(), 422);
+  assert.match((await staleEvidence.json()).error, /packaged provenance.json differs/);
+  const foreign = (await json(three.base + 'review-archives.json')).archives.side;
+  Object.assign(wrongIndex.archives.side, {file:foreign.file, sha256:foreign.sha256});
+  await page.route('**/' + four.base + 'review-archives.json', route => route.fulfill({json:wrongIndex}), {times:1});
+  await page.locator('#archive-save').click();
+  await page.waitForFunction(() => document.querySelector('#archive-status').textContent.includes('timed build receipt'));
+  assert.equal(downloads, before);
+  report.blocked.push(await page.locator('#archive-status').textContent());
   await page.route('**/' + four.base + 'validation.json',
     route => route.fulfill({path: three.base + 'validation.json'}), {times: 1});
   await page.locator('#archive-save').click();

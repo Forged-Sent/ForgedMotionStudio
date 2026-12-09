@@ -55,6 +55,18 @@ full ZIP SHA-256 under **Match a sender’s SHA-256**. The local reader verifies
 the archive in memory. The browser uses the selected file for 3D playback, its
 camera recording and the validation and provenance links.
 
+Pause on a front or side recording and choose **Inspect this frame in 3D** to
+open the same camera and pose on the GLB. Studio shows the displayed frame's
+timestamp. You can then orbit the paused model. This works for generated timed
+builds and reopened timed ZIPs in browsers that report presented video frames.
+
+A browser without WebGL 2 can use the same build, recorded playback, evidence
+and ZIP controls. The generator still needs a working Chromium renderer on the
+build machine. If a timed file differs from its receipt, **Build and preview**
+checks the recipe again. For a restored recording, **Retry recording** checks
+it on the current page. The loopback server checks the contents of each timed
+ZIP against its URL and an open review's recording and evidence before download.
+
 The command-line reader is `python studio/serve.py --review-zip "path/to/download.zip"`.
 Add `--sha256 FULL_DIGEST` to match a supplied fingerprint. The engineering
 verdict comes from the recorded build. Movement, appearance and public use await review.

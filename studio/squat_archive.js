@@ -1,13 +1,19 @@
 import {sha256} from './review/packet.js';
 
-async function read(base, file) {
-  const response = await fetch(base + file, {cache: 'no-store'});
-  if (!response.ok) throw Error(`${file} is unavailable (HTTP ${response.status}).`);
+async function read(base, file, hashes, headers) {
+  const response = await fetch(base + file, {cache: 'no-store', headers});
+  if (!response.ok) {
+    const detail = response.headers.get('Content-Type')?.includes('application/json') && (await response.json()).error;
+    throw Error(detail || `${file} is unavailable (HTTP ${response.status}).`);
+  }
+  if (hashes && await sha256(await response.clone().arrayBuffer()) !== hashes[file]) {
+    throw Error(`${file} differs from the timed build receipt. Build again to restore this recipe.`);
+  }
   return response;
 }
 
-async function record(base, file) {
-  const response = await read(base, file);
+async function record(base, file, hashes) {
+  const response = await read(base, file, hashes);
   try {
     return await response.json();
   } catch {
@@ -15,9 +21,9 @@ async function record(base, file) {
   }
 }
 
-async function archiveEntry(base, modelHash, camera) {
+async function archiveEntry(base, modelHash, camera, hashes) {
   if (!['front', 'side'].includes(camera)) throw Error('Select a supported camera.');
-  const index = await record(base, 'review-archives.json');
+  const index = await record(base, 'review-archives.json', hashes);
   if (index?.schema !== 'fms-squat-archives/1' || index.glb_sha256 !== modelHash) {
     throw Error('The review index does not match the displayed model.');
   }
@@ -27,6 +33,10 @@ async function archiveEntry(base, modelHash, camera) {
       !hash.test(entry.preview_sha256) || !hash.test(index.validation_sha256) ||
       entry.file !== `air-squat-${camera}-${entry.sha256.slice(0, 16)}.zip`) {
     throw Error(`The index is missing a valid ${camera} archive.`);
+  }
+  if (hashes && (entry.sha256 !== hashes[entry.file] || entry.preview_sha256 !== hashes[camera + '.mp4'] ||
+      index.validation_sha256 !== hashes['validation.json'])) {
+    throw Error(`The ${camera} package differs from the timed build receipt. Build again to restore this recipe.`);
   }
   return {entry, validationHash: index.validation_sha256};
 }
@@ -44,10 +54,15 @@ function requirePass(verdict, modelHash, build) {
   }
 }
 
-async function reviewArchive(base, modelHash, camera, previewHash, build) {
-  const {entry, validationHash} = await archiveEntry(base, modelHash, camera);
+async function reviewArchive(base, modelHash, camera, previewHash, build, hashes) {
+  const {entry, validationHash} = await archiveEntry(base, modelHash, camera, hashes);
   if (entry.preview_sha256 !== previewHash) throw Error('The index no longer matches the displayed recording.');
-  const bytes = await (await read(base, entry.file)).arrayBuffer();
+  const headers = build ? {
+    'X-Review-Recording': previewHash,
+    'X-Review-Validation': validationHash,
+    'X-Review-Provenance': hashes['provenance.json'],
+  } : undefined;
+  const bytes = await (await read(base, entry.file, null, headers)).arrayBuffer();
   if (await sha256(bytes) !== entry.sha256) throw Error(`${entry.file} failed its SHA-256 check.`);
   const response = await read(base, 'validation.json');
   requirePass(await response.clone().json(), modelHash, build);
@@ -63,9 +78,28 @@ export async function enableArchive(base, displayedBytes, build = null) {
   const retry = document.querySelector('#archive-retry');
   const preview = document.querySelector('video');
   const modelHash = await sha256(displayedBytes);
+  let hashes;
   if (build) {
     if (modelHash !== build.glb_sha256) throw Error('The displayed GLB failed the build SHA-256 check.');
-    requirePass(await record(base, 'validation.json'), modelHash, build);
+    hashes = (await record(base, 'receipt.json'))?.files_sha256;
+    if (hashes?.['squat-technical.glb'] !== modelHash) throw Error('The timed build receipt identifies a different GLB.');
+    const evidence = ['validation.json', 'provenance.json'];
+    const reports = await Promise.all(evidence.map(async file => (await read(base, file, hashes)).blob()));
+    const [validation, provenance] = await Promise.all(reports.map(async blob => JSON.parse(await blob.text())));
+    requirePass(validation, modelHash, build);
+    if (provenance.build_id !== build.build_id || provenance.glb_sha256 !== modelHash ||
+        provenance.motion?.source?.kind !== 'synthetic' || provenance.reference?.rights_review !== 'unreviewed' ||
+        provenance.public_ready !== false) throw Error('Provenance does not identify this internal synthetic build.');
+    // Keep the links on the exact evidence the reviewer opened across a subsequent rebuild.
+    const urls = reports.map(blob => URL.createObjectURL(blob));
+    evidence.forEach((file, i) => {
+      const link = document.querySelector(`[data-file="${file}"]`);
+      link.href = urls[i];
+      link.target = '_blank';
+    });
+    window.addEventListener('pagehide', event => {
+      if (!event.persisted) urls.forEach(url => URL.revokeObjectURL(url));
+    });
   }
   let request = 0, previewHash, previewUrl;
   function clearPreview() {
@@ -89,7 +123,7 @@ export async function enableArchive(base, displayedBytes, build = null) {
     retry.hidden = true;
     status.textContent = `Checking the ${view} recording…`;
     try {
-      const {entry} = await archiveEntry(base, modelHash, view);
+      const {entry} = await archiveEntry(base, modelHash, view, hashes);
       const bytes = await (await read(base, view + '.mp4')).arrayBuffer();
       const actual = await sha256(bytes);
       if (id !== request) return;
@@ -104,6 +138,10 @@ export async function enableArchive(base, displayedBytes, build = null) {
   preview.preload = 'auto';
   preview.onloadeddata = () => {
     if (!previewUrl || preview.currentSrc !== previewUrl || !preview.videoWidth) return;
+    if (build && Math.abs(preview.duration - build.duration_s) > 1 / 30) {
+      showFailure('The decoded recording duration differs from the timed recipe. Build again to restore this camera.');
+      return;
+    }
     button.disabled = false;
     status.textContent = '';
   };
@@ -120,7 +158,7 @@ export async function enableArchive(base, displayedBytes, build = null) {
     camera.disabled = button.disabled = true;
     status.textContent = 'Checking the review ZIP…';
     try {
-      const {file, bytes, sha256} = await reviewArchive(base, modelHash, view, previewHash, build);
+      const {file, bytes, sha256} = await reviewArchive(base, modelHash, view, previewHash, build, hashes);
       if (id !== request) return;
       const url = URL.createObjectURL(new Blob([bytes], {type: 'application/zip'}));
       const link = document.createElement('a');

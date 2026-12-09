@@ -29,7 +29,7 @@ FMS-03 has a [verified abdominal edge correction and rejected knee trial](handof
 | --- | --- | --- | --- | --- |
 | FMS-05 | Goblet and dual-dumbbell variations | **Later** | Three distinct technique/equipment variants export and pass separate movement/grip review | Reuse one approved lower-body base; define grip/contact presets |
 | FMS-06 | Portable versioned release bundle | **Later** | GLB, MP4/WebP, poster and manifest agree on timing, rights, IDs, hashes and approvals | Define small consumer contract without Flutter coupling |
-| FMS-07 | Minimal nontechnical authoring UI | **Two arm paths and two stored durations** | Person can select a supported exercise, configure its generated animation, preview and export a review asset | Generate and reopen each [versioned recipe](handoffs/ASTRA-PELVIS-SUPPORT.md#studio-authoring). Have a named reviewer inspect the exported repetition by GLB hash and time. |
+| FMS-07 | Minimal nontechnical authoring UI | **Four timed recipes with recorded-frame inspection and checked ZIP delivery** | Person can select a supported exercise, configure its generated animation, preview and export a review asset | Have a named reviewer [open a camera ZIP and inspect its presented frame in 3D](handoffs/ASTRA-TIMED-REVIEW-PLAYBACK.md). Record the GLB hash, camera and timestamp alongside the movement and appearance observations. |
 
 ## Completed engineering proofs (not product approvals)
 

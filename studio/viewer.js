@@ -6,21 +6,42 @@ const params = new URLSearchParams(location.search);
 const capture = params.has('capture');
 document.body.classList.toggle('capture', capture);
 const wrap = document.querySelector('#canvas-wrap');
-const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:capture});
-renderer.setPixelRatio(1);
-wrap.prepend(renderer.domElement);
+let renderer, rendererError;
+try {
+  renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:capture});
+  renderer.setPixelRatio(1);
+  wrap.prepend(renderer.domElement);
+} catch (error) {
+  rendererError = error;
+  document.body.classList.add('recording-only');
+  wrap.closest('section').hidden = true;
+  document.querySelector('#renderer-status').hidden = false;
+}
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x10151c);
 scene.add(new THREE.HemisphereLight(0xdfe8ff,0x30343a,1.6));
 const sun = new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(3,5,2); scene.add(sun);
 scene.add(new THREE.GridHelper(6,30,0x526074,0x28303b));
 const camera = new THREE.PerspectiveCamera(35,1,.01,50);
-const controls = new OrbitControls(camera,renderer.domElement); controls.target.set(0,.85,0);
+const controls = renderer && new OrbitControls(camera,renderer.domElement);
 let mixer, actions=[],duration=0,time=0,playing=false;
 const clock = new THREE.Clock();
-function render(){renderer.render(scene,camera);}
-controls.addEventListener('change', () => { if (!playing) render(); });
-function resize(){renderer.setSize(wrap.clientWidth,wrap.clientHeight,false);camera.aspect=wrap.clientWidth/wrap.clientHeight;camera.updateProjectionMatrix();render();}
-function view(name){const p={front:[0,1.0,3.6],side:[3.6,1.0,0],three:[2.4,1.3,2.8],rear:[0,1.0,-3.6]}[name];camera.position.set(...p);controls.target.set(0,.85,0);controls.update();render();}
+function render(){renderer?.render(scene,camera);}
+controls?.addEventListener('change', () => { if (!playing) render(); });
+function resize() {
+  if (!renderer || !wrap.clientHeight) return;
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight, false);
+  camera.aspect = wrap.clientWidth / wrap.clientHeight;
+  camera.updateProjectionMatrix();
+  render();
+}
+function view(name) {
+  if (!controls) return;
+  const positions = {front:[0,1.0,3.6], side:[3.6,1.0,0], three:[2.4,1.3,2.8], rear:[0,1.0,-3.6]};
+  camera.position.set(...positions[name]);
+  controls.target.set(0,.85,0);
+  controls.update();
+  render();
+}
 function seek(t){time=t;mixer.setTime(t);document.querySelector('#scrub').value=t/duration*1000;render();}
 window.addEventListener('resize',resize); view('three');resize();
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));
@@ -30,16 +51,97 @@ function animate() {
 }
 function setPlaying(active) {
   playing = active;
-  if (playing) clock.start();
-  renderer.setAnimationLoop(playing ? animate : null);
+  if (playing) {
+    clock.start();
+    document.querySelector('#frame-status').textContent = '';
+  }
+  renderer?.setAnimationLoop(playing ? animate : null);
   document.querySelector('#play').textContent = playing ? 'Pause' : 'Play';
 }
 document.querySelector('#play').onclick=()=>setPlaying(!playing);
-document.querySelector('#scrub').oninput=e=>{setPlaying(false);seek(Number(e.target.value)/1000*duration);};
+document.querySelector('#scrub').oninput=e=>{
+  setPlaying(false);
+  document.querySelector('#frame-status').textContent = '';
+  seek(Number(e.target.value)/1000*duration);
+};
+
+function enableFrameInspection(cameraName) {
+  const video = document.querySelector('video');
+  if (!renderer || !video.requestVideoFrameCallback) return;
+  const button = document.querySelector('#inspect-frame');
+  let frame;
+  function available() {
+    return frame && frame.source === video.currentSrc && frame.source === video.src &&
+      !video.seeking && !video.error && video.readyState >= 2;
+  }
+  function presented(now, metadata) {
+    frame = {seconds:metadata.mediaTime, source:video.currentSrc, camera:cameraName()};
+    button.disabled = !available();
+    video.requestVideoFrameCallback(presented);
+  }
+  video.addEventListener('emptied', () => { frame = null; button.disabled = true; });
+  video.addEventListener('seeking', () => { frame = null; button.disabled = true; });
+  video.addEventListener('seeked', () => { button.disabled = !available(); });
+  video.requestVideoFrameCallback(presented);
+  button.hidden = false;
+  button.onclick = () => {
+    if (!available()) return;
+    const {seconds, camera} = frame;
+    video.pause();
+    // Timed recordings contain one image per 1/30 s. Park inside the displayed
+    // frame's interval so pausing a playing video cannot land on the next image.
+    video.currentTime = seconds + 0.25 / 30;
+    setPlaying(false);
+    view(camera);
+    seek(seconds);
+    document.querySelector('#frame-status').textContent =
+      `Inspected ${camera} recording at ${seconds.toFixed(3)} s of ${duration.toFixed(3)} s.`;
+    document.querySelector('#play').focus({preventScroll:true});
+    wrap.scrollIntoView({block:'start'});
+  };
+}
+
+function startPlayback(gltf) {
+  scene.add(gltf.scene);
+  mixer = new THREE.AnimationMixer(gltf.scene);
+  actions = gltf.animations.map(clip => mixer.clipAction(clip).setLoop(THREE.LoopRepeat).play());
+  window.fms = {
+    ready:true, duration, seek, view, pause:() => setPlaying(false),
+    trackTimes:() => actions.map(action => action.time),
+    positions() {
+      const heads = {};
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse(node => {
+        if (node.isBone) heads[node.name] = node.getWorldPosition(new THREE.Vector3()).toArray();
+      });
+      return heads;
+    },
+    floor() {
+      let minimum = Infinity;
+      const point = new THREE.Vector3();
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse(mesh => {
+        if (!mesh.isSkinnedMesh) return;
+        mesh.skeleton.update();
+        for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+          mesh.getVertexPosition(i, point);
+          point.applyMatrix4(mesh.matrixWorld);
+          minimum = Math.min(minimum, point.y);
+        }
+      });
+      return minimum;
+    }
+  };
+  seek(0);
+  document.querySelector('#play').disabled = false;
+  document.querySelector('#scrub').disabled = false;
+  setPlaying(!capture);
+}
 let contactBuildControls;
 let recoverTimedBuild;
 let missingContactPreview = false;
 try {
+ if (capture && rendererError) throw rendererError;
  const fixture = params.get('fixture') ?? 'bodyweight';
  if (!['bodyweight', 'bodyweight-contact', 'bodyweight-counterbalance', 'bodyweight-timed', 'portable-review', 'review-file'].includes(fixture)) throw Error('Unknown bodyweight fixture');
  const picked = fixture === 'review-file';
@@ -134,6 +236,7 @@ try {
        await sha256(displayedBytes) !== identity.model_sha256) throw Error('Archive model or duration mismatch.');
    view(session.camera);
    const video = document.querySelector('video');
+   enableFrameInspection(() => session.camera);
    video.src = fileUrl(manifest.presentation.preview);
    const note = document.createElement('p');
    note.textContent = `Packaged ${session.camera} recording`;
@@ -162,6 +265,7 @@ try {
    archivedStatus = 'Arm path and planted-foot checks passed. The inherited hip crease intersects at depth. Movement and anatomy await review.';
  } else if (displayedBytes) {
    const {enableArchive} = await import('./squat_archive.js');
+   if (build) enableFrameInspection(() => document.querySelector('#archive-camera').value);
    const suspendArchive = await enableArchive(base, displayedBytes, build);
    authoring.enableBuildControls(build, () => {
      setPlaying(false);
@@ -170,16 +274,14 @@ try {
  }
  document.querySelector('#asset-files').hidden = false;
  recoverTimedBuild = null;
- scene.add(gltf.scene);mixer=new THREE.AnimationMixer(gltf.scene);
- actions=gltf.animations.map(c=>mixer.clipAction(c).setLoop(THREE.LoopRepeat).play());
  document.querySelector('#status').textContent = archivedStatus || (build
-   ? `Displayed rep: ${duration.toFixed(3)} s · ${build.arm_path}\nHip and knee skin intersect at depth.\nBuild ID: ${id}`
-   : `${gltf.animations.length} clip(s) · ${duration.toFixed(3)} s\nFinal GLB loaded. Drag to orbit.`);
- window.fms={ready:true,duration,seek,view,pause:()=>setPlaying(false),trackTimes:()=>actions.map(a=>a.time),positions:()=>{const p={};gltf.scene.updateMatrixWorld(true);gltf.scene.traverse(o=>{if(o.isBone)p[o.name]=o.getWorldPosition(new THREE.Vector3()).toArray();});return p;},floor:()=>{let min=Infinity;const v=new THREE.Vector3();gltf.scene.updateMatrixWorld(true);gltf.scene.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();for(let i=0;i<o.geometry.attributes.position.count;i++){o.getVertexPosition(i,v);v.applyMatrix4(o.matrixWorld);min=Math.min(min,v.y);}}});return min;}};
- seek(0);
- document.querySelector('#play').disabled = false;
- document.querySelector('#scrub').disabled = false;
- setPlaying(!capture);
+   ? `Stored rep: ${duration.toFixed(3)} s · ${build.arm_path}\nHip and knee skin intersect at depth. Movement and anatomy are unapproved. Redistribution is unreviewed.\nBuild ID: ${id}`
+   : `${gltf.animations.length} clip(s) · ${duration.toFixed(3)} s\nFinal GLB loaded.` + (renderer ? ' Drag to orbit.' : ''));
+ if (renderer) {
+   startPlayback(gltf);
+ } else {
+   window.fms = {ready:false, mode:'recording', duration};
+ }
  if (contact && !capture) {
    // A source-only checkout may have no qualified comparison yet.
    fetch('../outputs/bodyweight-counterbalance/validation.json', {cache:'no-store'})

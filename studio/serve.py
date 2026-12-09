@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 API = '/api/squat-builds'
 OPEN_REVIEW = '/api/open-review'
 DUMBBELL = '/api/equipment/dumbbell'
+TIMED_ZIP = re.compile(r'outputs/squat-builds/([0-9a-f]{64})/air-squat-(front|side)-([0-9a-f]{16})\.zip')
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -89,7 +90,8 @@ class Studio(SimpleHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != 'HEAD':
+            self.wfile.write(data)
 
     def local_host(self):
         port = self.server.server_port
@@ -159,6 +161,72 @@ class Studio(SimpleHTTPRequestHandler):
             return self.json_response(200, job) if job else self.json_response(404, {'error':'Build request not found.'})
         super().do_GET()
 
+    def timed_zip(self, file, key, camera, prefix):
+        """Serve the verified bytes, including earlier revisions at their original URLs."""
+        from squat_portable import MAX_BYTES, verify_archive
+        try:
+            with file.open('rb') as stream:
+                data = stream.read(MAX_BYTES + 1)
+            manifest, _, checksum = verify_archive(data)
+            if (manifest['identity']['build_id'] != key or manifest['presentation']['camera'] != camera
+                    or not checksum.startswith(prefix)):
+                raise ValueError('The ZIP contains a different timed recipe, camera or revision.')
+            # A bare historical URL identifies its own revision. A download from
+            # the open viewer also identifies the recording and evidence it used.
+            for header, member in [('X-Review-Recording', camera + '.mp4'),
+                                   ('X-Review-Validation', 'validation.json'),
+                                   ('X-Review-Provenance', 'provenance.json')]:
+                expected = self.headers.get(header)
+                if expected is not None and manifest['files'][member]['sha256'] != expected:
+                    raise ValueError(f'The packaged {member} differs from the open review.')
+        except FileNotFoundError:
+            self.send_error(404)
+            return None
+        except (OSError, ValueError) as error:
+            self.json_response(422, {'error': f'{error} Build again to restore the {camera} ZIP.'})
+            return None
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/zip')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        return BytesIO(data)
+
+    def portable_member(self, name, data):
+        size = len(data)
+        start, stop = 0, size
+        video = name in ('front.mp4', 'side.mp4')
+        # The ZIP has already been verified in memory. Chromium uses a byte
+        # range even for its first MP4 request to decide whether it can seek.
+        byte_range = None
+        if video and self.command == 'GET' and not self.headers.get('If-Range'):
+            byte_range = re.fullmatch(r'bytes=([0-9]{0,16})-([0-9]{0,16})', self.headers.get('Range', ''))
+        partial = byte_range is not None and any(byte_range.groups())
+        if partial:
+            first, last = byte_range.groups()
+            if first:
+                start = int(first)
+                if last:
+                    stop = min(size, int(last) + 1)
+            else:
+                start = max(0, size - int(last))
+            if start >= stop:
+                self.send_response(416)
+                self.send_header('Content-Range', f'bytes */{size}')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return None
+        self.send_response(206 if partial else 200)
+        self.send_header('Content-Type', self.guess_type(name))
+        self.send_header('Content-Length', str(stop - start))
+        self.send_header('Cache-Control', 'no-store')
+        if video:
+            self.send_header('Accept-Ranges', 'bytes')
+        if partial:
+            self.send_header('Content-Range', f'bytes {start}-{stop - 1}/{size}')
+        self.end_headers()
+        return BytesIO(data[start:stop])
+
     def send_head(self):
         # The build server serves Studio inputs and completed outputs on this
         # machine. Scratch builds, private reference cache and Git stay local.
@@ -169,13 +237,9 @@ class Studio(SimpleHTTPRequestHandler):
             if data is None:
                 self.send_error(404)
                 return None
-            self.send_response(200)
-            self.send_header('Content-Type', self.guess_type(name))
-            self.send_header('Content-Length', str(len(data)))
-            self.send_header('Cache-Control', 'no-store')
-            self.end_headers()
-            return BytesIO(data)
-        file = Path(self.translate_path(self.path)).resolve()
+            return self.portable_member(name, data)
+        requested = Path(self.translate_path(self.path))
+        file = requested.resolve()
         if not self.local_host() or not file.is_relative_to(ROOT):
             self.send_error(403)
             return None
@@ -188,6 +252,9 @@ class Studio(SimpleHTTPRequestHandler):
                                               'docs','reference-library','motions','pipeline','LICENSE','assets'}):
             self.send_error(403)
             return None
+        match = TIMED_ZIP.fullmatch(requested.relative_to(ROOT).as_posix())
+        if match:
+            return self.timed_zip(file, *match.groups())
         return super().send_head()
 
     def list_directory(self, path):

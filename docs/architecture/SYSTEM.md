@@ -65,6 +65,12 @@ The loopback Studio builds two synthetic air-squat arm paths at 3 or 4 seconds p
 
 The library's file picker and command-line ZIP receiver use the same [portable reader](../../studio/squat_portable.py). It checks the known model, stored timestamps, member hashes, provenance and recorded verdict. The same-origin loopback file picker validates the selected ZIP in memory and returns the verified byte ranges for the model, recording and evidence links. The browser independently hashes the selected file and its slices before displaying them. A supplied full ZIP digest identifies the sender's revision. Movement, appearance and redistribution decisions remain with their reviewers.
 
+The timed builder reads both camera ZIPs back against the loose delivery before issuing or accepting its receipt. The authoring viewer binds the model, recording, archive index and evidence links to that receipt. The loopback server verifies the actual ZIP on download, including its recipe, camera and revision. An open review also supplies its recording, validation and provenance hashes. A saved ZIP URL can still identify an earlier revision. [Builder](../../studio/squat_timed_build.py) · [Download checks](../../studio/squat_archive.js)
+
+Interactive playback and recorded review share the qualified model. When WebGL initialization fails, the user can generate, inspect the recording and reopen a ZIP. Capture still requires a working renderer. When 3D is available, the viewer can pause the GLB on the camera and presented MP4 timestamp selected by the reviewer. [Playback](../../studio/viewer.js) · [Recording-only browser check](../../studio/squat_recording_smoke.mjs)
+
+The command-line ZIP receiver serves single HTTP byte ranges for the selected in-memory MP4 so the video player can seek throughout the rep. A bounded, suffix or open-ended request returns the corresponding bytes from the verified member. [Loopback receiver](../../studio/serve.py)
+
 If the contact study directory is absent, a shared parent-build lock serializes
 generation from the original MPFB proof. A missing original directory triggers
 the same regression, generation, Blender export, capture and QA pipeline as

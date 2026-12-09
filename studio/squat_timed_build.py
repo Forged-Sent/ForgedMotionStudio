@@ -298,19 +298,25 @@ def deliverables(out, files):
     if (index['glb_sha256'] != digest(files[MODEL]) or
             index['validation_sha256'] != digest(files['validation.json'])):
         raise ValueError('Review index refers to different build evidence.')
-    names = set(files) | set(MEDIA) | {'review-archives.json'}
+    hashes = {name:sha(out/name) for name in sorted(set(files) | set(MEDIA) | {'review-archives.json'})}
+    key = build_id(json.loads(files['recipe.json']))
     for camera in ('front','side'):
         entry = index['archives'][camera]
-        if entry['preview_sha256'] != sha(out/(camera + '.mp4')):
+        preview = camera + '.mp4'
+        if entry['preview_sha256'] != hashes[preview]:
             raise ValueError('Recording differs from the review index: ' + camera)
         checksum = entry['sha256']
         if not isinstance(checksum, str) or len(checksum) != 64 or any(c not in '0123456789abcdef' for c in checksum):
             raise ValueError('Invalid review ZIP digest.')
         filename = f"air-squat-{camera}-{checksum[:16]}.zip"
-        if entry['file'] != filename or sha(out/filename) != entry['sha256']:
-            raise ValueError('Camera archive failed its digest: ' + camera)
-        names.add(filename)
-    return {n:sha(out/n) for n in sorted(names)}
+        if entry['file'] != filename:
+            raise ValueError('Camera archive filename differs: ' + camera)
+        manifest, members, hashes[filename] = load_review(out/filename, checksum)
+        if (manifest['identity']['build_id'] != key or manifest['presentation']['preview'] != preview
+                or manifest['files'][preview]['sha256'] != hashes[preview]
+                or any(members[name] != data for name, data in files.items())):
+            raise ValueError('Camera ZIP differs from the selected build or its loose evidence: ' + camera)
+    return hashes
 
 
 def current(out, recipe, revision):
@@ -412,9 +418,7 @@ def qualify(folder, out, recipe, parent_files, revision, stage):
                    timeline_sha256=sha(folder/'timeline.json'),
                    geometry_sha256={n:sha(folder/n) for n in ('sole-motion.json','arm-clearance.json','blender-parity.json')})
     dump(folder/'validation.json', verdict)
-    archives = package(folder, timed=True)
-    for entry in archives['archives'].values():
-        load_review(folder/entry['file'], entry['sha256'])
+    package(folder, timed=True)
     files, _ = review_payload(folder, timed=True)
     hashes = deliverables(folder, files)
     # Keep full capture frames and command logs in work. Publish only complete
