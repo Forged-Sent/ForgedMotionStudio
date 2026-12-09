@@ -1,5 +1,6 @@
 """A bright body at every tracked midpoint can still have the wrong arm path."""
 from pathlib import Path
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,33 @@ from squat_recorded_shape import silhouette
 
 
 class RecordedShape(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg is required for the camera encode replay')
+    def test_encoded_hold_differs_from_the_ordered_captures_that_produced_the_review(self):
+        from build import encode_recording
+        from squat_encoded_captures import replay_encode
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            images = folder/'frames-front'
+            images.mkdir()
+            photo = Image.new('RGB', (128, 128), (20, 20, 20))
+            photo.paste((180, 150, 130), (27, 30, 61, 94))
+            photo.save(images/'0000.png')
+            photo.paste((180, 150, 130), (61, 32, 63, 80))
+            photo.save(images/'0001.png')
+            photo.save(images/'0002.png')  # A genuine stationary sample.
+            video = folder/'front.mp4'
+            encode_recording(images, video, 30, 3)
+            first = replay_encode(images, 30, 3)
+            self.assertEqual(first['mp4_sha256'], hashlib.sha256(video.read_bytes()).hexdigest())
+            # Only the first encode saw the held frame. Restore the original
+            # source before the publication-time replay.
+            correct = (images/'0001.png').read_bytes()
+            shutil.copyfile(images/'0000.png', images/'0001.png')
+            encode_recording(images, video, 30, 3)
+            (images/'0001.png').write_bytes(correct)
+            self.assertEqual(first, replay_encode(images, 30, 3))
+            self.assertNotEqual(first['mp4_sha256'], hashlib.sha256(video.read_bytes()).hexdigest())
+
     def test_only_equal_scene_pixels_trigger_a_replay_including_the_loop_seam(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)

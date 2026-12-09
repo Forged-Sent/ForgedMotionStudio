@@ -19,6 +19,7 @@ from build import build_original, encode_recording
 from squat_contact import CONTROL, CONTROL_SHA, OUT as PARENT, ROOT, sha
 from squat_contact_build import BLENDER, dump, run, finish_media, verify_camera_videos
 from squat_contact_measure import compare
+from squat_encoded_captures import replay_encode
 from squat_portable import RECORDING_SCHEMA, load_review
 from squat_recorded_body import recorded_body
 from squat_review_archive import digest, encoded, package, payload_names, review_payload
@@ -35,7 +36,7 @@ SOURCES = (
     'studio/squat_contact.py', 'studio/squat_contact_build.py', 'studio/build.py',
     'studio/squat_contact_measure.py', 'studio/squat_contact_native.py', 'studio/squat_arm_clearance.py',
     'studio/squat_recorded_body.py', 'studio/squat_recorded_shape.py', 'studio/squat_recorded_motion.py',
-    'studio/squat_capture_holds.py',
+    'studio/squat_capture_holds.py', 'studio/squat_encoded_captures.py',
     'studio/hand_capabilities_validate.py', 'studio/hand_contact_geometry.py', 'studio/hand_grip_motion_native.py',
     'studio/validate_gltf.mjs', 'studio/squat_review_archive.py', 'studio/squat_portable.py', 'studio/capture.mjs', 'studio/viewer.js',
     'pipeline/validate_squat.py', 'pipeline/qa_glb.py', 'pipeline/anatomy_qa.py', 'pipeline/sheet_glb.py',
@@ -519,20 +520,22 @@ class RecordedPoseMismatch(ValueError):
         super().__init__('The camera recording differs from its timed model at ' + details + '.')
 
 
-def verify_visible_recordings(folder):
+def verify_visible_recordings(folder, encode_replays=None):
     path = folder/'media.json'
     media = read(path)
     def render_held(view, frames):
         run(['node', 'studio/capture.mjs', '--timed-hold-check', folder.name, view, ','.join(map(str, frames))],
             folder/f'hold-check-{view}.log')
 
-    proof = recorded_body(folder, render_held)
+    proof = recorded_body(folder, render_held, encode_replays)
     failures = {}
     for view, camera in proof['cameras'].items():
         expected = media['mp4_sha256'] if view == 'three' else media['camera_previews'][view]['sha256']
         if camera['video_sha256'] != expected or camera['frames'] != media['frames']:
             raise ValueError('Recorded-body check evaluated a different video: ' + view)
-        if camera['failed_frames']:
+        if camera['encode_replay']['mp4_sha256'] != expected:
+            failures[view] = 'encoded MP4 (bytes differ from a replay of the numbered source captures)'
+        elif camera['failed_frames']:
             frames = camera['failed_frames']
             failures[view] = f'frame {frames[0]} ({len(frames)} affected)'
         elif camera['capture_holds']['failed_frames']:
@@ -552,13 +555,51 @@ def verify_visible_recordings(folder):
         raise RecordedPoseMismatch(failures)
 
 
+CAMERA_FILES = {'front':'front.mp4', 'side':'side.mp4', 'three':'squat-technical.mp4'}
+
+
+def checked_encodes(folder, views, stage, failure_dir):
+    """Repair a bad encode before comparing decoded frames with the posed model."""
+    count = read(folder/'preview.json')['frame_count']
+    replays = {view:replay_encode(folder/('frames-' + view), 30, count) for view in CAMERA_FILES}
+    for attempt in (1, 2):
+        media_error = None
+        try:
+            finish_media(out=folder, frames_root=folder, views=views)
+            verify_camera_videos(out=folder, frames_root=folder)
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError, IndexError) as error:
+            # A partial MP4 can fail the thumbnail, probe or PSNR step before
+            # media.json exists. Recover only a demonstrably different file.
+            media_error = error
+        actual = {v:sha(folder/name) if (folder/name).is_file() else None for v, name in CAMERA_FILES.items()}
+        damaged = tuple(v for v in CAMERA_FILES if actual[v] != replays[v]['mp4_sha256'])
+        if not damaged:
+            if media_error is not None:
+                raise media_error
+            return replays
+
+        failure_dir.mkdir(exist_ok=True)
+        dump(failure_dir/f'attempt-{attempt}.json', dict(
+            actual_sha256=actual, expected=replays, damaged=damaged, media_error=str(media_error) if media_error else None))
+        names = ', '.join(CAMERA_FILES[v] for v in damaged)
+        if attempt == 2:
+            raise ValueError(f'The camera encode retry failed for {names}. Inspect the retained captures and recordings before rebuilding.') from media_error
+        for view in damaged:
+            video = folder/CAMERA_FILES[view]
+            if video.is_file():
+                video.rename(failure_dir/video.name)
+        if (folder/'media.json').is_file():
+            (folder/'media.json').rename(failure_dir/'media.json')
+        views = damaged
+        stage('encode', f'Rebuilding {names} from retained captures and verifying all camera frames')
+
+
 def finish_timed_recordings(folder, model_sha, stage):
-    """Recapture only views whose decoded body differs, once, inside this private build."""
+    """Check the encoded files, then recapture only cameras with a failed pose check."""
     stage('encode', 'Encoding recordings and comparing their decoded pixels')
-    finish_media(out=folder, frames_root=folder)
-    verify_camera_videos(out=folder, frames_root=folder)
+    replays = checked_encodes(folder, tuple(CAMERA_FILES), stage, folder/'initial-encode-failure')
     try:
-        verify_visible_recordings(folder)
+        verify_visible_recordings(folder, replays)
         return
     except RecordedPoseMismatch as error:
         retry_views = error.views
@@ -575,8 +616,7 @@ def finish_timed_recordings(folder, model_sha, stage):
             if (folder/name).exists():
                 (folder/name).rename(initial/name)
     for view in retry_views:
-        video = 'squat-technical.mp4' if view == 'three' else view + '.mp4'
-        names = ['frames-' + view, video, view + '-bottom.png']
+        names = [CAMERA_FILES[view], 'frames-' + view, view + '-bottom.png']
         if view == 'three':
             names.append('squat-technical.png')
         for name in names:
@@ -589,11 +629,10 @@ def finish_timed_recordings(folder, model_sha, stage):
         if view == 'three':
             shutil.copyfile(bottom, folder/'squat-technical.png')
 
-    stage('encode', 'Encoding the replacement views and checking all camera frames')
-    finish_media(out=folder, frames_root=folder, views=retry_views)
-    verify_camera_videos(out=folder, frames_root=folder)
+    stage('encode', 'Encoding recaptured views (' + ', '.join(retry_views) + ') and checking all camera frames')
+    replays = checked_encodes(folder, retry_views, stage, folder/'recapture-encode-failure')
     try:
-        verify_visible_recordings(folder)
+        verify_visible_recordings(folder, replays)
     except RecordedPoseMismatch as error:
         raise ValueError(f'{error} The camera retry failed. Inspect the retained recordings before rebuilding.') from error
     final = read(folder/'media.json')['recorded_body']['cameras']

@@ -5,6 +5,7 @@ import numpy as np
 
 from squat_contact import Clip, body, load, posed_vertices, sha
 from squat_capture_holds import verify_repeated_captures
+from squat_encoded_captures import replay_encode
 from squat_portable import LOCAL_MOTION_SCHEMA, MOTION_SCREEN, PHASE_FOREGROUND_RED, RECORDING_SCHEMA, SHAPE_SCREEN
 from squat_recorded_motion import LocalMotion
 from squat_recorded_shape import SIZE, disagreements, silhouette
@@ -124,7 +125,7 @@ def check_camera(video, pixels, masks=None):
     return report
 
 
-def recorded_body(folder, render_held=None):
+def recorded_body(folder, render_held=None, encode_replays=None):
     model = folder/MODEL
     model_sha = sha(model)
     gltf, blob = load(model)
@@ -145,7 +146,13 @@ def recorded_body(folder, render_held=None):
         filename = 'squat-technical.mp4' if view == 'three' else view + '.mp4'
         cameras[view] = check_camera(folder/filename, projected(np.asarray(points), view), masks[view])
         if render_held is not None:
-            cameras[view]['capture_holds'] = verify_repeated_captures(folder, view, len(points), render_held)
+            camera = cameras[view]
+            holds = verify_repeated_captures(folder, view, len(points), render_held)
+            replay = (encode_replays[view] if encode_replays is not None else
+                      replay_encode(folder/('frames-' + view), FPS, len(points)))
+            if replay['png_sequence_sha256'] != holds['png_sequence_sha256']:
+                raise ValueError(f'The {view} source captures changed during recording verification. Rebuild the recipe.')
+            camera.update(capture_holds=holds, encode_replay=replay)
     if sha(model) != model_sha:
         raise ValueError('Timed model changed during the recorded silhouette check.')
     return dict(schema=RECORDING_SCHEMA if render_held is not None else LOCAL_MOTION_SCHEMA,

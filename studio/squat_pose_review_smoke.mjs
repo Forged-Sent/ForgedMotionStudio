@@ -235,6 +235,26 @@ try {
   assert.equal(await checkBottomMeasurement(page),report.bottom_measurement);
   await page.screenshot({path:resolve(out,'reopened-320.png'),fullPage:true});
   report.archive = {sha256:archive.sha256,file:archive.file,frame};
+
+  const canvas = page.locator('#canvas-wrap canvas');
+  const beforeLoss = hash(await canvas.screenshot());
+  // Use Chromium's real graphics-context lifecycle on the opened ZIP. The
+  // paused 3D pose must be repainted without another play, orbit or resize.
+  await canvas.evaluate(canvas => {
+    window.testLoss = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+    window.testLoss.loseContext();
+  });
+  await page.waitForFunction(() => window.fms?.mode === 'recording' && !window.fms.ready);
+  assert(await canvas.isHidden() && await page.locator('#inspect-frame').isHidden());
+  assert(await page.locator('#renderer-status').isVisible());
+  assert.equal((await pose(page,source,'side',60,'context-lost-recording',false)).rgb_sha256,side.rgb_sha256);
+  await page.evaluate(() => window.testLoss.restoreContext());
+  await page.waitForFunction(() => window.fms?.ready);
+  const afterRestore = hash(await canvas.screenshot({path:resolve(out,'context-restored-3d.png')}));
+  assert.equal(afterRestore,beforeLoss);
+  assert(await page.locator('#renderer-status').isHidden() && await page.locator('#inspect-frame').isVisible());
+  report.context_recovery = {before_3d_sha256:beforeLoss, restored_3d_sha256:afterRestore};
+
   recordingOnly = await chromium.launch({args:['--disable-webgl']});
   const fallback = await recordingOnly.newPage({viewport:{width:320,height:720}});
   fallback.on('pageerror',error => report.errors.push(error.message));

@@ -19,6 +19,7 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
   const section = document.querySelector('#pose-review');
   const status = document.querySelector('#recorded-pose');
   const measurement = document.querySelector('#pose-measurement');
+  const fallback = document.querySelector('#recording-fallback');
   let samples = [];
   const inspect = document.querySelector('#inspect-frame');
   const previous = document.querySelector('#previous-frame');
@@ -32,6 +33,11 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
   function loaded() {
     return source && video.currentSrc === source && !video.error &&
       video.readyState >= 2 && Math.abs(video.duration - seconds) < 1 / fps;
+  }
+  function decoderUnavailable() {
+    // currentSrc can be empty after WebKit rejects a source. The assigned URL
+    // still identifies the checked camera, including across a camera switch.
+    return Boolean(source && video.src === source && [3, 4].includes(video.error?.code));
   }
   function confirmed() {
     if (!loaded() || video.seeking || pending !== null) return null;
@@ -100,7 +106,16 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
   next.onclick = () => seekFrame(Math.min(count - 1, stepFrom() + 1), {keepView:true});
   video.addEventListener('loadeddata', () => {
     initialized = true;
+    fallback.hidden = true;
     if (loaded() && pending !== null) seekFrame(pending, {keepView:pendingKeepView});
+    refresh();
+  });
+  video.addEventListener('error', () => {
+    if (!decoderUnavailable()) return;
+    presented = pending = null;
+    status.textContent = '';
+    measurement.hidden = true;
+    fallback.hidden = false;
     refresh();
   });
   video.addEventListener('pause', () => { if (confirmed() !== null) describe(presented); });
@@ -133,25 +148,35 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
         throw Error('Recording evidence differs from the timed model or its build record.');
       }
       let summary = 'Earlier build checked the encoded recording against its captured frames.';
-      if (['fms-recorded-body/2', 'fms-recorded-body/3', 'fms-recorded-body/4', 'fms-recorded-body/5'].includes(schema)) {
+      const version = ['fms-recorded-body/1', 'fms-recorded-body/2', 'fms-recorded-body/3',
+        'fms-recorded-body/4', 'fms-recorded-body/5', 'fms-recorded-body/6'].indexOf(schema) + 1;
+      if (version >= 2) {
         if (proof.glb_sha256 !== modelHash || !['front', 'side', 'three'].every(view => {
           const camera = proof.cameras?.[view];
           const shape = camera?.silhouette;
-          const phasePassed = schema === 'fms-recorded-body/2' || camera?.phase_alignment?.status === 'PASS';
+          const phasePassed = version < 3 || camera?.phase_alignment?.status === 'PASS';
           const motion = camera?.local_motion;
-          const motionPassed = !['fms-recorded-body/4', 'fms-recorded-body/5'].includes(schema) || (motion?.status === 'PASS' &&
+          const motionPassed = version < 4 || (motion?.status === 'PASS' &&
             motion.failed_pairs === 0 && motion.compared_pairs > 0 && motion.compared_pairs + motion.below_resolution_pairs === count * 4);
           const holds = camera?.capture_holds;
-          const holdsPassed = schema !== 'fms-recorded-body/5' || (holds?.status === 'PASS' &&
+          const holdsPassed = version < 5 || (holds?.status === 'PASS' &&
             holds.frames === count && holds.failed_frames?.length === 0);
+          if (version >= 6) {
+            const replay = camera?.encode_replay;
+            const mp4 = view === 'three' ? media.mp4_sha256 : media.camera_previews?.[view]?.sha256;
+            if (replay?.frames !== count || !/^[0-9a-f]{64}$/.test(mp4) || replay.mp4_sha256 !== mp4 ||
+                camera.video_sha256 !== mp4 || !/^[0-9a-f]{64}$/.test(holds?.png_sequence_sha256) ||
+                replay.png_sequence_sha256 !== holds.png_sequence_sha256) return false;
+          }
           return phasePassed && motionPassed && holdsPassed && camera?.frames === count && camera.failed_frames?.length === 0 && shape?.frames === count &&
             shape.maximum_missing_patches === 0 && shape.maximum_extra_patches === 0 && shape.first_failure === null;
         })) throw Error('The recorded silhouettes lack a passing check for every frame.');
         summary = `All ${count} frames per camera passed the projected skin silhouette check.`;
-        if (schema !== 'fms-recorded-body/2') summary += ' The full rep also passed the one-frame timing check.';
-        if (['fms-recorded-body/4', 'fms-recorded-body/5'].includes(schema)) summary += ' Short intervals with measurable silhouette movement passed the local motion check.';
-        if (schema === 'fms-recorded-body/5') summary += ' Each camera was also screened for repeated captures.';
-      } else if (schema === 'fms-recorded-body/1') {
+        if (version >= 3) summary += ' The full rep also passed the one-frame timing check.';
+        if (version >= 4) summary += ' Short intervals with measurable silhouette movement passed the local motion check.';
+        if (version >= 5) summary += ' Each camera was also screened for repeated captures.';
+        if (version >= 6) summary += ' Encoding the checked captures a second time reproduced each MP4 byte for byte.';
+      } else if (version === 1) {
         summary = 'Earlier build checked body landmarks in each frame. Silhouette comparison was unavailable.';
       } else if (schema !== undefined) {
         throw Error('Unrecognized recording evidence version.');
@@ -164,7 +189,9 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
     lastFrame:count - 1,
     nearestFrame:time => Math.min(count - 1, Math.max(0, Math.round(time * fps))),
     scrub:index => seekFrame(index, {keepView:true}),
+    decoderUnavailable,
     downloadFrame() {
+      if (decoderUnavailable()) return null;
       const index = confirmed();
       if (index !== null || !video.requestVideoFrameCallback || !video.paused ||
           (pending === null && !video.seeking)) return index;
@@ -176,11 +203,13 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
           clearTimeout(timeout);
           checkDownload = null;
           if (error) reject(Error(error));
-          else resolve(target);
+          else resolve(confirmed());
         }
         const timeout = setTimeout(() => finish('The recording has not presented the selected frame. Check the preview and retry.'), 5000);
         checkDownload = () => {
-          if (source !== original || !video.paused || (pending ?? clockFrame()) !== target) {
+          if (source === original && decoderUnavailable()) {
+            finish();
+          } else if (source !== original || !video.paused || (pending ?? clockFrame()) !== target) {
             finish('The selected frame changed. Download again for the current pose.');
           } else if (confirmed() === target) {
             finish();
@@ -213,10 +242,17 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
       source = new URL(url, location.href).href;
       camera = name;
       initialized = false;
+      const link = fallback.querySelector('a');
+      link.href = source;
+      link.download = name + '.mp4';
+      link.textContent = 'Download ' + link.download;
+      fallback.hidden = true;
       video.src = url;
       if (video.requestVideoFrameCallback) callback = video.requestVideoFrameCallback(observe);
     },
     detach() {
+      fallback.hidden = true;
+      fallback.querySelector('a').removeAttribute('href');
       if (loaded() && pending === null) {
         pending = confirmed() ?? Math.min(count - 1, Math.max(0, Math.floor(video.currentTime * fps)));
       }

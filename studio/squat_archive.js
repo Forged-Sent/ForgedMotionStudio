@@ -183,7 +183,17 @@ export async function enableArchive(base, displayedBytes, build = null, poses = 
     status.textContent = '';
   };
   preview.onerror = () => {
-    if (previewUrl && preview.currentSrc === previewUrl) showFailure('The verified MP4 could not be decoded.');
+    if (!previewUrl || preview.src !== previewUrl || !preview.error) return;
+    if (previewHash && poses?.decoderUnavailable()) {
+      // The member hash is verified. The ZIP itself is still checked on download.
+      button.disabled = false;
+      reopen.hidden = true;
+      reopen.removeAttribute('href');
+      retry.hidden = false;
+      status.textContent = 'Verified ' + camera.value + ' recording. The review ZIP is available.';
+    } else {
+      showFailure('The verified MP4 could not be played.');
+    }
   };
   camera.onchange = changeCamera;
   retry.onclick = changeCamera;
@@ -207,7 +217,7 @@ export async function enableArchive(base, displayedBytes, build = null, poses = 
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       status.textContent = `Verified ${view} ${packageName}. Download started. ZIP SHA-256 ${sha256}`;
-      if (frame != null) {
+      if (frame != null && !poses?.decoderUnavailable()) {
         reopen.href = `?fixture=review-file#zip=${sha256}&frame=${frame}`;
         reopen.textContent = `Reopen ${view} at ${(frame / 30).toFixed(3)} s from this ZIP`;
         reopen.hidden = false;

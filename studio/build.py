@@ -12,6 +12,7 @@ from validate_squat import sha
 from synthetic_squat import generate, motion
 
 ORIGINAL = ROOT/'outputs/bodyweight'
+H264_OUTPUT = ('-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart')
 
 
 def run(args, log=None, check=True, **kwargs):
@@ -25,8 +26,7 @@ def run(args, log=None, check=True, **kwargs):
 
 def encode_recording(frames, dest, fps, count):
     run(['ffmpeg', '-y', '-v', 'error', '-framerate', str(fps), '-i',
-         str(frames / '%04d.png'), '-frames:v', str(count), '-c:v', 'libx264',
-         '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(dest)])
+         str(frames / '%04d.png'), '-frames:v', str(count), *H264_OUTPUT, str(dest)])
 
 
 def finish_media(out=ROOT / 'outputs/bodyweight', frames_root=ROOT / 'work', *, views=('front', 'side', 'three')):

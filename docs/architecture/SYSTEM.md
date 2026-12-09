@@ -96,6 +96,10 @@ Timed generation projects the posed MPFB triangles into each of the three captur
 
 Recording evidence version 5 measures the signed change in decoded pixels along the moving silhouette over intervals of one to four frames, including the loop seam. Intervals with fewer than 64 predicted changed pixels are counted separately. Identical adjacent source images above the caption trigger a fresh browser read of the WebGL canvas at both authored timestamps. A failed comparison identifies the camera for recapture. The original Low Arm contact study also supports recording and ZIP export when the local Three.js module is missing. That path checks the qualified model hash, the indexed validation and the selected recording. [Recording scope, controls and limits](../knowledge/handoffs/ASTRA-KNEE-BISECTOR.md#studio-recording-and-recovery)
 
+Version 6 also encodes each camera twice. The second FFmpeg process receives the numbered PNGs in order through a pipe. Its MP4 must reproduce the delivery SHA-256, and its input digest must match the PNG sequence inspected for stale captures. A missing or different MP4 gets one encode retry from the retained images. A failed pose check still calls for a fresh camera capture. If a reviewer loses WebGL after opening a timed build or ZIP, the viewer pauses 3D and keeps the verified recording available. On restoration it redraws the selected pose. [Encode replay](../../studio/squat_encoded_captures.py) · [Measured failures and recovery](../knowledge/handoffs/ASTRA-TIMED-ENCODE-REPLAY.md)
+
+When a receiver's media decoder rejects a verified timed recording, the reviewer can download those MP4 bytes and continue using 3D. The sender checks the archive on download. Confirmed video presentation determines whether the viewer can issue a saved-frame link. [Receiver behavior](../knowledge/handoffs/ASTRA-TIMED-ENCODE-REPLAY.md#reviewing-without-an-h264-decoder)
+
 If the contact study directory is absent, a shared parent-build lock serializes
 generation from the original MPFB proof. A missing original directory triggers
 the same regression, generation, Blender export, capture and QA pipeline as

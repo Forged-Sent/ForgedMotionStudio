@@ -36,6 +36,7 @@ try {
   status.hidden = false;
 }
 let mixer, actions=[],duration=0,time=0,playing=false, poses;
+let reviewContextLost = false;
 const scrub = document.querySelector('#scrub');
 function render(){renderer?.render(scene,camera);}
 controls?.addEventListener('change', () => { if (!playing) render(); });
@@ -100,6 +101,39 @@ function alignRecordedPose(cameraName, seconds, {focusModel, keepView}) {
   }
 }
 
+// A reviewer may lose the GPU after the ZIP or timed build is already open.
+// The verified video is independent of WebGL. Keep its controls and evidence
+// available while Three.js restores its renderer on the original canvas.
+function showReviewContext(lost) {
+  reviewContextLost = lost;
+  const video = document.querySelector('video');
+  if (lost) {
+    if (playing && poses && video.paused && !video.seeking && video.readyState >= 2) {
+      poses.scrub(poses.nearestFrame(time));
+    }
+    setPlaying(false);
+  }
+  wrap.closest('section').hidden = lost;
+  document.body.classList.toggle('recording-only', lost);
+  const notice = document.querySelector('#renderer-status');
+  notice.textContent = 'Interactive 3D paused while the browser restores its graphics context. You can review the camera recording.';
+  notice.hidden = !lost;
+  document.querySelector('#inspect-frame').hidden = lost || !poses || !video.requestVideoFrameCallback;
+  if (!lost) {
+    // A paused mixer has no animation loop to repaint the restored canvas.
+    resize();
+  }
+  if (mixer) {
+    window.fms.ready = !lost;
+    window.fms.mode = lost ? 'recording' : '3d';
+  }
+}
+
+if (renderer && recordingAvailable && !capture) {
+  renderer.domElement.addEventListener('webglcontextlost', () => showReviewContext(true));
+  renderer.domElement.addEventListener('webglcontextrestored', () => showReviewContext(false));
+}
+
 function startPlayback(gltf, savedFrame) {
   scene.add(gltf.scene);
   mixer = new THREE.AnimationMixer(gltf.scene);
@@ -138,7 +172,8 @@ function startPlayback(gltf, savedFrame) {
   seek(savedFrame == null ? 0 : savedFrame / 30);
   document.querySelector('#play').disabled = false;
   document.querySelector('#scrub').disabled = false;
-  setPlaying(!capture && savedFrame == null);
+  setPlaying(!capture && savedFrame == null && !reviewContextLost);
+  if (reviewContextLost) showReviewContext(true);
 }
 let contactBuildControls;
 let recoverTimedBuild;

@@ -18,6 +18,45 @@ from squat_timing import ARM_PATHS, MODEL, build_id, recipe_for, write_timed
 
 
 class BuildRequests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg camera verification required')
+    def test_truncated_mp4_reuses_source_frames_and_preserves_other_cameras(self):
+        from PIL import Image
+        import squat_timed_build as builder
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder/MODEL).write_bytes(b'model identity')
+            builder.dump(folder/'preview.json', dict(frame_count=3, fps=30, duration=.1))
+            for view in builder.CAMERA_FILES:
+                images = folder/('frames-' + view)
+                images.mkdir()
+                for i in range(3):
+                    photo = Image.new('RGB', (512, 512), (17, 20, 27))
+                    photo.paste((175, 160, 140), (150+i, 90, 320+i, 372))
+                    photo.save(images/f'{i:04d}.png')
+            shutil.copyfile(folder/'frames-three/0001.png', folder/'squat-technical.png')
+            check = builder.verify_camera_videos
+            attempts = []
+            def truncate_first(*, out, frames_root):
+                attempts.append({v:(builder.sha(out/n), (out/n).stat().st_mtime_ns)
+                                 for v,n in builder.CAMERA_FILES.items()})
+                if len(attempts) == 1:
+                    (out/'front.mp4').write_bytes(b'incomplete')
+                check(out=out, frames_root=frames_root)
+
+            initial = folder/'initial-encode-failure'
+            stages = []
+            with patch.object(builder, 'verify_camera_videos', side_effect=truncate_first):
+                replay = builder.checked_encodes(folder, tuple(builder.CAMERA_FILES),
+                                                 lambda _, msg:stages.append(msg), initial)
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual((initial/'front.mp4').read_bytes(), b'incomplete')
+            self.assertEqual(builder.read(initial/'attempt-1.json')['damaged'], ['front'])
+            self.assertIn('front.mp4', stages[0])
+            self.assertEqual(replay['front']['mp4_sha256'], attempts[0]['front'][0])
+            self.assertEqual(builder.sha(folder/'front.mp4'), attempts[0]['front'][0])
+            for view in ('side', 'three'):
+                self.assertEqual(attempts[0][view], attempts[1][view])
+
     def test_initial_capture_retries_only_failed_views_and_uses_their_bottom_frames(self):
         import squat_timed_build as builder
 
@@ -47,13 +86,20 @@ class BuildRequests(unittest.TestCase):
                 frames.mkdir()  # Each retry starts with a fresh frame directory.
                 (frames/'0045.png').write_bytes(view.encode())
 
-            def body(out, render_held):
+            def body(out, render_held, encode_replays):
                 return dict(cameras={v:dict(video_sha256=builder.sha(out/name), frames=90, phase_alignment=dict(status='PASS'),
                     local_motion=dict(status='PASS'), capture_holds=dict(failed_frames=[]),
+                    encode_replay=dict(mp4_sha256=builder.sha(out/name)),
                     failed_frames=[0] if len(encoded) == 1 and v != 'side' else [])
                     for v, name in filenames.items()})
 
+            def replay(images, fps, count):
+                view = images.name.removeprefix('frames-')
+                number = 2 if encoded and view != 'side' else 1
+                return dict(mp4_sha256=digest(f'{view} pass {number}'.encode()))
+
             with (patch.object(builder, 'run', side_effect=capture) as renders,
+                  patch.object(builder, 'replay_encode', side_effect=replay),
                   patch.object(builder, 'finish_media', side_effect=encode),
                   patch.object(builder, 'verify_camera_videos') as parity,
                   patch.object(builder, 'recorded_body', side_effect=body)):

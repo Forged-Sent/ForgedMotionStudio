@@ -4,6 +4,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0d10;color:#e8ecf1;font:15px/1.5 system-ui}header,main{max-width:1100px;margin:auto;padding:20px}h1{font-size:25px;margin:0}p{color:#b4becb}small{color:#ffc16e}.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px}#canvas-wrap{position:relative;aspect-ratio:1;background:#10151c}canvas{display:block;width:100%;height:100%}#label{position:absolute;bottom:12px;left:16px;color:#ffc16e;font-size:12px;pointer-events:none}.controls{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}button,select{background:#202b38;color:#fff;border:1px solid #4a5b70;border-radius:5px;padding:7px;cursor:pointer}input{width:100%}a{color:#72c6ff}video{width:100%}#status{white-space:pre-wrap;font-size:13px}body.capture header,body.capture aside,body.capture .controls,body.capture input{display:none}body.capture main{padding:0;max-width:none}body.capture .layout{display:block}body.capture #canvas-wrap{width:100vmin;height:100vmin}body.capture #label{font-size:11px}#archive-status{overflow-wrap:anywhere}@media(max-width:700px){.layout{grid-template-columns:minmax(0,1fr)}}
 #canvas-wrap canvas{position:absolute;inset:0}#build-status,#status{overflow-wrap:anywhere}#rep-builder select{margin-right:4px}button:disabled{cursor:default}
+select{color-scheme:dark}
 .layout[hidden]{display:none}
 .recording-only .layout:not([hidden]){display:block;max-width:650px;margin:auto}
 #pose-review{min-width:0;margin:12px 0;padding:6px 0;border:0}#pose-review .controls{margin:4px 0}#recorded-pose{font-variant-numeric:tabular-nums}
@@ -11,7 +12,7 @@
 </style>
 <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
 </head><body><header><h1>Forged Motion Studio</h1><p><a href="review/?item=squat-technical">Return to evidence library</a> · <a href="equipment/">Equipment catalog and experimental use demonstrations</a></p><small>LOCAL TECHNICAL PREVIEW · SYNTHETIC MOTION · NOT APPROVED</small></header>
-<main><p id="renderer-status" hidden>Interactive 3D requires WebGL 2. You can still build a squat, play its camera recording and open a review ZIP.</p>
+<main><p id="renderer-status" role="status" hidden>Interactive 3D requires WebGL 2. You can still build a squat, play its camera recording and open a review ZIP.</p>
 <form id="open-review" hidden><h2>Open a timed review ZIP</h2>
 <p>Choose a 3- or 4-second air-squat package. To create one, <a href="?fixture=bodyweight-contact#rep-builder">build a timed air squat</a>.</p>
 <p><label>Review ZIP<input id="review-file" type="file" accept=".zip,application/zip" required></label></p>
@@ -42,4 +43,5 @@
 <span id="recorded-pose"></span><p id="pose-measurement" hidden></p>
 <a data-file="timeline.json" hidden>Pose evidence</a>
 <p id="recording-evidence" hidden><span></span> <a data-file="media.json" target="_blank">Recording evidence</a></p></fieldset>
+<p id="recording-fallback" role="status" hidden>This browser could not play the verified recording. <a></a> to open it in a local player.</p>
 <video controls loop muted playsinline></video><button type="button" id="inspect-frame" hidden disabled>Inspect this frame in 3D</button></div><p>Playback and orbit adapted from OpenGym3D (MIT). Review feet, knees, hips, shoulders and the loop seam.</p></aside></div></main><script type="module" src="viewer.js"></script></body></html>

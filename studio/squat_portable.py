@@ -23,7 +23,8 @@ PHASE_FOREGROUND_RED = 48
 # quantization. Compare sign and amplitude only with 64 or more edge samples.
 MOTION_SCREEN = dict(lookback_frames=4, minimum_changed_pixels=64, minimum_mean_red_change=1)
 LOCAL_MOTION_SCHEMA = 'fms-recorded-body/4'
-RECORDING_SCHEMA = 'fms-recorded-body/5'
+CAPTURE_HOLDS_SCHEMA = 'fms-recorded-body/5'
+RECORDING_SCHEMA = 'fms-recorded-body/6'
 CONTROL_SHA = 'd5338f85672114c0b0d40dfb07f4249009e8e97990800dd657775594dfc43ca7'
 GEOMETRY = ('sole-motion.json', 'arm-clearance.json', 'blender-parity.json')
 NOTICES = {'ATTRIBUTION.md', 'licenses/MPFB-ASSETS-CC0.md', 'licenses/MPFB-LICENSE.md',
@@ -215,7 +216,8 @@ def verify(files):
     measured_shape = 'studio/squat_recorded_shape.py' in inputs
     measured_motion = 'studio/squat_recorded_motion.py' in inputs
     checked_holds = 'studio/squat_capture_holds.py' in inputs
-    if 'recording_evidence' in reports['build.json'] or 'studio/squat_recorded_body.py' in inputs or measured_shape or measured_motion or checked_holds:
+    checked_encode = 'studio/squat_encoded_captures.py' in inputs
+    if 'recording_evidence' in reports['build.json'] or 'studio/squat_recorded_body.py' in inputs or measured_shape or measured_motion or checked_holds or checked_encode:
         schema = reports['build.json'].get('recording_evidence')
         allowed = ('fms-recorded-body/2', 'fms-recorded-body/3') if measured_shape else ('fms-recorded-body/1',)
         if measured_motion:
@@ -223,6 +225,9 @@ def verify(files):
             allowed = (LOCAL_MOTION_SCHEMA,)
         if checked_holds:
             require(measured_motion, 'Exact-time capture evidence requires the decoded motion check.')
+            allowed = (CAPTURE_HOLDS_SCHEMA,)
+        if checked_encode:
+            require(checked_holds, 'Encoder replay requires the checked source captures.')
             allowed = (RECORDING_SCHEMA,)
         require(schema in allowed, 'Unknown recording evidence for this generator.')
         proof = media['recorded_body']
@@ -241,7 +246,7 @@ def verify(files):
             if measured_shape:
                 fields(screen['silhouette'], frames=seconds * 30, maximum_missing_patches=0,
                        maximum_extra_patches=0, first_failure=None)
-            if schema in ('fms-recorded-body/3', LOCAL_MOTION_SCHEMA, RECORDING_SCHEMA):
+            if schema in ('fms-recorded-body/3', LOCAL_MOTION_SCHEMA, CAPTURE_HOLDS_SCHEMA, RECORDING_SCHEMA):
                 phase = screen['phase_alignment']
                 fields(phase, status='PASS', foreground_red_at_least=PHASE_FOREGROUND_RED)
                 previous, authored, following = (phase['different_pixels'][offset]
@@ -260,6 +265,13 @@ def verify(files):
                 check_capture_holds(screen['capture_holds'], seconds * 30)
             elif 'capture_holds' in screen:
                 raise ValueError('Repeated camera evidence differs from its declared version.')
+            if checked_encode:
+                sequence = screen['capture_holds']['png_sequence_sha256']
+                require(isinstance(sequence, str) and len(sequence) == 64 and all(c in '0123456789abcdef' for c in sequence),
+                        f'Invalid {view} capture sequence SHA-256.')
+                fields(screen['encode_replay'], frames=seconds * 30, png_sequence_sha256=sequence, mp4_sha256=expected)
+            elif 'encode_replay' in screen:
+                raise ValueError('Encoder replay differs from its declared evidence version.')
 
     fields(provenance, build_id=key, parent_glb_sha256=source['parent'], public_ready=False)
     if modern:
