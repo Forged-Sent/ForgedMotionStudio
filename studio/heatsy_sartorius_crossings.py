@@ -13,7 +13,6 @@ import re
 import sys
 
 import numpy as np
-from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'studio'))
@@ -61,28 +60,72 @@ def pose_positions(doc, blob, name, seconds):
     return y
 
 
-def crossing_pairs(points, tri, part_faces):
-    vertices = points.tolist()
-    body = BVHTree.FromPolygons(vertices, tri.tolist(), all_triangles=True)
-    muscle = BVHTree.FromPolygons(vertices, tri[part_faces].tolist(), all_triangles=True)
-    pairs = np.asarray(muscle.overlap(body), dtype=int).reshape(-1, 2)
-    pairs[:, 0] = part_faces[pairs[:, 0]]
+def box_candidates(points, tri, part_faces):
+    """Enumerate overlapping FLOAT64 face boxes incident to the selected surface.
+
+    A triangle BVH's overlap result can discard a shallow piercing before the
+    interior test runs. Each split here culls only disjoint axis-aligned boxes.
+    """
+    corners = points[tri]
+    lo, hi = corners.min(axis=1), corners.max(axis=1)
+    center = (lo+hi)/2
+    chunks = []
+
+    def visit(target, candidates):
+        low, high = lo[target].min(axis=0), hi[target].max(axis=0)
+        candidates = candidates[((lo[candidates] <= high) & (hi[candidates] >= low)).all(axis=1)]
+        if not len(candidates):
+            return
+        if len(target) > 16:
+            axis = np.ptp(center[target], axis=0).argmax()
+            ordered = target[np.argsort(center[target, axis], kind='stable')]
+            left, right = np.array_split(ordered, 2)
+            visit(left, candidates)
+            visit(right, candidates)
+            return
+        overlap = ((lo[target, None] <= hi[candidates]) &
+                   (hi[target, None] >= lo[candidates])).all(axis=2)
+        a, b = np.nonzero(overlap)
+        chunks.append(np.column_stack((target[a], candidates[b])))
+
+    if len(part_faces):
+        visit(part_faces, np.arange(len(tri)))
+    return np.concatenate(chunks) if chunks else np.empty((0, 2), dtype=int)
+
+
+def crossing_pairs(points, tri, part_faces, *, complete=False, include_corners=False):
+    if complete:
+        pairs = box_candidates(points, tri, part_faces)
+    else:
+        from mathutils.bvhtree import BVHTree
+
+        vertices = points.tolist()
+        body = BVHTree.FromPolygons(vertices, tri.tolist(), all_triangles=True)
+        muscle = BVHTree.FromPolygons(vertices, tri[part_faces].tolist(), all_triangles=True)
+        pairs = np.asarray(muscle.overlap(body), dtype=int).reshape(-1, 2)
+        pairs[:, 0] = part_faces[pairs[:, 0]]
     pairs = np.unique(np.sort(pairs, axis=1), axis=0)
-    # Includes within-muscle pairs. Exclude self and all shared-vertex pairs.
+    # Exclude self and shared edges. The historical proper metric also
+    # excludes single shared corners. Audit those separately when requested.
     left, right = tri[pairs[:, 0]], tri[pairs[:, 1]]
-    adjacent = np.any(left[:, :, None] == right[:, None, :], axis=(1, 2))
-    pairs = pairs[~adjacent]
+    same = left[:, :, None] == right[:, None, :]
+    shared = same.any(axis=2).sum(axis=1)
+    keep = shared <= int(include_corners)
+    pairs, shared = pairs[keep], shared[keep]
     a, b = points[tri[pairs[:, 0]]], points[tri[pairs[:, 1]]]
     hit = np.zeros(len(pairs), dtype=bool)
     deep = hit.copy()
-    for origin, target in ((a, b), (b, a)):
+    for origin, target, common in ((a, b, same[keep].any(axis=2)), (b, a, same[keep].any(axis=1))):
         for j in range(3):
             raw, margin = crosses(origin[:, j], origin[:, (j + 1) % 3],
                                   target[:, 0], target[:, 1], target[:, 2])
-            hit |= raw
-            deep |= margin
-    return {name: {tuple(pair) for pair in pairs[mask].tolist()}
-            for name, mask in [('proper', hit), ('margin_0_1mm', deep)]}
+            opposite = ~(common[:, j] | common[:, (j+1) % 3])
+            hit |= raw & opposite
+            deep |= margin & opposite
+    masks = {'proper': hit & (shared == 0), 'margin_0_1mm': deep & (shared == 0)}
+    if include_corners:
+        masks.update(shared_corner=hit & (shared == 1), shared_corner_margin_0_1mm=deep & (shared == 1))
+    return {name: {tuple(pair) for pair in pairs[mask].tolist()} for name, mask in masks.items()}
 
 
 def partner_part(pair, face_ids):

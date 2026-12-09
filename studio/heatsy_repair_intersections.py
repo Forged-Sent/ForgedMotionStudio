@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import sys
 import numpy as np
-from mathutils.bvhtree import BVHTree
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'studio'))
 from heatsy_squat import sample
 from heatsy_gltf import load,accessor
@@ -33,6 +32,7 @@ def crosses(origin,end,a,b,c):
 
 
 def inspect(y,tri,ids):
+    from mathutils.bvhtree import BVHTree
     tree=BVHTree.FromPolygons(y.tolist(),tri.tolist(),all_triangles=True)
     pairs=np.array(tree.overlap(tree),dtype=int)
     pairs=pairs[pairs[:,0]<pairs[:,1]]

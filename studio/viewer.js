@@ -1,30 +1,40 @@
 // Adapted from OpenGym3D website/main.js, copyright 2026 SylvesterAssiamahGK, MIT.
-import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 const params = new URLSearchParams(location.search);
+const fixture = params.get('fixture') ?? 'bodyweight';
+const picked = fixture === 'review-file';
+const portable = picked || fixture === 'portable-review';
 const capture = params.has('capture');
 document.body.classList.toggle('capture', capture);
 const wrap = document.querySelector('#canvas-wrap');
-let renderer, rendererError;
+let THREE, loader, renderer, rendererError, scene, camera, controls, clock;
 try {
+  const [three, {GLTFLoader}, {OrbitControls}] = await Promise.all([
+    import('three'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/controls/OrbitControls.js'),
+  ]);
+  THREE = three;
+  loader = new GLTFLoader();
   renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:capture});
   renderer.setPixelRatio(1);
   wrap.prepend(renderer.domElement);
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x10151c);
+  scene.add(new THREE.HemisphereLight(0xdfe8ff,0x30343a,1.6));
+  const sun = new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(3,5,2); scene.add(sun);
+  scene.add(new THREE.GridHelper(6,30,0x526074,0x28303b));
+  camera = new THREE.PerspectiveCamera(35,1,.01,50);
+  controls = new OrbitControls(camera,renderer.domElement);
+  clock = new THREE.Clock();
 } catch (error) {
+  renderer = null;
   rendererError = error;
   document.body.classList.add('recording-only');
   wrap.closest('section').hidden = true;
-  document.querySelector('#renderer-status').hidden = false;
+  const status = document.querySelector('#renderer-status');
+  if (!loader) status.textContent = portable
+    ? 'Recording view. Install the Studio’s local Three.js runtime and reload for interactive 3D.'
+    : 'The Studio’s local Three.js runtime is unavailable. Install the project dependencies and reload for 3D.';
+  status.hidden = false;
 }
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x10151c);
-scene.add(new THREE.HemisphereLight(0xdfe8ff,0x30343a,1.6));
-const sun = new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(3,5,2); scene.add(sun);
-scene.add(new THREE.GridHelper(6,30,0x526074,0x28303b));
-const camera = new THREE.PerspectiveCamera(35,1,.01,50);
-const controls = renderer && new OrbitControls(camera,renderer.domElement);
 let mixer, actions=[],duration=0,time=0,playing=false;
-const clock = new THREE.Clock();
 function render(){renderer?.render(scene,camera);}
 controls?.addEventListener('change', () => { if (!playing) render(); });
 function resize() {
@@ -142,10 +152,7 @@ let recoverTimedBuild;
 let missingContactPreview = false;
 try {
  if (capture && rendererError) throw rendererError;
- const fixture = params.get('fixture') ?? 'bodyweight';
  if (!['bodyweight', 'bodyweight-contact', 'bodyweight-counterbalance', 'bodyweight-timed', 'portable-review', 'review-file'].includes(fixture)) throw Error('Unknown bodyweight fixture');
- const picked = fixture === 'review-file';
- const portable = picked || fixture === 'portable-review';
  const contact = fixture === 'bodyweight-contact';
  const counterbalance = fixture === 'bodyweight-counterbalance';
  const timed = fixture === 'bodyweight-timed';
@@ -199,7 +206,7 @@ try {
    video.src = base + 'squat-technical.mp4';
  }
  const model = fileUrl('squat-technical.glb');
- const loader = new GLTFLoader();
+ if (!loader && !portable) throw Error('The local 3D runtime is required to load this fixture.');
  let displayedBytes, gltf;
  if ((contact || counterbalance || timed || portable) && !capture) {
    const response = await fetch(model, {cache: 'no-store'});
@@ -208,12 +215,14 @@ try {
      throw Error(`Candidate GLB is unavailable (HTTP ${response.status}).`);
    }
    displayedBytes = await response.arrayBuffer();
-   gltf = await loader.parseAsync(displayedBytes, base);
+   if (loader) gltf = await loader.parseAsync(displayedBytes, base);
  } else {
    gltf = await loader.loadAsync(model);
  }
- if(!gltf.animations.length) throw new Error('Missing animation');
- duration=Math.max(...gltf.animations.map(c=>c.duration));
+ if (gltf) {
+   if (!gltf.animations.length) throw new Error('Missing animation');
+   duration = Math.max(...gltf.animations.map(c => c.duration));
+ }
  let build;
  if (timed && !capture) {
    build = await authoring.readBuild(id, recipe.duration_s, recipe.arm_path);
@@ -232,8 +241,11 @@ try {
    const [manifest, session] = selection ? [selection.manifest, selection.session] :
      await Promise.all([read('manifest.json'), read('session.json')]);
    const identity = manifest.identity;
-   if (gltf.animations.length !== 1 || duration !== identity.duration_s ||
+   // Both ZIP readers verify the packaged GLB's stored time samples in Python.
+   // Compare the decoded clip too whenever the local Three.js loader is installed.
+   if ((gltf && (gltf.animations.length !== 1 || duration !== identity.duration_s)) ||
        await sha256(displayedBytes) !== identity.model_sha256) throw Error('Archive model or duration mismatch.');
+   duration = identity.duration_s;
    view(session.camera);
    const video = document.querySelector('video');
    enableFrameInspection(() => session.camera);

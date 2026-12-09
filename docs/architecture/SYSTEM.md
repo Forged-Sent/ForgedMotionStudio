@@ -58,6 +58,8 @@ control and the source skin to isolate a pelvic tendon attachment. Its
 individual triangle pairs and reconstructs the rigid tip independently.
 The fixture stays experimental. [Cycle 4 decision](../knowledge/handoffs/ASTRA-SARTORIUS-AND-BOOTSTRAP.md)
 
+The shared pelvic-origin study couples the left sartorius and tensor fasciae latae at their source interface. The collision checker enumerates overlapping face boxes against the whole body before testing proper and shared-corner piercings. Its decision pairs the exported measurements with exact rest-geometry certificates and the original native parity check. The rigid tendon contains crossings that its surrounding weights cannot resolve. [Shared attachment evidence](../knowledge/handoffs/ASTRA-SHARED-PELVIC-ORIGIN.md)
+
 The separately authorized MPFB equipment-use proof introduces the bounded
 [equipment-use contracts](EQUIPMENT-USE.md): standalone inspection, explicit
 variation attachments and presentation guidance. It does not resolve Heatsy

@@ -34,17 +34,18 @@ def native(staged):
     whole_surface(staged)
 
 
-def surface_ids(g, binary):
+def surface_ids(g, binary, part=95):
     from heatsy_sartorius import PART, WITNESS
 
     primitive, = g['meshes'][0]['primitives']
     parts = accessor(g, binary, primitive['attributes']['_PART_ID']).ravel()
-    vertices = np.flatnonzero(parts == PART)
+    expected_vertices, expected_faces = {PART: (569, 1142), 103: (281, 558)}[part]
+    vertices = np.flatnonzero(parts == part)
     tri = accessor(g, binary, primitive['indices']).reshape(-1, 3)
-    incident = tri[(parts[tri] == PART).any(axis=1)]
-    if (len(vertices) != 569 or len(incident) != 1142 or not (parts[incident] == PART).all()
+    incident = tri[(parts[tri] == part).any(axis=1)]
+    if (len(vertices) != expected_vertices or len(incident) != expected_faces or not (parts[incident] == part).all()
             or not (parts[WITNESS] == PART).all()):
-        raise ValueError('Unexpected left sartorius topology')
+        raise ValueError(f'Unexpected left proximal muscle topology for part {part}')
     return vertices, np.searchsorted(vertices, incident)
 
 
@@ -136,7 +137,7 @@ def difference(observed, expected):
     return float(np.max(abs(observed-expected)))
 
 
-def verify(name):
+def verify(name, shared=False):
     from heatsy_sartorius import CONTROL, CONTROL_SHA, run_folder
 
     fixture = run_folder(name)
@@ -162,6 +163,10 @@ def verify(name):
     ids, _ = surface_ids(model, blob)
     original = read(fixture/'sample-indices.json')
     extended = original + ids.tolist()
+    muscle_start, muscle_end = len(original), len(extended)
+    if shared:
+        tfl_ids, _ = surface_ids(model, blob, 103)
+        extended.extend(tfl_ids.tolist())
     blender = ROOT/'work/toolchain/blender-4.5.11-windows-x64/blender.exe'
     with tempfile.TemporaryDirectory(prefix='sartorius-consumer-', dir=ROOT/'work') as tmp:
         stage = Path(tmp)
@@ -173,8 +178,8 @@ def verify(name):
                     '1', '--python', str(Path(__file__).resolve()), '--', str(stage)], out/'blender.log')
         for f in ('blender-parity.json', 'native-whole-surface.json'):
             shutil.copyfile(stage/f, out/f)
-        # The prefix is exactly the historical sample. Keep the entire target
-        # part as a named second set, including the ten overlapping indices.
+        # Keep the historical prefix verbatim; each following block is a
+        # complete target part even where it overlaps historical landmarks.
         (stage/'sample-indices.json').write_text(json.dumps(extended))
         shutil.copyfile(stage/'sample-indices.json', out/'browser-indices.json')
         browser(stage)
@@ -201,9 +206,13 @@ def verify(name):
         rows.append(dict(phase=phase,
                          native_vs_browser_m=difference(native_row['positions'], chromium['positions'][:1107]),
                          historical_browser_vs_raw_m=difference(chromium['positions'][:1107], positions[:1107]),
-                         sartorius_browser_vs_raw_m=difference(chromium['positions'][1107:], positions[1107:]),
+                         sartorius_browser_vs_raw_m=difference(chromium['positions'][muscle_start:muscle_end],
+                                                               positions[muscle_start:muscle_end]),
                          browser_normal=difference(chromium['normals'], normals),
                          browser_joints=difference(bones, world[joints])))
+        if shared:
+            rows[-1]['tfl_browser_vs_raw_m'] = difference(chromium['positions'][muscle_end:],
+                                                          positions[muscle_end:])
     maxima = {k:max(r[k] for r in rows) for k in rows[0] if k != 'phase'}
     views = details(out, path)
     passed = max(maxima.values()) < LIMIT
@@ -214,6 +223,10 @@ def verify(name):
                   chromium=web['browser'], blender=sampled['blender'], validator=gltf['validatorVersion'],
                   gltf_errors=gltf['issues']['numErrors'], gltf_warnings=gltf['issues']['numWarnings'],
                   visual_method='Depth-sorted orthographic triangles of left sartorius 95, fixed control camera per pair; cyan overlay marks the measured edge.', views=views)
+    if shared:
+        from heatsy_interface_views import render_interface
+        report['interface_views'] = render_interface(out, CONTROL/'heatsy-squat.glb', path)
+        report['browser_vertices_by_part'] = {95: len(ids), 103: len(tfl_ids)}
     (out/'comparison.json').write_text(json.dumps(report, indent=2))
     print(json.dumps({k:v for k,v in report.items() if k not in ('samples', 'views')}, indent=2))
     return passed
@@ -225,4 +238,6 @@ if __name__ == '__main__':
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--run', required=True)
-        raise SystemExit(0 if verify(parser.parse_args().run) else 2)
+        parser.add_argument('--shared', action='store_true', help='Also read back the full left TFL and render the interface')
+        args = parser.parse_args()
+        raise SystemExit(0 if verify(args.run, args.shared) else 2)

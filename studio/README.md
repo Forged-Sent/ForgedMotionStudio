@@ -49,8 +49,9 @@ After the build opens, choose a recorded camera and **Download review ZIP**.
 The ZIP includes the GLB, parent pose source, timing recipe, license notices,
 per-file hashes and the engineering checks for that duration. From the local
 Studio library, choose **Open a timed review ZIP**, select the file, then
-**Open package**. A receiver needs standard Python, the Studio viewer and its
-local Three.js runtime. To identify the sender's exact revision, paste their
+**Open package**. A receiver with standard Python and the Studio viewer can play the
+packaged recording and open its evidence. Interactive 3D also requires the local
+Three.js runtime and WebGL 2. To identify the sender's exact revision, paste their
 full ZIP SHA-256 under **Match a sender’s SHA-256**. The local reader verifies
 the archive in memory. The browser uses the selected file for 3D playback, its
 camera recording and the validation and provenance links.

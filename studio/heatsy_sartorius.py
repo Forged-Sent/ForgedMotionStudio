@@ -12,7 +12,6 @@ import shutil
 
 import numpy as np
 
-from hand_lab_export import add
 from heatsy_gltf import accessor, load, save
 from heatsy_squat import BASE, ROOT
 from heatsy_thigh_basis import PARENT, SAMPLE_SHA
@@ -81,6 +80,17 @@ def build(name):
         raise ValueError('Expected the pinned static source, precision control and original sample')
     source, control = asset(source_path), asset(parent_path)
     region, field, recipe = attachment_field(source, control)
+    out = run_folder(name)
+    out.mkdir(parents=True, exist_ok=False)
+    write_derivative(out, control, region, field, recipe, Path(__file__))
+    return out
+
+
+def write_derivative(out, control, region, field, recipe, builder):
+    """Append only the two skin attributes to the identified thigh-basis GLB."""
+    from hand_lab_export import add
+
+    parent_path = CONTROL / 'heatsy-squat.glb'
     doc, blob = load(parent_path)
     attrs = doc['meshes'][0]['primitives'][0]['attributes']
     joints, weights = (accessor(doc, blob, attrs[k]) for k in ('JOINTS_0', 'WEIGHTS_0'))
@@ -92,9 +102,9 @@ def build(name):
     binary = bytearray(blob)
     attrs['JOINTS_0'] = add(doc, binary, joints, 'VEC4', component=5123)
     attrs['WEIGHTS_0'] = add(doc, binary, weights, 'VEC4')
-    out = run_folder(name)
-    out.mkdir(parents=True, exist_ok=False)
     path = out/'heatsy-squat.glb'
+    if path.exists():
+        raise FileExistsError(path)
     for filename in ('NOTICE.md', 'LICENSE', 'IMPORTER-NOTICE.md', 'sample-indices.json'):
         shutil.copyfile(CONTROL/filename, out/filename)
     shutil.copyfile(PARENT/'MOTION-CODE-MIT.txt', out/'MOTION-CODE-MIT.txt')
@@ -111,7 +121,7 @@ def build(name):
         if not np.array_equal(decoded['attrs'][key][protected], control['attrs'][key][protected]):
             raise ValueError(f'Unrelated {key} rows changed')
     if (not np.allclose(decoded['weights'][region], field, rtol=0, atol=2e-7) or
-            not np.all(decoded['weights'][recipe['cap_vertices'], source['names'].index('pelvis')] == 1)):
+            not np.all(decoded['weights'][recipe['cap_vertices'], control['names'].index('pelvis')] == 1)):
         raise ValueError('Delivered weights differ from the source-defined attachment')
     digest = sha(path)
     for fname in ('retarget.json', 'provenance.json'):
@@ -119,11 +129,10 @@ def build(name):
         if report['glb_sha256'] != CONTROL_SHA:
             raise ValueError('Unexpected precision-control metadata')
         report.update(glb_sha256=digest, attachment_parent_sha256=CONTROL_SHA,
-                      sartorius_recipe=recipe, attachment_code_sha256=sha(Path(__file__)),
+                      sartorius_recipe=recipe, attachment_code_sha256=sha(builder),
                       anatomy_approved=False, movement_approved=False, public_ready=False)
         (out/fname).write_text(json.dumps(report, indent=2), encoding='utf-8')
-    print(f'Wrote {path}, SHA-256 {digest}; {len(region)} local rows, 62 rigid pelvic attachments.')
-    return out
+    print(f'Wrote {path}, SHA-256 {digest}; {len(region)} local rows, {len(recipe["cap_vertices"])} rigid pelvic attachments.')
 
 
 if __name__ == '__main__':
