@@ -47,6 +47,11 @@ binds a shoulder and elbow collar to auxiliary skin joints and verifies a separa
 The [axillary refit](../../studio/hand_axillary_support.py) redistributes four existing influences on local welded skin rows. The
 [held readback](../../studio/hand_axillary_check.py) verifies both fold controls, shader corners, shared-corner piercings and consumer identities.
 The [small swivel study](../../studio/hand_arm_swivel.py) starts from the qualified held GLB and measures interpolated poses at a fixed wrist target.
+The [forearm collar](../../studio/hand_forearm_collar.py) duplicates one skin operator for the mixed distal rows
+and verifies its bind and held exports against the original rig. The [material-driven swivel](../../studio/hand_collar_swivel.py)
+requires the held geometry, native and browser receipts before adding animation channels. The moving audit keeps the
+original collision neighborhood, distal pins and six grip patches. Native corner-normal appearance has its own
+[matched evidence](../knowledge/handoffs/ASTRA-FOREARM-COLLAR.md#appearance-remains-partial).
 The [Heatsy thigh derivative](../../studio/heatsy_thigh_basis.py)
 re-expresses two joint frames and compensates their inverse binds and child animation. Its
 [verifier](../../studio/heatsy_thigh_verify.py) reads both the parent and derivative in Blender and the derivative in the existing Chromium viewer.
@@ -69,6 +74,8 @@ physics remain future work.
 The loopback Studio builds two synthetic air-squat arm paths at 3 or 4 seconds per rep. Each path identifies its own Blender parent and normalized pose source. The timing transform places the first standing key at zero and preserves every pose accessor. The builder checks the resulting mesh, contacts, native playback and camera recordings. Each camera ZIP records the selected arm path, parent and timed clip identities. Existing low-arm recipe IDs and version 1 ZIPs remain readable. [Recipes](../../studio/squat_timing.py) · [Build and receiver workflow](../../studio/README.md#generate-a-timed-air-squat)
 
 The library's file picker and command-line ZIP receiver use the same [portable reader](../../studio/squat_portable.py). It checks the known model, stored timestamps, member hashes, provenance and recorded verdict. The same-origin loopback file picker validates the selected ZIP in memory and returns the verified byte ranges for the model, recording and evidence links. The browser independently hashes the selected file and its slices before displaying them. A supplied full ZIP digest identifies the sender's revision. Movement, appearance and redistribution decisions remain with their reviewers.
+
+New timed deliveries include a [decoded recording check](../../studio/squat_recorded_body.py) that projects the timed rig's segment midpoints into each camera at every recorded frame. The portable reader verifies the recorded visibility result against the selected media hashes. Raw validator and FFprobe reports retain their source locations in the local build directory. Delivered copies identify their input files by delivery-relative names. [Reproduction and failed controls](../knowledge/handoffs/ASTRA-FOREARM-COLLAR.md#studio-camera-recordings-and-portable-evidence)
 
 The timed builder reads both camera ZIPs back against the loose delivery before issuing or accepting its receipt. The authoring viewer binds the model, recording, archive index and evidence links to that receipt. The loopback server verifies the actual ZIP on download, including its recipe, camera and revision. An open review also supplies its recording, validation and provenance hashes. A saved ZIP URL can still identify an earlier revision. [Builder](../../studio/squat_timed_build.py) · [Download checks](../../studio/squat_archive.js)
 

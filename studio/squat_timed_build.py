@@ -11,6 +11,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
+from urllib.parse import unquote
 from uuid import uuid4
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
@@ -19,6 +20,7 @@ from squat_contact import CONTROL, CONTROL_SHA, OUT as PARENT, ROOT, sha
 from squat_contact_build import BLENDER, dump, run, finish_media, verify_camera_videos
 from squat_contact_measure import compare
 from squat_portable import load_review
+from squat_recorded_body import recorded_body
 from squat_review_archive import digest, encoded, package, payload_names, review_payload
 from squat_timing import (ARM_PATHS, COUNTERBALANCE, DURATIONS, LOW_ARM, MODEL, PARENT_SHA,
                           build_id, recipe_arm_path, recipe_for, source_digest, write_timed)
@@ -32,6 +34,7 @@ SOURCES = (
     'studio/squat_timing.py', 'studio/squat_timed_build.py', 'studio/heatsy_gltf.py',
     'studio/squat_contact.py', 'studio/squat_contact_build.py', 'studio/build.py',
     'studio/squat_contact_measure.py', 'studio/squat_contact_native.py', 'studio/squat_arm_clearance.py',
+    'studio/squat_recorded_body.py',
     'studio/hand_capabilities_validate.py', 'studio/hand_contact_geometry.py', 'studio/hand_grip_motion_native.py',
     'studio/validate_gltf.mjs', 'studio/squat_review_archive.py', 'studio/squat_portable.py', 'studio/capture.mjs', 'studio/viewer.js',
     'pipeline/validate_squat.py', 'pipeline/qa_glb.py', 'pipeline/anatomy_qa.py', 'pipeline/sheet_glb.py',
@@ -487,6 +490,47 @@ def build(seconds, progress=print, *, arm_path=LOW_ARM, force=False, on_stage=No
             raise RuntimeError(f'{error} · Build evidence: {folder.relative_to(ROOT).as_posix()}') from error
 
 
+def copy_delivery_evidence(folder, candidate, arm_path):
+    """Retain the tool originals in work and identify their inputs by delivery name."""
+    gltf_name = MODEL + '.gltf.json'
+    gltf = read(folder/gltf_name)
+    media = read(folder/'media.json')
+    recording = 'squat-technical.mp4'
+    if Path(gltf['uri']) != folder/MODEL and Path(unquote(gltf['uri'])) != folder/MODEL:
+        raise ValueError('glTF validator URI differs from the staged model.')
+    if Path(media['format']['format']['filename']) != folder/recording:
+        raise ValueError('FFprobe filename differs from the staged recording.')
+    gltf['uri'] = MODEL
+    media['format']['format']['filename'] = recording
+    dump(candidate/gltf_name, gltf)
+    dump(candidate/'media.json', media)
+    for name in payload_names(timed=True, arm_path=arm_path) + list(MEDIA):
+        if name in (gltf_name, 'media.json'):
+            continue
+        (candidate/name).parent.mkdir(exist_ok=True)
+        shutil.copyfile(folder/name, candidate/name)
+
+
+def verify_visible_recordings(folder):
+    path = folder/'media.json'
+    media = read(path)
+    proof = recorded_body(folder)
+    failures = []
+    for view, camera in proof['cameras'].items():
+        expected = media['mp4_sha256'] if view == 'three' else media['camera_previews'][view]['sha256']
+        if camera['video_sha256'] != expected or camera['frames'] != media['frames']:
+            raise ValueError('Recorded-body check evaluated a different video: ' + view)
+        if camera['failed_frames']:
+            failures.append(f"{view} frame {camera['failed_frames'][0]} ({len(camera['failed_frames'])} affected)")
+    media['recorded_body'] = proof
+    if failures:
+        media['status'] = 'FAIL'
+    dump(path, media)
+    if failures:
+        raise ValueError('The decoded recording is missing the projected body at ' + ', '.join(failures)
+                         + '. Retry the build to capture a fresh recording.')
+
+
 def qualify(folder, out, recipe, parent_files, revision, stage):
     key, seconds = out.name, recipe['duration_s']
     arm_path = recipe_arm_path(recipe)
@@ -501,7 +545,8 @@ def qualify(folder, out, recipe, parent_files, revision, stage):
     model_sha = timeline['glb_sha256']
     dump(folder/'build.json', dict(schema='fms-squat-build/2', build_id=key, variation='air-squat',
                                    arm_path=arm_path, parent_glb_sha256=source['parent'],
-                                   glb_sha256=model_sha, duration_s=seconds, public_ready=False))
+                                   glb_sha256=model_sha, duration_s=seconds, public_ready=False,
+                                   recording_evidence='fms-recorded-body/1'))
 
     stage('geometry', 'Validating glTF, sole contact and distal-arm clearance')
     run(['node','studio/validate_gltf.mjs',str(model)], folder/'gltf.log')
@@ -522,6 +567,7 @@ def qualify(folder, out, recipe, parent_files, revision, stage):
     stage('encode', 'Encoding recordings and comparing their decoded pixels')
     finish_media(out=folder, frames_root=folder)
     verify_camera_videos(out=folder, frames_root=folder)
+    verify_visible_recordings(folder)
 
     for name in parent_files:
         if name == motion or name == 'ATTRIBUTION.md' or name.startswith('licenses/'):
@@ -550,16 +596,14 @@ def qualify(folder, out, recipe, parent_files, revision, stage):
                    timeline_sha256=sha(folder/'timeline.json'),
                    geometry_sha256={n:sha(folder/n) for n in ('sole-motion.json','arm-clearance.json','blender-parity.json')})
     dump(folder/'validation.json', verdict)
-    package(folder, timed=True)
-    files, _ = review_payload(folder, timed=True)
-    hashes = deliverables(folder, files)
-    # Keep full capture frames and command logs in work. Publish only complete
-    # verified bundles; a failed or interrupted attempt cannot create a cache hit.
+    # Keep the original tool reports, capture frames and command logs in work.
+    # The receipt and both ZIPs bind the exact loose files delivered to the viewer.
     candidate = folder/'delivery'
     candidate.mkdir()
-    for name in hashes:
-        (candidate/name).parent.mkdir(exist_ok=True)
-        shutil.copyfile(folder/name, candidate/name)
+    copy_delivery_evidence(folder, candidate, arm_path)
+    package(candidate, timed=True)
+    files, _ = review_payload(candidate, timed=True)
+    hashes = deliverables(candidate, files)
     dump(candidate/'receipt.json', dict(inputs_sha256=revision, files_sha256=hashes))
     if not current(candidate, recipe, revision):
         raise ValueError('Final on-disk receipt check failed.')

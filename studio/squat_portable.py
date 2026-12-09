@@ -161,7 +161,19 @@ def verify(files):
     require(reports[MODEL + '.qa.json']['summary']['pass'] is True, 'Recorded OpenGym QA failed')
     fields(reports['sole-motion.json'], status='PASS', control_sha256=CONTROL_SHA)
     fields(reports['arm-clearance.json'], sampled_surfaces_separated=True)
-    fields(reports['media.json']['camera_previews'][camera], status='PASS', sha256=hashes[recording])
+    media = reports['media.json']
+    fields(media['camera_previews'][camera], status='PASS', sha256=hashes[recording])
+    if 'recording_evidence' in reports['build.json']:
+        fields(reports['build.json'], recording_evidence='fms-recorded-body/1')
+        proof = media['recorded_body']
+        fields(proof, schema='fms-recorded-body/1', fps=30, minimum_contrast=20,
+               landmarks=['torso','upper_arm.L','thigh.L','shin.L','upper_arm.R','thigh.R','shin.R'])
+        for view in ('front','side','three'):
+            expected = media['mp4_sha256'] if view == 'three' else media['camera_previews'][view]['sha256']
+            screen = proof['cameras'][view]
+            fields(screen, frames=seconds * 30, failed_frames=[], video_sha256=expected)
+            require(screen['weakest']['contrast'] > proof['minimum_contrast'],
+                    'Decoded recording lacks the projected body in the ' + view + ' view.')
 
     provenance = reports['provenance.json']
     fields(provenance, build_id=key, parent_glb_sha256=source['parent'], public_ready=False)

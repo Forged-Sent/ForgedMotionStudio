@@ -8,7 +8,7 @@ import shutil
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from hand_axillary_check import ArmShell, HELD_SHA, qualified
+from hand_axillary_check import ArmShell, qualified
 from hand_axillary_support import PARENT
 from hand_capabilities import digest, output_path, unit
 from hand_capabilities_validate import Clip, posed_vertices
@@ -92,30 +92,37 @@ def run(held_run, run_name):
     source, _, witnesses = load_checkpoint()
     field = SurfaceField()
     parent = case_data(PARENT/'held.glb')
-    data = static_morphed_body(model['g'], model['b'], model['data'])
+    data = model['data']
     names = model['clip'].by_name
     moving = descendants(model, names[SHOULDER]) - descendants(model, names[DISTAL])
     joints = np.array(data['joints'])[data['attributes']['JOINTS_0']]
     moved = (np.isin(joints, list(moving)) & (data['attributes']['WEIGHTS_0'] > 0)).any(axis=1)
     support_ids, _, distal = support(field, source, witnesses)
     mask = np.isin(field.weld, np.unique(field.weld[moved | (support_ids >= 0)]))
-    shell = ArmShell(field, mask, source, parent, model)
-    diagnosis = read(PRIOR/'diagnosis.json')
     folder = output_path(run_name)
     folder.mkdir()
     shutil.copytree(seed/'licenses', folder/'licenses')
     shutil.copyfile(seed/'ATTRIBUTION.md', folder/'ATTRIBUTION.md')
     shutil.copyfile(seed/'held.glb', folder/'held.glb')
     clip, axis = encode(model, folder/'swivel.glb')
+    return audit_arc(seed, folder, model, clip, axis, field, source, parent, witnesses, mask, distal)
 
+
+def audit_arc(seed, folder, model, clip, axis, field, source, parent, witnesses, mask, distal,
+              receipt='held-readback.json', parity_times=PARITY_TIMES):
+    """Measure the delivered channels against the original material, contacts and fixed collar."""
+    shell = ArmShell(field, mask, source, parent, model)
+    diagnosis = read(PRIOR/'diagnosis.json')
+    data = static_morphed_body(model['g'], model['b'], model['data'])
+    names = model['clip'].by_name
     samples, poses, seen, expectations = [], [], {}, []
     _, first, inverse = np.unique(field.weld, return_index=True, return_inverse=True)
     for time in TIMES:
         world = {i:np.array(m) for i, m in clip.world(time).items()}
         identity = sha256(np.array([world[i] for i in sorted(world)]).tobytes()).digest()
-        if identity not in seen or time in PARITY_TIMES:
+        if identity not in seen or time in parity_times:
             points = posed_vertices(data, world)
-        if time in PARITY_TIMES:
+        if time in parity_times:
             expectations.append((time, world, points))
         if identity not in seen:
             row = shell.measure(points, world)
@@ -144,15 +151,15 @@ def run(held_run, run_name):
                                      'equipment_error_m', 'equipment_shift_m')) < PARITY_LIMIT_M)
             seen[identity] = len(poses)
             poses.append(row)
-            if time in PARITY_TIMES:
+            if time in parity_times:
                 print(time, 'shell/arm', row['passed'], 'fold', row['max_added_fold_deg'],
                       'elbow mm', 1000*row['elbow_excursion_m'], flush=True)
         samples.append(dict(time_s=float(time), pose=seen[identity]))
     passed = all(p['passed'] for p in poses)
     if samples[0]['pose'] != samples[-1]['pose'] or max(p['elbow_excursion_m'] for p in poses) <= .001:
         raise ValueError('The exported swivel must move the elbow and return to its first pose')
-    report = dict(geometry_status='PASS' if passed else 'PARTIAL', held_sha256=HELD_SHA,
-                  held_readback_sha256=digest(seed/'held-readback.json'), arc_sha256=digest(folder/'swivel.glb'),
+    report = dict(geometry_status='PASS' if passed else 'PARTIAL', held_sha256=digest(seed/'held.glb'),
+                  held_readback_sha256=digest(seed/receipt), arc_sha256=digest(folder/'swivel.glb'),
                   axis_world=axis.tolist(), keyed_maximum_deg=3., seconds=2., samples=samples, poses=poses,
                   human_review='pending', scope='64 Hz decoded GLB poses, including interpolated times.')
     write_json(folder/'swivel.json', report)

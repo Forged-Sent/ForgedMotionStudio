@@ -3,6 +3,7 @@ from pathlib import Path
 import io
 import json
 import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -17,6 +18,57 @@ from squat_timing import ARM_PATHS, MODEL, build_id, recipe_for, write_timed
 
 
 class BuildRequests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg is required to decode an actual recording')
+    def test_visibility_checks_first_middle_and_last_decoded_frames(self):
+        import numpy as np
+        from squat_recorded_body import SEGMENTS, SIZE, check_camera
+        with TemporaryDirectory() as directory:
+            video = Path(directory)/'front.mp4'
+            frames = np.zeros((5, SIZE, SIZE, 3), dtype=np.uint8)
+            frames[1::2, 120:140, 120:140] = 140
+            subprocess.run(['ffmpeg','-v','error','-f','rawvideo','-s','512x512','-pix_fmt','rgb24',
+                            '-r','30','-i','pipe:0','-c:v','libx264','-pix_fmt','yuv420p',str(video)],
+                           input=frames.tobytes(), check=True)
+            pixels = np.full((5, len(SEGMENTS), 2), 130)
+            report = check_camera(video, pixels)
+            self.assertEqual(report['frames'], 5)
+            self.assertEqual(report['failed_frames'], [0, 2, 4])
+
+    def test_portable_reports_identify_the_exact_staged_inputs(self):
+        import squat_timed_build as builder
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)/'build with spaces'
+            candidate = folder/'delivery'
+            candidate.mkdir(parents=True)
+            for name in builder.payload_names(timed=True) + list(builder.MEDIA):
+                path = folder/name
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(b'unchanged')
+            gltf_name = MODEL + '.gltf.json'
+            recording = 'squat-technical.mp4'
+            gltf = {'uri':(folder/MODEL).as_posix().replace(' ', '%20'), 'issues':{'numErrors':0}}
+            media = {'format':{'format':{'filename':str(folder/recording)}}, 'status':'PASS'}
+            builder.dump(folder/gltf_name, gltf)
+            builder.dump(folder/'media.json', media)
+            builder.copy_delivery_evidence(folder, candidate, 'low-arm')
+            self.assertEqual(builder.read(folder/gltf_name), gltf)
+            self.assertEqual(builder.read(folder/'media.json'), media)
+            self.assertEqual(builder.read(candidate/gltf_name), {**gltf, 'uri':MODEL})
+            self.assertEqual(builder.read(candidate/'media.json'),
+                             {'format':{'format':{'filename':recording}}, 'status':'PASS'})
+            for name in builder.payload_names(timed=True) + list(builder.MEDIA):
+                if name not in (gltf_name, 'media.json'):
+                    self.assertEqual((candidate/name).read_bytes(), (folder/name).read_bytes())
+            # A sibling build with the same leaf name cannot be relabelled as this input.
+            builder.dump(folder/gltf_name, {**gltf, 'uri':str(folder.parent/MODEL)})
+            with self.assertRaisesRegex(ValueError, 'staged model'):
+                builder.copy_delivery_evidence(folder, candidate, 'low-arm')
+            builder.dump(folder/gltf_name, gltf)
+            media['format']['format']['filename'] = str(folder.parent/recording)
+            builder.dump(folder/'media.json', media)
+            with self.assertRaisesRegex(ValueError, 'staged recording'):
+                builder.copy_delivery_evidence(folder, candidate, 'low-arm')
+
     def test_interrupted_model_recovery_reuses_the_verified_zip_on_retry(self):
         import squat_timed_build as builder
         recipe = recipe_for(4, 'counterbalance')
