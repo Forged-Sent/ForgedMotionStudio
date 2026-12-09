@@ -511,24 +511,77 @@ def copy_delivery_evidence(folder, candidate, arm_path):
         shutil.copyfile(folder/name, candidate/name)
 
 
+class MissingRecordedBody(ValueError):
+    def __init__(self, failures):
+        self.views = tuple(failures)
+        details = ', '.join(f"{view} frame {frames[0]} ({len(frames)} affected)"
+                            for view, frames in failures.items())
+        super().__init__('The decoded recording is missing the projected body at ' + details + '.')
+
+
 def verify_visible_recordings(folder):
     path = folder/'media.json'
     media = read(path)
     proof = recorded_body(folder)
-    failures = []
+    failures = {}
     for view, camera in proof['cameras'].items():
         expected = media['mp4_sha256'] if view == 'three' else media['camera_previews'][view]['sha256']
         if camera['video_sha256'] != expected or camera['frames'] != media['frames']:
             raise ValueError('Recorded-body check evaluated a different video: ' + view)
         if camera['failed_frames']:
-            failures.append(f"{view} frame {camera['failed_frames'][0]} ({len(camera['failed_frames'])} affected)")
+            failures[view] = camera['failed_frames']
     media['recorded_body'] = proof
     if failures:
         media['status'] = 'FAIL'
     dump(path, media)
     if failures:
-        raise ValueError('The decoded recording is missing the projected body at ' + ', '.join(failures)
-                         + '. Retry the build to capture a fresh recording.')
+        raise MissingRecordedBody(failures)
+
+
+def finish_timed_recordings(folder, model_sha, stage):
+    """Recapture only views with missing body pixels, once, inside this private build."""
+    stage('encode', 'Encoding recordings and comparing their decoded pixels')
+    finish_media(out=folder, frames_root=folder)
+    verify_camera_videos(out=folder, frames_root=folder)
+    try:
+        verify_visible_recordings(folder)
+        return
+    except MissingRecordedBody as error:
+        retry_views = error.views
+
+    preview = read(folder/'preview.json')
+    if sha(folder/MODEL) != model_sha or preview['glb_sha256'] != model_sha:
+        raise ValueError('The model changed after the initial capture.')
+    initial = folder/'initial-camera-failure'
+    initial.mkdir()
+    (folder/'media.json').rename(initial/'media.json')
+    cameras = read(initial/'media.json')['recorded_body']['cameras']
+    for view in retry_views:
+        video = 'squat-technical.mp4' if view == 'three' else view + '.mp4'
+        names = ['frames-' + view, video, view + '-bottom.png']
+        if view == 'three':
+            names.append('squat-technical.png')
+        for name in names:
+            (folder/name).rename(initial/name)
+        stage('render', f'Retrying the {view} camera after its recording lost the model')
+        run(['node', 'studio/capture.mjs', '--timed', folder.name, view], folder/f'capture-retry-{view}.log')
+        # The timed recipes place the bottom exactly halfway through the recording.
+        bottom = folder/('frames-' + view)/f"{preview['frame_count'] // 2:04d}.png"
+        shutil.copyfile(bottom, folder/(view + '-bottom.png'))
+        if view == 'three':
+            shutil.copyfile(bottom, folder/'squat-technical.png')
+
+    stage('encode', 'Encoding the replacement views and checking all camera frames')
+    finish_media(out=folder, frames_root=folder, views=retry_views)
+    verify_camera_videos(out=folder, frames_root=folder)
+    try:
+        verify_visible_recordings(folder)
+    except MissingRecordedBody as error:
+        raise ValueError(f'{error} The camera retry failed. Inspect the retained recordings before rebuilding.') from error
+    final = read(folder/'media.json')['recorded_body']['cameras']
+    if sha(folder/MODEL) != model_sha or any(final[view]['video_sha256'] != camera['video_sha256']
+                                             for view, camera in cameras.items() if view not in retry_views):
+        raise ValueError('The timed model or a retained recording changed during camera recovery.')
 
 
 def qualify(folder, out, recipe, parent_files, revision, stage):
@@ -564,10 +617,7 @@ def qualify(folder, out, recipe, parent_files, revision, stage):
         env=dict(os.environ, BLENDER_USER_RESOURCES=str(folder/'blender-user')))
     stage('render', 'Rendering front, side and three-quarter playback in Chromium')
     run(['node','studio/capture.mjs','--timed',folder.name], folder/'capture.log')
-    stage('encode', 'Encoding recordings and comparing their decoded pixels')
-    finish_media(out=folder, frames_root=folder)
-    verify_camera_videos(out=folder, frames_root=folder)
-    verify_visible_recordings(folder)
+    finish_timed_recordings(folder, model_sha, stage)
 
     for name in parent_files:
         if name == motion or name == 'ATTRIBUTION.md' or name.startswith('licenses/'):

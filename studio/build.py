@@ -29,10 +29,10 @@ def encode_recording(frames, dest, fps, count):
          '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(dest)])
 
 
-def finish_media(out=ROOT / 'outputs/bodyweight', frames_root=ROOT / 'work'):
+def finish_media(out=ROOT / 'outputs/bodyweight', frames_root=ROOT / 'work', *, views=('front', 'side', 'three')):
     preview = json.loads((out / 'preview.json').read_text())
     n, fps = preview['frame_count'], preview['fps']
-    for view in ('front', 'side', 'three'):
+    for view in views:
         dest = out / ('squat-technical.mp4' if view == 'three' else f'{view}.mp4')
         encode_recording(frames_root / f'frames-{view}', dest, fps, n)
         # Decode actual MP4 for review (not merely the pre-encode source frames).

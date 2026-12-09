@@ -109,7 +109,7 @@ def decision(name, consumer):
     no_incoming = all(max(seq) == 0 for seq in incoming_counts.values())
     if (no_incoming and strain_pass and bind_pass) != report['geometry_pass']:
         raise ValueError('Geometry decision disagrees with the underlying scope')
-    passed = report['geometry_pass'] and parity
+    passed = report['geometry_pass'] and parity and native_unchanged
     rest_proof = {}
     for metric, counts in bounds.items():
         for pair in counts:

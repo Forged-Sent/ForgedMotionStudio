@@ -65,6 +65,8 @@ The fixture stays experimental. [Cycle 4 decision](../knowledge/handoffs/ASTRA-S
 
 The shared pelvic-origin study couples the left sartorius and tensor fasciae latae at their source interface. The collision checker enumerates overlapping face boxes against the whole body before testing proper and shared-corner piercings. Its decision pairs the exported measurements with exact rest-geometry certificates and the original native parity check. The rigid tendon contains crossings that its surrounding weights cannot resolve. [Shared attachment evidence](../knowledge/handoffs/ASTRA-SHARED-PELVIC-ORIGIN.md)
 
+The [interface clearance fixture](../knowledge/handoffs/ASTRA-INTERFACE-CLEARANCE.md) appends one position accessor to an isolated copy of that shared model. It measures each corner from its original posed pelvic attachment. The segment–triangle separation bound, the complete pair sets and the thigh control’s per-pose native extrema all enter the decision. The exact rigid-cap gate remains a separate reported requirement.
+
 The separately authorized MPFB equipment-use proof introduces the bounded
 [equipment-use contracts](EQUIPMENT-USE.md): standalone inspection, explicit
 variation attachments and presentation guidance. It does not resolve Heatsy
@@ -76,6 +78,8 @@ The loopback Studio builds two synthetic air-squat arm paths at 3 or 4 seconds p
 The library's file picker and command-line ZIP receiver use the same [portable reader](../../studio/squat_portable.py). It checks the known model, stored timestamps, member hashes, provenance and recorded verdict. The same-origin loopback file picker validates the selected ZIP in memory and returns the verified byte ranges for the model, recording and evidence links. The browser independently hashes the selected file and its slices before displaying them. A supplied full ZIP digest identifies the sender's revision. Movement, appearance and redistribution decisions remain with their reviewers.
 
 New timed deliveries include a [decoded recording check](../../studio/squat_recorded_body.py) that projects the timed rig's segment midpoints into each camera at every recorded frame. The portable reader verifies the recorded visibility result against the selected media hashes. Raw validator and FFprobe reports retain their source locations in the local build directory. Delivered copies identify their input files by delivery-relative names. [Reproduction and failed controls](../knowledge/handoffs/ASTRA-FOREARM-COLLAR.md#studio-camera-recordings-and-portable-evidence)
+
+During initial generation, a missing body landmark in a decoded recording identifies the camera to recapture. The builder retains the rejected frames and media report in the private run, renders each affected view once from the same GLB, then verifies every camera before promotion. A second visibility failure leaves any earlier delivery available. [Camera recovery](../knowledge/handoffs/ASTRA-INTERFACE-CLEARANCE.md#studio-camera-recovery)
 
 The timed builder reads both camera ZIPs back against the loose delivery before issuing or accepting its receipt. The authoring viewer binds the model, recording, archive index and evidence links to that receipt. The loopback server verifies the actual ZIP on download, including its recipe, camera and revision. An open review also supplies its recording, validation and provenance hashes. A saved ZIP URL can still identify an earlier revision. [Builder](../../studio/squat_timed_build.py) · [Download checks](../../studio/squat_archive.js)
 

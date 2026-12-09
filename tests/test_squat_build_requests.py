@@ -18,6 +18,58 @@ from squat_timing import ARM_PATHS, MODEL, build_id, recipe_for, write_timed
 
 
 class BuildRequests(unittest.TestCase):
+    def test_initial_capture_retries_only_failed_views_and_uses_their_bottom_frames(self):
+        import squat_timed_build as builder
+
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder/MODEL).write_bytes(b'timed model')
+            model_sha = builder.sha(folder/MODEL)
+            builder.dump(folder/'preview.json', dict(glb_sha256=model_sha, frame_count=90))
+            filenames = dict(front='front.mp4', side='side.mp4', three='squat-technical.mp4')
+            for view in filenames:
+                (folder/('frames-' + view)).mkdir()
+                (folder/(view + '-bottom.png')).write_bytes(b'old still')
+            (folder/'squat-technical.png').write_bytes(b'old poster')
+            encoded = []
+
+            def encode(*, out, frames_root, views=tuple(filenames)):
+                encoded.append(views)
+                for view in views:
+                    (out/filenames[view]).write_bytes(f'{view} pass {len(encoded)}'.encode())
+                hashes = {v:builder.sha(out/name) for v, name in filenames.items()}
+                builder.dump(out/'media.json', dict(frames=90, mp4_sha256=hashes['three'],
+                             camera_previews={v:dict(sha256=hashes[v]) for v in ('front', 'side')}))
+
+            def capture(args, log):
+                view = args[-1]
+                frames = folder/('frames-' + view)
+                frames.mkdir()  # Each retry starts with a fresh frame directory.
+                (frames/'0045.png').write_bytes(view.encode())
+
+            def body(out):
+                return dict(cameras={v:dict(video_sha256=builder.sha(out/name), frames=90,
+                    failed_frames=[0] if len(encoded) == 1 and v != 'side' else [])
+                    for v, name in filenames.items()})
+
+            with (patch.object(builder, 'run', side_effect=capture) as renders,
+                  patch.object(builder, 'finish_media', side_effect=encode),
+                  patch.object(builder, 'verify_camera_videos') as parity,
+                  patch.object(builder, 'recorded_body', side_effect=body)):
+                builder.finish_timed_recordings(folder, model_sha, lambda *_: None)
+            self.assertEqual(encoded, [('front', 'side', 'three'), ('front', 'three')])
+            self.assertEqual([call.args[0][-1] for call in renders.call_args_list], ['front', 'three'])
+            self.assertEqual(parity.call_count, 2)
+            self.assertEqual((folder/'side.mp4').read_bytes(), b'side pass 1')
+            self.assertEqual((folder/'side-bottom.png').read_bytes(), b'old still')
+            self.assertEqual((folder/'front-bottom.png').read_bytes(), b'front')
+            self.assertEqual((folder/'three-bottom.png').read_bytes(), b'three')
+            self.assertEqual((folder/'squat-technical.png').read_bytes(), b'three')
+            initial = folder/'initial-camera-failure'
+            self.assertEqual((initial/'front.mp4').read_bytes(), b'front pass 1')
+            self.assertEqual(builder.read(initial/'media.json')['status'], 'FAIL')
+            self.assertFalse((initial/'side.mp4').exists())
+
     @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg is required to decode an actual recording')
     def test_visibility_checks_first_middle_and_last_decoded_frames(self):
         import numpy as np

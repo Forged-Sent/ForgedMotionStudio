@@ -8,11 +8,11 @@ const timed = mode === '--timed';
 const counterbalance = mode === '--counterbalance';
 const stagedContact = mode === '--staged-contact';
 const stagedOriginal = mode === '--staged-original';
-if (extra.length || (camera !== undefined && (!timed || !['front','side'].includes(camera))) ||
+if (extra.length || (camera !== undefined && (!timed || !['front','side','three'].includes(camera))) ||
   (timed || stagedContact || stagedOriginal || counterbalance
   ? build?.length !== 32 || /[^0-9a-f]/.test(build)
   : build !== undefined || ![undefined, '--contact', '--baseline-stills'].includes(mode))) {
-  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 hex> [front|side] | --staged-contact <32 hex> | --staged-original <32 hex> | --counterbalance <32 hex>]');
+  throw Error('Usage: node studio/capture.mjs [--contact | --baseline-stills | --timed <32 hex> [front|side|three] | --staged-contact <32 hex> | --staged-original <32 hex> | --counterbalance <32 hex>]');
 }
 const candidate = stagedContact || mode === '--contact' || counterbalance;
 const fixture = timed ? 'bodyweight-timed' : counterbalance ? 'bodyweight-counterbalance' : candidate ? 'bodyweight-contact' : 'bodyweight';
@@ -91,6 +91,7 @@ async function captureClip(page, origin, errors) {
       if(!camera && view==='front'&&i%15===0)samples[i]=await page.evaluate(()=>window.fms.positions());
     }
     if (camera) {
+      if (hash !== digest(await readFile(`${out}/squat-technical.glb`))) throw Error('GLB changed during capture');
       if (errors.length) throw Error(errors.join('\n'));
       console.log(`Captured ${count} ${view} frames at ${fps} fps from ${hash}`);
       return;

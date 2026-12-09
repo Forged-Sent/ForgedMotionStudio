@@ -9,9 +9,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'studio'))
 from heatsy_sartorius_crossings import box_candidates, crossing_pairs
 from heatsy_sartorius_measure import check_fixed_cap_pairs
 from heatsy_shared_result import exact_rest_hits
+from heatsy_interface_clearance import edge_certificate
 
 
 class FixedTipTests(unittest.TestCase):
+    def test_independent_corner_travel_requires_twice_the_cap_allowance(self):
+        triangle = np.array([[-.005, -.005, 0.], [.005, -.005, 0.], [0., .005, 0.]])
+        segment = np.array([[0., 0., -.00003], [0., 0., .00009]])
+        proof = edge_certificate(triangle, segment)
+        self.assertAlmostEqual(proof['radius_mm'], .030)
+        self.assertGreater(proof['minimum_parameter'], 1e-6)
+        self.assertGreater(proof['determinant_floor_m3'], 1e-12)
+        # The same proper intersection is reachable from its boundary when
+        # the two sides can independently spend ten micrometres each.
+        segment[0, 2] = -.000019
+        with self.assertRaisesRegex(ValueError, 'could leave the interior'):
+            edge_certificate(triangle, segment)
+        segment[:, 0] = .02
+        with self.assertRaisesRegex(ValueError, 'strict intersection'):
+            edge_certificate(triangle, segment)
+
     def test_complete_neighborhood_finds_opposite_edge_at_a_shared_corner(self):
         points = np.array([[0,0,0], [1,0,0], [0,1,0], [.2,.2,-.01], [.2,.2,.01],
                            [0,0,1], [4,0,0], [5,0,0], [4,1,0]], dtype=float)
