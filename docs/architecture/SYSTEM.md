@@ -61,7 +61,7 @@ variation attachments and presentation guidance. It does not resolve Heatsy
 deformation or approve exercise instruction. General articulated machines and
 physics remain future work.
 
-The loopback [Studio server](../../studio/serve.py) accepts one air-squat build request with a 3- or 4-second duration. The [timing transform](../../studio/squat_timing.py) uses the pinned Blender contact export, places its first standing key at zero and preserves every pose accessor. The [builder](../../studio/squat_timed_build.py) qualifies the resulting GLB with the existing contact, native, browser and media gates. A recipe ID addresses a local build. The GLB identifies its bytes, and each camera ZIP has its own revision. A completed build can be reused after its inputs and delivered files pass verification. [Commands and reviewer workflow](../../studio/README.md#generate-a-timed-air-squat)
+The loopback Studio builds two synthetic air-squat arm paths at 3 or 4 seconds per rep. Each path identifies its own Blender parent and normalized pose source. The timing transform places the first standing key at zero and preserves every pose accessor. The builder checks the resulting mesh, contacts, native playback and camera recordings. Each camera ZIP records the selected arm path, parent and timed clip identities. Existing low-arm recipe IDs and version 1 ZIPs remain readable. [Recipes](../../studio/squat_timing.py) · [Build and receiver workflow](../../studio/README.md#generate-a-timed-air-squat)
 
 The library's file picker and command-line ZIP receiver use the same [portable reader](../../studio/squat_portable.py). It checks the known model, stored timestamps, member hashes, provenance and recorded verdict. The same-origin loopback file picker validates the selected ZIP in memory and returns the verified byte ranges for the model, recording and evidence links. The browser independently hashes the selected file and its slices before displaying them. A supplied full ZIP digest identifies the sender's revision. Movement, appearance and redistribution decisions remain with their reviewers.
 
@@ -107,8 +107,10 @@ The [counterbalance builder](../../studio/squat_counterbalance_build.py) reads
 the verified low-arm pose source and changes the shallow upper-arm swing and
 forearm reach. It checks the resulting Blender export against the parent at
 matched phases, including individual proximal skin crossings. The contact view
-links to the comparison once a qualified local bundle exists. The timed
-authoring recipe continues to identify its original low-arm parent. [Evidence and limits](../knowledge/handoffs/ASTRA-SQUAT-COUNTERBALANCE.md)
+links to the comparison once a qualified local bundle exists. The timed builder
+can generate this parent locally from the contact study. [Evidence and limits](../knowledge/handoffs/ASTRA-SQUAT-COUNTERBALANCE.md)
+
+The experimental pelvis derivative reads the pinned counterbalance GLB and refits four existing skeletal influences per changed vertex. Its bind geometry, animation accessors and skeleton retain the original IDs. The collision audit uses face IDs from the parent throughout and additionally checks changed faces against the excluded surface. Indexed native and browser readbacks and fixed-plane sections identify the result by GLB hash. This derivative has its own local evidence directory. [Generator](../../studio/squat_pelvis_skin.py) · [Verification and review](../knowledge/handoffs/ASTRA-PELVIS-SUPPORT.md)
 
 Each **Save packet** reads the current fingerprint list. If that list disappears after the page opens, the downloaded packet identifies it and records the files with unknown expectations. Saving again after restoration refreshes the verdict. When a gallery selection changes, its address and evidence link follow the request immediately. The canvas, item controls, guidance and approval details become visible once that model loads. [Integration checks and downloads](../knowledge/handoffs/STUDIO-NEXT-MORNING.md)
 

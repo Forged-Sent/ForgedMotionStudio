@@ -30,10 +30,10 @@ MP4 looping is a player setting (`loop` is enabled in the viewer), not an MP4 fl
 
 With the local build dependencies installed, start `python studio/serve.py`,
 open the printed address and choose **Build a timed air squat**. Select
-**3 seconds** or **4 seconds**, then **Build and preview**. A checkout can
+**Low arm** or **Counterbalance**, select **3 seconds** or **4 seconds**, then **Build and preview**. A checkout can
 start with zero generated outputs. Studio runs regression discovery, reproduces
 the original MPFB squat and checks its model, recordings and stills against the
-reviewed bytes. It then generates the contact study. Both builds use private
+reviewed bytes. It then generates the contact study and, for the counterbalance recipe, the phase-shaped arm study. Parent builds use private
 staging directories before their verified files appear under `outputs/`.
 Refreshing the page reconnects to the same request while the server is running.
 If a contact bundle lacks only its GLB, Studio can restore its exact bytes from
@@ -43,7 +43,7 @@ directory or a failed gate surfaces a build error and retains the local evidence
 The initial timed build runs native
 Blender readback, motion checks and three Chromium recordings. Studio checks the
 saved files before reusing a completed build. **Preview speed** affects viewing.
-**Exported rep duration** changes the timestamps stored in the GLB.
+**Arm path** selects the normalized source and Blender parent. **Exported rep duration** changes the timestamps stored in the GLB.
 
 After the build opens, choose a recorded camera and **Download review ZIP**.
 The ZIP includes the GLB, parent pose source, timing recipe, license notices,
@@ -60,7 +60,7 @@ Add `--sha256 FULL_DIGEST` to match a supplied fingerprint. The engineering
 verdict comes from the recorded build. Movement, appearance and public use await review.
 
 The command-line equivalent of the build button is
-`python studio/squat_timed_build.py --seconds 4`. Add `--rebuild` to repeat the
+`python studio/squat_timed_build.py --seconds 4 --arm-path counterbalance`. Use `--arm-path low-arm` for the original contact study. Add `--rebuild` to repeat the
 qualification. Runs and diagnostics are in `work/squat-builds/`. Completed
 deliveries are in `outputs/squat-builds/` under their recipe IDs.
 

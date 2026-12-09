@@ -14,7 +14,7 @@ This is the **sequence of capabilities**, not a promise of dates. Only [WORK](..
 | 3. Correctness and approved source motion | **Waiting** | Rights-cleared input and explicitly reviewed technique/anatomical appearance | Separate review records; do not infer from QA |
 | 4. Three approved squat variations | **Deferred** | Bodyweight, goblet and dual-dumbbell have distinct grips and props, each reviewed | The separately authorized MPFB goblet fixture is technical evidence, not technique approval |
 | 5. Portable release contract | **Deferred; local preview seam demonstrated** | Versioned GLB/MP4/WebP/poster + metadata and lightweight consumer | Local catalog/Quick Peek exist; a distributable release still needs rights and approvals |
-| 6. Small nontechnical Studio authoring flow | **Internal timing slice implemented** | Select the synthetic air squat, build a 3- or 4-second GLB, preview and locally export the reviewed bytes | Broader technique authoring follows movement evidence and human review. [Timed squat](../knowledge/handoffs/ASTRA-TIMED-SQUAT.md) |
+| 6. Small nontechnical Studio authoring flow | **Internal arm-path and duration controls implemented** | Select the synthetic air squat, build either arm path at 3 or 4 seconds, preview and reopen its local camera ZIP | Broader technique authoring follows movement evidence and human review. [Verified recipes](../knowledge/handoffs/ASTRA-PELVIS-SUPPORT.md#studio-authoring) |
 
 ## Product rule
 A **variation** changes movement technique or equipment. A **workout** composes variation IDs with sets/reps/rest and is a different later concern.

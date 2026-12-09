@@ -15,22 +15,25 @@ from uuid import uuid4
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 from build import build_original
-from squat_contact import CONTROL, CONTROL_SHA, OUT as PARENT, ROOT, SOURCE_LF_SHA, SOURCE_SHA, sha
+from squat_contact import CONTROL, CONTROL_SHA, OUT as PARENT, ROOT, sha
 from squat_contact_build import BLENDER, dump, run, finish_media, verify_camera_videos
 from squat_contact_measure import compare
+from squat_portable import load_review
 from squat_review_archive import digest, encoded, package, payload_names, review_payload
-from squat_timing import DURATIONS, MODEL, PARENT_SHA, build_id, recipe_for, write_timed
+from squat_timing import (ARM_PATHS, COUNTERBALANCE, DURATIONS, LOW_ARM, MODEL, PARENT_SHA,
+                          build_id, recipe_arm_path, recipe_for, source_digest, write_timed)
 from validate_squat import aggregate
 
 WORK = ROOT/'work/squat-builds'
 OUTPUT = ROOT/'outputs/squat-builds'
+COUNTER_PARENT = ROOT/'outputs/bodyweight-counterbalance'
 # Fingerprint the actual generator, directly used gates, consumer and dependency lock.
 SOURCES = (
     'studio/squat_timing.py', 'studio/squat_timed_build.py', 'studio/heatsy_gltf.py',
     'studio/squat_contact.py', 'studio/squat_contact_build.py', 'studio/build.py',
     'studio/squat_contact_measure.py', 'studio/squat_contact_native.py', 'studio/squat_arm_clearance.py',
     'studio/hand_capabilities_validate.py', 'studio/hand_contact_geometry.py', 'studio/hand_grip_motion_native.py',
-    'studio/validate_gltf.mjs', 'studio/squat_review_archive.py', 'studio/capture.mjs', 'studio/viewer.js',
+    'studio/validate_gltf.mjs', 'studio/squat_review_archive.py', 'studio/squat_portable.py', 'studio/capture.mjs', 'studio/viewer.js',
     'pipeline/validate_squat.py', 'pipeline/qa_glb.py', 'pipeline/anatomy_qa.py', 'pipeline/sheet_glb.py',
     'studio/squat.json', 'studio/index.html', 'studio/squat_build_controls.js', 'studio/squat_archive.js',
     'package-lock.json', 'reference-library/exercises/squat/air-squat.md',
@@ -74,17 +77,13 @@ def inputs(parent_dir=None):
         raise ValueError('Restore the reviewed contact and original MPFB exports.')
     parent = json.loads(files['provenance.json'])
     inherited = {k:parent[k] for k in ('upstream','character','motion','equipment','reference','public_ready')}
-    # The parent generator accepts two Git checkout line endings. That one
-    # source-file hash is embedded in both its metadata and its pose document.
-    def parent_digest(data):
-        return digest(data.replace(b'\r\n', b'\n').replace(SOURCE_LF_SHA.encode(), SOURCE_SHA.encode()))
-    if parent_digest(encoded(inherited)) != '510bcdab5205569ac36fcb10e50730008e1ac27433ebeb5e31ff3d2a5d8db571':
+    if source_digest(encoded(inherited)) != '510bcdab5205569ac36fcb10e50730008e1ac27433ebeb5e31ff3d2a5d8db571':
         raise ValueError('Parent component, motion or reference provenance differs from the reviewed fixture.')
     for name, expected in {
-        'squat-contact.json':'68f7b50737c6a39fb1d080da18669360013409563e3394c9d8b4e179f248e89e',
+        'squat-contact.json':ARM_PATHS[LOW_ARM]['motion_digest'],
         'ATTRIBUTION.md':'4f02ed3b6139b91f9f2e93575081fdf68327c6db7cab84dde3ce2ca8d69fb909',
     }.items():
-        if parent_digest(files[name]) != expected:
+        if source_digest(files[name]) != expected:
             raise ValueError('Parent pose source or attribution changed: ' + name)
     if json.loads(files['squat-contact.json'])['source'] != parent['motion']['source']:
         raise ValueError('Parent normalized poses and provenance identify different sources.')
@@ -95,6 +94,58 @@ def inputs(parent_dir=None):
     revision = {path:sha(ROOT/path) for path in SOURCES}
     revision.update({'parent/' + name:digest(files[name]) for name in files})
     return files, revision
+
+
+def counterbalance_inputs(folder, contact_files):
+    files, identity = review_payload(folder, arm_path=COUNTERBALANCE)
+    source = ARM_PATHS[COUNTERBALANCE]
+    parent = json.loads(files['provenance.json'])
+    motion = json.loads(files[source['motion']])
+    contact = json.loads(contact_files['provenance.json'])
+    if (identity['model_sha256'] != source['parent'] or parent['parent_sha256'] != PARENT_SHA
+            or source_digest(files[source['motion']]) != source['motion_digest']
+            or any(parent[key] != contact[key] for key in ('character', 'upstream', 'equipment', 'reference', 'public_ready'))
+            or any(parent['motion'][key] != motion[key] for key in ('source','license','technical_preview','limitations'))
+            or motion['source']['parent_motion'] != contact['motion']['source']
+            or parent['input_sha256']['outputs/bodyweight-contact/squat-contact.json'] != digest(contact_files['squat-contact.json'])
+            or source_digest(files['ATTRIBUTION.md']) != '886685921e71f0306e0b6a2560b05d893037a291e742f614aa06e6c12ad099d4'
+            or any(files[name] != data for name, data in contact_files.items() if name.startswith('licenses/'))):
+        raise ValueError('Counterbalance parent, normalized arm poses or component provenance changed.')
+    revision = {path:sha(ROOT/path) for path in (*SOURCES, 'studio/squat_counterbalance.py',
+                'studio/squat_counterbalance_build.py', 'studio/squat_counterbalance_measure.py',
+                'studio/squat_hinge_crossings.py')}
+    revision.update({'parent/' + name:digest(data) for name,data in files.items()})
+    return files, revision
+
+
+def prepare_variant(arm_path, progress):
+    prepare_contact(progress)
+    if arm_path == LOW_ARM:
+        return inputs()
+    from squat_counterbalance_build import qualify as qualify_counterbalance
+
+    contact_files, contact_revision = inputs()
+    # Stage the complete counterbalance proof, including its crossing screen,
+    # before installing it. Keep any existing damaged evidence for inspection.
+    with build_lock('counterbalance-install'):
+        if COUNTER_PARENT.exists():
+            try:
+                return counterbalance_inputs(COUNTER_PARENT, contact_files)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                raise ValueError('Restore the qualified counterbalance study or run '
+                                 f'python studio/squat_counterbalance_build.py. {error}') from error
+        progress('Generating and qualifying the missing counterbalance study in Blender and Chromium')
+        folder = WORK/uuid4().hex
+        folder.mkdir()
+        try:
+            qualify_counterbalance(folder, folder.with_name(folder.name + '-counterbalance-work'), contact_files)
+            verified = counterbalance_inputs(folder, contact_files)
+            if inputs()[1] != contact_revision:
+                raise ValueError('The low-arm parent changed during counterbalance generation.')
+            folder.rename(COUNTER_PARENT)
+        except Exception as error:
+            raise ValueError(f'Counterbalance generation failed. {error} Build evidence: {folder}') from error
+        return verified
 
 
 def archived_contact(index, camera, progress):
@@ -276,37 +327,45 @@ def current(out, recipe, revision):
         return False
 
 
-def build(seconds, progress=print, *, force=False):
-    recipe = recipe_for(seconds)
+def build(seconds, progress=print, *, arm_path=LOW_ARM, force=False, on_stage=None):
+    recipe = recipe_for(seconds, arm_path)
     key = build_id(recipe)
+    def stage(code, message):
+        progress(message)
+        if on_stage:
+            on_stage(code, message)
     with build_lock(key):
-        progress('Checking the parent fixture and local cache')
-        prepare_contact(progress)
-        parent_files, revision = inputs()
+        stage('parent', 'Checking the selected arm path and local cache')
+        parent_files, revision = prepare_variant(arm_path, lambda msg: stage('parent', msg))
         out = OUTPUT/key
         if not force and current(out, recipe, revision):
-            return dict(id=key, duration_s=seconds, cached=True, glb_sha256=sha(out/MODEL))
+            return dict(id=key, arm_path=arm_path, duration_s=seconds, cached=True, glb_sha256=sha(out/MODEL))
 
         folder = WORK/uuid4().hex
         folder.mkdir()
         try:
-            return qualify(folder, out, recipe, parent_files, revision, progress)
+            return qualify(folder, out, recipe, parent_files, revision, stage)
         except Exception as error:
             raise RuntimeError(f'{error} · Build evidence: {folder.relative_to(ROOT).as_posix()}') from error
 
 
-def qualify(folder, out, recipe, parent_files, revision, progress):
+def qualify(folder, out, recipe, parent_files, revision, stage):
     key, seconds = out.name, recipe['duration_s']
+    arm_path = recipe_arm_path(recipe)
+    source = ARM_PATHS[arm_path]
+    motion = source['motion']
     model = folder/MODEL
-    progress('Writing and checking the GLB animation timestamps')
+    stage('timing', 'Writing and checking the GLB animation timestamps')
     dump(folder/'recipe.json', recipe)
-    timeline = write_timed(PARENT/MODEL, recipe, model)
+    parent_dir = PARENT if arm_path == LOW_ARM else COUNTER_PARENT
+    timeline = write_timed(parent_dir/MODEL, recipe, model)
     dump(folder/'timeline.json', timeline)
     model_sha = timeline['glb_sha256']
-    dump(folder/'build.json', dict(schema='fms-squat-build/1', build_id=key, variation='air-squat',
+    dump(folder/'build.json', dict(schema='fms-squat-build/2', build_id=key, variation='air-squat',
+                                   arm_path=arm_path, parent_glb_sha256=source['parent'],
                                    glb_sha256=model_sha, duration_s=seconds, public_ready=False))
 
-    progress('Validating glTF, sole contact and distal-arm clearance')
+    stage('geometry', 'Validating glTF, sole contact and distal-arm clearance')
     run(['node','studio/validate_gltf.mjs',str(model)], folder/'gltf.log')
     run([sys.executable,'pipeline/sheet_glb.py',str(model)], folder/'sheet.log')
     sole = compare(model)
@@ -316,44 +375,46 @@ def qualify(folder, out, recipe, parent_files, revision, progress):
     run([sys.executable,'studio/squat_arm_clearance.py',str(model),str(folder/'arm-clearance.json')],
         folder/'clearance.log')
 
-    progress('Comparing joint heads and the skinned surface in native Blender')
+    stage('native', 'Comparing joint heads and the skinned surface in native Blender')
     run([str(BLENDER),'-b','--factory-startup','--python-exit-code','1','-P','studio/squat_contact_native.py',
          '--',str(model),str(folder/'blender-parity.json')], folder/'native.log',
         env=dict(os.environ, BLENDER_USER_RESOURCES=str(folder/'blender-user')))
-    progress('Rendering front, side and three-quarter playback in Chromium')
+    stage('render', 'Rendering front, side and three-quarter playback in Chromium')
     run(['node','studio/capture.mjs','--timed',folder.name], folder/'capture.log')
-    progress('Encoding recordings and comparing their decoded pixels')
+    stage('encode', 'Encoding recordings and comparing their decoded pixels')
     finish_media(out=folder, frames_root=folder)
     verify_camera_videos(out=folder, frames_root=folder)
 
     for name in parent_files:
-        if name == 'squat-contact.json' or name == 'ATTRIBUTION.md' or name.startswith('licenses/'):
+        if name == motion or name == 'ATTRIBUTION.md' or name.startswith('licenses/'):
             path = folder/name
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(parent_files[name])
     with (folder/'ATTRIBUTION.md').open('a', encoding='utf-8') as notice:
-        notice.write('\nThis timed derivative reuses the low-arm Blender pose samples. '
+        notice.write(f'\nThis timed derivative reuses the {arm_path} Blender pose samples. '
                      'The versioned timing recipe sets the first and last standing keys. '
-                     'The packaged squat-contact.json is the normalized parent pose source.\n')
+                     f'The packaged {motion} is the normalized parent pose source.\n')
     parent = json.loads(parent_files['provenance.json'])
     provenance = {k:parent[k] for k in ('upstream','character','equipment','motion','reference','public_ready')}
-    provenance.update(glb_sha256=model_sha, build_id=key, parent_glb_sha256=PARENT_SHA,
+    provenance.update(glb_sha256=model_sha, build_id=key, arm_path=arm_path, parent_glb_sha256=source['parent'],
                       parent_tools=parent['tools'], inputs_description='Normalized parent poses plus a post-export timing recipe.',
                       input_sha256={**revision, 'recipe.json':sha(folder/'recipe.json'),
-                                    'squat-contact.json':sha(folder/'squat-contact.json')},
+                                    motion:sha(folder/motion)},
                       tools=dict(python=sys.version, blender=read(folder/'blender-parity.json')['blender'],
                                  browser=read(folder/'preview.json')['browser'],
                                  three=read(ROOT/'node_modules/three/package.json')['version'],
                                  ffmpeg=subprocess.check_output(['ffmpeg','-version'],text=True).splitlines()[0]))
     dump(folder/'provenance.json', provenance)
-    progress('Checking motion, browser parity and packaging both camera views')
+    stage('package', 'Checking motion, browser parity and packaging both camera views')
     run([sys.executable,'pipeline/validate_squat.py',str(folder)], folder/'qa.log')
     verdict = aggregate(folder)
-    verdict.update(fixture='mpfb-low-arm-timed', build_id=key, duration_s=seconds,
+    verdict.update(fixture=f'mpfb-{arm_path}-timed', build_id=key, duration_s=seconds,
                    timeline_sha256=sha(folder/'timeline.json'),
                    geometry_sha256={n:sha(folder/n) for n in ('sole-motion.json','arm-clearance.json','blender-parity.json')})
     dump(folder/'validation.json', verdict)
-    package(folder, timed=True)
+    archives = package(folder, timed=True)
+    for entry in archives['archives'].values():
+        load_review(folder/entry['file'], entry['sha256'])
     files, _ = review_payload(folder, timed=True)
     hashes = deliverables(folder, files)
     # Keep full capture frames and command logs in work. Publish only complete
@@ -369,7 +430,8 @@ def qualify(folder, out, recipe, parent_files, revision, progress):
     OUTPUT.mkdir(parents=True, exist_ok=True)
     if out.resolve().parent != OUTPUT.resolve() or out.name != build_id(recipe):
         raise ValueError('Invalid output directory')
-    if inputs()[1] != revision:
+    checked = inputs() if arm_path == LOW_ARM else counterbalance_inputs(parent_dir, inputs()[0])
+    if checked[1] != revision:
         raise ValueError('Build inputs changed during validation. Request the build again.')
     if not out.exists():
         candidate.rename(out)
@@ -381,12 +443,13 @@ def qualify(folder, out, recipe, parent_files, revision, progress):
             (out/name).parent.mkdir(exist_ok=True)
             if not (out/name).is_file() or sha(out/name) != sha(candidate/name):
                 (candidate/name).replace(out/name)
-    return dict(id=key, duration_s=seconds, cached=False, glb_sha256=model_sha)
+    return dict(id=key, arm_path=arm_path, duration_s=seconds, cached=False, glb_sha256=model_sha)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--seconds', type=int, required=True, choices=DURATIONS)
+    parser.add_argument('--arm-path', choices=ARM_PATHS, default=LOW_ARM)
     parser.add_argument('--rebuild', action='store_true', help='Repeat the checks and retain earlier revisioned ZIPs.')
     parser.add_argument('--events', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -394,10 +457,11 @@ if __name__ == '__main__':
         def emit(event):
             print('STUDIO ' + json.dumps(event), flush=True)
         try:
-            result = build(args.seconds, progress=lambda stage: emit({'stage':stage}), force=args.rebuild)
+            result = build(args.seconds, arm_path=args.arm_path, progress=lambda msg: None, force=args.rebuild,
+                           on_stage=lambda code, msg: emit(dict(stage_code=code, stage=msg)))
             emit({'result':result})
         except Exception as error:
             emit({'error':str(error)})
             raise
     else:
-        print(json.dumps(build(args.seconds, force=args.rebuild), indent=2))
+        print(json.dumps(build(args.seconds, arm_path=args.arm_path, force=args.rebuild), indent=2))

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'studio'))
 from serve import Builds
-from squat_timing import build_id, recipe_for
+from squat_timing import ARM_PATHS, MODEL, build_id, recipe_for, write_timed
 
 
 class BuildRequests(unittest.TestCase):
@@ -68,6 +68,11 @@ class BuildRequests(unittest.TestCase):
             with self.subTest(duration=invalid), self.assertRaises(ValueError):
                 recipe_for(invalid)
         self.assertNotEqual(build_id(recipe_for(3)), build_id(recipe_for(4)))
+        self.assertNotEqual(recipe_for(3)['source_glb_sha256'], recipe_for(3, 'counterbalance')['source_glb_sha256'])
+        self.assertEqual(len({build_id(recipe_for(s, a)) for s in (3, 4) for a in ('low-arm','counterbalance')}), 4)
+        for invalid in (None, '', 'high-arm', {}, False):
+            with self.subTest(arm_path=invalid), self.assertRaises(ValueError):
+                recipe_for(3, invalid)
 
     def test_double_submit_joins_and_a_failed_job_can_retry(self):
         jobs = Builds()
@@ -75,7 +80,7 @@ class BuildRequests(unittest.TestCase):
         started, finish = Event(), Event()
         calls = []
 
-        def worker(key, seconds):
+        def worker(key, seconds, arm_path):
             calls.append(seconds)
             started.set()
             finish.wait(5)
@@ -92,3 +97,16 @@ class BuildRequests(unittest.TestCase):
             self.assertEqual(jobs.start(3)['id'], first['id'])
             jobs.worker.submit(lambda: None).result(timeout=5)
         self.assertEqual(calls, [3, 3])
+
+    def test_each_prepared_parent_writes_its_own_timed_glb(self):
+        outputs = Path(__file__).resolve().parents[1]/'outputs'
+        parents = {'low-arm': outputs/'bodyweight-contact'/MODEL,
+                   'counterbalance': outputs/'bodyweight-counterbalance'/MODEL}
+        if not all(path.is_file() for path in parents.values()):
+            self.skipTest('Both qualified Blender arm paths are required')
+        with TemporaryDirectory() as tmp:
+            for arm_path, parent in parents.items():
+                with self.subTest(arm_path=arm_path):
+                    report = write_timed(parent, recipe_for(3, arm_path), Path(tmp)/MODEL)
+                    self.assertEqual(report['glb_sha256'], ARM_PATHS[arm_path]['timed'][3])
+                    self.assertEqual(report['parent_glb_sha256'], ARM_PATHS[arm_path]['parent'])

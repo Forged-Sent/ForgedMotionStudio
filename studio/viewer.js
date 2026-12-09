@@ -129,7 +129,7 @@ try {
    const note = document.createElement('p');
    note.textContent = `Packaged ${session.camera} recording`;
    video.before(note);
-   archivedStatus = `Stored rep: ${duration.toFixed(3)} s\nRecorded engineering checks passed. Movement and anatomy are unapproved. Redistribution is unreviewed.\n` +
+   archivedStatus = `Stored rep: ${duration.toFixed(3)} s · ${identity.arm_path ?? 'low-arm'}\nHip and knee skin intersect at depth. Movement and anatomy are unapproved. Redistribution is unreviewed.\n` +
      `${session.expected_hash_matched ? 'Matched supplied ZIP SHA-256' : 'ZIP SHA-256'}: ${session.archive_sha256}`;
  } else if (counterbalance && !capture) {
    const {sha256} = await import('./review/packet.js');
@@ -163,7 +163,7 @@ try {
  scene.add(gltf.scene);mixer=new THREE.AnimationMixer(gltf.scene);
  actions=gltf.animations.map(c=>mixer.clipAction(c).setLoop(THREE.LoopRepeat).play());
  document.querySelector('#status').textContent = archivedStatus || (build
-   ? `Displayed rep: ${duration.toFixed(3)} s\nBuild ID: ${id}`
+   ? `Displayed rep: ${duration.toFixed(3)} s · ${build.arm_path}\nHip and knee skin intersect at depth.\nBuild ID: ${id}`
    : `${gltf.animations.length} clip(s) · ${duration.toFixed(3)} s\nFinal GLB loaded. Drag to orbit.`);
  window.fms={ready:true,duration,seek,view,pause:()=>setPlaying(false),trackTimes:()=>actions.map(a=>a.time),positions:()=>{const p={};gltf.scene.updateMatrixWorld(true);gltf.scene.traverse(o=>{if(o.isBone)p[o.name]=o.getWorldPosition(new THREE.Vector3()).toArray();});return p;},floor:()=>{let min=Infinity;const v=new THREE.Vector3();gltf.scene.updateMatrixWorld(true);gltf.scene.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();for(let i=0;i<o.geometry.attributes.position.count;i++){o.getVertexPosition(i,v);v.applyMatrix4(o.matrixWorld);min=Math.min(min,v.y);}}});return min;}};
  seek(0);

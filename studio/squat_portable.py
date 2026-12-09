@@ -1,4 +1,4 @@
-"""Read a local v1 timed air-squat review ZIP without a checkout or build tools.
+"""Read a local timed air-squat review ZIP without a checkout or build tools.
 
 The member hashes establish content consistency. A trusted, independently
 supplied ZIP fingerprint identifies an exact review revision. The caller owns
@@ -10,13 +10,10 @@ import json
 from pathlib import Path
 import struct
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
-from squat_timing import MODEL, PARENT_SHA, build_id, recipe_for
+from squat_timing import ARM_PATHS, LOW_ARM, MODEL, build_id, recipe_arm_path, source_digest
 
 
 MAX_BYTES = 32 * 1024 * 1024
-MOTION = 'squat-contact.json'
-REVIEW_MODELS = {3:'38d4a2a728173515d359d2a0f1232cfbc98fed95b2bf11abb6aceca49623ef2f',
-                 4:'d0ca2db42a084b0fd20c9a018f5def2c662f03784e48a986a6b0b7df9d83e496'}
 CONTROL_SHA = 'd5338f85672114c0b0d40dfb07f4249009e8e97990800dd657775594dfc43ca7'
 GEOMETRY = ('sole-motion.json', 'arm-clearance.json', 'blender-parity.json')
 NOTICES = {'ATTRIBUTION.md', 'licenses/MPFB-ASSETS-CC0.md', 'licenses/MPFB-LICENSE.md',
@@ -24,7 +21,7 @@ NOTICES = {'ATTRIBUTION.md', 'licenses/MPFB-ASSETS-CC0.md', 'licenses/MPFB-LICEN
 REPORTS = {'validation.json', 'provenance.json', 'build.json', 'timeline.json',
            'strict-motion.json', 'viewer-parity.json', MODEL + '.gltf.json',
            MODEL + '.qa.json', 'media.json', *GEOMETRY}
-MEMBERS = {MODEL, MOTION, 'recipe.json', 'manifest.json', *REPORTS, *NOTICES}
+MEMBERS = {MODEL, 'recipe.json', 'manifest.json', *REPORTS, *NOTICES}
 
 
 def digest(data):
@@ -113,38 +110,44 @@ def check_clock(model, seconds, timeline):
 
 def verify(files):
     manifest = json_record(files['manifest.json'])
+    recipe = json_record(files['recipe.json'])
+    arm_path = recipe_arm_path(recipe)
+    source = ARM_PATHS[arm_path]
+    motion = source['motion']
+    modern = manifest['schema'] == 'fms-squat-review/2'
+    require(modern or arm_path == LOW_ARM, 'Version 1 packages support the low-arm fixture only')
     presentation = manifest['presentation']
     camera = presentation['camera']
     require(camera in ('front', 'side'), 'Unknown review camera')
     recording = camera + '.mp4'
-    require(set(files) == MEMBERS | {recording}, 'Archive member set differs from the timed review schema')
+    require(set(files) == MEMBERS | {recording, motion}, 'Archive member set differs from the timed review schema')
     hashes = {name:digest(data) for name, data in files.items() if name != 'manifest.json'}
-    fields(manifest, schema='fms-squat-review/1', model=MODEL, recipe='recipe.json', motion=MOTION,
+    fields(manifest, schema=f'fms-squat-review/{2 if modern else 1}', model=MODEL, recipe='recipe.json', motion=motion,
            presentation=dict(camera=camera, preview=recording, playback_rate=1),
            files={name:dict(sha256=h, bytes=len(files[name])) for name, h in hashes.items()},
            approval=dict(technical='PASS', movement='unapproved', anatomy='unapproved',
                          redistribution='unreviewed', public_ready=False))
 
-    recipe = json_record(files['recipe.json'])
     seconds = recipe['duration_s']
-    require(type(seconds) is int and seconds in (3, 4), 'Unsupported timed review duration')
-    require(recipe == recipe_for(seconds), 'Unknown timing recipe or parent export')
     key = build_id(recipe)
     model_sha = hashes[MODEL]
-    require(model_sha == REVIEW_MODELS[seconds], 'Model differs from the recorded timed fixture')
-    identity = dict(variation='air-squat', fixture='mpfb-low-arm-timed', build_id=key, duration_s=seconds,
-                    model_sha256=model_sha, motion_sha256=hashes[MOTION])
+    require(model_sha == source['timed'][seconds], 'Model differs from the recorded timed fixture')
+    require(source_digest(files[motion]) == source['motion_digest'], 'Normalized arm motion differs from the selected fixture')
+    identity = dict(variation='air-squat', fixture=f'mpfb-{arm_path}-timed', build_id=key, duration_s=seconds,
+                    model_sha256=model_sha, motion_sha256=hashes[motion])
+    variant_fields = dict(arm_path=arm_path, parent_glb_sha256=source['parent']) if modern else {}
+    identity.update(variant_fields)
     fields(manifest, asset_id=digest(encoded(identity)), identity=identity)
     reports = {name:json_record(files[name]) for name in REPORTS}
     for report in reports.values():
         fields(report, glb_sha256=model_sha)
-    fields(reports['build.json'], schema='fms-squat-build/1', build_id=key, duration_s=seconds,
-           variation='air-squat', public_ready=False)
+    fields(reports['build.json'], schema=f'fms-squat-build/{2 if modern else 1}', build_id=key, duration_s=seconds,
+           variation='air-squat', public_ready=False, **variant_fields)
     fields(reports['validation.json'], build_id=key, duration_s=seconds, fixture=identity['fixture'],
            technical_pass=True, movement_approved=False, appearance_approved=False, public_ready=False,
            errors=[], geometry_sha256={name:hashes[name] for name in GEOMETRY}, timeline_sha256=hashes['timeline.json'])
     timeline = reports['timeline.json']
-    fields(timeline, parent_glb_sha256=PARENT_SHA, status='PASS', build_id=key, duration_s=seconds)
+    fields(timeline, parent_glb_sha256=source['parent'], status='PASS', build_id=key, duration_s=seconds)
     check_clock(files[MODEL], seconds, timeline)
     for name in ('strict-motion.json', 'viewer-parity.json', 'blender-parity.json', 'media.json'):
         fields(reports[name], status='PASS')
@@ -156,14 +159,18 @@ def verify(files):
     fields(reports['media.json']['camera_previews'][camera], status='PASS', sha256=hashes[recording])
 
     provenance = reports['provenance.json']
-    fields(provenance, build_id=key, parent_glb_sha256=PARENT_SHA, public_ready=False)
+    fields(provenance, build_id=key, parent_glb_sha256=source['parent'], public_ready=False)
+    if modern:
+        fields(provenance, arm_path=arm_path)
     fields(provenance['reference'], id='air-squat', included_media=False, rights_review='unreviewed')
     fields(provenance['motion'], license='MIT', technical_preview=True)
     fields(provenance['motion']['source'], kind='synthetic', reference_variation='air-squat')
+    poses = json_record(files[motion])
+    fields(provenance['motion'], **{key:poses[key] for key in ('source','license','limitations','technical_preview')})
     inputs = provenance['input_sha256']
     require(isinstance(inputs, dict), 'Expected a provenance input hash record')
-    require(inputs.get('parent/' + MODEL) == PARENT_SHA, 'Missing Blender parent input digest')
-    for name in ('recipe.json', MOTION):
+    require(inputs.get('parent/' + MODEL) == source['parent'], 'Missing Blender parent input digest')
+    for name in ('recipe.json', motion):
         require(inputs.get(name) == hashes[name], 'Changed input: ' + name)
     for name in NOTICES:
         require(bool(files[name].strip()), 'Missing attribution or license text: ' + name)
@@ -191,8 +198,8 @@ def verify_archive(data, expected_sha256=None):
         with ZipFile(io.BytesIO(data)) as archive:
             items = archive.infolist()
             names = {item.filename for item in items}
-            require(len(items) == len(names) == len(MEMBERS) + 1 and MEMBERS <= names
-                    and names - MEMBERS in ({'front.mp4'}, {'side.mp4'}), 'Unexpected or duplicate ZIP members')
+            expected = [MEMBERS | {s['motion'], camera + '.mp4'} for s in ARM_PATHS.values() for camera in ('front','side')]
+            require(len(items) == len(names) and names in expected, 'Unexpected or duplicate ZIP members')
             require(all(item.compress_type == ZIP_STORED and item.compress_size == item.file_size
                         and item.file_size > 0 and not item.flag_bits & 1 for item in items)
                     and sum(item.file_size for item in items) <= MAX_BYTES, 'Invalid stored ZIP payload')

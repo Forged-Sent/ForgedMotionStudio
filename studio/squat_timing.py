@@ -1,4 +1,4 @@
-"""Author an exact rep duration from the keyed MPFB contact export."""
+"""Author an exact rep duration from either qualified MPFB arm path."""
 import struct
 import hashlib
 import json
@@ -6,14 +6,50 @@ import json
 PARENT_SHA = 'f24d278caaa1268293a0612c88de342e3a83fa436e3574c02e3797eb00b23e97'
 MODEL = 'squat-technical.glb'
 DURATIONS = (3, 4)
+LOW_ARM = 'low-arm'
+COUNTERBALANCE = 'counterbalance'
+ARM_PATHS = {
+    LOW_ARM: dict(fixture='mpfb-low-arm-contact', motion='squat-contact.json', parent=PARENT_SHA,
+                  motion_digest='68f7b50737c6a39fb1d080da18669360013409563e3394c9d8b4e179f248e89e',
+                  timed={3:'38d4a2a728173515d359d2a0f1232cfbc98fed95b2bf11abb6aceca49623ef2f',
+                         4:'d0ca2db42a084b0fd20c9a018f5def2c662f03784e48a986a6b0b7df9d83e496'}),
+    COUNTERBALANCE: dict(fixture='mpfb-counterbalance', motion='squat-counterbalance.json',
+                  parent='c7db900a67c026ce1574c9a6824d7282da7da3e77f3e9f616f8e1860cde4974c',
+                  motion_digest='b18cc6bc35518579a9bd97b3c159236072006b5bca985bcbfd63995b51851538',
+                  timed={3:'7e09c37e862778d74c42be2a4f9f53c64b766ac7976e7c4ec2e1da1cc3bbd6db',
+                         4:'1b1e1b5cf489b2e9279b8405c09b5b02ec9e77c7cb2ab5ae5f17f39bc9fb49bf'}),
+}
 
 
-def recipe_for(seconds):
+def source_digest(data):
+    # The normalized pose document embeds the synthetic source's checkout digest.
+    # Both line endings were qualified by the parent generator.
+    canonical = data.replace(b'\r\n', b'\n').replace(
+        b'47ede241ae2d24036ac84dee42f6e3311ba3dd3d53216d27189ff6b7e0982b6d',
+        b'8707ffd2547de40629f193c9667136485ba51a59b99b9212a44bcefb47c13ad9')
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def recipe_for(seconds, arm_path=LOW_ARM):
     if type(seconds) is not int or seconds not in DURATIONS:
         raise ValueError('Choose a supported rep duration of 3 or 4 seconds.')
-    return dict(schema='fms-squat-timing/1', variation='air-squat', duration_s=seconds,
-                source_glb_sha256=PARENT_SHA, source_fixture='mpfb-low-arm-contact',
+    if not isinstance(arm_path, str) or arm_path not in ARM_PATHS:
+        raise ValueError('Choose the low-arm or counterbalance arm path.')
+    source = ARM_PATHS[arm_path]
+    # Preserve the version-1 low-arm recipe and all existing saved build URLs.
+    recipe = dict(schema='fms-squat-timing/1', variation='air-squat', duration_s=seconds,
+                source_glb_sha256=source['parent'], source_fixture=source['fixture'],
                 mapping='First standing key at zero; last standing key at rep duration. Uniform key spacing.')
+    if arm_path != LOW_ARM:
+        recipe.update(schema='fms-squat-timing/2', arm_path=arm_path)
+    return recipe
+
+
+def recipe_arm_path(recipe):
+    arm_path = recipe.get('arm_path', LOW_ARM)
+    if recipe != recipe_for(recipe['duration_s'], arm_path):
+        raise ValueError('Unknown timing recipe or parent export.')
+    return arm_path
 
 
 def build_id(recipe):
@@ -24,8 +60,9 @@ def write_timed(parent, recipe, destination):
     from heatsy_gltf import accessor, load, save
     from squat_contact import sha
     seconds = recipe['duration_s']
-    if recipe != recipe_for(seconds) or sha(parent) != PARENT_SHA:
-        raise ValueError('Requires the recorded MPFB low-arm source and supported timing recipe.')
+    variant = ARM_PATHS[recipe_arm_path(recipe)]
+    if sha(parent) != variant['parent']:
+        raise ValueError('The Blender source differs from the selected arm path.')
     document, source = load(parent)
     animation, = document['animations']
     samplers = animation['samplers']
@@ -63,7 +100,10 @@ def write_timed(parent, recipe, destination):
             raise ValueError(f'Non-time accessor {i} changed.')
     if new['animations'] != old['animations'] or max_phase_error > 1e-6:
         raise ValueError('Animation channel bindings or normalized key phase changed.')
-    return dict(status='PASS', build_id=build_id(recipe), glb_sha256=sha(destination),
-                parent_glb_sha256=PARENT_SHA, duration_s=seconds, channels=len(animation['channels']),
+    output_sha = sha(destination)
+    if output_sha != variant['timed'][seconds]:
+        raise ValueError('Timed GLB differs from the selected versioned fixture.')
+    return dict(status='PASS', build_id=build_id(recipe), glb_sha256=output_sha,
+                parent_glb_sha256=variant['parent'], duration_s=seconds, channels=len(animation['channels']),
                 time_accessors=inputs, unchanged_accessors=len(old['accessors']) - len(inputs),
                 max_normalized_phase_error=max_phase_error)

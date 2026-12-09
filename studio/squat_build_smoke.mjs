@@ -7,6 +7,9 @@ import {dirname, resolve} from 'node:path';
 import {chromium} from 'playwright';
 
 const options = process.argv.slice(2);
+const counterbalance = options.includes('--counterbalance');
+if (counterbalance) options.splice(options.indexOf('--counterbalance'), 1);
+const armPath = counterbalance ? 'counterbalance' : 'low-arm';
 assert(options.length <= 1 && options.every(x =>
   ['--expect-cold', '--expect-warm', '--expect-recovery', '--expect-bootstrap', '--expect-source'].includes(x)), 'Unknown smoke mode');
 const fromSource = options[0] === '--expect-source';
@@ -21,14 +24,14 @@ await mkdir(root, {recursive: true});
 const out = await mkdtemp(root + '/run-');
 const report = {
   status: 'FAIL', head: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
-  started: new Date().toISOString(), builds: [], downloads: [], blocked: [], errors: [],
+  started: new Date().toISOString(), arm_path: armPath, builds: [], downloads: [], blocked: [], errors: [],
 };
 
 // Open the ZIP Chromium downloaded. Neither a matching filename nor a copy of
 // the output directory proves which GLB, recipe or recording the reviewer got.
 const inspectArchive = `
 import hashlib, json, sys, zipfile
-archive, build_id, seconds, camera, model_sha, preview_sha = sys.argv[1:]
+archive, build_id, seconds, camera, model_sha, preview_sha, arm_path, parent = sys.argv[1:]
 with zipfile.ZipFile(archive) as z:
     names = z.namelist()
     assert len(set(names)) == len(names)
@@ -40,6 +43,9 @@ with zipfile.ZipFile(archive) as z:
     identity = m["identity"]
     assert identity["variation"] == "air-squat" and identity["build_id"] == build_id
     assert identity["duration_s"] == int(seconds) and identity["model_sha256"] == model_sha
+    assert m["schema"] == "fms-squat-review/2" and identity["arm_path"] == arm_path
+    assert identity["parent_glb_sha256"] == parent == json.loads(z.read("recipe.json"))["source_glb_sha256"]
+    assert m["motion"] == ("squat-counterbalance.json" if arm_path == "counterbalance" else "squat-contact.json")
     assert m["files"][m["model"]]["sha256"] == model_sha
     assert m["presentation"]["camera"] == camera
     assert m["files"][m["presentation"]["preview"]]["sha256"] == preview_sha
@@ -109,15 +115,16 @@ function comparePoses(expected, actual) {
 }
 
 async function build(page, origin, duration, expectCached) {
-  const entry = {duration, stages: [], started: new Date().toISOString()};
+  const entry = {duration, stages: [], stage_codes: [], started: new Date().toISOString()};
   report.builds.push(entry);
   const api = origin + '/api/squat-builds';
   const select = page.locator('#build-duration');
+  await page.locator('#build-arm-path').selectOption(armPath);
   await select.selectOption(String(duration));
   const started = page.waitForResponse(r => r.url() === api && r.request().method() === 'POST');
   const polling = page.waitForRequest(r => r.method() === 'GET' && r.url().startsWith(api + '/'));
   const [submitted, firstPoll] = await Promise.all([started, polling, page.locator('#build-start').click()]);
-  assert.deepEqual(submitted.request().postDataJSON(), {variation: 'air-squat', duration_s: duration});
+  assert.deepEqual(submitted.request().postDataJSON(), {variation: 'air-squat', duration_s: duration, arm_path: armPath});
   if (fromSource && report.builds.length === 1) {
     const id = firstPoll.url().split('/').at(-1);
     assert.equal(new URL(page.url()).searchParams.get('pending'), id);
@@ -130,6 +137,7 @@ async function build(page, origin, duration, expectCached) {
     assert.equal(submissions, 0);
     assert(await page.locator('#build-start').isDisabled());
     assert.equal(await select.inputValue(), String(duration));
+    assert.equal(await page.locator('#build-arm-path').inputValue(), armPath);
     assert.equal(new URL(page.url()).searchParams.get('pending'), id);
     report.reconnected = {id, posts_after_reload: submissions, stage: await page.locator('#build-status').textContent()};
     await page.screenshot({path: out + '/resumed-build.png', fullPage: true});
@@ -143,6 +151,8 @@ async function build(page, origin, duration, expectCached) {
     assert(response.ok(), 'Build poll failed: HTTP ' + response.status());
     job = await response.json();
     assert.equal(job.duration_s, duration);
+    assert.equal(job.arm_path, armPath);
+    if (!entry.stage_codes.includes(job.stage_code)) entry.stage_codes.push(job.stage_code);
     if (entry.stages.at(-1) !== job.stage) {
       entry.stages.push(job.stage);
       console.log(duration + 's · ' + job.stage);
@@ -154,9 +164,18 @@ async function build(page, origin, duration, expectCached) {
   assert.match(job.id, /^[a-f0-9]{64}$/);
   assert.equal(typeof job.cached, 'boolean', 'Missing cache disposition');
   if (expectCached !== undefined) assert.equal(job.cached, expectCached, 'Unexpected build cache state');
-  await page.waitForURL(url => url.pathname === '/studio/' &&
-    url.searchParams.get('fixture') === 'bodyweight-timed' && url.searchParams.get('build') === job.id);
-  await page.waitForFunction(() => window.fms?.ready || window.fms?.error);
+  // Observe the actual navigation, then the decoded GLB. An unrelated media
+  // load event can lag both milestones while other Blender/Chromium runs render.
+  try {
+    await page.waitForURL(url => url.pathname === '/studio/' &&
+      url.searchParams.get('fixture') === 'bodyweight-timed' && url.searchParams.get('build') === job.id,
+      {waitUntil: 'commit', timeout: 120_000});
+    await page.waitForFunction(() => window.fms?.ready || window.fms?.error, null, {timeout: 120_000});
+  } catch (error) {
+    entry.last_view = {url: page.url(), status: await page.locator('#status').textContent(),
+      build_status: await page.locator('#build-status').textContent()};
+    throw error;
+  }
   const timing = await page.evaluate(() => ({duration: window.fms.duration, error: window.fms.error}));
   assert.equal(timing.error, undefined);
   assert.equal(timing.duration, duration);
@@ -164,12 +183,13 @@ async function build(page, origin, duration, expectCached) {
   const model = base + 'squat-technical.glb';
   assert.equal(await page.locator('[data-file="squat-technical.glb"]').evaluate(a => a.href), origin + '/' + model);
   const buildRecord = await json(base + 'build.json');
+  assert.equal(buildRecord.arm_path, armPath);
   assert.equal(buildRecord.duration_s, duration);
   assert.equal(buildRecord.build_id, job.id);
   assert.equal(buildRecord.glb_sha256, digest(await readFile(model)));
   Object.assign(entry, {cached: job.cached, id: job.id, model_sha256: buildRecord.glb_sha256,
     completed: new Date().toISOString(), url: page.url()});
-  return {duration, base, id: job.id, modelHash: buildRecord.glb_sha256};
+  return {duration, base, id: job.id, parent: buildRecord.parent_glb_sha256, modelHash: buildRecord.glb_sha256};
 }
 
 async function download(page, build, camera) {
@@ -197,7 +217,7 @@ async function download(page, build, camera) {
   assert.equal(digest(await readFile(file)), expected.sha256);
   assert.equal(digest(await readFile(build.base + expected.file)), expected.sha256);
   const audited = JSON.parse(execFileSync('python', ['-c', inspectArchive, file, build.id,
-    String(build.duration), camera, build.modelHash, preview.sha256], {encoding: 'utf8', windowsHide: true}));
+    String(build.duration), camera, build.modelHash, preview.sha256, armPath, build.parent], {encoding: 'utf8', windowsHide: true}));
   report.downloads.push({duration: build.duration, camera, file: expected.file, sha256: expected.sha256,
     preview, ...audited});
   return audited.asset_id;
@@ -279,6 +299,7 @@ async function reopenDownload(download, expected, pickFile = false) {
     await page.waitForFunction(() => window.fms?.ready || window.fms?.error);
     assert.equal(await page.evaluate(() => window.fms.duration), expected.duration);
     assert((await page.locator('#status').textContent()).includes(download.sha256));
+    assert((await page.locator('#status').textContent()).includes(armPath));
     assert(await page.locator('#build-start').isHidden());
     await page.waitForFunction(() => document.querySelector('video').readyState >= 2);
     assert.equal(await page.locator('video').evaluate(v => v.duration), expected.duration);
@@ -378,11 +399,14 @@ try {
   await openStudy(page, origin);
   const sourceSeconds = await page.evaluate(() => window.fms.duration);
   assert(Math.abs(sourceSeconds - 91 / 30) < 1e-6, 'Unexpected Cycle 1 contact source');
-  const reference = await samplePoses(page, 1 / 30);
+  const lowReference = await samplePoses(page, 1 / 30);
+  let reference = counterbalance ? null : lowReference;
   const initialCache = options.length && !recovering ? options[0] === '--expect-warm' : undefined;
   const verified = [];
   for (const duration of [3, 4]) {
     if (duration === 4) {
+      await page.setViewportSize({width: 320, height: 700});
+      assert(await page.locator('#build-arm-path').isVisible());
       // The previous 3-second ZIP must not be offered as the pending 4-second build.
       await page.locator('#build-duration').selectOption('4');
       await page.route('**/api/squat-builds', route => route.fulfill({status: 503,
@@ -396,8 +420,30 @@ try {
     }
     const result = await build(page, origin, duration, recovering ? duration === 3 : initialCache);
     const entry = report.builds.at(-1);
+    if (!reference) {
+      const study = await browser.newPage();
+      try {
+        await study.goto(origin + '/studio/?fixture=bodyweight-counterbalance');
+        await study.waitForFunction(() => window.fms?.ready || window.fms?.error);
+        reference = await samplePoses(study, 1 / 30);
+      } finally {
+        await study.close();
+      }
+    }
     entry.wrap = await observePlayback(page);
-    entry.pose_parity = comparePoses(reference, await samplePoses(page, 0));
+    const actual = await samplePoses(page, 0);
+    entry.pose_parity = comparePoses(reference, actual);
+    if (counterbalance) {
+      const peak = name => Math.max(...actual.map((pose, i) =>
+        Math.hypot(...pose[name].map((v, axis) => v - lowReference[i][name][axis]))));
+      entry.difference_from_low_arm_m = {wristL: peak('wristL'), wristR: peak('wristR'), root: peak('root')};
+      assert(peak('wristL') > .05 && peak('wristR') > .05 && peak('root') < .00001);
+    }
+    if (duration === 4) {
+      entry.mobile = await page.evaluate(() => ({viewport: innerWidth, page: document.documentElement.scrollWidth,
+        canvas: [document.querySelector('canvas').width, document.querySelector('canvas').height]}));
+      assert.deepEqual(entry.mobile, {viewport: 320, page: 320, canvas: [280,280]});
+    }
     await page.evaluate(() => { window.fms.view('side'); window.fms.seek(window.fms.duration / 2); });
     await page.screenshot({path: out + '/' + duration + 's-side.png', fullPage: true});
     result.assetId = await download(page, result, 'front');

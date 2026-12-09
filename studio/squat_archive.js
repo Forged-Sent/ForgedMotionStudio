@@ -37,7 +37,7 @@ function requirePass(verdict, modelHash, build) {
     throw Error('The displayed model has no matching technical pass for internal review.');
   }
   if (build) {
-    if (verdict.fixture !== 'mpfb-low-arm-timed' || verdict.build_id !== build.build_id ||
+    if (verdict.fixture !== `mpfb-${build.arm_path}-timed` || verdict.build_id !== build.build_id ||
         verdict.duration_s !== build.duration_s) throw Error('Validation does not match this timed build.');
   } else if (verdict.fixture !== 'mpfb-low-arm-contact') {
     throw Error('Validation does not identify the low-arm contact fixture.');

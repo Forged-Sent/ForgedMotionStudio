@@ -1,4 +1,4 @@
-"""Serve the local Studio and its two supported air-squat builds on loopback."""
+"""Serve the local Studio and its supported air-squat builds on loopback."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -25,29 +25,33 @@ class Builds:
         self.lock = Lock()
         self.jobs = {}
 
-    def start(self, seconds):
+    def start(self, seconds, arm_path='low-arm'):
         from squat_timing import build_id, recipe_for
-        key = build_id(recipe_for(seconds))
+        key = build_id(recipe_for(seconds, arm_path))
         with self.lock:
             existing = self.jobs.get(key)
             if existing and existing['state'] in ('queued','building'):
                 return existing.copy()
-            job = dict(id=key, duration_s=seconds, state='queued', stage='Waiting for the local builder')
+            job = dict(id=key, arm_path=arm_path, duration_s=seconds, state='queued',
+                       stage_code='queued', stage='Waiting for the local builder')
             self.jobs[key] = job
-            self.worker.submit(self.execute, key, seconds)
+            self.worker.submit(self.execute, key, seconds, arm_path)
             return job.copy()
 
-    def execute(self, key, seconds):
-        def progress(stage):
+    def execute(self, key, seconds, arm_path):
+        def progress(code, stage):
+            if code not in ('parent', 'timing', 'geometry', 'native', 'render', 'encode', 'package'):
+                raise ValueError('Unrecognized build progress stage.')
             with self.lock:
-                self.jobs[key].update(state='building', stage=stage)
+                self.jobs[key].update(state='building', stage_code=code, stage=stage)
         try:
             # Each request runs the currently fingerprinted sources. A server
             # left open across edits must never qualify bytes with old imports.
             failure, result = None, None
             if not (ROOT/'studio/squat_timed_build.py').is_file():
                 raise ValueError('Generating a squat requires the Studio build sources and dependencies listed in studio/README.md.')
-            cmd = [sys.executable, '-u', 'studio/squat_timed_build.py', '--seconds', str(seconds), '--events']
+            cmd = [sys.executable, '-u', 'studio/squat_timed_build.py', '--seconds', str(seconds),
+                   '--arm-path', arm_path, '--events']
             with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding='utf-8', errors='replace',
                                   env=dict(os.environ, PYTHONIOENCODING='utf-8', OPENBLAS_NUM_THREADS='1')) as child:
@@ -55,7 +59,7 @@ class Builds:
                     if line.startswith('STUDIO '):
                         event = json.loads(line[7:])
                         if 'stage' in event:
-                            progress(event['stage'])
+                            progress(event['stage_code'], event['stage'])
                         elif 'result' in event:
                             result = event['result']
                         elif 'error' in event:
@@ -63,13 +67,14 @@ class Builds:
                     elif line.startswith('ModuleNotFoundError:') and failure is None:
                         failure = (line.partition(':')[2].strip() + '. Check the Python build dependencies in '
                                    f'studio/README.md for this interpreter ({sys.executable}).')
-                if child.wait() or not result or result.get('id') != key or result.get('duration_s') != seconds:
+                if (child.wait() or not result or result.get('id') != key or result.get('duration_s') != seconds
+                        or result.get('arm_path') != arm_path):
                     raise RuntimeError(failure or 'Local builder exited without a matching completed build.')
             with self.lock:
-                self.jobs[key].update(result, state='ready', stage='Verified build ready')
+                self.jobs[key].update(result, state='ready', stage_code='ready', stage='Verified build ready')
         except Exception as error:
             with self.lock:
-                self.jobs[key].update(state='failed', stage=str(error))
+                self.jobs[key].update(state='failed', stage_code='failed', stage=str(error))
 
     def status(self, key):
         with self.lock:
@@ -120,9 +125,10 @@ class Studio(SimpleHTTPRequestHandler):
             if not 0 < length <= 256:
                 raise ValueError('Invalid build request size.')
             data = json.loads(self.rfile.read(length))
-            if not isinstance(data, dict) or set(data) != {'variation','duration_s'} or data['variation'] != 'air-squat':
+            if (not isinstance(data, dict) or set(data) not in ({'variation','duration_s'}, {'variation','duration_s','arm_path'})
+                    or data['variation'] != 'air-squat'):
                 raise ValueError('Select the supported air-squat fixture.')
-            job = self.server.builds.start(data['duration_s'])
+            job = self.server.builds.start(data['duration_s'], data.get('arm_path', 'low-arm'))
         except (ValueError, UnicodeError) as error:
             return self.json_response(400, {'error':str(error)})
         self.json_response(202, job)

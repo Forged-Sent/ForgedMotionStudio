@@ -5,6 +5,7 @@ import json
 from zipfile import ZipFile, ZipInfo
 
 from squat_contact import CONTROL_SHA, sha
+from squat_timing import ARM_PATHS, COUNTERBALANCE, LOW_ARM, recipe_arm_path
 from validate_squat import aggregate
 
 SCHEMA = 'fms-squat-review/1'
@@ -30,9 +31,9 @@ def archive_bytes(files):
     return stream.getvalue()
 
 
-def payload_names(timed=False):
+def payload_names(timed=False, arm_path=LOW_ARM):
     names = [
-        'squat-technical.glb', 'recipe.json', 'squat-contact.json', 'provenance.json', 'validation.json',
+        'squat-technical.glb', 'recipe.json', ARM_PATHS[arm_path]['motion'], 'provenance.json', 'validation.json',
         'sole-motion.json', 'arm-clearance.json', 'blender-parity.json', 'strict-motion.json', 'viewer-parity.json',
         'squat-technical.glb.gltf.json', 'squat-technical.glb.qa.json', 'media.json',
         'ATTRIBUTION.md', 'licenses/MPFB-ASSETS-CC0.md', 'licenses/MPFB-LICENSE.md',
@@ -40,26 +41,40 @@ def payload_names(timed=False):
     ]
     if timed:
         names += ['build.json', 'timeline.json']
+    elif arm_path == COUNTERBALANCE:
+        names += ['arm-path.json', 'crossings/report.json']
     return names
 
 
-def review_payload(out, timed=False):
+def review_payload(out, timed=False, arm_path=LOW_ARM):
     model = 'squat-technical.glb'
-    files = {name:(out/name).read_bytes() for name in payload_names(timed)}
+    if timed:
+        arm_path = recipe_arm_path(json.loads((out/'recipe.json').read_bytes()))
+    source = ARM_PATHS[arm_path]
+    motion = source['motion']
+    files = {name:(out/name).read_bytes() for name in payload_names(timed, arm_path)}
     def record(name):
         return json.loads(files[name])
     model_hash = digest(files[model])
     reports = [key for key in files if key.endswith('.json')
-               and key not in ('recipe.json', 'squat-contact.json')]
+               and key not in ('recipe.json', motion)]
     if any(record(name).get('glb_sha256') != model_hash for name in reports):
         raise ValueError('Evidence belongs to a different export')
     verdict = record('validation.json')
-    fixture = 'mpfb-low-arm-timed' if timed else 'mpfb-low-arm-contact'
+    fixture = f'mpfb-{arm_path}-timed' if timed else source['fixture']
     if (verdict.get('fixture') != fixture or not aggregate(out)['technical_pass']
             or verdict.get('technical_pass') is not True or verdict.get('movement_approved') is not False
             or verdict.get('appearance_approved') is not False or verdict.get('public_ready') is not False):
         raise ValueError('Requires passing local engineering checks and the unapproved review state')
     geometry = ('sole-motion.json','arm-clearance.json','blender-parity.json')
+    if not timed and arm_path == COUNTERBALANCE:
+        geometry += ('arm-path.json', 'crossings/report.json')
+        crossings = record('crossings/report.json')
+        if (record('arm-path.json')['status'] != 'PASS' or crossings['status'] != 'NO_ADDED_CROSSINGS'
+                or crossings['parent_sha256'] != ARM_PATHS[LOW_ARM]['parent']
+                or crossings['pair_file_sha256'] != sha(out/'crossings/face-pairs.npz')
+                or verdict['inherited_proximal_crossings'] is not True):
+            raise ValueError('Counterbalance parent lacks qualified arm path and inherited collision evidence')
     if verdict.get('geometry_sha256') != {name:digest(files[name]) for name in geometry}:
         raise ValueError('Contact evidence changed since validation')
     if (record('sole-motion.json')['status'] != 'PASS' or record('blender-parity.json')['status'] != 'PASS'
@@ -67,20 +82,22 @@ def review_payload(out, timed=False):
             or record('arm-clearance.json')['sampled_surfaces_separated'] is not True):
         raise ValueError('Missing measured sole or arm clearance')
     provenance = record('provenance.json')
-    for name in ('recipe.json', 'squat-contact.json'):
-        input_path = name if timed else 'outputs/bodyweight-contact/' + name
+    for name in ('recipe.json', motion):
+        input_path = 'outputs/bodyweight-contact/' + name if not timed and arm_path == LOW_ARM else name
         if digest(files[name]) != provenance['input_sha256'][input_path]:
             raise ValueError('Changed authored input: ' + name)
     identity = {'variation':'air-squat', 'fixture':fixture,
-                'model_sha256':model_hash, 'motion_sha256':digest(files['squat-contact.json'])}
+                'model_sha256':model_hash, 'motion_sha256':digest(files[motion])}
     if timed:
         recipe, build, timeline = (record(n) for n in ('recipe.json','build.json','timeline.json'))
         build_id = digest(encoded(recipe))
         duration = recipe['duration_s']
         if (any(r.get('build_id') != build_id or r.get('duration_s') != duration for r in (build,verdict,timeline))
-                or timeline.get('status') != 'PASS' or verdict.get('timeline_sha256') != digest(files['timeline.json'])):
+                or timeline.get('status') != 'PASS' or verdict.get('timeline_sha256') != digest(files['timeline.json'])
+                or model_hash != source['timed'][duration] or timeline.get('parent_glb_sha256') != source['parent']
+                or build.get('arm_path') != arm_path or build.get('parent_glb_sha256') != source['parent']):
             raise ValueError('Timed build evidence does not identify the selected recipe')
-        identity.update(build_id=build_id, duration_s=duration)
+        identity.update(build_id=build_id, duration_s=duration, arm_path=arm_path, parent_glb_sha256=source['parent'])
     return files, identity
 
 
@@ -96,9 +113,9 @@ def package(out, timed=False):
         video = media['camera_previews'][view]
         if video['status'] != 'PASS' or video['sha256'] != digest(members[preview]):
             raise ValueError('Changed or unverified recording: ' + preview)
-        manifest = dict(schema=SCHEMA, asset_id=digest(encoded(identity)), identity=identity,
+        manifest = dict(schema='fms-squat-review/2' if timed else SCHEMA, asset_id=digest(encoded(identity)), identity=identity,
                         presentation={'camera':view,'preview':preview,'playback_rate':1},
-                        model=model, recipe='recipe.json', motion='squat-contact.json',
+                        model=model, recipe='recipe.json', motion=ARM_PATHS[identity.get('arm_path', LOW_ARM)]['motion'],
                         approval={'technical':'PASS','movement':'unapproved','anatomy':'unapproved',
                                   'redistribution':'unreviewed','public_ready':False},
                         files={n:{'sha256':digest(data),'bytes':len(data)} for n,data in members.items()})

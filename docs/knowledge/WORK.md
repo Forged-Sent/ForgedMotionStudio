@@ -21,7 +21,7 @@
 | FMS-03 | Anatomical and movement acceptance | **Waiting** | Named reviewer approves representative poses and complete playback, with recorded caveats | Review actual exported front/side videos; bring appearance references |
 | FMS-04 | Rights-cleared squat motion | **Waiting** | Reusable input has source, performer consent and redistribution/derivative grant | Prepare controlled capture or suitable licensed skeletal motion |
 
-FMS-03 has a [phase-shaped counterbalance study](handoffs/ASTRA-SQUAT-COUNTERBALANCE.md) beside the [low-arm control](handoffs/ASTRA-SQUAT-CONTACT.md). Review the shallow backswing, faster forward reach and bottom reversal in both cameras. The medial hip crease first crosses at 0.733 s. Test an attachment or deformation change against those exact pairs and the abdominal contact at depth before accepting further pose changes.
+FMS-03 has a [pelvis skin derivative](handoffs/ASTRA-PELVIS-SUPPORT.md) for the [phase-shaped counterbalance study](handoffs/ASTRA-SQUAT-COUNTERBALANCE.md). Review its inguinal crease through the full loop and the residual near-knee contacts at depth. Use the fixed-plane comparisons and source GLB hashes for human appearance review.
 
 ## Later, gated by accepted bodyweight proof
 
@@ -29,7 +29,7 @@ FMS-03 has a [phase-shaped counterbalance study](handoffs/ASTRA-SQUAT-COUNTERBAL
 | --- | --- | --- | --- | --- |
 | FMS-05 | Goblet and dual-dumbbell variations | **Later** | Three distinct technique/equipment variants export and pass separate movement/grip review | Reuse one approved lower-body base; define grip/contact presets |
 | FMS-06 | Portable versioned release bundle | **Later** | GLB, MP4/WebP, poster and manifest agree on timing, rights, IDs, hashes and approvals | Define small consumer contract without Flutter coupling |
-| FMS-07 | Minimal nontechnical authoring UI | **Source-to-review timed air squat** | Person can select a supported exercise, configure its generated animation, preview and export a review asset | Run the [source-only build and browser ZIP workflow](handoffs/ASTRA-SOURCE-TO-REVIEW.md). Have a named reviewer inspect the exported repetition by GLB hash and time. Further technique controls need variation-specific evidence. |
+| FMS-07 | Minimal nontechnical authoring UI | **Two arm paths and two stored durations** | Person can select a supported exercise, configure its generated animation, preview and export a review asset | Generate and reopen each [versioned recipe](handoffs/ASTRA-PELVIS-SUPPORT.md#studio-authoring). Have a named reviewer inspect the exported repetition by GLB hash and time. |
 
 ## Completed engineering proofs (not product approvals)
 
