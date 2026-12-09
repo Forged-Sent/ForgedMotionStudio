@@ -63,6 +63,13 @@ preserves the frame. Each pose button also parks the interactive model when
 presented frame from the video. New builds show left-side rig measurements at
 the four marked poses and include their definitions under **Pose evidence**.
 
+For a closer look at the four-second squat, choose the side recording,
+select **Descent**, then select **Next frame** three times. At **1.433 s**
+the left knee joint reaches its furthest forward position. Step toward
+**Bottom** to inspect the continuing pelvic descent. The 3D scrubber also
+steps by recording frame and preserves your orbit. **Recording evidence**
+opens the checks carried by this build or ZIP.
+
 To hand off a particular frame on this Studio server, pause the recording,
 choose **Download review ZIP**, then use the **Reopen** link beneath the
 download. It identifies the exact ZIP and frame. Choose the downloaded file

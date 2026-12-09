@@ -102,9 +102,9 @@ export async function enableArchive(base, displayedBytes, build = null, poses = 
     }
     hashes = (await record(base, 'receipt.json'))?.files_sha256;
     if (hashes?.['squat-technical.glb'] !== modelHash) throw Error('The timed build receipt identifies a different GLB.');
-    const evidence = ['validation.json', 'provenance.json', 'timeline.json'];
+    const evidence = ['validation.json', 'provenance.json', 'timeline.json', 'media.json'];
     const reports = await Promise.all(evidence.map(async file => (await read(base, file, hashes)).blob()));
-    const [validation, provenance, timeline] = await Promise.all(reports.map(async blob => JSON.parse(await blob.text())));
+    const [validation, provenance, timeline, media] = await Promise.all(reports.map(async blob => JSON.parse(await blob.text())));
     requirePass(validation, modelHash, build);
     if (validation.timeline_sha256 !== hashes['timeline.json']) throw Error('Pose evidence differs from the validated timeline.');
     if (provenance.build_id !== build.build_id || provenance.glb_sha256 !== modelHash ||
@@ -120,6 +120,7 @@ export async function enableArchive(base, displayedBytes, build = null, poses = 
       else link.target = '_blank';
     });
     poses.evidence(timeline, modelHash, document.querySelector('[data-file="timeline.json"]').href);
+    poses.recording(media, modelHash, document.querySelector('[data-file="media.json"]').href, build.recording_evidence);
     window.addEventListener('pagehide', event => {
       if (!event.persisted) urls.forEach(url => URL.revokeObjectURL(url));
     });
@@ -182,11 +183,12 @@ export async function enableArchive(base, displayedBytes, build = null, poses = 
   button.onclick = async () => {
     const view = camera.value;
     const id = request;
-    const frame = poses?.confirmed();
     reopen.hidden = true;
     camera.disabled = button.disabled = true;
     status.textContent = 'Checking the review ZIP…';
     try {
+      const frame = await poses?.downloadFrame();
+      if (id !== request) return;
       const {file, bytes, sha256} = await reviewArchive(base, modelHash, view, previewHash, build, hashes);
       if (id !== request) return;
       const url = URL.createObjectURL(new Blob([bytes], {type: 'application/zip'}));

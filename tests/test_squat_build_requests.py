@@ -48,7 +48,7 @@ class BuildRequests(unittest.TestCase):
                 (frames/'0045.png').write_bytes(view.encode())
 
             def body(out):
-                return dict(cameras={v:dict(video_sha256=builder.sha(out/name), frames=90,
+                return dict(cameras={v:dict(video_sha256=builder.sha(out/name), frames=90, phase_alignment=dict(status='PASS'),
                     failed_frames=[0] if len(encoded) == 1 and v != 'side' else [])
                     for v, name in filenames.items()})
 

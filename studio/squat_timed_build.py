@@ -19,7 +19,7 @@ from build import build_original, encode_recording
 from squat_contact import CONTROL, CONTROL_SHA, OUT as PARENT, ROOT, sha
 from squat_contact_build import BLENDER, dump, run, finish_media, verify_camera_videos
 from squat_contact_measure import compare
-from squat_portable import load_review
+from squat_portable import RECORDING_SCHEMA, load_review
 from squat_recorded_body import recorded_body
 from squat_review_archive import digest, encoded, package, payload_names, review_payload
 from squat_timing import (ARM_PATHS, COUNTERBALANCE, DURATIONS, LOW_ARM, MODEL, PARENT_SHA,
@@ -34,7 +34,7 @@ SOURCES = (
     'studio/squat_timing.py', 'studio/squat_timed_build.py', 'studio/heatsy_gltf.py',
     'studio/squat_contact.py', 'studio/squat_contact_build.py', 'studio/build.py',
     'studio/squat_contact_measure.py', 'studio/squat_contact_native.py', 'studio/squat_arm_clearance.py',
-    'studio/squat_recorded_body.py',
+    'studio/squat_recorded_body.py', 'studio/squat_recorded_shape.py',
     'studio/hand_capabilities_validate.py', 'studio/hand_contact_geometry.py', 'studio/hand_grip_motion_native.py',
     'studio/validate_gltf.mjs', 'studio/squat_review_archive.py', 'studio/squat_portable.py', 'studio/capture.mjs', 'studio/viewer.js',
     'pipeline/validate_squat.py', 'pipeline/qa_glb.py', 'pipeline/anatomy_qa.py', 'pipeline/sheet_glb.py',
@@ -511,12 +511,11 @@ def copy_delivery_evidence(folder, candidate, arm_path):
         shutil.copyfile(folder/name, candidate/name)
 
 
-class MissingRecordedBody(ValueError):
+class RecordedPoseMismatch(ValueError):
     def __init__(self, failures):
         self.views = tuple(failures)
-        details = ', '.join(f"{view} frame {frames[0]} ({len(frames)} affected)"
-                            for view, frames in failures.items())
-        super().__init__('The decoded recording is missing the projected body at ' + details + '.')
+        details = ', '.join(f'{view} {reason}' for view, reason in failures.items())
+        super().__init__('The decoded recording differs from the projected body at ' + details + '.')
 
 
 def verify_visible_recordings(folder):
@@ -529,24 +528,27 @@ def verify_visible_recordings(folder):
         if camera['video_sha256'] != expected or camera['frames'] != media['frames']:
             raise ValueError('Recorded-body check evaluated a different video: ' + view)
         if camera['failed_frames']:
-            failures[view] = camera['failed_frames']
+            frames = camera['failed_frames']
+            failures[view] = f'frame {frames[0]} ({len(frames)} affected)'
+        elif camera['phase_alignment']['status'] != 'PASS':
+            failures[view] = 'sequence (authored time did not fit better than a one-frame shift)'
     media['recorded_body'] = proof
     if failures:
         media['status'] = 'FAIL'
     dump(path, media)
     if failures:
-        raise MissingRecordedBody(failures)
+        raise RecordedPoseMismatch(failures)
 
 
 def finish_timed_recordings(folder, model_sha, stage):
-    """Recapture only views with missing body pixels, once, inside this private build."""
+    """Recapture only views whose decoded body differs, once, inside this private build."""
     stage('encode', 'Encoding recordings and comparing their decoded pixels')
     finish_media(out=folder, frames_root=folder)
     verify_camera_videos(out=folder, frames_root=folder)
     try:
         verify_visible_recordings(folder)
         return
-    except MissingRecordedBody as error:
+    except RecordedPoseMismatch as error:
         retry_views = error.views
 
     preview = read(folder/'preview.json')
@@ -563,7 +565,7 @@ def finish_timed_recordings(folder, model_sha, stage):
             names.append('squat-technical.png')
         for name in names:
             (folder/name).rename(initial/name)
-        stage('render', f'Retrying the {view} camera after its recording lost the model')
+        stage('render', f'Retrying the {view} camera after its recording differed from the model')
         run(['node', 'studio/capture.mjs', '--timed', folder.name, view], folder/f'capture-retry-{view}.log')
         # The timed recipes place the bottom exactly halfway through the recording.
         bottom = folder/('frames-' + view)/f"{preview['frame_count'] // 2:04d}.png"
@@ -576,7 +578,7 @@ def finish_timed_recordings(folder, model_sha, stage):
     verify_camera_videos(out=folder, frames_root=folder)
     try:
         verify_visible_recordings(folder)
-    except MissingRecordedBody as error:
+    except RecordedPoseMismatch as error:
         raise ValueError(f'{error} The camera retry failed. Inspect the retained recordings before rebuilding.') from error
     final = read(folder/'media.json')['recorded_body']['cameras']
     if sha(folder/MODEL) != model_sha or any(final[view]['video_sha256'] != camera['video_sha256']
@@ -599,7 +601,7 @@ def qualify(folder, out, recipe, parent_files, revision, stage):
     dump(folder/'build.json', dict(schema='fms-squat-build/2', build_id=key, variation='air-squat',
                                    arm_path=arm_path, parent_glb_sha256=source['parent'],
                                    glb_sha256=model_sha, duration_s=seconds, public_ready=False,
-                                   recording_evidence='fms-recorded-body/1'))
+                                   recording_evidence=RECORDING_SCHEMA))
 
     stage('geometry', 'Validating glTF, sole contact and distal-arm clearance')
     run(['node','studio/validate_gltf.mjs',str(model)], folder/'gltf.log')

@@ -34,7 +34,8 @@ try {
     : 'The Studio’s local Three.js runtime is unavailable. Install the project dependencies and reload for 3D.';
   status.hidden = false;
 }
-let mixer, actions=[],duration=0,time=0,playing=false;
+let mixer, actions=[],duration=0,time=0,playing=false, poses;
+const scrub = document.querySelector('#scrub');
 function render(){renderer?.render(scene,camera);}
 controls?.addEventListener('change', () => { if (!playing) render(); });
 function resize() {
@@ -52,7 +53,12 @@ function view(name) {
   controls.update();
   render();
 }
-function seek(t){time=t;mixer.setTime(t);document.querySelector('#scrub').value=t/duration*1000;render();}
+function seek(t){
+  time = t;
+  mixer.setTime(t);
+  scrub.value = poses ? poses.nearestFrame(t) : t / duration * 1000;
+  render();
+}
 window.addEventListener('resize',resize); view('three');resize();
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));
 function animate() {
@@ -68,19 +74,24 @@ function setPlaying(active) {
   renderer?.setAnimationLoop(playing ? animate : null);
   document.querySelector('#play').textContent = playing ? 'Pause' : 'Play';
 }
-document.querySelector('#play').onclick=()=>setPlaying(!playing);
-document.querySelector('#scrub').oninput=e=>{
+document.querySelector('#play').onclick=()=>{
+  if (playing && poses) poses.scrub(poses.nearestFrame(time));
+  else setPlaying(!playing);
+};
+scrub.oninput=e=>{
+  if (poses) return poses.scrub(Number(e.target.value));
   setPlaying(false);
   document.querySelector('#frame-status').textContent = '';
   seek(Number(e.target.value)/1000*duration);
 };
 
-function alignRecordedPose(cameraName, seconds, focusModel) {
+function alignRecordedPose(cameraName, seconds, {focusModel, keepView}) {
   if (!mixer) return;
   setPlaying(false);
-  view(cameraName);
+  if (!keepView) view(cameraName);
   seek(seconds);
   document.querySelector('#frame-status').textContent =
+    keepView ? `3D pose at ${seconds.toFixed(3)} s of ${duration.toFixed(3)} s.` :
     `Inspected ${cameraName} recording at ${seconds.toFixed(3)} s of ${duration.toFixed(3)} s.`;
   if (focusModel) {
     document.querySelector('#play').focus({preventScroll:true});
@@ -119,7 +130,11 @@ function startPlayback(gltf, savedFrame) {
       return minimum;
     }
   };
-  seek(0);
+  if (poses) {
+    scrub.max = String(poses.lastFrame);
+    scrub.setAttribute('aria-label', 'Review frame in 3D and recording');
+  }
+  seek(savedFrame == null ? 0 : savedFrame / 30);
   document.querySelector('#play').disabled = false;
   document.querySelector('#scrub').disabled = false;
   setPlaying(!capture && savedFrame == null);
@@ -229,13 +244,16 @@ try {
    duration = identity.duration_s;
    view(session.camera);
    const video = document.querySelector('video');
-   const poses = poseReview.enablePoseReview(duration, align, selection?.frame);
-   const timelineUrl = fileUrl('timeline.json');
-   const evidence = await fetch(timelineUrl);
-   if (!evidence.ok || await sha256(await evidence.clone().arrayBuffer()) !== manifest.files['timeline.json'].sha256) {
-     throw Error('The packaged pose evidence failed its SHA-256 check.');
-   }
-   poses.evidence(await evidence.json(), identity.model_sha256, timelineUrl);
+   poses = poseReview.enablePoseReview(duration, align, selection?.frame);
+   const [timeline, media] = await Promise.all(['timeline.json', 'media.json'].map(async name => {
+     const evidence = await fetch(fileUrl(name));
+     if (!evidence.ok || await sha256(await evidence.clone().arrayBuffer()) !== manifest.files[name].sha256) {
+       throw Error(`Packaged ${name} failed its SHA-256 check.`);
+     }
+     return evidence.json();
+   }));
+   poses.evidence(timeline, identity.model_sha256, fileUrl('timeline.json'));
+   poses.recording(media, identity.model_sha256, fileUrl('media.json'), media.recorded_body?.schema);
    poses.attach(fileUrl(manifest.presentation.preview), session.camera);
    const note = document.createElement('p');
    note.textContent = `Packaged ${session.camera} recording`;
@@ -264,7 +282,7 @@ try {
    archivedStatus = 'Arm path and planted-foot checks passed. The inherited hip crease intersects at depth. Movement and anatomy await review.';
  } else if (displayedBytes) {
    const {enableArchive} = await import('./squat_archive.js');
-   const poses = build ? poseReview.enablePoseReview(duration, align) : null;
+   poses = build ? poseReview.enablePoseReview(duration, align) : null;
    const suspendArchive = await enableArchive(base, displayedBytes, build, poses);
    authoring.enableBuildControls(build, () => {
      setPlaying(false);

@@ -1,6 +1,6 @@
 // Capture the actual exported GLB via the same local viewer; no second animation.
 import {chromium} from 'playwright';
-import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {copyFile,mkdir,writeFile,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 const [mode, build, camera, ...extra] = process.argv.slice(2);
@@ -41,9 +41,41 @@ async function openFixture(page, origin, name, run) {
   const sha256 = digest(await model.body());
   if (sha256 !== digest(await readFile(localFile))) throw Error('Served GLB differs from disk: ' + localFile);
   await page.waitForFunction(() => window.fms?.ready || window.fms?.error);
-  const duration = await page.evaluate(() => window.fms.duration);
+  const duration = await page.evaluate(() => {
+    if (!window.fms.ready) return 0;
+    const canvas = document.querySelector('canvas');
+    const gl = canvas.getContext('webgl2');
+    let losses = 0;
+    canvas.addEventListener('webglcontextlost', () => { losses++; });
+    window.fms.captureEpoch = () => gl.isContextLost() ? null : losses;
+    return window.fms.duration;
+  });
   if (!duration) throw Error('Missing animation: ' + asset);
   return {asset, sha256, duration};
+}
+
+async function capturePose(page, seconds, file) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) {
+      console.warn(`WebGL context lost at ${seconds}s. Waiting to recapture ${file}.`);
+      try {
+        await page.waitForFunction(() => window.fms.captureEpoch() !== null, undefined, {timeout:10000});
+      } catch (cause) {
+        throw new Error(`WebGL context did not recover for ${file} at ${seconds}s.`, {cause});
+      }
+    }
+    const epoch = await page.evaluate(t => {
+      window.fms.seek(t);
+      return window.fms.captureEpoch();
+    }, seconds);
+    if (epoch === null) continue;
+    const bytes = await page.screenshot();
+    if (await page.evaluate(start => window.fms.captureEpoch() === start, epoch)) {
+      await writeFile(file, bytes);
+      return bytes;
+    }
+  }
+  throw Error(`WebGL context lost again while capturing ${file} at ${seconds}s.`);
 }
 
 async function phaseStills(page, origin, name, dir) {
@@ -60,15 +92,12 @@ async function phaseStills(page, origin, name, dir) {
       await page.evaluate(v => window.fms.view(v), view);
       for (const [phase, frame] of Object.entries(phases)) {
         const seconds = frame / 30;
-        const tracks = await page.evaluate(t => {
-          window.fms.seek(t);
-          return window.fms.trackTimes();
-        }, seconds);
+        const file = `${view}-${phase}-${pixels}.png`;
+        const bytes = await capturePose(page, seconds, dir + '/' + file);
+        const tracks = await page.evaluate(() => window.fms.trackTimes());
         if (!tracks.length || tracks.some(t => Math.abs(t - seconds) > 1e-5)) {
           throw Error(`Seek failed for ${name} ${phase}`);
         }
-        const file = `${view}-${phase}-${pixels}.png`;
-        const bytes = await page.screenshot({path: dir + '/' + file});
         result.frames.push({file, pixels, view, phase, seconds, sha256: digest(bytes)});
       }
     }
@@ -85,8 +114,7 @@ async function captureClip(page, origin, errors) {
     const dir=`${framesRoot}/frames-${view}`;await mkdir(dir,{recursive:true});
     await page.evaluate(v=>window.fms.view(v),view);
     for(let i=0;i<count;i++) {
-      await page.evaluate(t=>window.fms.seek(t),i/fps);
-      await page.screenshot({path:`${dir}/${String(i).padStart(4,'0')}.png`});
+      await capturePose(page,i/fps,`${dir}/${String(i).padStart(4,'0')}.png`);
       if(!camera && view==='front')floor.push(await page.evaluate(()=>window.fms.floor()));
       if(!camera && view==='front'&&i%15===0)samples[i]=await page.evaluate(()=>window.fms.positions());
     }
@@ -96,10 +124,9 @@ async function captureClip(page, origin, errors) {
       console.log(`Captured ${count} ${view} frames at ${fps} fps from ${hash}`);
       return;
     }
-    await page.evaluate(t=>window.fms.seek(t),bottomTime);
-    await page.screenshot({path:`${out}/${view}-bottom.png`});
+    await capturePose(page,bottomTime,`${out}/${view}-bottom.png`);
   }
-  await page.screenshot({path:`${out}/squat-technical.png`});
+  await copyFile(`${out}/three-bottom.png`, `${out}/squat-technical.png`);
   const seekTime = timed ? duration / 4 : .75;
   await page.evaluate(t=>{window.fms.view('front');window.fms.seek(t);},seekTime);
   const times=await page.evaluate(()=>window.fms.trackTimes());

@@ -21,9 +21,13 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
   const measurement = document.querySelector('#pose-measurement');
   let samples = [];
   const inspect = document.querySelector('#inspect-frame');
+  const previous = document.querySelector('#previous-frame');
+  const next = document.querySelector('#next-frame');
   const count = seconds * fps;
   let source, camera, callback, initialized;
   let presented = null, pending = savedFrame;
+  let pendingKeepView = false;
+  let checkDownload;
 
   function loaded() {
     return source && video.currentSrc === source && !video.error &&
@@ -33,12 +37,21 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
     if (!loaded() || video.seeking || pending !== null) return null;
     // seeked can precede composition. A paused native scrub must never reuse
     // the previous frame's identity during that interval.
-    if (video.paused && Math.min(count - 1, Math.floor(video.currentTime * fps + 1e-6)) !== presented) return null;
+    if (video.paused && clockFrame() !== presented) return null;
     return presented;
+  }
+  function clockFrame() {
+    return Math.min(count - 1, Math.floor(video.currentTime * fps + 1e-6));
+  }
+  function stepFrom() {
+    return pending ?? confirmed() ?? clockFrame();
   }
   function refresh() {
     section.disabled = !loaded();
     inspect.disabled = confirmed() === null;
+    previous.disabled = stepFrom() <= 0;
+    next.disabled = stepFrom() >= count - 1;
+    checkDownload?.();
   }
   function describe(index) {
     status.textContent = `${camera === 'front' ? 'Front' : 'Side'} · ${(index / fps).toFixed(3)} s · frame ${index + 1} of ${count}`;
@@ -51,18 +64,19 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
         `${wrist < 0 ? 'behind' : 'ahead of'} shoulder.`;
     }
   }
-  function seekFrame(index, focusModel = false) {
-    if (video.paused && confirmed() === index) {
-      alignModel?.(camera, index / fps, focusModel);
-      return;
+  function seekFrame(index, {focusModel = false, keepView = false} = {}) {
+    if (!video.paused || confirmed() !== index) {
+      pending = index;
+      pendingKeepView = keepView;
+      video.pause();
+      // A 3D scrub can arrive while the selected camera is still loading.
+      // loadeddata applies the pending frame once the new source is seekable.
+      if (source && video.currentSrc === source && video.readyState >= 1) {
+        video.currentTime = (index + 0.25) / fps;
+      }
+      refresh();
     }
-    pending = index;
-    inspect.disabled = true;
-    video.pause();
-    // Seek inside the intended MP4 frame, including the final stored frame.
-    video.currentTime = (index + 0.25) / fps;
-    // Align even in a background tab where the compositor may defer callbacks.
-    alignModel?.(camera, index / fps, focusModel);
+    alignModel?.(camera, index / fps, {focusModel, keepView});
   }
   function observe(_, metadata) {
     if (video.currentSrc === source && (initialized || pending === null)) {
@@ -79,22 +93,25 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
   section.hidden = false;
   section.disabled = true;
   inspect.hidden = !alignModel || !video.requestVideoFrameCallback;
-  for (const button of section.querySelectorAll('button')) {
+  for (const button of section.querySelectorAll('[data-phase]')) {
     button.onclick = () => seekFrame(Math.round(count * phases[button.dataset.phase]));
   }
+  previous.onclick = () => seekFrame(Math.max(0, stepFrom() - 1), {keepView:true});
+  next.onclick = () => seekFrame(Math.min(count - 1, stepFrom() + 1), {keepView:true});
   video.addEventListener('loadeddata', () => {
     initialized = true;
-    if (loaded() && pending !== null) seekFrame(pending);
+    if (loaded() && pending !== null) seekFrame(pending, {keepView:pendingKeepView});
     refresh();
   });
   video.addEventListener('pause', () => { if (confirmed() !== null) describe(presented); });
-  video.addEventListener('play', () => { measurement.hidden = true; });
+  video.addEventListener('play', () => { measurement.hidden = true; refresh(); });
   video.addEventListener('seeking', () => {
     inspect.disabled = true;
     status.textContent = '';
     measurement.hidden = true;
     // A native scrub can supersede a requested pose before it was presented.
-    if (pending !== null && Math.floor(video.currentTime * fps) !== pending) pending = null;
+    if (pending !== null && clockFrame() !== pending) pending = null;
+    refresh();
   });
   video.addEventListener('seeked', () => {
     if (!video.requestVideoFrameCallback && loaded()) {
@@ -107,9 +124,63 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
   inspect.onclick = () => {
     const index = confirmed();
     if (index === null) return;
-    seekFrame(index, true);
+    seekFrame(index, {focusModel:true});
   };
   return {
+    recording(media, modelHash, url, schema) {
+      const proof = media.recorded_body;
+      if (media.status !== 'PASS' || media.glb_sha256 !== modelHash || proof?.schema !== schema) {
+        throw Error('Recording evidence differs from the timed model or its build record.');
+      }
+      let summary = 'Earlier build checked the encoded recording against its captured frames.';
+      if (schema === 'fms-recorded-body/2' || schema === 'fms-recorded-body/3') {
+        if (proof.glb_sha256 !== modelHash || !['front', 'side', 'three'].every(view => {
+          const camera = proof.cameras?.[view];
+          const shape = camera?.silhouette;
+          const phasePassed = schema === 'fms-recorded-body/2' || camera?.phase_alignment?.status === 'PASS';
+          return phasePassed && camera?.frames === count && camera.failed_frames?.length === 0 && shape?.frames === count &&
+            shape.maximum_missing_patches === 0 && shape.maximum_extra_patches === 0 && shape.first_failure === null;
+        })) throw Error('The recorded silhouettes lack a passing check for every frame.');
+        summary = `All ${count} frames per camera passed the projected skin silhouette check.`;
+        if (schema === 'fms-recorded-body/3') summary += ' The full rep also passed the one-frame timing check.';
+      } else if (schema === 'fms-recorded-body/1') {
+        summary = 'Earlier build checked body landmarks in each frame. Silhouette comparison was unavailable.';
+      } else if (schema !== undefined) {
+        throw Error('Unrecognized recording evidence version.');
+      }
+      const note = section.querySelector('#recording-evidence');
+      note.querySelector('span').textContent = summary;
+      note.querySelector('a').href = url;
+      note.hidden = false;
+    },
+    lastFrame:count - 1,
+    nearestFrame:time => Math.min(count - 1, Math.max(0, Math.round(time * fps))),
+    scrub:index => seekFrame(index, {keepView:true}),
+    downloadFrame() {
+      const index = confirmed();
+      if (index !== null || !video.requestVideoFrameCallback || !video.paused ||
+          (pending === null && !video.seeking)) return index;
+      // The reviewer may click Download in the same turn as a scrub. Bind the
+      // link to that choice only after Chromium presents the requested frame.
+      const target = pending ?? clockFrame(), original = source;
+      return new Promise((resolve, reject) => {
+        function finish(error) {
+          clearTimeout(timeout);
+          checkDownload = null;
+          if (error) reject(Error(error));
+          else resolve(target);
+        }
+        const timeout = setTimeout(() => finish('The recording has not presented the selected frame. Check the preview and retry.'), 5000);
+        checkDownload = () => {
+          if (source !== original || !video.paused || (pending ?? clockFrame()) !== target) {
+            finish('The selected frame changed. Download again for the current pose.');
+          } else if (confirmed() === target) {
+            finish();
+          }
+        };
+        checkDownload();
+      });
+    },
     evidence(timeline, modelHash, url) {
       if (timeline.status !== 'PASS' || timeline.duration_s !== seconds || timeline.glb_sha256 !== modelHash) {
         throw Error('Pose evidence does not match this timed model.');
@@ -145,6 +216,7 @@ export function enablePoseReview(seconds, alignModel, savedFrame = null) {
       callback = undefined;
       source = null;
       presented = null;
+      pendingKeepView = false;
       status.textContent = '';
       measurement.hidden = true;
       refresh();

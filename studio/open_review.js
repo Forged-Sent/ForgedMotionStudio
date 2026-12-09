@@ -3,7 +3,7 @@ import {readReviewPoint} from './squat_pose_review.js';
 
 const types = {'squat-technical.glb': 'model/gltf-binary', 'front.mp4': 'video/mp4',
   'side.mp4': 'video/mp4', 'validation.json': 'application/json', 'provenance.json': 'application/json',
-  'timeline.json': 'application/json'};
+  'timeline.json': 'application/json', 'media.json': 'application/json'};
 
 async function openFile(file, expected, point) {
   if (!file?.size || file.size > 32 * 1024 * 1024) throw Error('Choose a nonempty ZIP up to 32 MiB.');
@@ -22,7 +22,7 @@ async function openFile(file, expected, point) {
   if (point && point.frame >= review.manifest.identity.duration_s * 30) {
     throw Error('Saved frame lies outside this recording. Open the ZIP from the library to review it from standing.');
   }
-  const names = ['squat-technical.glb', review.manifest.presentation.preview, 'validation.json', 'provenance.json', 'timeline.json'];
+  const names = ['squat-technical.glb', review.manifest.presentation.preview, 'validation.json', 'provenance.json', 'timeline.json', 'media.json'];
   const blobs = {};
   for (const name of names) {
     const member = review.members[name];

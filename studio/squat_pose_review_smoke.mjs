@@ -21,8 +21,8 @@ const server = spawn(values.python, ['-u','studio/serve.py','--port','0'], {cwd:
 server.stderr.resume();
 let browser, recordingOnly;
 
-async function download(page, selector) {
-  const [event] = await Promise.all([page.waitForEvent('download'), page.locator(selector).click()]);
+async function download(page, selector, click = () => page.locator(selector).click()) {
+  const [event] = await Promise.all([page.waitForEvent('download'), click()]);
   const path = resolve(out, event.suggestedFilename());
   await event.saveAs(path);
   return {file:event.suggestedFilename(), path, sha256:hash(await readFile(path))};
@@ -160,25 +160,50 @@ try {
   assert.equal(report.model_download.sha256,before.glb_sha256);
   await page.unroute('**/outputs/squat-builds/'+id+'/squat-technical.glb');
 
-  const frame = 37;
+  const nativeFrame = 37;
   report.native_seek = await page.locator('video').evaluate((v,n) => new Promise(done => {
     v.addEventListener('seeked',() => done({seconds:v.currentTime,pose:document.querySelector('#recorded-pose').textContent,
       inspect_disabled:document.querySelector('#inspect-frame').disabled}),{once:true});
     v.pause();
     v.currentTime=(n+.25)/30;
-  }),frame);
-  assert(report.native_seek.inspect_disabled || report.native_seek.pose.includes((frame/30).toFixed(3)),
+  }),nativeFrame);
+  assert(report.native_seek.inspect_disabled || report.native_seek.pose.includes((nativeFrame/30).toFixed(3)),
     'Inspect was enabled for the old frame after a native seek');
   await page.waitForFunction(() => !document.querySelector('video').seeking && !document.querySelector('#inspect-frame').disabled);
   await page.locator('#inspect-frame').click();
+  await pose(page,source,'side',nativeFrame,'native-side');
+
+  const scrub = page.locator('#scrub');
+  await scrub.press('End');
+  await pose(page,source,'side',119,'last-side');
+  assert(await page.locator('#next-frame').isDisabled());
+  await page.locator('#previous-frame').click();
+  await pose(page,source,'side',118,'previous-side');
+  await scrub.press('Home');
+  await pose(page,source,'side',0,'first-side');
+  assert(await page.locator('#previous-frame').isDisabled());
+  await page.locator('[data-phase="descent"]').click();
+  await page.locator('#next-frame').click();
+  await pose(page,source,'side',41,'side-after-descent');
+
+  const frame = 43;
+  await page.locator('[data-view="rear"]').click();
+  // A download immediately after a 3D scrub must wait for the new video
+  // frame. Both actions occur before the browser can present another frame.
+  const archive = await download(page,'#archive-save',() => scrub.evaluate((slider, frame) => {
+    slider.value = frame;
+    slider.dispatchEvent(new Event('input'));
+    document.querySelector('#archive-save').click();
+  },frame));
   const selected = await pose(page,source,'side',frame,'chosen-side');
+  await checkModelView(page,'rear',frame,'chosen-rear-3d');
   assert(await page.locator('#pose-measurement').isHidden());
   await page.screenshot({path:resolve(out,'chosen-3d-320.png'),fullPage:true});
-  const archive = await download(page,'#archive-save');
   assert.equal(archive.sha256,index.archives.side.sha256);
   const reopen = page.locator('#reopen-frame');
   await reopen.waitFor({state:'visible'});
   const destination = await reopen.evaluate(a => a.href);
+  assert.equal(new URLSearchParams(new URL(destination).hash.slice(1)).get('frame'),String(frame));
   await reopen.click();
   // Visiting another bookmark on the same picker must replace both the file and frame.
   for (const [address,expectedHash] of [[frontDestination,front.sha256],[destination,archive.sha256]]) {
@@ -218,6 +243,10 @@ try {
   await fallback.waitForFunction(() => window.fms?.mode==='recording');
   assert(await fallback.locator('#inspect-frame').isHidden());
   assert.equal((await pose(fallback,source,'side',frame,'recording-only',false)).rgb_sha256,selected.rgb_sha256);
+  await fallback.locator('#next-frame').click();
+  await pose(fallback,source,'side',frame + 1,'recording-only-next',false);
+  await fallback.locator('#previous-frame').click();
+  assert.equal((await pose(fallback,source,'side',frame,'recording-only-back',false)).rgb_sha256,selected.rgb_sha256);
   await fallback.locator('#pose-review').getByRole('button',{name:'Ascent',exact:true}).click();
   await pose(fallback,source,'side',80,'recording-only-ascent',false);
   assert.deepEqual(report.errors,[]);

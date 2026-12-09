@@ -18,7 +18,7 @@
 
 | ID | Task | State | Done when | Next action |
 | --- | --- | --- | --- | --- |
-| FMS-03 | Anatomical and movement acceptance | **Waiting** | Named reviewer approves representative poses and complete playback, with recorded caveats | Review actual exported front/side videos; bring appearance references |
+| FMS-03 | Anatomical and movement acceptance | **Waiting** | Named reviewer approves representative poses and complete playback, with recorded caveats | Review the four-second squat at 1.433 s and 2.000 s in both camera views. Inspect the knee retreat, continuing pelvic descent and arm path in the [Cycle 10 handoff](handoffs/ASTRA-RECORDED-SHAPE.md). |
 | FMS-04 | Rights-cleared squat motion | **Waiting** | Reusable input has source, performer consent and redistribution/derivative grant | Prepare controlled capture or suitable licensed skeletal motion |
 
 FMS-03 retains the [abdominal correction](handoffs/ASTRA-SQUAT-RESIDUALS.md) on the [pelvis derivative](handoffs/ASTRA-PELVIS-SUPPORT.md). The five target edges clear and seven knee pairs remain at depth. A [full-domain check of independent thigh and calf support](handoffs/ASTRA-POSTERIOR-KNEE.md) rules out further strength adjustment on those two fields. Review the 54 mm hip tissue change and posterior contour in the matched loops.

@@ -91,6 +91,8 @@ Each new timed timeline records left hip height relative to the knee, sagittal t
 
 The command-line ZIP receiver serves single HTTP byte ranges for the selected in-memory MP4 so the video player can seek throughout the rep. A bounded, suffix or open-ended request returns the corresponding bytes from the verified member. [Loopback receiver](../../studio/serve.py)
 
+Timed generation projects the posed MPFB triangles into each of the three capture cameras and compares them with the decoded video at 30 fps. A coherent patch of missing skin or extra foreground beyond the raster tolerance sends that camera through the existing bounded retry. The full sequence must also fit its authored sample times better than either one-frame shift. The ZIP receiver verifies the measurements declared by the build and exposes the packaged media report. Older ZIPs retain their original evidence scope. The 3D scrubber and single-frame buttons select the recording timestamp used by the local reopen link. [Shape check](../../studio/squat_recorded_shape.py) · [Decoded recording](../../studio/squat_recorded_body.py) · [Frame controller](../../studio/squat_pose_review.js)
+
 If the contact study directory is absent, a shared parent-build lock serializes
 generation from the original MPFB proof. A missing original directory triggers
 the same regression, generation, Blender export, capture and QA pipeline as

@@ -31,13 +31,15 @@
 <p id="restore-review" hidden><a href="">Return to the displayed asset</a></p>
 </section>
 <div id="asset-files" hidden><p><a data-file="validation.json" href="../outputs/bodyweight/validation.json">Validation</a> · <a data-file="provenance.json" href="../outputs/bodyweight/provenance.json">Provenance</a> · <a data-file="squat-technical.glb" href="../outputs/bodyweight/squat-technical.glb">GLB</a></p><section id="archive-controls" hidden aria-label="Review ZIP">
-<label for="archive-camera">Recorded camera</label>
+<label for="archive-camera">Recorded camera for preview and ZIP</label>
 <select id="archive-camera"><option value="front">Front</option><option value="side">Side</option></select>
 <p><button id="archive-save" type="button" disabled>Download review ZIP</button> <button id="archive-retry" type="button" hidden>Retry recording</button></p>
 <p id="archive-status" role="status"></p><p><a id="reopen-frame" hidden></a></p>
 </section>
 <fieldset id="pose-review" hidden disabled><legend>Review a pose</legend>
 <div class="controls"><button type="button" data-phase="stand">Stand</button><button type="button" data-phase="descent">Descent</button><button type="button" data-phase="bottom">Bottom</button><button type="button" data-phase="ascent">Ascent</button></div>
+<div class="controls"><button type="button" id="previous-frame">Previous frame</button><button type="button" id="next-frame">Next frame</button></div>
 <span id="recorded-pose"></span><p id="pose-measurement" hidden></p>
-<a data-file="timeline.json" hidden>Pose evidence</a></fieldset>
+<a data-file="timeline.json" hidden>Pose evidence</a>
+<p id="recording-evidence" hidden><span></span> <a data-file="media.json" target="_blank">Recording evidence</a></p></fieldset>
 <video controls loop muted playsinline></video><button type="button" id="inspect-frame" hidden disabled>Inspect this frame in 3D</button></div><p>Playback and orbit adapted from OpenGym3D (MIT). Review feet, knees, hips, shoulders and the loop seam.</p></aside></div></main><script type="module" src="viewer.js"></script></body></html>
