@@ -36,6 +36,7 @@ SOURCES = (
     'studio/validate_gltf.mjs', 'studio/squat_review_archive.py', 'studio/squat_portable.py', 'studio/capture.mjs', 'studio/viewer.js',
     'pipeline/validate_squat.py', 'pipeline/qa_glb.py', 'pipeline/anatomy_qa.py', 'pipeline/sheet_glb.py',
     'studio/squat.json', 'studio/index.html', 'studio/squat_build_controls.js', 'studio/squat_archive.js',
+    'studio/squat_pose_review.js', 'studio/open_review.js',
     'package-lock.json', 'reference-library/exercises/squat/air-squat.md',
 )
 MEDIA = ('squat-technical.mp4', 'squat-technical.png', 'squat-technical.sheet.png',

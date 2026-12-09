@@ -70,13 +70,14 @@ async function reviewArchive(base, modelHash, camera, previewHash, build, hashes
   return {file: entry.file, bytes, sha256: entry.sha256};
 }
 
-export async function enableArchive(base, displayedBytes, build = null) {
+export async function enableArchive(base, displayedBytes, build = null, poses = null) {
   const controls = document.querySelector('#archive-controls');
   const camera = document.querySelector('#archive-camera');
   const button = document.querySelector('#archive-save');
   const status = document.querySelector('#archive-status');
   const retry = document.querySelector('#archive-retry');
   const preview = document.querySelector('video');
+  const reopen = document.querySelector('#reopen-frame');
   const packageName = build ? 'review ZIP' : 'contact study ZIP';
   button.textContent = 'Download ' + packageName;
   const modelHash = await sha256(displayedBytes);
@@ -85,26 +86,33 @@ export async function enableArchive(base, displayedBytes, build = null) {
     if (modelHash !== build.glb_sha256) throw Error('The displayed GLB failed the build SHA-256 check.');
     hashes = (await record(base, 'receipt.json'))?.files_sha256;
     if (hashes?.['squat-technical.glb'] !== modelHash) throw Error('The timed build receipt identifies a different GLB.');
-    const evidence = ['validation.json', 'provenance.json'];
+    const evidence = ['validation.json', 'provenance.json', 'timeline.json'];
     const reports = await Promise.all(evidence.map(async file => (await read(base, file, hashes)).blob()));
-    const [validation, provenance] = await Promise.all(reports.map(async blob => JSON.parse(await blob.text())));
+    const [validation, provenance, timeline] = await Promise.all(reports.map(async blob => JSON.parse(await blob.text())));
     requirePass(validation, modelHash, build);
+    if (validation.timeline_sha256 !== hashes['timeline.json']) throw Error('Pose evidence differs from the validated timeline.');
     if (provenance.build_id !== build.build_id || provenance.glb_sha256 !== modelHash ||
         provenance.motion?.source?.kind !== 'synthetic' || provenance.reference?.rights_review !== 'unreviewed' ||
         provenance.public_ready !== false) throw Error('Provenance does not identify this internal synthetic build.');
     // Keep the links on the exact evidence the reviewer opened across a subsequent rebuild.
-    const urls = reports.map(blob => URL.createObjectURL(blob));
-    evidence.forEach((file, i) => {
+    const model = 'squat-technical.glb';
+    const urls = [...reports, new Blob([displayedBytes], {type:'model/gltf-binary'})].map(blob => URL.createObjectURL(blob));
+    [...evidence, model].forEach((file, i) => {
       const link = document.querySelector(`[data-file="${file}"]`);
       link.href = urls[i];
-      link.target = '_blank';
+      if (file === model) link.download = model;
+      else link.target = '_blank';
     });
+    poses.evidence(timeline, modelHash, document.querySelector('[data-file="timeline.json"]').href);
     window.addEventListener('pagehide', event => {
       if (!event.persisted) urls.forEach(url => URL.revokeObjectURL(url));
     });
   }
   let request = 0, previewHash, previewUrl;
   function clearPreview() {
+    poses?.detach();
+    reopen.hidden = true;
+    reopen.removeAttribute('href');
     previewHash = null;
     button.disabled = true;
     preview.pause();
@@ -132,7 +140,8 @@ export async function enableArchive(base, displayedBytes, build = null) {
       if (actual !== entry.preview_sha256) throw Error(`${view}.mp4 failed its SHA-256 check.`);
       previewHash = actual;
       previewUrl = URL.createObjectURL(new Blob([bytes], {type: 'video/mp4'}));
-      preview.src = previewUrl;
+      if (poses) poses.attach(previewUrl, view);
+      else preview.src = previewUrl;
     } catch (error) {
       if (id === request) showFailure(error.message);
     }
@@ -157,6 +166,8 @@ export async function enableArchive(base, displayedBytes, build = null) {
   button.onclick = async () => {
     const view = camera.value;
     const id = request;
+    const frame = poses?.confirmed();
+    reopen.hidden = true;
     camera.disabled = button.disabled = true;
     status.textContent = 'Checking the review ZIP…';
     try {
@@ -169,6 +180,11 @@ export async function enableArchive(base, displayedBytes, build = null) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       status.textContent = `Verified ${view} ${packageName}. Download started. ZIP SHA-256 ${sha256}`;
+      if (frame != null) {
+        reopen.href = `?fixture=review-file#zip=${sha256}&frame=${frame}`;
+        reopen.textContent = `Reopen ${view} at ${(frame / 30).toFixed(3)} s from this ZIP`;
+        reopen.hidden = false;
+      }
     } catch (error) {
       if (id === request) status.textContent = 'Download unavailable. ' + error.message;
     } finally {

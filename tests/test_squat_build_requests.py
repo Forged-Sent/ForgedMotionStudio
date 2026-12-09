@@ -147,3 +147,14 @@ class BuildRequests(unittest.TestCase):
                     report = write_timed(parent, recipe_for(3, arm_path), Path(tmp)/MODEL)
                     self.assertEqual(report['glb_sha256'], ARM_PATHS[arm_path]['timed'][3])
                     self.assertEqual(report['parent_glb_sha256'], ARM_PATHS[arm_path]['parent'])
+                    poses = report['review_poses']
+                    self.assertEqual(poses['fps'], 30)
+                    self.assertEqual([(p['phase'], p['frame_index']) for p in poses['samples']],
+                                     [('stand', 0), ('descent', 30), ('bottom', 45), ('ascent', 60)])
+                    # Measured on the pinned Blender parents. A timeline from
+                    # the other arm path has the same depth but a different reach.
+                    descent, bottom = poses['samples'][1:3]
+                    self.assertAlmostEqual(bottom['hip_above_knee_mm'], 88.99, delta=.01)
+                    self.assertAlmostEqual(bottom['trunk_forward_deg'], 20.21, delta=.01)
+                    reach_mm = {'low-arm': 204.44, 'counterbalance': 296.32}
+                    self.assertAlmostEqual(descent['wrist_ahead_of_shoulder_mm'], reach_mm[arm_path], delta=.01)

@@ -56,10 +56,19 @@ full ZIP SHA-256 under **Match a sender’s SHA-256**. The local reader verifies
 the archive in memory. The browser uses the selected file for 3D playback, its
 camera recording and the validation and provenance links.
 
-Pause on a front or side recording and choose **Inspect this frame in 3D** to
-open the same camera and pose on the GLB. Studio shows the displayed frame's
-timestamp. You can then orbit the paused model. This works for generated timed
-builds and reopened timed ZIPs in browsers that report presented video frames.
+Choose **Descent** in the side recording to see the arm reach at one third of
+the rep. Choose **Bottom** to inspect depth. Changing the recorded camera
+preserves the frame. Each pose button also parks the interactive model when
+3D is available. **Inspect this frame in 3D** lets you orbit an arbitrary
+presented frame from the video. New builds show left-side rig measurements at
+the four marked poses and include their definitions under **Pose evidence**.
+
+To hand off a particular frame on this Studio server, pause the recording,
+choose **Download review ZIP**, then use the **Reopen** link beneath the
+download. It identifies the exact ZIP and frame. Choose the downloaded file
+in the picker. The viewer restores the camera, time and pose after checking
+the ZIP fingerprint. Browsers that report presented video frames support
+frame links. Earlier timed ZIPs retain their timing evidence.
 
 A browser without WebGL 2 can use the same build, recorded playback, evidence
 and ZIP controls. The generator still needs a working Chromium renderer on the

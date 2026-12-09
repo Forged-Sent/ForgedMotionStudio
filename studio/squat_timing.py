@@ -2,6 +2,7 @@
 import struct
 import hashlib
 import json
+import math
 
 PARENT_SHA = 'f24d278caaa1268293a0612c88de342e3a83fa436e3574c02e3797eb00b23e97'
 MODEL = 'squat-technical.glb'
@@ -56,9 +57,30 @@ def build_id(recipe):
     return hashlib.sha256(json.dumps(recipe, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
+def review_poses(clip, seconds):
+    """Read the left-side joint heads from the exported timed GLB, facing +Z."""
+    import numpy as np
+
+    samples = []
+    frames = seconds * 30
+    for phase, index in [('stand', 0), ('descent', frames // 3),
+                         ('bottom', frames // 2), ('ascent', 2 * frames // 3)]:
+        world = clip.world(index / 30)
+        shoulder, hip, knee, wrist = (np.asarray(world[clip.by_name[name]])[:3, 3] for name in
+            ('upperarm01.L', 'upperleg01.L', 'lowerleg01.L', 'wrist.L'))
+        samples.append(dict(phase=phase, frame_index=index,
+            hip_above_knee_mm=float(1000 * (hip[1] - knee[1])),
+            trunk_forward_deg=math.degrees(math.atan2(shoulder[2]-hip[2], shoulder[1]-hip[1])),
+            wrist_ahead_of_shoulder_mm=float(1000 * (wrist[2] - shoulder[2]))))
+    return dict(fps=30, samples=samples, scope=(
+        'Left rig joint heads in glTF world space. Height is +Y and forward is +Z. '
+        'Trunk is the sagittal hip-to-shoulder line from vertical. Frame indices start at zero. '
+        'These model measurements await human movement and anatomy review.'))
+
+
 def write_timed(parent, recipe, destination):
     from heatsy_gltf import accessor, load, save
-    from squat_contact import sha
+    from squat_contact import Clip, sha
     seconds = recipe['duration_s']
     variant = ARM_PATHS[recipe_arm_path(recipe)]
     if sha(parent) != variant['parent']:
@@ -106,4 +128,4 @@ def write_timed(parent, recipe, destination):
     return dict(status='PASS', build_id=build_id(recipe), glb_sha256=output_sha,
                 parent_glb_sha256=variant['parent'], duration_s=seconds, channels=len(animation['channels']),
                 time_accessors=inputs, unchanged_accessors=len(old['accessors']) - len(inputs),
-                max_normalized_phase_error=max_phase_error)
+                max_normalized_phase_error=max_phase_error, review_poses=review_poses(Clip(new, new_blob), seconds))

@@ -228,7 +228,7 @@ def verify_archive(data, expected_sha256=None):
 def browser_review(data, expected_sha256=None):
     """Point the browser at verified stored bytes in its own selected File."""
     manifest, files, checksum = verify_archive(data, expected_sha256)
-    names = (MODEL, manifest['presentation']['preview'], 'validation.json', 'provenance.json')
+    names = (MODEL, manifest['presentation']['preview'], 'validation.json', 'provenance.json', 'timeline.json')
     members = {}
     for name in names:
         # Every accepted member is ZIP_STORED. Matching the complete payload

@@ -181,7 +181,12 @@ async function build(page, origin, duration, expectCached) {
   assert.equal(timing.duration, duration);
   const base = 'outputs/squat-builds/' + job.id + '/';
   const model = base + 'squat-technical.glb';
-  assert.equal(await page.locator('[data-file="squat-technical.glb"]').evaluate(a => a.href), origin + '/' + model);
+  const linkedHash = await page.locator('[data-file="squat-technical.glb"]').evaluate(async link => {
+    const bytes = await (await fetch(link.href)).arrayBuffer();
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+  });
+  assert.equal(linkedHash, job.glb_sha256);
   const buildRecord = await json(base + 'build.json');
   assert.equal(buildRecord.arm_path, armPath);
   assert.equal(buildRecord.duration_s, duration);
@@ -283,7 +288,7 @@ async function reopenDownload(download, expected, pickFile = false) {
   const receiver = resolve(out, 'receiver');
   const runtime = [
     'studio/serve.py', 'studio/squat_portable.py', 'studio/squat_timing.py',
-    'index.html', 'studio/index.html', 'studio/viewer.js', 'studio/open_review.js', 'studio/review/index.html',
+    'index.html', 'studio/index.html', 'studio/viewer.js', 'studio/open_review.js', 'studio/squat_pose_review.js', 'studio/review/index.html',
     'studio/review/review.js', 'studio/review/style.css', 'studio/review/packet.js', 'studio/review/catalog.js',
     'node_modules/three/build/three.module.js', 'node_modules/three/LICENSE',
     ...['controls/OrbitControls.js','loaders/GLTFLoader.js','utils/BufferGeometryUtils.js']

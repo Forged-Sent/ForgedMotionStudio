@@ -1,9 +1,11 @@
 import {sha256} from './review/packet.js';
+import {readReviewPoint} from './squat_pose_review.js';
 
 const types = {'squat-technical.glb': 'model/gltf-binary', 'front.mp4': 'video/mp4',
-  'side.mp4': 'video/mp4', 'validation.json': 'application/json', 'provenance.json': 'application/json'};
+  'side.mp4': 'video/mp4', 'validation.json': 'application/json', 'provenance.json': 'application/json',
+  'timeline.json': 'application/json'};
 
-async function openFile(file, expected) {
+async function openFile(file, expected, point) {
   if (!file?.size || file.size > 32 * 1024 * 1024) throw Error('Choose a nonempty ZIP up to 32 MiB.');
   const headers = {'Content-Type': 'application/zip'};
   if (expected) headers['X-Review-SHA256'] = expected;
@@ -17,7 +19,10 @@ async function openFile(file, expected) {
   if (review.session.archive_sha256 !== checksum || (expected && expected !== checksum)) {
     throw Error('ZIP fingerprint differs from the selected revision.');
   }
-  const names = ['squat-technical.glb', review.manifest.presentation.preview, 'validation.json', 'provenance.json'];
+  if (point && point.frame >= review.manifest.identity.duration_s * 30) {
+    throw Error('Saved frame lies outside this recording. Open the ZIP from the library to review it from standing.');
+  }
+  const names = ['squat-technical.glb', review.manifest.presentation.preview, 'validation.json', 'provenance.json', 'timeline.json'];
   const blobs = {};
   for (const name of names) {
     const member = review.members[name];
@@ -33,7 +38,7 @@ async function openFile(file, expected) {
   window.addEventListener('pagehide', event => {
     if (!event.persisted) Object.values(urls).forEach(url => URL.revokeObjectURL(url));
   });
-  return {...review, urls};
+  return {...review, urls, frame:point?.frame};
 }
 
 export function chooseReview() {
@@ -42,6 +47,26 @@ export function chooseReview() {
   const feedback = document.querySelector('#review-feedback');
   layout.hidden = true;
   form.hidden = false;
+  // A second bookmark can point at this same document with another ZIP/frame.
+  // Re-enter the picker so the previous archive cannot stand in for it.
+  window.addEventListener('hashchange', () => location.reload());
+  let point;
+  try {
+    point = readReviewPoint(location.hash);
+  } catch (error) {
+    feedback.textContent = error.message;
+    form.querySelector('button').disabled = true;
+    document.querySelector('#new-zip-review').hidden = false;
+    throw error;
+  }
+  if (point) {
+    const hash = form.querySelector('#review-hash');
+    hash.value = point.zip;
+    hash.readOnly = true;
+    form.querySelector('details').open = true;
+    document.querySelector('#new-zip-review').hidden = false;
+    feedback.textContent = `Select the downloaded ZIP to reopen frame ${point.frame + 1} at ${(point.frame / 30).toFixed(3)} s.`;
+  }
   return new Promise(resolve => {
     form.onsubmit = async event => {
       event.preventDefault();
@@ -51,7 +76,7 @@ export function chooseReview() {
       source.disabled = hash.disabled = submit.disabled = true;
       feedback.textContent = 'Checking the selected package…';
       try {
-        const review = await openFile(source.files[0], hash.value.trim().toLowerCase());
+        const review = await openFile(source.files[0], point?.zip ?? hash.value.trim().toLowerCase(), point);
         form.hidden = true;
         layout.hidden = false;
         resolve(review);

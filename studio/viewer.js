@@ -75,43 +75,20 @@ document.querySelector('#scrub').oninput=e=>{
   seek(Number(e.target.value)/1000*duration);
 };
 
-function enableFrameInspection(cameraName) {
-  const video = document.querySelector('video');
-  if (!renderer || !video.requestVideoFrameCallback) return;
-  const button = document.querySelector('#inspect-frame');
-  let frame;
-  function available() {
-    return frame && frame.source === video.currentSrc && frame.source === video.src &&
-      !video.seeking && !video.error && video.readyState >= 2;
-  }
-  function presented(now, metadata) {
-    frame = {seconds:metadata.mediaTime, source:video.currentSrc, camera:cameraName()};
-    button.disabled = !available();
-    video.requestVideoFrameCallback(presented);
-  }
-  video.addEventListener('emptied', () => { frame = null; button.disabled = true; });
-  video.addEventListener('seeking', () => { frame = null; button.disabled = true; });
-  video.addEventListener('seeked', () => { button.disabled = !available(); });
-  video.requestVideoFrameCallback(presented);
-  button.hidden = false;
-  button.onclick = () => {
-    if (!available()) return;
-    const {seconds, camera} = frame;
-    video.pause();
-    // Timed recordings contain one image per 1/30 s. Park inside the displayed
-    // frame's interval so pausing a playing video cannot land on the next image.
-    video.currentTime = seconds + 0.25 / 30;
-    setPlaying(false);
-    view(camera);
-    seek(seconds);
-    document.querySelector('#frame-status').textContent =
-      `Inspected ${camera} recording at ${seconds.toFixed(3)} s of ${duration.toFixed(3)} s.`;
+function alignRecordedPose(cameraName, seconds, focusModel) {
+  if (!mixer) return;
+  setPlaying(false);
+  view(cameraName);
+  seek(seconds);
+  document.querySelector('#frame-status').textContent =
+    `Inspected ${cameraName} recording at ${seconds.toFixed(3)} s of ${duration.toFixed(3)} s.`;
+  if (focusModel) {
     document.querySelector('#play').focus({preventScroll:true});
     wrap.scrollIntoView({block:'start'});
-  };
+  }
 }
 
-function startPlayback(gltf) {
+function startPlayback(gltf, savedFrame) {
   scene.add(gltf.scene);
   mixer = new THREE.AnimationMixer(gltf.scene);
   actions = gltf.animations.map(clip => mixer.clipAction(clip).setLoop(THREE.LoopRepeat).play());
@@ -145,7 +122,7 @@ function startPlayback(gltf) {
   seek(0);
   document.querySelector('#play').disabled = false;
   document.querySelector('#scrub').disabled = false;
-  setPlaying(!capture);
+  setPlaying(!capture && savedFrame == null);
 }
 let contactBuildControls;
 let recoverTimedBuild;
@@ -231,6 +208,8 @@ try {
    }
  }
  let archivedStatus;
+ const poseReview = (portable || build) && await import('./squat_pose_review.js');
+ const align = renderer ? alignRecordedPose : null;
  if (portable) {
    const {sha256} = await import('./review/packet.js');
    const read = async file => {
@@ -248,8 +227,14 @@ try {
    duration = identity.duration_s;
    view(session.camera);
    const video = document.querySelector('video');
-   enableFrameInspection(() => session.camera);
-   video.src = fileUrl(manifest.presentation.preview);
+   const poses = poseReview.enablePoseReview(duration, align, selection?.frame);
+   const timelineUrl = fileUrl('timeline.json');
+   const evidence = await fetch(timelineUrl);
+   if (!evidence.ok || await sha256(await evidence.clone().arrayBuffer()) !== manifest.files['timeline.json'].sha256) {
+     throw Error('The packaged pose evidence failed its SHA-256 check.');
+   }
+   poses.evidence(await evidence.json(), identity.model_sha256, timelineUrl);
+   poses.attach(fileUrl(manifest.presentation.preview), session.camera);
    const note = document.createElement('p');
    note.textContent = `Packaged ${session.camera} recording`;
    video.before(note);
@@ -277,8 +262,8 @@ try {
    archivedStatus = 'Arm path and planted-foot checks passed. The inherited hip crease intersects at depth. Movement and anatomy await review.';
  } else if (displayedBytes) {
    const {enableArchive} = await import('./squat_archive.js');
-   if (build) enableFrameInspection(() => document.querySelector('#archive-camera').value);
-   const suspendArchive = await enableArchive(base, displayedBytes, build);
+   const poses = build ? poseReview.enablePoseReview(duration, align) : null;
+   const suspendArchive = await enableArchive(base, displayedBytes, build, poses);
    authoring.enableBuildControls(build, () => {
      setPlaying(false);
      suspendArchive();
@@ -290,7 +275,7 @@ try {
    ? `Stored rep: ${duration.toFixed(3)} s · ${build.arm_path}\nHip and knee skin intersect at depth. Movement and anatomy are unapproved. Redistribution is unreviewed.\nBuild ID: ${id}`
    : `${gltf.animations.length} clip(s) · ${duration.toFixed(3)} s\nFinal GLB loaded.` + (renderer ? ' Drag to orbit.' : ''));
  if (renderer) {
-   startPlayback(gltf);
+   startPlayback(gltf, selection?.frame);
  } else {
    window.fms = {ready:false, mode:'recording', duration};
  }

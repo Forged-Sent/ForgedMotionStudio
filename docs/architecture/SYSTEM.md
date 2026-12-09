@@ -74,6 +74,8 @@ The timed builder reads both camera ZIPs back against the loose delivery before 
 
 Interactive playback and recorded review share the qualified model. When WebGL initialization fails, the user can generate, inspect the recording and reopen a ZIP. Capture still requires a working renderer. When 3D is available, the viewer can pause the GLB on the camera and presented MP4 timestamp selected by the reviewer. [Playback](../../studio/viewer.js) · [Recording-only browser check](../../studio/squat_recording_smoke.mjs)
 
+Each new timed timeline records left hip height relative to the knee, sagittal trunk inclination and wrist reach at four poses read back from the exported GLB. The validation record binds the timeline hash. The viewer matches its samples to the presented recording frames and carries a paused frame across camera changes. A local reopen link binds a zero-based frame index to the full digest of the downloaded camera ZIP. Both ZIP readers open the packaged timeline, including earlier timelines with timing evidence only. [Timed readback](../../studio/squat_timing.py) · [Pose selection](../../studio/squat_pose_review.js)
+
 The command-line ZIP receiver serves single HTTP byte ranges for the selected in-memory MP4 so the video player can seek throughout the rep. A bounded, suffix or open-ended request returns the corresponding bytes from the verified member. [Loopback receiver](../../studio/serve.py)
 
 If the contact study directory is absent, a shared parent-build lock serializes
