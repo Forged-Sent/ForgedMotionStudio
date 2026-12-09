@@ -328,10 +328,64 @@ def current(out, recipe, revision):
         if receipt['inputs_sha256'] != revision:
             return False
         files, identity = review_payload(out, timed=True)
+        motion = ARM_PATHS[recipe_arm_path(recipe)]['motion']
+        expected_inputs = {**revision, 'recipe.json': digest(files['recipe.json']), motion: digest(files[motion])}
         return (identity['build_id'] == build_id(recipe)
+                and json.loads(files['provenance.json'])['input_sha256'] == expected_inputs
                 and receipt['files_sha256'] == deliverables(out, files))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         return False
+
+
+def restore_cameras(out, recipe, revision):
+    """Recover only the indexed camera files, at the exact existing revision."""
+    try:
+        receipt = read(out/'receipt.json')
+        if receipt['inputs_sha256'] != revision or read(out/'recipe.json') != recipe:
+            return []
+        hashes = receipt['files_sha256']
+        if sha(out/'review-archives.json') != hashes['review-archives.json']:
+            return []
+        entries = read(out/'review-archives.json')['archives']
+        archives = {}
+        damaged = []
+        for view in ('front', 'side'):
+            checksum = entries[view]['sha256']
+            if not re.fullmatch('[0-9a-f]{64}', checksum):
+                return []
+            archive = f'air-squat-{view}-{checksum[:16]}.zip'
+            if entries[view]['file'] != archive or hashes[archive] != checksum:
+                return []
+            archives[view] = archive
+            for name in (view + '.mp4', archive):
+                if not (out/name).is_file() or sha(out/name) != hashes[name]:
+                    damaged.append(name)
+        if not damaged:
+            return []
+
+        with TemporaryDirectory(prefix='camera-recovery-', dir=WORK) as scratch:
+            staged = Path(scratch)
+            shared = set(payload_names(timed=True, arm_path=recipe_arm_path(recipe))) | set(MEDIA)
+            for name in sorted((shared - {'front.mp4', 'side.mp4'}) | {'receipt.json'}):
+                (staged/name).parent.mkdir(exist_ok=True)
+                shutil.copyfile(out/name, staged/name)
+            for view, archive in archives.items():
+                preview = view + '.mp4'
+                if preview in damaged:
+                    _, members, _ = load_review(out/archive, hashes[archive])
+                    (staged/preview).write_bytes(members[preview])
+                else:
+                    shutil.copyfile(out/preview, staged/preview)
+            # Repackage from verified loose evidence. Both ZIPs, the index,
+            # both recordings and every shared delivery file must match the receipt.
+            package(staged, timed=True)
+            if not current(staged, recipe, revision):
+                return []
+            for name in damaged:
+                (staged/name).replace(out/name)
+        return damaged
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+        return []
 
 
 def build(seconds, progress=print, *, arm_path=LOW_ARM, force=False, on_stage=None):
@@ -345,8 +399,14 @@ def build(seconds, progress=print, *, arm_path=LOW_ARM, force=False, on_stage=No
         stage('parent', 'Checking the selected arm path and local cache')
         parent_files, revision = prepare_variant(arm_path, lambda msg: stage('parent', msg))
         out = OUTPUT/key
+        cached = dict(id=key, arm_path=arm_path, duration_s=seconds, cached=True)
         if not force and current(out, recipe, revision):
-            return dict(id=key, arm_path=arm_path, duration_s=seconds, cached=True, glb_sha256=sha(out/MODEL))
+            return {**cached, 'glb_sha256': sha(out/MODEL)}
+        if not force:
+            restored = restore_cameras(out, recipe, revision)
+            if restored and current(out, recipe, revision):
+                stage('package', 'Restored verified camera files: ' + ', '.join(restored))
+                return {**cached, 'glb_sha256': sha(out/MODEL), 'restored': restored}
 
         folder = WORK/uuid4().hex
         folder.mkdir()

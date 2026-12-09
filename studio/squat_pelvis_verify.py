@@ -140,7 +140,11 @@ if __name__=='__main__':
         from squat_residuals import CONTROL_SHA, read_control
         read_control()
         provenance = read(folder/'provenance.json')
-        if (provenance['parent_sha256'] != CONTROL_SHA or provenance['glb_sha256'] != sha(folder/PARENT.name)
+        from squat_knee_support import ABDOMEN_SHA, source
+        if provenance['parent_sha256'] == ABDOMEN_SHA:
+            source()
+        if (provenance['parent_sha256'] not in (CONTROL_SHA, ABDOMEN_SHA)
+                or provenance['glb_sha256'] != sha(folder/PARENT.name)
                 or sha(folder/MOTION) != sha(PARENT.with_name(MOTION))
                 or sha(folder/'recipe.json') != sha(PARENT.with_name('recipe.json'))):
             parser.error('Residual skin or normalized sources differ from the identified export')

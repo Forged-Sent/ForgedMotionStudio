@@ -20,10 +20,15 @@ def incident_pairs(points, triangles, welded_triangles, affected, unaffected):
     return [set(map(tuple, a.tolist())) | set(map(tuple, b.tolist())) for a, b in zip(internal, external)]
 
 
-def audit(model, folder):
+def audit(model, folder, abdominal_control=False):
     read_control()
     model_sha = sha(model)
-    control, other, clip, times, first, weld, changed = check_skin(CONTROL, model)
+    parent, parent_sha = CONTROL, CONTROL_SHA
+    if abdominal_control:
+        from squat_knee_support import ABDOMEN, ABDOMEN_SHA, source
+        source()
+        parent, parent_sha = ABDOMEN, ABDOMEN_SHA
+    control, other, clip, times, first, weld, changed = check_skin(parent, model)
     tri, welded_tri = control['tri'], weld[control['tri']]
     affected = np.flatnonzero(changed[tri].any(axis=1))
     if not len(affected):
@@ -43,6 +48,16 @@ def audit(model, folder):
         np.testing.assert_array_equal(prior['seconds'], times)
         np.testing.assert_array_equal(prior['samples'], np.arange(183))
         flags = prior['witnesses']
+    if abdominal_control:
+        # The retained abdominal patch had no incident pair on either mesh at
+        # any of the 183 poses. Its frozen history is therefore the pelvis history.
+        prior_abdomen = parent.parent / 'crossings/pairs.npz'
+        if sha(prior_abdomen) != 'd0ad2423828aeb075eb48b43cdfd3b88b4a9b4281f048af7303e89c618e326a7':
+            raise ValueError('Unexpected abdominal crossing evidence')
+        with np.load(prior_abdomen, allow_pickle=False) as prior:
+            np.testing.assert_array_equal(prior['seconds'], times)
+            if prior['witnesses'].shape != (0, 5):
+                raise ValueError('Expected the abdominal control to preserve the pelvis pair history')
     flags = flags[(flags[:, 4] & 2) != 0]
     folder.mkdir(parents=True, exist_ok=False)
     rows, observed = [], []
@@ -74,10 +89,10 @@ def audit(model, folder):
     np.savez_compressed(pairs, witnesses=np.asarray(observed, dtype=np.int32).reshape(-1,5),
                         affected=affected, seconds=times)
     peak = {name:max(row['incident'][name]['incoming'] for row in rows) for name in SCREENS}
-    if sha(model) != model_sha or sha(CONTROL) != CONTROL_SHA or sha(history) != history_sha:
+    if sha(model) != model_sha or sha(parent) != parent_sha or sha(history) != history_sha:
         raise ValueError('Input changed during audit')
     report = dict(status='ADDED_CROSSINGS' if any(peak.values()) else 'NO_ADDED_CROSSINGS',
-                  parent_sha256=CONTROL_SHA, candidate_sha256=model_sha, pairs_sha256=sha(pairs),
+                  parent_sha256=parent_sha, candidate_sha256=model_sha, pairs_sha256=sha(pairs),
                   prior_pairs_sha256=history_sha, tool_sha256=sha(__file__), screens=SCREENS,
                   changed_rows=int(changed.sum()), changed_welds=len(np.unique(weld[changed])),
                   incident_faces=len(affected), incident_outside_frozen=int((~inside[affected]).sum()),
@@ -97,5 +112,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('model', type=Path)
     parser.add_argument('fresh_directory', type=Path)
+    parser.add_argument('--abdominal-control', action='store_true')
     args = parser.parse_args()
-    sys.exit(0 if audit(args.model, args.fresh_directory) else 2)
+    sys.exit(0 if audit(args.model, args.fresh_directory, args.abdominal_control) else 2)

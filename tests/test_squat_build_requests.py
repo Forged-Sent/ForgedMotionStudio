@@ -2,6 +2,7 @@
 from pathlib import Path
 import io
 import json
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -16,6 +17,44 @@ from squat_timing import ARM_PATHS, MODEL, build_id, recipe_for, write_timed
 
 
 class BuildRequests(unittest.TestCase):
+    def test_timed_camera_recovery_preserves_the_exact_delivery(self):
+        import squat_timed_build as builder
+        recipe = recipe_for(4, 'counterbalance')
+        prepared = builder.OUTPUT/build_id(recipe)
+        if not (prepared/'receipt.json').is_file():
+            self.skipTest('Prepared four-second Counterbalance camera package required')
+        with TemporaryDirectory() as directory:
+            scratch = Path(directory)
+            out = scratch/'delivery'
+            shutil.copytree(prepared, out)
+            receipt = builder.read(out/'receipt.json')
+            revision = receipt['inputs_sha256']
+            index = builder.read(out/'review-archives.json')['archives']
+            front_zip = index['front']['file']
+            side_zip = index['side']['file']
+            with patch.object(builder, 'WORK', scratch):
+                self.assertTrue(builder.current(out, recipe, revision))
+                front_bytes = (out/front_zip).read_bytes()
+                (out/front_zip).write_bytes(b'partial download')
+                (out/'side.mp4').unlink()
+                # A different camera cannot supply the missing recording.
+                backup = (out/side_zip).read_bytes()
+                (out/side_zip).write_bytes(front_bytes)
+                self.assertEqual(builder.restore_cameras(out, recipe, revision), [])
+                self.assertFalse((out/'side.mp4').exists())
+                self.assertEqual((out/front_zip).read_bytes(), b'partial download')
+                (out/side_zip).write_bytes(backup)
+                self.assertEqual(set(builder.restore_cameras(out, recipe, revision)), {front_zip, 'side.mp4'})
+                self.assertTrue(builder.current(out, recipe, revision))
+                self.assertEqual(receipt, builder.read(out/'receipt.json'))
+                # Updating a receipt alone cannot qualify a previous source revision.
+                receipt['inputs_sha256'] = {**revision, 'studio/capture.mjs': '0' * 64}
+                builder.dump(out/'receipt.json', receipt)
+                self.assertFalse(builder.current(out, recipe, receipt['inputs_sha256']))
+                (out/front_zip).unlink()
+                self.assertEqual(builder.restore_cameras(out, recipe, receipt['inputs_sha256']), [])
+                self.assertFalse((out/front_zip).exists())
+
     def test_contact_study_and_incomplete_timed_review_have_different_recovery(self):
         outputs = Path(__file__).resolve().parents[1]/'outputs'
         contact = outputs/'bodyweight-contact'

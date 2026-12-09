@@ -21,6 +21,8 @@ LIMIT = 1e-5
 WITNESSES = {'medial-onset': (22, (84795, 85341)), 'abdominal-bottom': (46, (84439, 85287))}
 PELVIS_CONTROL = ROOT / 'outputs/bodyweight-pelvis/crease/squat-technical.glb'
 PELVIS_SHA = '94e86226d6aa26f339242e4ac6a42dd8c7dc694a03f422cd3d2afaddea9428a3'
+ABDOMINAL_CONTROL = ROOT / 'outputs/bodyweight-residuals/abdominal-boundary/squat-technical.glb'
+ABDOMINAL_SHA = '24abf1389335753906928507ccbd14063c9c23da99a1c87f3e4e5506222d615a'
 KNEE_WITNESSES = {'right-knee-bottom': (46, (33529, 33728)), 'left-knee-bottom': (46, (86496, 86697))}
 # Left-to-right order in the exported mesh, with the shortest ratio at center.
 SHORT_EDGES = np.array([[6456, 49545], [60905, 49547], [22917, 6461], [29386, 67442], [38436, 17164]])
@@ -138,6 +140,54 @@ def capture_metrics(out, capture):
                 image_difference_fraction_over_8=float((np.max(abs(right-left), axis=2) > 8).mean()))
 
 
+def lateral_contours(view, tri, panels):
+    """Measure section arc length and distance on the same 35 mm disk in both exports."""
+    from squat_pelvis_sections import clipped_segments
+
+    radius, step = .035, .0002
+    center = np.array(view['origin'])
+    curves = {}
+    for label, xyz in panels.items():
+        _, segments = clipped_segments(xyz[tri], center, view['normal'])
+        start = segments[:, 0] - center
+        delta = segments[:, 1] - segments[:, 0]
+        squared = np.einsum('ij,ij->i', delta, delta)
+        valid = squared > 1e-20
+        start, delta, squared = start[valid], delta[valid], squared[valid]
+        nearest = -np.einsum('ij,ij->i', start, delta) / squared
+        foot = start + nearest[:, None] * delta
+        h2 = radius**2 - np.einsum('ij,ij->i', foot, foot)
+        span = np.sqrt(np.maximum(h2, 0) / squared)
+        lo, hi = np.maximum(0, nearest - span), np.minimum(1, nearest + span)
+        keep = (h2 > 0) & (hi > lo)
+        if not keep.any():
+            raise ValueError('Posterior sagittal neighborhood contains no section')
+        curves[label] = np.stack([start[keep] + t[keep, None] * delta[keep] for t in (lo, hi)], axis=1)
+
+    def directed(source, target):
+        target_start = target[:, 0]
+        target_delta = target[:, 1] - target_start
+        length2 = np.einsum('ij,ij->i', target_delta, target_delta)
+        distances = []
+        for a, b in source:
+            steps = max(1, math.ceil(np.linalg.norm(b-a) / step))
+            offset = np.linspace(a, b, steps + 1)[:, None, :] - target_start
+            alpha = np.clip(np.einsum('nsi,si->ns', offset, target_delta) / length2, 0, 1)
+            closest = np.linalg.norm(offset - alpha[:, :, None] * target_delta, axis=2).min(axis=1)
+            distances.append(float(closest.max()))
+        return 1000 * max(distances)
+
+    control, candidate = curves['control'], curves['candidate']
+    return dict(radius_mm=1000*radius, sample_spacing_at_most_mm=1000*step,
+                section_length_mm={label: 1000 * float(np.linalg.norm(lines[:, 1] - lines[:, 0], axis=1).sum())
+                                   for label, lines in curves.items()},
+                control_to_candidate_max_mm=directed(control, candidate),
+                candidate_to_control_max_mm=directed(candidate, control),
+                scope='All triangle sections clipped to the same disk. Greatest sampled distance to the other '
+                      'curve union. Each directed maximum may understate the continuous maximum by at most '
+                      'half the sample spacing. Coincident sheets cannot be distinguished by nearest distance.')
+
+
 def verify_recording(stage, out, name, frames, schedule, description):
     path = out / (name + '.mp4')
     frame_dir = stage / name
@@ -170,19 +220,25 @@ def verify_recording(stage, out, name, frames, schedule, description):
                 ffmpeg=subprocess.check_output(['ffmpeg', '-version'], text=True).splitlines()[0], source_frames=frames)
 
 
-def verify(candidate, out, identity_control, study='pelvis'):
+def verify(candidate, out, identity_control, study='pelvis', rejected=False):
     from squat_contact_build import BLENDER
     from squat_pelvis_sections import edge_projection, figure, slice_view
 
-    residual = study in ('knee', 'abdominal-boundary')
-    source, source_hash = (PELVIS_CONTROL, PELVIS_SHA) if residual else (CONTROL, CONTROL_SHA)
+    residual = study in ('knee', 'abdominal-boundary', 'posterior-support')
+    if study == 'posterior-support':
+        source, source_hash = ABDOMINAL_CONTROL, ABDOMINAL_SHA
+    else:
+        source, source_hash = (PELVIS_CONTROL, PELVIS_SHA) if residual else (CONTROL, CONTROL_SHA)
     if (sha(source) != source_hash or (sha(candidate) == source_hash) != identity_control
             or not out.is_relative_to(ROOT / 'work') and not out.is_relative_to(ROOT / 'outputs')):
         raise ValueError('Expected pinned control, distinct candidate and a fresh local evidence folder '
                          '(use --identity-control only for a control-versus-itself calibration)')
     paths = dict(control=source, candidate=candidate)
     titles = {'knee': ('Pelvis control', 'Knee candidate'), 'pelvis': ('Counterbalance control', 'Pelvis candidate'),
+              'posterior-support': ('Abdominal control', 'Posterior knee trial'),
               'abdominal-boundary': ('Pelvis control', 'Boundary candidate')}[study]
+    if rejected:
+        titles = (titles[0], 'Rejected ' + titles[1].lower())
     cases = {label: dict(model=p.relative_to(ROOT).as_posix(), sha256=sha(p)) for label, p in paths.items()}
     scripts = ('studio/squat_pelvis_consumers.py', 'studio/squat_pelvis_browser.mjs', 'studio/squat_pelvis_sections.py',
                'studio/hand_capabilities_validate.py', 'studio/heatsy_gltf.py', 'studio/hand_reusable.py', 'pipeline/qa_glb.py',
@@ -229,6 +285,24 @@ def verify(candidate, out, identity_control, study='pelvis'):
         recordings = {f'{study}-{camera}-loop': camera for camera in ('front','side')}
         capture_views = {'front-bottom': dict(**views['right-knee-bottom'], camera='front'),
                          'side-bottom': dict(**views['right-knee-bottom'], camera='side')}
+        if study == 'posterior-support':
+            # Follow the same patch through one descent/return. The sagittal plane and
+            # camera target are computed once on the control and held for both skins.
+            pair = KNEE_WITNESSES['right-knee-bottom'][1]
+            for phase, frame in [('descent', 40), ('bottom', 46), ('return', 52)]:
+                t = float(root_times[frame - 1])
+                patch = posed_vertices(control, clip.world(t))[control['tri'][list(pair)]]
+                center = patch.mean(axis=(0, 1))
+                # Use the midpoint of the two x-intervals' overlap when one exists.
+                lo, hi = max(patch[:, :, 0].min(axis=1)), min(patch[:, :, 0].max(axis=1))
+                if hi > lo:
+                    center[0] = (lo + hi) / 2
+                views['right-lateral-' + phase] = dict(
+                    frame=frame, seconds=t, faces=pair, origin=center.tolist(), normal=[-1, 0, 0],
+                    right=[0, 0, 1], up=[0, 1, 0], plane='Sagittal through control right posterior patch')
+                if phase != 'bottom':
+                    capture_views['side-' + phase] = dict(seconds=t, origin=center.tolist(), camera='side',
+                                                          kinds=['close'])
         if study == 'abdominal-boundary':
             bottom = views['right-knee-bottom']['seconds']
             edge_center = posed_vertices(control, clip.world(bottom))[SHORT_EDGES[2]].mean(axis=0).tolist()
@@ -329,6 +403,8 @@ def verify(candidate, out, identity_control, study='pelvis'):
                       for label, (data, sampler) in assets.items()}
             view['sections'] = figure(out, name, view, control, panels, titles=titles,
                                       parts=('Face', 'Face') if residual else ('Trunk', 'Thigh'))
+            if name.startswith('right-lateral-'):
+                view['contours'] = lateral_contours(view, control['tri'], panels)
         if any(sha(paths[label]) != case['sha256'] for label, case in cases.items()):
             raise ValueError('Input changed during verification')
         if any(sha(ROOT / name) != digest for name, digest in revisions.items()):
@@ -354,6 +430,8 @@ def verify(candidate, out, identity_control, study='pelvis'):
             report['recordings'] = videos
         else:
             report['recording'] = videos['pelvis-loop']
+        if rejected:
+            report['geometry_disposition'] = 'REJECTED'
         if study == 'abdominal-boundary':
             bottom = views['right-knee-bottom']['seconds']
             panels = {label: posed_vertices(d, c.world(bottom)) for label, (d,c) in assets.items()}
@@ -372,10 +450,11 @@ if __name__ == '__main__':
         parser.add_argument('candidate', type=Path)
         parser.add_argument('new_evidence_folder', type=Path)
         parser.add_argument('--identity-control', action='store_true')
+        parser.add_argument('--rejected', action='store_true', help='Label a rejected candidate on every comparison')
         focus = parser.add_mutually_exclusive_group()
-        for study in ('knee', 'abdominal-boundary'):
+        for study in ('knee', 'abdominal-boundary', 'posterior-support'):
             focus.add_argument('--'+study, action='store_const', const=study, default='pelvis', dest='study',
-                               help=f'Compare the {study} skin with the pinned pelvis derivative')
+                               help=f'Use the pinned control and views for the {study} study')
         args = parser.parse_args()
         raise SystemExit(0 if verify(args.candidate.resolve(), args.new_evidence_folder.resolve(),
-                                     args.identity_control, args.study) else 2)
+                                     args.identity_control, args.study, args.rejected) else 2)
