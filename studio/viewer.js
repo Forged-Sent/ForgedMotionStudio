@@ -37,6 +37,7 @@ function setPlaying(active) {
 document.querySelector('#play').onclick=()=>setPlaying(!playing);
 document.querySelector('#scrub').oninput=e=>{setPlaying(false);seek(Number(e.target.value)/1000*duration);};
 let contactBuildControls;
+let recoverTimedBuild;
 let missingContactPreview = false;
 try {
  const fixture = params.get('fixture') ?? 'bodyweight';
@@ -50,6 +51,14 @@ try {
  const authoring = (timed || (contact && !capture)) && await import('./squat_build_controls.js');
  if (contact && !capture) contactBuildControls = authoring.enableBuildControls;
  const base = portable ? '/portable-review/' : timed ? authoring.timedDirectory(id, capture) : `../outputs/${fixture}/`;
+ const recipe = timed && !capture ? authoring.timedRecipe(id) : null;
+ if (recipe) {
+   recoverTimedBuild = () => {
+     authoring.enableBuildControls(recipe);
+     document.querySelector('#build-status').textContent =
+       `Build again to restore the ${recipe.duration_s}-second ${recipe.arm_path} preview.`;
+   };
+ }
  const selection = picked ? await (await import('./open_review.js')).chooseReview() : null;
  const fileUrl = name => selection ? selection.urls[name] : base + name;
  if (selection) resize();
@@ -105,7 +114,7 @@ try {
  duration=Math.max(...gltf.animations.map(c=>c.duration));
  let build;
  if (timed && !capture) {
-   build = await authoring.readBuild(id);
+   build = await authoring.readBuild(id, recipe.duration_s, recipe.arm_path);
    if (gltf.animations.length !== 1 || duration !== build.duration_s) {
      throw Error('The decoded GLB duration does not match the timed build.');
    }
@@ -160,6 +169,7 @@ try {
    });
  }
  document.querySelector('#asset-files').hidden = false;
+ recoverTimedBuild = null;
  scene.add(gltf.scene);mixer=new THREE.AnimationMixer(gltf.scene);
  actions=gltf.animations.map(c=>mixer.clipAction(c).setLoop(THREE.LoopRepeat).play());
  document.querySelector('#status').textContent = archivedStatus || (build
@@ -186,6 +196,7 @@ try {
  document.querySelector('#status').textContent = missingContactPreview ?
    'Choose a duration and build to load the squat preview.' : `FAILED: ${e.message}`;
  window.fms = {error:e.message};
+ if (recoverTimedBuild) recoverTimedBuild();
  if (contactBuildControls) {
    contactBuildControls();
    document.querySelector('#build-status').textContent =

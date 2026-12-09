@@ -1,17 +1,32 @@
 """Concurrent clicks join an active build and a later click can retry it."""
 from pathlib import Path
+import io
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'studio'))
 from serve import Builds
+from squat_portable import MEMBERS, digest, verify_archive
 from squat_timing import ARM_PATHS, MODEL, build_id, recipe_for, write_timed
 
 
 class BuildRequests(unittest.TestCase):
+    def test_zip_fingerprint_accepts_powershell_case_before_diagnosing_missing_camera(self):
+        # Member checks run after the externally supplied ZIP fingerprint.
+        stream = io.BytesIO()
+        with ZipFile(stream, 'w') as package:
+            for name in sorted(MEMBERS | {ARM_PATHS['low-arm']['motion']}):
+                package.writestr(name, b'fixture')
+        data = stream.getvalue()
+        with self.assertRaisesRegex(ValueError, 'Missing camera recording'):
+            verify_archive(data, digest(data).upper())
+        with self.assertRaisesRegex(ValueError, 'supplied SHA-256'):
+            verify_archive(data, '0' * 64)
+
     def test_missing_parent_reports_recovery_and_never_creates_a_delivery(self):
         import squat_timed_build
         with TemporaryDirectory() as directory:

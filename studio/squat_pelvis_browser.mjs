@@ -82,7 +82,7 @@ try {
       const caption = document.createElement('strong');
       wrap.append(renderer.domElement, caption);
       document.querySelector('main').append(wrap);
-      const title = label === 'control' ? 'Counterbalance control' : 'Pelvis candidate';
+      const title = job.titles[label];
       panels[label] = { mesh, mixer, action, scene, renderer, wrap, caption, title };
       cases[label] = { sha256: digest, topology_sha256: topology, duration: action.getClip().duration, times: [] };
     }
@@ -109,11 +109,16 @@ try {
       return btoa(chunks.join(''));
     };
     window.draw = (view, kind, size) => {
-      const center = new T.Vector3(...view.origin);
-      const field = { context: 1.82, close: .34, tracking: .78 }[kind];
-      const target = kind === 'context' ? new T.Vector3(0, .83, 0) : center;
+      // The full-body front (+Z) and right side (-X) views share a fixed
+      // center and scale across the whole loop. Detail targets use one
+      // control witness for both meshes, including when the sheets separate.
+      const orthogonal = view.camera === 'front' || view.camera === 'side';
+      const field = { context: orthogonal ? 2.04 : 1.82, close: .34, tracking: .78 }[kind];
+      const target = kind === 'context' ? new T.Vector3(0, orthogonal ? .875 : .83, 0)
+        : new T.Vector3(...view.origin);
+      const direction = view.camera === 'front' ? [0, 0, 1] : view.camera === 'side' ? [-1, 0, 0] : [.32, .08, 1];
       const camera = new T.OrthographicCamera(-field / 2, field / 2, field / 2, -field / 2, .01, 8);
-      camera.position.copy(target).add(new T.Vector3(.32, .08, 1).normalize().multiplyScalar(3.5));
+      camera.position.copy(target).add(new T.Vector3(...direction).normalize().multiplyScalar(3.5));
       camera.lookAt(target);
       for (const panel of Object.values(panels)) {
         pose(panel, view.seconds);
@@ -139,7 +144,7 @@ try {
   const captures = [];
   for (const [name, view] of Object.entries(job.views)) {
     for (const size of [320, 960]) {
-      for (const kind of ['context', 'close']) {
+      for (const kind of view.kinds ?? ['context', 'close']) {
         const camera = await page.evaluate(args => window.draw(...args), [view, kind, size]);
         const file = `${name}-${kind}-${size}.png`;
         const png = await page.locator('main').screenshot({ path: join(out, file) });
@@ -148,13 +153,19 @@ try {
       }
     }
   }
-  const recordingFrames = [];
-  await mkdir(stage + '/frames');
-  for (const [i, frame] of job.tracking.entries()) {
-    const camera = await page.evaluate(v => window.draw(v, 'tracking', 512), frame);
-    const file = String(i).padStart(4, '0') + '.png';
-    const png = await page.locator('main').screenshot({ path: stage + '/frames/' + file });
-    recordingFrames.push({ seconds: frame.seconds, sha256: hash(png), ...camera });
+  const recordingFrames = {};
+  for (const [name, cameraName] of Object.entries(job.recordings)) {
+    const dir = join(stage, name);
+    await mkdir(dir);
+    const frames = [];
+    for (const [i, frame] of job.tracking.entries()) {
+      const kind = cameraName === 'tracking' ? 'tracking' : 'context';
+      const camera = await page.evaluate(args => window.draw(...args), [{ ...frame, camera: cameraName }, kind, 512]);
+      const file = String(i).padStart(4, '0') + '.png';
+      const png = await page.locator('main').screenshot({ path: join(dir, file) });
+      frames.push({ seconds: frame.seconds, sha256: hash(png), ...camera });
+    }
+    recordingFrames[name] = frames;
   }
   if (errors.length) throw Error(errors.join('\n'));
   await writeFile(stage + '/browser.json', JSON.stringify({ ...info, chromium: browser.version(), captures,

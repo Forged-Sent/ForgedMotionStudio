@@ -19,6 +19,11 @@ CONTROL = ROOT / 'outputs/bodyweight-counterbalance/squat-technical.glb'
 CONTROL_SHA = 'c7db900a67c026ce1574c9a6824d7282da7da3e77f3e9f616f8e1860cde4974c'
 LIMIT = 1e-5
 WITNESSES = {'medial-onset': (22, (84795, 85341)), 'abdominal-bottom': (46, (84439, 85287))}
+PELVIS_CONTROL = ROOT / 'outputs/bodyweight-pelvis/crease/squat-technical.glb'
+PELVIS_SHA = '94e86226d6aa26f339242e4ac6a42dd8c7dc694a03f422cd3d2afaddea9428a3'
+KNEE_WITNESSES = {'right-knee-bottom': (46, (33529, 33728)), 'left-knee-bottom': (46, (86496, 86697))}
+# Left-to-right order in the exported mesh, with the shortest ratio at center.
+SHORT_EDGES = np.array([[6456, 49545], [60905, 49547], [22917, 6461], [29386, 67442], [38436, 17164]])
 
 
 def dump(path, value):
@@ -133,9 +138,10 @@ def capture_metrics(out, capture):
                 image_difference_fraction_over_8=float((np.max(abs(right-left), axis=2) > 8).mean()))
 
 
-def verify_recording(stage, out, frames):
-    path = out / 'pelvis-loop.mp4'
-    sequence = str(stage / 'frames' / '%04d.png')
+def verify_recording(stage, out, name, frames, schedule, description):
+    path = out / (name + '.mp4')
+    frame_dir = stage / name
+    sequence = str(frame_dir / '%04d.png')
     subprocess.run(['ffmpeg', '-n', '-v', 'error', '-framerate', '30', '-i', sequence, '-c:v', 'libx264',
                     '-threads', '2', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
                     str(path)], check=True)
@@ -145,33 +151,38 @@ def verify_recording(stage, out, frames):
         '-of', 'json', str(path)]))
     stream, = metadata['streams']
     pts = [float(f['best_effort_timestamp_time']) for f in metadata['frames']]
-    if (int(stream['nb_frames']) != 91 or stream['r_frame_rate'] != '30/1'
-            or (stream['width'], stream['height']) != (1024, 512) or len(frames) != 91):
+    if (int(stream['nb_frames']) != len(schedule) or stream['r_frame_rate'] != '30/1'
+            or (stream['width'], stream['height']) != (1024, 512) or len(frames) != len(schedule)):
         raise ValueError('Unexpected comparison recording dimensions or timing')
-    np.testing.assert_allclose(pts, [f['seconds'] for f in frames], rtol=0, atol=.000001)
+    np.testing.assert_array_equal([f['seconds'] for f in frames], schedule)
+    np.testing.assert_allclose(pts, schedule, rtol=0, atol=.000001)
     for i, frame in enumerate(frames):
-        if sha(stage / 'frames' / f'{i:04d}.png') != frame['sha256']:
+        if sha(frame_dir / f'{i:04d}.png') != frame['sha256']:
             raise ValueError('Source frame changed after capture')
     stats = subprocess.run(['ffmpeg', '-i', str(path), '-framerate', '30', '-i', sequence,
-                            '-lavfi', '[0:v][1:v]psnr', '-frames:v', '91', '-f', 'null', '-'],
+                            '-lavfi', '[0:v][1:v]psnr', '-frames:v', str(len(frames)), '-f', 'null', '-'],
                            capture_output=True, text=True, check=True).stderr
     match = re.search(r'average:([\d.]+)', stats)
     if not match or float(match.group(1)) <= 35.:
         raise ValueError('Decoded comparison recording differs from Chromium source frames')
     return dict(file=path.name, sha256=sha(path), stream=stream, decoded_source_psnr_db=float(match.group(1)),
-                capture='Exact GLBs at each frame. Both cameras follow the midpoint of the original proximal hip heads.',
+                capture=description,
                 ffmpeg=subprocess.check_output(['ffmpeg', '-version'], text=True).splitlines()[0], source_frames=frames)
 
 
-def verify(candidate, out, identity_control):
+def verify(candidate, out, identity_control, study='pelvis'):
     from squat_contact_build import BLENDER
-    from squat_pelvis_sections import figure, slice_view
+    from squat_pelvis_sections import edge_projection, figure, slice_view
 
-    if (sha(CONTROL) != CONTROL_SHA or (sha(candidate) == CONTROL_SHA) != identity_control
+    residual = study in ('knee', 'abdominal-boundary')
+    source, source_hash = (PELVIS_CONTROL, PELVIS_SHA) if residual else (CONTROL, CONTROL_SHA)
+    if (sha(source) != source_hash or (sha(candidate) == source_hash) != identity_control
             or not out.is_relative_to(ROOT / 'work') and not out.is_relative_to(ROOT / 'outputs')):
         raise ValueError('Expected pinned control, distinct candidate and a fresh local evidence folder '
                          '(use --identity-control only for a control-versus-itself calibration)')
-    paths = dict(control=CONTROL, candidate=candidate)
+    paths = dict(control=source, candidate=candidate)
+    titles = {'knee': ('Pelvis control', 'Knee candidate'), 'pelvis': ('Counterbalance control', 'Pelvis candidate'),
+              'abdominal-boundary': ('Pelvis control', 'Boundary candidate')}[study]
     cases = {label: dict(model=p.relative_to(ROOT).as_posix(), sha256=sha(p)) for label, p in paths.items()}
     scripts = ('studio/squat_pelvis_consumers.py', 'studio/squat_pelvis_browser.mjs', 'studio/squat_pelvis_sections.py',
                'studio/hand_capabilities_validate.py', 'studio/heatsy_gltf.py', 'studio/hand_reusable.py', 'pipeline/qa_glb.py',
@@ -206,21 +217,38 @@ def verify(candidate, out, identity_control):
     frames = [0, 1, 10.5, 21.5, 22, 30, 46, 64.5, 77, 90.5, 91]
     times = [float(np.interp(f, range(92), [0., *root_times])) for f in frames]
     views = {}
-    for name, (frame, pair) in WITNESSES.items():
+    witnesses = KNEE_WITNESSES if residual else WITNESSES
+    for name, (frame, pair) in witnesses.items():
         t = times[frames.index(frame)]
         world = posed_vertices(control, clip.world(t))
         views[name] = dict(frame=frame, seconds=t, faces=pair,
                            **slice_view(world[control['tri'][list(pair)]]))
-    tracking = []
-    for frame in range(91):
-        t = frame / 30
-        world = clip.world(t)
-        heads = [np.asarray(world[clip.by_name['upperleg01.' + side]])[:3, 3] for side in ('L', 'R')]
-        tracking.append(dict(seconds=t, origin=np.mean(heads, axis=0).tolist()))
+    if residual:
+        # Include the leading hold at zero, all 91 authored keys and the loop closure.
+        tracking = [dict(seconds=float(t)) for t in [0., *root_times]]
+        recordings = {f'{study}-{camera}-loop': camera for camera in ('front','side')}
+        capture_views = {'front-bottom': dict(**views['right-knee-bottom'], camera='front'),
+                         'side-bottom': dict(**views['right-knee-bottom'], camera='side')}
+        if study == 'abdominal-boundary':
+            bottom = views['right-knee-bottom']['seconds']
+            edge_center = posed_vertices(control, clip.world(bottom))[SHORT_EDGES[2]].mean(axis=0).tolist()
+            for camera in ('front', 'side'):
+                capture_views[f'{camera}-abdominal-bottom'] = dict(seconds=bottom, origin=edge_center,
+                                                                   camera=camera, kinds=['close'])
+    else:
+        tracking = []
+        for frame in range(91):
+            t = frame / 30
+            world = clip.world(t)
+            heads = [np.asarray(world[clip.by_name['upperleg01.' + side]])[:3, 3] for side in ('L', 'R')]
+            tracking.append(dict(seconds=t, origin=np.mean(heads, axis=0).tolist()))
+        recordings = {'pelvis-loop': 'tracking'}
+        capture_views = views
     out.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix='pelvis-consumer-', dir=ROOT / 'work') as tmp:
         stage = Path(tmp)
-        job = dict(times=times, frames=frames, cases=cases, views=views, tracking=tracking,
+        job = dict(times=times, frames=frames, cases=cases, views=capture_views, tracking=tracking,
+                   titles=dict(zip(paths, titles)), recordings=recordings,
                    vertices=len(control['attributes']['POSITION']),
                    topology_sha256=hashlib.sha256(control['tri'].astype('<u4').tobytes()).hexdigest(),
                    out=out.relative_to(ROOT).as_posix())
@@ -233,13 +261,21 @@ def verify(candidate, out, identity_control):
                 subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, check=True)
         browser = json.loads((stage / 'browser.json').read_bytes())
         blender = json.loads((stage / 'native.json').read_bytes())
-        expected = {f'{name}-{kind}-{size}.png' for name in views
-                    for kind in ('context', 'close') for size in (320, 960)}
+        expected = {f'{name}-{kind}-{size}.png' for name, view in capture_views.items()
+                    for kind in view.get('kinds', ('context', 'close')) for size in (320, 960)}
         if len(browser['captures']) != len(expected) or {im['file'] for im in browser['captures']} != expected:
             raise ValueError('Missing matched views')
         for capture in browser['captures']:
             capture.update(capture_metrics(out, capture))
-        recording = verify_recording(stage, out, browser.pop('recording_frames'))
+        recorded = browser.pop('recording_frames')
+        if recorded.keys() != recordings.keys():
+            raise ValueError('Missing comparison recording')
+        videos = {}
+        for name, camera in recordings.items():
+            description = (f'Matched full-body {camera} view. Includes the leading hold and final key.' if residual
+                           else 'Exact GLBs at each frame. Both cameras follow the midpoint of the original proximal hip heads.')
+            videos[name] = verify_recording(stage, out, name, recorded[name], [f['seconds'] for f in tracking],
+                                            description)
         rows = {}
         motion_delta = []
         shading = []
@@ -291,7 +327,8 @@ def verify(candidate, out, identity_control):
         for name, view in views.items():
             panels = {label: posed_vertices(data, sampler.world(view['seconds']))
                       for label, (data, sampler) in assets.items()}
-            view['sections'] = figure(out, name, view, control, panels)
+            view['sections'] = figure(out, name, view, control, panels, titles=titles,
+                                      parts=('Face', 'Face') if residual else ('Trunk', 'Thigh'))
         if any(sha(paths[label]) != case['sha256'] for label, case in cases.items()):
             raise ValueError('Input changed during verification')
         if any(sha(ROOT / name) != digest for name, digest in revisions.items()):
@@ -308,11 +345,19 @@ def verify(candidate, out, identity_control):
                           'the posed triangle normal. Opposed means greater than 90 degrees. Descriptive only.'),
                       topology_sha256=job['topology_sha256'], maxima=maxima, samples=rows, views=views,
                       blender=blender['blender'], blender_build=blender['blender_build'],
-                      browser=browser, recording=recording, python=sys.version, numpy=np.__version__, human_approved=False,
+                      browser=browser, python=sys.version, numpy=np.__version__, human_approved=False,
                       native_rest_error_m={k:v['rest_error_m'] for k,v in blender['cases'].items()},
                       scope='Index-matched positions on the entire mesh at sampled times. Native and Chromium '
                             'read the exact input GLBs. Witness cross-sections use the pinned control plane. '
                             'Human appearance and movement review are pending.')
+        if residual:
+            report['recordings'] = videos
+        else:
+            report['recording'] = videos['pelvis-loop']
+        if study == 'abdominal-boundary':
+            bottom = views['right-knee-bottom']['seconds']
+            panels = {label: posed_vertices(d, c.world(bottom)) for label, (d,c) in assets.items()}
+            report['abdominal_edges'] = dict(seconds=bottom, **edge_projection(out, control, panels, SHORT_EDGES, titles))
         dump(out / 'consumer-comparison.json', report)
         print(json.dumps(dict(status=report['status'], maxima=maxima, out=str(out)), indent=2))
         return passed
@@ -327,6 +372,10 @@ if __name__ == '__main__':
         parser.add_argument('candidate', type=Path)
         parser.add_argument('new_evidence_folder', type=Path)
         parser.add_argument('--identity-control', action='store_true')
+        focus = parser.add_mutually_exclusive_group()
+        for study in ('knee', 'abdominal-boundary'):
+            focus.add_argument('--'+study, action='store_const', const=study, default='pelvis', dest='study',
+                               help=f'Compare the {study} skin with the pinned pelvis derivative')
         args = parser.parse_args()
         raise SystemExit(0 if verify(args.candidate.resolve(), args.new_evidence_folder.resolve(),
-                                     args.identity_control) else 2)
+                                     args.identity_control, args.study) else 2)

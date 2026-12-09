@@ -134,8 +134,18 @@ if __name__=='__main__':
     parser.add_argument('run_folder',type=Path)
     args = parser.parse_args()
     folder = args.run_folder.resolve()
-    if folder.parent!=(ROOT/'outputs/bodyweight-pelvis').resolve():
-        parser.error('Expected an isolated pelvis run directory')
+    pelvis_runs = ROOT/'outputs/bodyweight-pelvis'
+    residual_runs = ROOT/'outputs/bodyweight-residuals'
+    if folder.parent == residual_runs and args.stage == 'motion':
+        from squat_residuals import CONTROL_SHA, read_control
+        read_control()
+        provenance = read(folder/'provenance.json')
+        if (provenance['parent_sha256'] != CONTROL_SHA or provenance['glb_sha256'] != sha(folder/PARENT.name)
+                or sha(folder/MOTION) != sha(PARENT.with_name(MOTION))
+                or sha(folder/'recipe.json') != sha(PARENT.with_name('recipe.json'))):
+            parser.error('Residual skin or normalized sources differ from the identified export')
+    elif folder.parent != pelvis_runs:
+        parser.error('Expected an isolated pelvis run or a residual skin motion check')
     if args.stage=='motion':
         result = motion_checks(folder/PARENT.name)
         dump(folder/'motion-checks.json',result)

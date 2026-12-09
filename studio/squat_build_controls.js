@@ -4,6 +4,19 @@ const paths = new Map([
   ['low-arm', 'f24d278caaa1268293a0612c88de342e3a83fa436e3574c02e3797eb00b23e97'],
   ['counterbalance', 'c7db900a67c026ce1574c9a6824d7282da7da3e77f3e9f616f8e1860cde4974c'],
 ]);
+// Stable build_id(recipe_for(...)) values, including existing version-1 links.
+const timedRecipes = new Map([
+  ['27a8ee6df9a2bde451fdce2074e1bcefdc21368b553124d5de51c0509037b9c0', {duration_s: 3, arm_path: 'low-arm'}],
+  ['10adfd1928a9b9ef89c42aa2428f80fc396a9c45a8c03cae4b74acba69364961', {duration_s: 4, arm_path: 'low-arm'}],
+  ['3d1fdf4389b96e063e293627a2dde1c9c910784c060e7d08ed165d24787bf6ee', {duration_s: 3, arm_path: 'counterbalance'}],
+  ['c144fd8167214b13ec6319e0d15f6daf37b777a20a6de88a01efd94448be0675', {duration_s: 4, arm_path: 'counterbalance'}],
+]);
+
+export function timedRecipe(id) {
+  const recipe = timedRecipes.get(id);
+  if (!recipe) throw Error('Unknown timed build ID.');
+  return recipe;
+}
 const states = ['queued', 'building', 'ready', 'failed'];
 const buildingStages = ['parent', 'timing', 'geometry', 'native', 'render', 'encode', 'package'];
 const api = '/api/squat-builds';

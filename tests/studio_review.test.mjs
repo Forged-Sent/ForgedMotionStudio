@@ -1,9 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {examples, outputPaths} from '../studio/review/catalog.js';
 import {makePacket} from '../studio/review/packet.js';
+import {timedRecipe} from '../studio/squat_build_controls.js';
+
+test('timed recovery selects the generating recipe for every supported build ID', () => {
+  const generated = execFileSync('python', ['-c', `
+import json, sys
+sys.path.insert(0, 'studio')
+from squat_timing import ARM_PATHS, DURATIONS, build_id, recipe_for
+print(json.dumps([[build_id(recipe_for(s, a)), s, a] for a in ARM_PATHS for s in DURATIONS]))
+`], {encoding: 'utf8'});
+  for (const [id, seconds, armPath] of JSON.parse(generated)) {
+    assert.deepEqual(timedRecipe(id), {duration_s: seconds, arm_path: armPath});
+  }
+  assert.throws(() => timedRecipe('0'.repeat(64)), /Unknown timed build ID/);
+});
 
 const pins = JSON.parse(await readFile('studio/review/reviewed-files.json', 'utf8'));
 const digest = value => createHash('sha256').update(value).digest('hex');

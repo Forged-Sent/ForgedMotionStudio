@@ -46,18 +46,19 @@ def slice_view(pair):
                 control_intersection_length_mm=float((high-low)*1000))
 
 
-def figure(out, name, view, data, panels):
+def figure(out, name, view, data, panels, titles=('Counterbalance control', 'Pelvis candidate'),
+           parts=('Trunk', 'Thigh')):
     origin = np.asarray(view['origin'])
     normal = np.asarray(view['normal'])
     basis = np.array([view['right'], view['up']]).T
-    width = .035 if name == 'medial-onset' else .085
+    width = .035 if name == 'medial-onset' or 'knee' in name else .085
     colors = ['#ffbe69', '#65daff']
     images = []
     for size in (320, 960):
         font = ImageFont.load_default(size=round(size * .037))
         small = ImageFont.load_default(size=round(size * .03))
         page = Image.new('RGB', (size * 2, size), '#131c25')
-        for i, (label, points) in enumerate(panels.items()):
+        for i, points in enumerate(panels.values()):
             im = Image.new('RGB', (size, size), '#131c25')
             draw = ImageDraw.Draw(im)
             ids, xyz = clipped_segments(points[data['tri']], origin, normal)
@@ -69,12 +70,11 @@ def figure(out, name, view, data, panels):
                 for segment in xy[ids == face]:
                     draw.line(segment.ravel().tolist(), fill=colors[j], width=round(size*.0065))
             draw.rectangle((0, 0, size, size * .18), fill='#131c25')
-            title = 'Counterbalance control' if label == 'control' else 'Pelvis candidate'
-            draw.text((size*.035, size*.02), title, font=font, fill='white')
+            draw.text((size*.035, size*.02), titles[i], font=font, fill='white')
             draw.text((size*.035, size*.078), f"{name.replace('-', ' ')}   {view['seconds']:.3f} s",
                       font=small, fill='#c4cfdb')
             x = size*.035
-            for j, (part, face) in enumerate(zip(('Trunk', 'Thigh'), view['faces'])):
+            for j, (part, face) in enumerate(zip(parts, view['faces'])):
                 text = f'{part} {face}'
                 draw.text((x, size*.121), text, font=small, fill=colors[j])
                 x += draw.textlength(text, font=small) + size*.045
@@ -87,3 +87,53 @@ def figure(out, name, view, data, panels):
         page.save(path)
         images.append(dict(file=path.name, sha256=sha(path), pixels_per_panel=size, field_width_m=width))
     return images
+
+
+def edge_projection(out, data, panels, edges, titles):
+    """Project one welded triangle ring into the same local plane for both skins."""
+    rest = data['attributes']['POSITION']
+    _, first, weld = np.unique(rest, axis=0, return_index=True, return_inverse=True)
+    triangles = weld[data['tri']]
+    selected = np.flatnonzero(np.isin(triangles, weld[edges]).any(axis=1))
+    ring = triangles[selected]
+    lines = np.unique(np.sort(np.concatenate([ring[:, [i, (i+1)%3]] for i in range(3)]), axis=1), axis=0)
+    lines = first[lines]
+    control = panels['control'][edges]
+    center = control.mean(axis=(0, 1))
+    up = normalized(control[2, 1] - control[2, 0])
+    right = control[-1].mean(axis=0) - control[0].mean(axis=0)
+    right = normalized(right - (right @ up)*up)
+    basis = np.stack((right, up), axis=1)
+    width = .018
+    lengths = np.linalg.norm(rest[edges[:, 1]].astype(float) - rest[edges[:, 0]], axis=1)
+    ratios = {key: np.linalg.norm(p[edges[:, 1]] - p[edges[:, 0]], axis=1)/lengths for key,p in panels.items()}
+    if not (ratios['control'] < .5).all():
+        raise ValueError('Expected the five original short edges at bottom')
+    images = []
+    for size in (320, 960):
+        image = Image.new('RGB', (2*size, size), '#131c25')
+        font = ImageFont.load_default(size=round(size*.039))
+        small = ImageFont.load_default(size=round(size*.032))
+        for i, (key, points) in enumerate(panels.items()):
+            panel = Image.new('RGB', (size, size), '#131c25')
+            draw = ImageDraw.Draw(panel)
+            xy = (points-center) @ basis * [size/width, -size/width] + size/2
+            for segment in xy[lines]:
+                draw.line(segment.ravel().tolist(), fill='#77828c', width=max(1, round(size*.003)))
+            for segment in xy[edges]:
+                draw.line(segment.ravel().tolist(), fill='#ffbe69', width=max(2, round(size*.010)))
+            draw.rectangle((0,0,size,size*.17), fill='#131c25')
+            draw.text((size*.035,size*.02), titles[i], fill='white', font=font)
+            low, high = ratios[key].min(), ratios[key].max()
+            draw.text((size*.035,size*.085), f'3D length / bind    {low:.3f} to {high:.3f}', fill='#ffbe69', font=small)
+            y = size*.915
+            draw.line([size*.045,y,size*(.045+.002/width),y], fill='white', width=max(1, round(size*.004)))
+            draw.text((size*.045,y+size*.009), '2 mm', fill='white', font=small)
+            image.paste(panel, (i*size,0))
+        path = out / f'abdominal-edge-projection-{size}.png'
+        image.save(path)
+        images.append(dict(file=path.name, sha256=sha(path), pixels_per_panel=size))
+    return dict(vertices=edges.tolist(), bind_lengths_mm=(lengths*1000).tolist(),
+                posed_over_bind={k:v.tolist() for k,v in ratios.items()}, incident_faces=selected.tolist(),
+                projection=dict(origin=center.tolist(), right=right.tolist(), up=up.tolist(), field_width_m=width),
+                images=images)

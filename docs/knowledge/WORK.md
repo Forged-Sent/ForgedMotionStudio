@@ -21,7 +21,7 @@
 | FMS-03 | Anatomical and movement acceptance | **Waiting** | Named reviewer approves representative poses and complete playback, with recorded caveats | Review actual exported front/side videos; bring appearance references |
 | FMS-04 | Rights-cleared squat motion | **Waiting** | Reusable input has source, performer consent and redistribution/derivative grant | Prepare controlled capture or suitable licensed skeletal motion |
 
-FMS-03 has a [pelvis skin derivative](handoffs/ASTRA-PELVIS-SUPPORT.md) for the [phase-shaped counterbalance study](handoffs/ASTRA-SQUAT-COUNTERBALANCE.md). Review its inguinal crease through the full loop and the residual near-knee contacts at depth. Use the fixed-plane comparisons and source GLB hashes for human appearance review.
+FMS-03 has a [verified abdominal edge correction and rejected knee trial](handoffs/ASTRA-SQUAT-RESIDUALS.md) on the [pelvis skin derivative](handoffs/ASTRA-PELVIS-SUPPORT.md). The five targeted edges clear. Seven bottom knee crossings remain. Review the hip tissue displacement and posterior thigh/calf contour in the matched full loops before a new knee support design.
 
 ## Later, gated by accepted bodyweight proof
 

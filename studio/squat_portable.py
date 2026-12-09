@@ -122,9 +122,14 @@ def verify(files):
     recording = camera + '.mp4'
     require(set(files) == MEMBERS | {recording, motion}, 'Archive member set differs from the timed review schema')
     hashes = {name:digest(data) for name, data in files.items() if name != 'manifest.json'}
+    records = manifest.get('files')
+    require(isinstance(records, dict) and records.keys() == hashes.keys(),
+            'Review manifest file list differs from the package. Download the camera ZIP again.')
+    for name, checksum in hashes.items():
+        require(encoded(records[name]) == encoded(dict(sha256=checksum, bytes=len(files[name]))),
+                f'Review member differs from its manifest: {name}. Download the camera ZIP again.')
     fields(manifest, schema=f'fms-squat-review/{2 if modern else 1}', model=MODEL, recipe='recipe.json', motion=motion,
            presentation=dict(camera=camera, preview=recording, playback_rate=1),
-           files={name:dict(sha256=h, bytes=len(files[name])) for name, h in hashes.items()},
            approval=dict(technical='PASS', movement='unapproved', anatomy='unapproved',
                          redistribution='unreviewed', public_ready=False))
 
@@ -193,13 +198,19 @@ def verify_archive(data, expected_sha256=None):
     require(len(data) <= MAX_BYTES, 'Review archive exceeds 32 MiB')
     archive_sha = digest(data)
     if expected_sha256 is not None:
-        require(expected_sha256 == archive_sha, 'Review ZIP differs from the supplied SHA-256')
+        require(isinstance(expected_sha256, str) and expected_sha256.lower() == archive_sha,
+                'Review ZIP differs from the supplied SHA-256')
     try:
         with ZipFile(io.BytesIO(data)) as archive:
             items = archive.infolist()
             names = {item.filename for item in items}
             expected = [MEMBERS | {s['motion'], camera + '.mp4'} for s in ARM_PATHS.values() for camera in ('front','side')]
-            require(len(items) == len(names) and names in expected, 'Unexpected or duplicate ZIP members')
+            require(len(items) == len(names), 'Duplicate ZIP members. Download the camera ZIP again.')
+            missing = sorted(MEMBERS - names)
+            require(not missing, 'Missing ZIP members: ' + ', '.join(missing) + '. Download the camera ZIP again.')
+            require(names.intersection({'front.mp4', 'side.mp4'}),
+                    'Missing camera recording. Download the camera ZIP again.')
+            require(names in expected, 'Unexpected ZIP member set. Download the camera ZIP again.')
             require(all(item.compress_type == ZIP_STORED and item.compress_size == item.file_size
                         and item.file_size > 0 and not item.flag_bits & 1 for item in items)
                     and sum(item.file_size for item in items) <= MAX_BYTES, 'Invalid stored ZIP payload')
