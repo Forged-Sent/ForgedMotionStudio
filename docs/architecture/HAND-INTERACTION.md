@@ -20,6 +20,8 @@ human skin or contact-preserving motion. `hand-research.html` reuses the MPFB
 viewer and loads control geometry lazily. It supports synchronized cycle review
 and endpoint overlays; unsupported controls are disclosed.
 
+The [unloaded MPFB preset](../../studio/hand_relaxed.py) bakes the validated local wrist rest into selected skeletal clips. Its optional relaxed fingers use mirrored axes from each hand's own bind geometry. It preserves the translated wrist path, the skin and the supporting body tracks. The four-second [air-squat comparison](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-001.md) holds the wrist basis fixed in both exports and records the remaining proximal forearm strain failure. This path produces a versioned local review candidate with pending appearance and movement review.
+
 ## Proposed components
 
 | Component | Owns | Must not assume |
