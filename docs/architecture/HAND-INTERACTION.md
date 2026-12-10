@@ -562,3 +562,19 @@ through a traveling stride. The thumbs approach the shafts while the palm and
 four fingers on each side still miss their contact bands. The review exposes
 this contact failure separately from the exported mount and planted sole
 checks. [Bilateral geometry and portable review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md)
+
+The [mounted grip adapter](../../studio/hand_mounted_grip.py) takes a held
+pose with a matching MPFB bind and explicit patch faces. It retains the static
+shaft in wrist space and transfers just the thumb support weights and held
+digit rotations. Both neutral carry sides use the same rounded ring hinge
+from the right-arm lift. Because each ring holds one angle through the stride,
+its local position and normal support can be stored as sparse overrides of the
+original GLB attributes. The body skeleton, idle digits, and the original arm,
+wrist and sole paths stay fixed relative to the matched carry control.
+
+For each decoded sample the [transport audit](../../studio/carry_loaded_geometry.py)
+rechecks the archived palm, thumb, ring and little-finger faces and tests the
+three convex components of each dumbbell against every nearby skin triangle.
+The exact wrist names, contact IDs, support widths, rotation values and
+source hashes accompany the trace. The missing index and middle contacts keep
+both complete grips blocked. [Bilateral measurements and Studio review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)

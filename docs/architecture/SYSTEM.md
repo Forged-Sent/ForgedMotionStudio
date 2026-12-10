@@ -134,6 +134,16 @@ The [athlete appearance benchmark](../../studio/athlete_appearance.js) loads two
 
 The [animation authoring page](../../studio/animation_authoring.html) uses the local Studio build worker and the existing animation recipe ZIP verifier for a traveling carry diagnostic. The [walking adapter](../../studio/locomotion.py) reads normalized Mesh2Motion leg directions and the same clip’s ankle trajectory, solves alternating heel-to-toe support on the MPFB sole, and writes standard local TRS tracks. The GLB records forward translation over one stride. Its start and end poses match after applying the stride’s translation. The [carry builder](../../studio/athlete_carry.py) binds the two dumbbell instances, sampled geometry, native and browser readbacks, two recordings and a poster to the recipe. The browser scrubs each recording at its presentation timestamps and verifies the portable archive before playing it. [Observed gates and reproduction](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md)
 
+The authoring worker now [loads the pinned planted stride](../../studio/athlete_carry_loaded.py)
+and transports two independently calibrated neutral grips by their named wrist
+attachments. The builder changes cadence by replacing the key times and keeps
+the original pose accessors. It uses the same grip hinge, carry geometry checks,
+consumer probes, encoders and archive reader. The [transport check](../../studio/carry_loaded_geometry.py)
+records retained patch faces and convex solid entry at each key and midpoint.
+The archive carries the attachment provenance and the complete-grip failure
+alongside the successful contact groups. The earlier carry ZIP remains readable.
+[Loaded carry review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
+
 ## Current limitations and non-goals
 
 The local [evidence library](../../studio/review/index.html) selects existing MPFB proofs and standalone equipment. The repository root opens this static page. Saved renders, videos and interactive views have independent availability checks. Reference notes open as text. The page labels the recorded check while local file verification is pending. **Save packet** hashes the selected source and outputs on demand, checks the recorded verdict and model identity, and displays the result recorded in the downloaded metadata-only JSON. Equipment fragments open the matching implement through the gallery’s existing selection and disposal logic. The packet includes the generated metadata required by the viewer, the local route for the selected example and any affected file paths. Changed or unavailable evidence yields **NOT VERIFIED**. The browser loads ES modules through ordinary JavaScript URLs on the local HTTP server. [Packet exporter](../../studio/review/packet.js) · [Reviewed fingerprints](../../studio/review/reviewed-files.json) · [Verified reviewer workflow](../knowledge/handoffs/STUDIO-NEXT-PRODUCT.md)

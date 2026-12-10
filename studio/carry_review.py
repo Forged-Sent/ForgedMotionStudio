@@ -14,6 +14,48 @@ VARIATION = 'farmers-carry-two-dumbbells'
 RUN = re.compile(r'carry-[a-z0-9]+(?:-[a-z0-9]+)*')
 
 
+def grip_transport_checks(geometry, provenance, report):
+    transport = geometry['grip_transport']
+    sides = transport['sides']
+    contacts = {'palm', 'thumb', 'little'}
+    support = 'skin_outside_thumb_identical'
+    label_contacts = 'palm, thumb and little-finger contact'
+    if provenance['schema'] == 'fms-neutral-grip-transport/2':
+        contacts.add('ring')
+        support = 'skin_outside_grip_identical'
+        label_contacts = 'palm, thumb, ring and little-finger contact'
+    elif provenance['schema'] != 'fms-neutral-grip-transport/1':
+        raise ValueError('Unknown grip transport profile')
+    if (set(sides) != {'L', 'R'} or set(provenance['sides']) != set(sides) or
+            transport['samples'] != report['samples'] or
+            transport['body_and_wrist_matrices_identical'] is not True or
+            transport[support] is not True):
+        raise ValueError('The grip transfer and matched stride evidence disagree')
+    messages, unreached = [], {}
+    for side, label in (('L', 'Left'), ('R', 'Right')):
+        record = sides[side]
+        source = provenance['sides'][side]
+        if (source['hand'] != side or source['wrist'] != 'wrist.' + side or
+                set(record['faces']) != contacts or source['source_patch_faces'] != record['faces'] or
+                type(record['passed']) is not bool or report['contact_pass'] and not record['passed']):
+            raise ValueError('The grip evidence has a different set of anatomical contacts')
+        verdict = 'PASS' if record['passed'] else 'BLOCKED'
+        messages.append(f'{label} {label_contacts} · {verdict}')
+        if provenance['schema'] == 'fms-neutral-grip-transport/2':
+            missing = record['unreached']
+            if (not isinstance(missing, list) or any(name not in contacts | {'index', 'middle'} for name in missing) or
+                    (missing and report['contact_pass'])):
+                raise ValueError('Invalid unresolved carry pad evidence')
+            if missing:
+                unreached[label] = ', '.join(missing)
+    if unreached:
+        if len(unreached) == 2 and unreached['Left'] == unreached['Right']:
+            messages.append('Pads missing both shafts · ' + unreached['Left'])
+        else:
+            messages.extend(f'{label} pads missing the shaft · {names}' for label, names in unreached.items())
+    return messages
+
+
 def browser_review(data, expected=None):
     if expected is not None and not re.fullmatch(r'[a-f0-9]{64}', expected):
         raise ValueError('Expected SHA-256 must contain 64 hexadecimal characters')
@@ -42,6 +84,19 @@ def browser_review(data, expected=None):
             contact = 'PARTIAL' if checks['contact_pass'] else 'BLOCKED'
             if recipe['review']['engineering'] != engineering or recipe['equipment_contact']['status'] != contact:
                 raise ValueError('Recipe verdict differs from the measured gates')
+            grip_checks = []
+            if motion['schema'] in ('fms-carry-stride/2', 'fms-carry-stride/3'):
+                transport = recipe['equipment_contact']['evidence']['attachments']
+                if geom['profile'] != motion['schema'] or motion['grip_transport'] != transport:
+                    raise ValueError('The carry recipe has different grip transport evidence')
+                source = json.loads(archive.read(transport['path']))
+                expected_profile = 'fms-neutral-grip-transport/' + ('2' if motion['schema'].endswith('/3') else '1')
+                if (source['schema'] != expected_profile or
+                        source['handhold_revision'] != motion['handhold_revision']):
+                    raise ValueError('The grip proof differs from the stride’s inputs')
+                grip_checks = grip_transport_checks(geom, source, report)
+            elif motion['schema'] != 'fms-carry-stride/1' or 'grip_transport' in geom:
+                raise ValueError('Unknown carry motion or geometry profile')
             names = dict(glb=outputs['glb'], side=outputs['loop'], front=outputs['front_loop'],
                          poster=outputs['poster'], geometry=geometry_ref)
             assets = {key: b64encode(archive.read(ref['path'])).decode('ascii') for key, ref in names.items()}
@@ -51,10 +106,13 @@ def browser_review(data, expected=None):
     return dict(variation=VARIATION, archive_sha256=digest(data), engineering=engineering,
                 duration_s=plan['duration_s'], fps=plan['fps'], travel_m=plan['travel_m'], assets=assets,
                 checks=[
-                    f'Alternating sole support and {plan["travel_m"]:.2f} m travel · {status(checks["gait_pass"])}',
+                    f'Alternating sole support and {plan["travel_m"]:.2f} m travel in {plan["duration_s"]:g} s'
+                    f' · {status(checks["gait_pass"])}',
                     f'Left and right wrist mounts · {status(checks["mount_pass"])}',
+                    *grip_checks,
                     f'Two complete grips · {contact}',
                     f'Lower-body skin deformation · {status(checks["lower_shape_pass"])}',
+                    f'Decoded hand and forearm shape · {status(checks["upper_shape_pass"])}',
                     'The preview replays a measured two-step stride. Appearance and movement reviews are pending.',
                 ])
 

@@ -96,7 +96,7 @@ class Builds:
 
     def execute_animation(self, run, seconds):
         try:
-            command = [sys.executable, '-u', 'studio/athlete_carry.py', run, '--generate', '--seconds', str(seconds)]
+            command = [sys.executable, '-u', 'studio/athlete_carry_loaded.py', run, '--generate', '--seconds', str(seconds)]
             env = dict(os.environ, PYTHONIOENCODING='utf-8', OPENBLAS_NUM_THREADS='1')
             with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding='utf-8', errors='replace', env=env) as child:

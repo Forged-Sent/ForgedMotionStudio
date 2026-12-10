@@ -217,15 +217,16 @@ Use the frame slider or video controls to inspect synchronized 3D in the front o
 side camera. **Download verified ZIP** saves the GLB, recordings, poster, recipe,
 measurements and notices. **Open a review ZIP** verifies and plays its own members.
 
-The builder uses the pinned MPFB athlete and Handhold pose receipts from the
-prepared checkout, the vendored Mesh2Motion Walk clip, the Studio Blender
-toolchain, Node, Playwright Chromium, and FFmpeg/FFprobe. To run the same build
-from the terminal, choose a new run name and use
-`python studio/athlete_carry.py carry-repro --seconds 1.6 --generate`. Exit 2
-with a sealed recipe records blocked engineering gates. The current stride has
-measured support and forward travel. Its bilateral grip and lower-body skin
-remain blocked, with appearance and movement decisions pending.
-[Gates, visual comparisons and commands](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md)
+The builder uses the prepared planted stride, both pinned MPFB neutral grip
+sources, the vendored Mesh2Motion Walk clip, Blender, Node, Chromium and FFmpeg.
+The duration changes the exported frame clock. The stride keeps its measured
+foot path and now carries the palm, thumb, ring and little-finger patches on
+each wrist-mounted shaft. Run the same build from the terminal with a fresh run
+name using `python studio/athlete_carry_loaded.py carry-repro --seconds 1.6 --generate`.
+Exit 2 with a sealed recipe records blocked engineering gates. The index and
+middle fingers still miss each shaft and the lower-body skin fails its strain
+limits. Appearance and movement reviews are pending.
+[Measured comparisons and commands](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
 
 ## Input needed after technical review
 
