@@ -1,0 +1,28 @@
+# Morning review · Reusable MPFB hands through Cycle 009
+
+The right-arm lift now transports one dumbbell **385 mm** through **23.248°–87.248°** while retaining four measured shaft contacts. **Full curl remains BLOCKED.** The index and middle fingers visibly miss the shaft, and the near-straight start still needs shoulder support. The default athlete is the saved CC0 MPFB model. [Wider lift, matched cameras and recording](http://127.0.0.1:8765/outputs/hand-capabilities/curl-elbow-cycle009-review/review.html) · [Portable review ZIP](../../../outputs/hand-capabilities/curl-elbow-cycle009-review/review.zip)
+
+## What to review
+
+| Capability | Measured result | Evidence |
+| --- | --- | --- |
+| Relaxed wrists and hands on the four-second air squat | **Technical PASS in the sampled hand scope. Appearance PARTIAL.** Wrist offset drops from 13.308° to below 0.000001°. The supported thumb web reaches 0.643× minimum edge length. Hip and knee issues and movement review remain open. | [Studio relaxed hands](http://127.0.0.1:8765/studio/?fixture=athlete-appearance&appearance=relaxed) · [Saved and corrected wrist at 320 px](../../../outputs/realistic-athlete/wrist-relaxed-cycle006/comparison/saved/descent-R-wrist-close-320.png) · [Saved and corrected palm at 960 px](../../../outputs/realistic-athlete/wrist-relaxed-cycle006/comparison/saved/bottom-R-palm-close-960.png) |
+| Reusable skin and loaded hand contact | **PARTIAL.** The unloaded compound fold trial passed 241 decoded samples and 17 additional poses. A separate loaded right-hand trial adds 18 connected ring faces to the palm, thumb and little finger. At matching angles the ring hand improves from 0.127× to 0.515× minimum edge length. | [Unloaded compound evidence](SOL-MAX-HAND-SYSTEM-CYCLE-008.md) · [Loaded ring comparison](http://127.0.0.1:8765/outputs/hand-capabilities/curl-ring-cycle009-final/review.html) |
+| Standing one-arm supinated curl | **BLOCKED.** Four shaft patches persist through 129 decoded times. Peak elbow compression improves from 0.088× to 0.552×. Index and middle remain 38.395 and 46.598 mm away. The corrected elbow retains a visible crease ridge and the forearm swings outward in the sampled plane. Anatomy and technique are pending. | [Peak elbow at 960 px](../../../outputs/hand-capabilities/curl-elbow-cycle009-review/review-captures/wrist-mounted-1000ms-elbow-fold-960.png) · [Peak side at 320 px](../../../outputs/hand-capabilities/curl-elbow-cycle009-review/review-captures/wrist-mounted-1000ms-right-profile-320.png) · [Scope and blockers](SOL-MAX-HAND-SYSTEM-CYCLE-009.md) |
+| Farmer’s carry with two dumbbells | **BLOCKED.** The CC0 Walk stride travels 1.120 m with planted sole measurements and thumbs on both shafts. The palms and fingers miss, and the active hip, knee and ankle skin fails strain limits. | [Studio authoring and ZIP reopen](http://127.0.0.1:8785/studio/animation_authoring.html?run=carry-cycle005-review) · [Measured carry](SOL-MAX-HAND-SYSTEM-CYCLE-005.md) |
+| High-bar barbell back squat | **PENDING. Playback NOT VERIFIED.** Independent lower-body, upper-trapezius support, both-hand and rights gates remain open. | [Exact variation packet](../../../reference-library/packets/high-bar-barbell-back-squat.md) |
+
+The saved and relaxed wrist comparison shows the hand lining up more closely with the forearm in descent. The palm comparison shows the thumb sitting closer to the hand at squat depth. The loaded gallery adds exact views of the remaining open fingers and the elbow at the wider peak. Appearance and movement still need a named review. [All squat phases and both hands](http://127.0.0.1:8765/outputs/realistic-athlete/wrist-relaxed-cycle006/review.html)
+
+## Build and custody
+
+- Local start `1879393b8d8c0e8933f53ab0da9d4377744301f3`. Cycle 009 implementation base `f728a18d0e8489bbb3fbe1283308d2d959ad63d1` on `codex/sol-max-hands-20261209-223144`. The runner owns the Cycle 009 checkpoint.
+- Python **406 passed** and Node **11 passed**. The saved athlete, 40 held-viewer cases, relaxed-hand 320 px evidence tests, and squat and carry ZIP checks passed. Both Cycle 009 exports have zero Khronos errors and one inherited warning per GLB. Blender 4.5.11 and Chromium 145 stayed under 1.23 µm and 0.25 µm across the checked skin poses. [Cycle 009 commands and evidence](SOL-MAX-HAND-SYSTEM-CYCLE-009.md)
+- An independent review checked the prior five ZIPs, decoded their recordings and verified the prior browser URLs and exact model identities. Cycle 009 packaged clips replay the measured pose at 0.5, 1.0 and 1.5 seconds and retain the **BLOCKED** verdict. The air-squat build and carry diagnostic have separate authoring entry points. The blocked curl is available as a review clip in the existing hand viewer. [Cycle 009 replay and custody](../../../work/overnight/sol-max-hands-20261209/cycle-009/)
+- The six owner-edited files and 45 protected identities match. The preserved athlete is `41119644afd267958c8fbc11375ff7a40626b846a3f1440a70e0aebc4b118f99`. Handhold `270b74ee4d5c64f8e7d7ac19aea760115d3aba59` remains a pinned offline MIT dependency with its original notice. The new lifts use the existing CC0 MPFB geometry, procedural catalog implement and synthetic elbow tracks. Human movement, anatomy and source-rights reviews remain pending. [Rights ledger](../../HAND_INTERACTION_LICENSES.md)
+
+## Next milestones
+
+1. Qualify the index and middle pads individually on the fixed shaft, protecting the four measured patches.
+2. Clear shoulder strain and crossings in a lowered start, then run the same loaded rig through the complete arc.
+3. Review the squat wrist, the inner elbow ridge and the curl plane with the owner before qualifying a named movement and its release rights.

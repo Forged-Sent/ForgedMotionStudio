@@ -531,6 +531,26 @@ exclude the remaining three distal pads. Continue with one independently
 qualified digit before closing the hand. Appearance and exercise review
 remain pending. [Static and moving evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-007.md)
 
+### Rounded bend support for a loaded ring finger and moving elbow
+
+The [offline hinge skin method](../../studio/hand_hinge_skin.py) uses the
+actual bind pivot and two bone operators. It carries rest cross-sections through
+a circular bend between the rigid rays and keeps contributions from neighboring
+weights. Welded support, a tapered boundary and pinned pad vertices bound the
+edit. The [ring calibration](../../studio/athlete_curl_ring.py) applies the
+existing signed projector to the residual, then stores the fixed articulation
+as a standard sparse position and normal shape. The same calibrated wrist and
+dumbbell mount retain four connected patches through the sampled arc.
+
+The [elbow field](../../studio/athlete_curl_elbow.py) constructs additional
+shapes from a fixed elbow angle grid and interpolates their weights over the
+exported motion. The ring target stays fixed. Only the named elbow joint moves,
+and the decoded checks measure the original bind, equipment clearance, skin
+outside the correction, loop closure and the same four patch lists. The two
+missing pads and the inherited shoulder problem at deeper extension keep the
+full exercise blocked. Both outputs are synthetic engineering review clips.
+[Cycle 009 evidence and matched captures](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-009.md)
+
 ### Bilateral neutral mounts during a forward stride
 
 The [carry mount adapter](../../studio/carry_grip.py) uses the same named wrist
