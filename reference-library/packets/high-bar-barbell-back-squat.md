@@ -1,0 +1,17 @@
+# High-bar barbell back squat
+
+**RESEARCH / PENDING** · Packet v1 · 2026-12-09
+Variation ID `high-bar-barbell-back-squat` · Family `squat`
+
+| Record | Evidence or open decision |
+| --- | --- |
+| Rig and implement | Original MPFB control, one straight barbell, both feet on the floor, no box. Studio `equipment-catalog/1` item `barbell` has two plates and collars. Its inspection GLB SHA-256 is `5671febd0513723892843ffa7b98ef655af3db266a848b4ab0fb9ae5fa1a98a3`. The procedural geometry is recorded as MIT. Physical load is unspecified. [Catalog definition](../../studio/equipment_catalog.py) |
+| Support and hands | The shaft rests across the upper trapezius. Right and left hands stabilize their respective sides. Establish each hand's grip width, thumb position, wrist angle, forearm rotation and elbow position from paired rear and side views. Identify support patches independently of finger contact. Check the entire bar against the neck, shoulders and torso for gaps, sliding and penetration outside supported contact. |
+| Phase boundaries and bar path | Start after unracking, in supported standing → onset of descent → bottom reversal → ascent → stable standing before reracking. Capture the shaft midpoint and both ends relative to the feet and torso at and between those events. Fore–aft excursion, tilt, torso inclination and timing await a measured take. Rack handling is outside this rep. |
+| Lower-body reuse | An approved squat chain is a prerequisite. Track feet, hips, knees and trunk under the new support arrangement. Both synthetic arm paths and the separate pelvis derivative still need movement and appearance review. [Four catalog clips](../../docs/knowledge/handoffs/ASTRA-RECORDED-SHAPE.md) · [Pelvis derivative](../../docs/knowledge/handoffs/ASTRA-PELVIS-SUPPORT.md) |
+
+**Sources and rights.** Van den Tillaar, Knutli and Larsen describe and study the high-bar placement across the upper trapezius. Their article carries CC BY. Study participation consent and the publication license do not establish a grant to use participant motion in Studio. Catalyst Athletics' accompanying text describes shoulder support, grip and elbow orientation. Its page carries a copyright notice. Only text was consulted. Synchronized full-cycle views, shaft/skin contact close-ups and a motion asset with Studio derivative and redistribution rights are missing. [2020 kinematics study and data-availability statement](https://pmc.ncbi.nlm.nih.gov/articles/PMC7739732/) · [Catalyst Athletics, Back Squat Bar Placement](https://www.catalystathletics.com/video/1572/Back-Squat-Bar-Placement/)
+
+**Conflicting fixtures.** The box-squat packet includes a box and leaves box contact unresolved. The Zercher packet places the load at the elbows. The clean-rack packet describes anterior shoulder support. Their contacts and phase evidence cannot establish this variation. [Box squat](../exercises/squat/barbell-box-squat.md) · [Zercher squat](../exercises/squat/barbell-zercher-squat.md) · [Clean-rack squat](../exercises/squat/barbell-front-squat-clean-rack.md)
+
+**Review record.** Technical playback **NOT VERIFIED**. Appearance **PENDING**. Movement **PENDING**. Human movement/anatomy review **UNREVIEWED**. Source-motion grant, performer consent, executable recipe, generated clip, reviewer signoff and output hashes are absent. A future proof needs a qualified lower-body parent and separately measured trapezius support, bilateral hand contacts and whole-cycle clearance on the exported rig.

@@ -2,6 +2,18 @@
 
 ## Targeted lookup
 
+The two December 9 pending variation packets have stable paths for direct lookup.
+They are research records outside the generated catalog and Studio build controls.
+Their common MPFB comparison control is `outputs/bodyweight/squat-technical.glb`,
+SHA-256 `d5338f85672114c0b0d40dfb07f4249009e8e97990800dd657775594dfc43ca7`.
+The bundled MPFB rig and mesh carry the project's CC0 asset notice. Each new
+movement needs its own source and rights record. [Pinned control](../studio/squat_contact.py) · [MPFB notices](../studio/licenses/MPFB-LICENSE.md)
+
+- [Standing single-arm dumbbell supinated biceps curl, v1](packets/standing-single-arm-dumbbell-supinated-biceps-curl.md) is the first independent motion family after review of the air-squat visual benchmark.
+- [High-bar barbell back squat, v1](packets/high-bar-barbell-back-squat.md) follows an approved lower-body squat chain and adds upper-back and bilateral hand support.
+
+The later **fireman's-carry / buddy squat** is a separate two-character exercise. Its research needs two articulated rigs, body-to-body contacts, weight support, placement evidence and a qualified human technique review.
+
 Run from the repository root; lookup uses Python's standard library and never downloads:
 
 ```powershell
