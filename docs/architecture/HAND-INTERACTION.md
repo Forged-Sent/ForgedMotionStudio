@@ -411,3 +411,22 @@ control with a shoulder transition and an independently driven elbow support,
 followed by a qualified held shape and separate held-out bend/roll checks.
 Human anatomical review and release decisions remain open.
 [Stage 3 measurements, matched views and migration slice](../knowledge/handoffs/STUDIO-NEXT-UPPER-LIMB.md)
+
+### Named MPFB wrist targets for offline grasp candidates
+
+The offline adapter checks the names, parent hierarchy and inverse binds for
+both MPFB hands. It solves the wrist position with an explicit elbow pole and
+applies axial rotation through both forearm bones with a neutral wrist. The
+pinned Handhold solver supplies bounded candidates in anatomical wrist space.
+The exporter validates the actual palm, thumb and digit surfaces against the
+shaft and both heads. A threatened palm patch can hold its influencing joints
+at the control pose. The neutral and supinated static candidates remain blocked
+on thumb interference and pad reach. The viewer hashes the source rig, implement,
+pose, reports and notices before displaying the measured verdict.
+[Calibration, exact geometry and review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-002.md)
+
+For the unloaded athlete, a welded-neighborhood step on the original two-bone
+elbow weights clears the sampled strain and proper-crossing checks. It preserves
+the calibrated wrist and motion tracks. Four held-out static arm orientations
+also pass the regional strain check and retain identical hand/equipment geometry.
+The historical six-contact hold uses its own reviewed rig and deformers.

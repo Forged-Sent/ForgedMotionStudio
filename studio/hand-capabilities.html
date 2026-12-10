@@ -40,7 +40,7 @@ function caseReview(item,{validation,visualReview,evidence}){
  let technical='NOT VERIFIED — '+reason;
  if(valid){
    if(measured.technical_pass===true)technical='PASS';
-   else if(measured.technical_pass===false)technical=`FAIL — measured checks (record: ${measured.status??'failed'})`;
+   else if(measured.technical_pass===false)technical=measured.status==='BLOCKED'?'BLOCKED — measured checks failed':`FAIL — measured checks (record: ${measured.status??'failed'})`;
    else technical='NOT VERIFIED — no technical result';
  }
  return {technical,visual:visual?.visual||'NOT VERIFIED — '+(valid&&evidence.visual==='current'?'case missing':valid?evidence.visual:reason),

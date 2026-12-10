@@ -1,9 +1,14 @@
 // Read each file once per selection so rendering and evidence share the same bytes.
 const digestPattern = /^[a-f0-9]{64}$/;
-const evidencePath = /^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.(?:json|glb|f32)$/i;
+const evidencePath = /^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.(?:json|glb|f32|md|txt)$/i;
 const heldReceipts = {'held-readback.json': 'geometry.json', 'collar-readback.json': 'collar.json'};
 const parityReports = {'blender-parity.json': 'equipment_center_m', 'capture/browser.json': 'equipment_matrix_error'};
 const parityLimit = 1e-5;
+const gripProfile = 'fms-named-grip-study/1';
+const gripFiles = ['solver-input.json', 'solver-output.json', 'rig-calibration.json', 'poses.json', 'ATTRIBUTION.md',
+  ...['HANDHOLD-MIT.txt', 'PROJECT-MIT.txt', 'MPFB-LICENSE.md', 'MPFB-ASSETS-CC0.md', 'MPFB-CODE-GPL3.md',
+    'OPENGYM-MIT.txt', 'THREE-LICENSE.txt'].map(file => `licenses/${file}`)];
+const gripSources = ['outputs/realistic-athlete/wrist-cycle001/open-neutral.glb', 'outputs/equipment-library/dumbbell.glb'];
 const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const digest = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
   .map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -149,6 +154,30 @@ async function verifyReports(reader, validation, cases, manifestHash) {
   }
 }
 
+async function verifyGripReceipt(reader, manifest, manifestHash, validationHash) {
+  const {value:receipt} = await reader.json('grip-review-receipt.json');
+  if (receipt.schema !== gripProfile || receipt.manifest_sha256 !== manifestHash ||
+      receipt.validation_sha256 !== validationHash || !record(manifest.grip_evidence) ||
+      !Array.isArray(manifest.inputs)) {
+    throw Error('stale named grip receipt');
+  }
+  const inputs = gripSources.map(file => {
+    const rows = manifest.inputs.filter(row => row?.path === file);
+    if (rows.length !== 1 || typeof rows[0].sha256 !== 'string' || !digestPattern.test(rows[0].sha256)) {
+      throw Error(`missing source identity ${file}`);
+    }
+    return [file, rows[0].sha256];
+  });
+  const evidence = gripFiles.map(file => {
+    const hash = manifest.grip_evidence[file];
+    if (typeof hash !== 'string' || !digestPattern.test(hash)) throw Error(`missing grip identity ${file}`);
+    return [file, hash];
+  });
+  const repo = evidenceReader('../');
+  await Promise.all([...inputs.map(([file, hash]) => repo.read(file, hash)),
+    ...evidence.map(([file, hash]) => reader.read(file, hash))]);
+}
+
 export async function loadHandReviews(reader, manifestHash, cases) {
   const [manifest, technical, visual] = await Promise.allSettled([
     reader.json('manifest.json', manifestHash), reader.json('validation.json'), reader.json('visual-review.json'),
@@ -164,6 +193,9 @@ export async function loadHandReviews(reader, manifestHash, cases) {
         !value.cases.every(row => record(row) && typeof row.id === 'string') ||
         new Set(value.cases.map(row => row.id)).size !== value.cases.length) throw Error('invalid validation.json');
     if (value.manifest_sha256 !== manifestHash) throw Error('stale validation.json');
+    if (manifest.value.value.review_profile === gripProfile) {
+      await verifyGripReceipt(reader, manifest.value.value, manifestHash, technical.value.hash);
+    }
     await verifyReports(reader, value, cases, manifestHash);
     validation = value;
     evidence.validation = 'current';

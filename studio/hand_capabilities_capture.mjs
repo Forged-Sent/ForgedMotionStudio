@@ -11,6 +11,7 @@ const surfaceParity=args.includes('--surface-parity');
 if(!run||!slug.test(run)||label&&!slug.test(label))throw Error('Use --run strict-slug [--capture-label new-slug] [--surface-parity]');
 const root=`outputs/hand-capabilities/${run}`,manifestPath=root+'/manifest.json';
 const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
+const namedGrip=manifest.review_profile==='fms-named-grip-study/1';
 if(!Array.isArray(manifest.cases)||!manifest.cases.length)throw Error('No cases');
 const out=root+'/capture'+(label?'/'+label:'');
 const hash=async file=>createHash('sha256').update(await readFile(file)).digest('hex');
@@ -31,7 +32,7 @@ if(label)await mkdir(root+'/capture',{recursive:true});await mkdir(out); // inte
 const report={schema:'hand-capabilities-browser/1',status:'FAIL',scope:'Static rendering, camera consistency, file integrity and exported node parity only; no clinical, anatomical or exercise approval',run,errors:[],file_sha256:initial,optional_presence:optionalPresence,served_sha256:{},cases:[],resource_cycles:[],screenshots:[]};
 if(surfaceParity)report.scope='Static rendering, camera consistency, file integrity, node and skinned vertex parity; human approval is separate.';
 if(contactViews){report.profile='contact-views/1';report.overlay_cycles=[];const cameraFields=['focus','handFrame','contextFocus','contextDistance','fingerFocus','wristFocus','contactDistance'];const reference=manifest.cases[0];for(const item of manifest.cases){if(!item.contactDiagnostics?.length)throw Error('Contact profile requires actual contact diagnostics for every case');for(const key of cameraFields)if(JSON.stringify(item[key])!==JSON.stringify(reference[key]))throw Error('Contact camera reference changed across cases: '+key);}}
-const server=spawn('python',['-m','http.server','0','--bind','127.0.0.1'],{env:{...process.env,PYTHONUNBUFFERED:'1'},stdio:['ignore','pipe','pipe'],windowsHide:true});let browser;
+const server=spawn('python',['-m','http.server','0','--bind','127.0.0.1'],{env:{...process.env,PYTHONUNBUFFERED:'1'},stdio:['ignore','pipe','ignore'],windowsHide:true});let browser;
 try{
  const port=await new Promise((resolve,reject)=>{server.stdout.on('data',d=>{const match=d.toString().match(/port (\d+)/);if(match)resolve(match[1]);});server.on('error',reject);server.on('exit',code=>reject(Error('Server exit '+code)));});
  browser=await chromium.launch({channel:'chromium',args:['--use-angle=d3d11']});const page=await browser.newPage({viewport:{width:1440,height:1200}}),reads=[];
@@ -56,7 +57,8 @@ try{
  for(const item of manifest.cases){const rows=report.resource_cycles.filter(r=>r.id===item.id),before=rows[0],after=rows.at(-1);if(after.geometries>before.geometries||after.textures>before.textures||after.programs>before.programs)throw Error('Case resource counts grew: '+item.id);}
  if(contactViews){for(let cycle=0;cycle<2;cycle++)for(const item of manifest.cases){await page.evaluate(id=>window.handCapabilities.select(id),item.id);if((await page.evaluate(()=>window.handCapabilities.diagnosticSnapshot())).visible)throw Error('Overlay enabled by default');const before=await page.evaluate(()=>window.handCapabilities.resources());await page.locator('#contact-toggle').click();const on=await page.evaluate(()=>window.handCapabilities.resources()),snapshot=await page.evaluate(()=>window.handCapabilities.diagnosticSnapshot());if(!snapshot.visible||snapshot.objects!==3||on.geometries!==before.geometries+3)throw Error('Unexpected overlay resource ownership');await page.locator('#contact-toggle').click();const off=await page.evaluate(()=>window.handCapabilities.resources());if(off.geometries!==before.geometries||(await page.evaluate(()=>window.handCapabilities.diagnosticSnapshot())).visible)throw Error('Overlay resources survived toggle');report.overlay_cycles.push({cycle,id:item.id,before,on,off});}}
  await page.goto(url+'&capture');await ready();
- const views=contactViews?['front','side','three','palm','fingers','wrist']:['palm','dorsal','side','three','context'];
+ const views=contactViews?['front','side','three','palm','fingers','wrist']:
+  namedGrip?['front','side','three','palm','wrist']:['palm','dorsal','side','three','context'];
  for(const item of manifest.cases){
   await page.evaluate(id=>window.handCapabilities.select(id),item.id);const nodes=await page.evaluate(()=>window.handCapabilities.nodeSnapshot());
   if(!nodes.length||nodes.some(node=>node.position.length!==3||node.matrixWorld.length!==16||[...node.position,...node.matrixWorld].some(v=>!Number.isFinite(v))))throw Error('Invalid exported node matrices: '+item.id);
@@ -87,6 +89,29 @@ try{
  // All hand-relative cameras retain common distance and focal length, independent of case rotation.
  const distance=Number(manifest.cameraDistance??.65);
  for(const record of report.cases)for(const view of record.views.filter(v=>!['context','front','fingers','wrist'].includes(v.view))){const actual=Math.hypot(...view.state.camera.map((v,i)=>v-view.state.target[i]));if(Math.abs(actual-distance)>1e-8||view.state.fov!==35)throw Error('Inconsistent hand camera distance/FOV');}
+ if(namedGrip){
+  for(const candidate of report.cases.filter(row=>row.id.endsWith('-candidate'))){
+   const control=report.cases.find(row=>row.id===candidate.id.replace(/-candidate$/,'-open'));
+   if(!control)throw Error('Named grip comparison has no open control');
+   for(const view of candidate.views){
+    const original=control.views.find(v=>v.view===view.view&&v.pixels===view.pixels);
+    for(const key of ['camera','target','up','fov'])if(JSON.stringify(view.state[key])!==JSON.stringify(original.state[key]))throw Error('Unmatched named grip camera');
+   }
+  }
+  const mobile=await browser.newPage({viewport:{width:320,height:900}});
+  try{
+   await mobile.goto(url+'&case='+last.id);
+   await mobile.waitForFunction(()=>window.handCapabilities?.ready||window.handCapabilities?.error);
+   const state=await mobile.evaluate(()=>({error:handCapabilities.error,width:document.documentElement.scrollWidth,
+    statuses:handCapabilities.displayedStatuses,selection:document.querySelector('#case').value}));
+   if(state.error||state.width>320||state.selection!==last.id||!state.statuses.Technical.startsWith('BLOCKED')){
+    throw Error('Named grip mobile review failed: '+JSON.stringify(state));
+   }
+   const file=out+'/review-320.png';
+   await mobile.screenshot({path:file,fullPage:true});
+   report.mobile_review={...state,path:file,sha256:await hash(file)};
+  }finally{await mobile.close();}
+ }
  if(contactViews){const reference=report.cases[0];for(const record of report.cases)for(const view of record.views){const original=reference.views.find(v=>v.view===view.view&&v.pixels===view.pixels);for(const key of ['camera','target','up','fov'])if(JSON.stringify(view.state[key])!==JSON.stringify(original.state[key]))throw Error('Unmatched contact camera: '+record.id+'/'+view.view);}await page.evaluate(()=>window.handCapabilities.diagnostics(true));report.overlay_before_disposal=await page.evaluate(()=>window.handCapabilities.diagnosticSnapshot());}
  await page.evaluate(()=>window.handCapabilities.dispose());report.disposed=await page.evaluate(()=>window.handCapabilities.resources());if(report.disposed.assetCount||report.disposed.activeMixers||report.disposed.geometries||report.disposed.textures||report.disposed.programs)throw Error('Resources survived disposal');
  // Read-only routing proves missing/stale evidence cannot promote any review.
@@ -98,8 +123,23 @@ try{
   // Stale fixtures only make sense when that optional sidecar exists.
   if(!scenario.startsWith('missing')&&!optionalPresence[root+'/'+file]){await negative.close();continue;}
   await negative.goto(url);await negative.waitForFunction(()=>window.handCapabilities?.ready||window.handCapabilities?.error);const state=await negative.evaluate(()=>({error:window.handCapabilities.error,evidence:window.handCapabilities.evidence,statuses:window.handCapabilities.displayedStatuses}));
-  if(state.error||!state.statuses['Engineering visual'].startsWith('Unreviewed')||!visual&&!state.statuses.Technical.startsWith('Unreviewed'))throw Error('Stale/missing review promoted: '+scenario);
+  if(state.error||!state.statuses['Engineering visual'].startsWith('NOT VERIFIED')||!visual&&!state.statuses.Technical.startsWith('NOT VERIFIED'))throw Error('Stale/missing review promoted: '+scenario);
   report.sidecar_negative_checks.push({scenario,...state});await negative.close();
+ }
+ if(namedGrip){
+  report.grip_negative_checks=[];
+  for(const file of ['grip-review-receipt.json','rig-calibration.json','poses.json','HANDHOLD-MIT.txt','open-neutral.glb',manifest.cases[0].glb]){
+   const negative=await browser.newPage();
+   try{
+    await negative.route('**/'+file,route=>route.fulfill({status:200,body:'Altered local evidence'}));
+    await negative.goto(url);
+    await negative.waitForFunction(()=>window.handCapabilities?.ready||window.handCapabilities?.error);
+    const state=await negative.evaluate(()=>({reason:window.handCapabilities.error??window.handCapabilities.evidence?.validation,
+      technical:window.handCapabilities.displayedStatuses.Technical}));
+    if(!state.reason||!state.technical.startsWith('NOT VERIFIED'))throw Error('Named grip evidence fault promoted: '+file);
+    report.grip_negative_checks.push({file,...state});
+   }finally{await negative.close();}
+  }
  }
  if(contactViews){report.contact_negative_checks=[];for(const scenario of ['invalid-point','zero-normal','duplicate-region']){const negative=await browser.newPage();await negative.route('**/manifest.json',async route=>{const content=JSON.parse(JSON.stringify(manifest)),rows=content.cases[0].contactDiagnostics;if(scenario==='invalid-point')rows[0].handPoint[0]=null;else if(scenario==='zero-normal')rows[0].handNormal=[0,0,0];else rows.push({...rows[0]});await route.fulfill({contentType:'application/json',body:JSON.stringify(content)});});await negative.goto(url);await negative.waitForFunction(()=>window.handCapabilities?.ready||window.handCapabilities?.error);const result=await negative.evaluate(()=>({ready:window.handCapabilities.ready,error:window.handCapabilities.error,resources:window.handCapabilities.resources()}));if(result.ready||!result.error||result.resources.assetCount||result.resources.overlayObjects)throw Error('Invalid contact geometry accepted: '+scenario);report.contact_negative_checks.push({scenario,...result});await negative.close();}}
  await Promise.all(reads);for(const [file,digest] of Object.entries(initial))if(await hash(file)!==digest)throw Error('Input changed during capture: '+file);
