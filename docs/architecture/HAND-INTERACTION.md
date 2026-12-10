@@ -457,6 +457,22 @@ expanded by the browser. An unloaded surface proof leaves equipment contact,
 appearance and movement for their separate checks.
 [Measured deformation, consumers and curl reach](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-003.md)
 
+### Relaxed thumbs with fixed wrists
+
+The [unloaded thumb preset](../../studio/hand_thumb_relaxation.py) checks the
+neutral wrist and thumb hierarchy against the MPFB inverse binds. It turns each
+thumb CMC toward the finger row about its calibrated palm normal. The thumb
+web reuses the welded weight smoother with the palm and distal contact witnesses
+pinned. The exporter writes two CMC rotation channels and one four-weight skin
+accessor. The matching rotation-only control exposes web compression at the
+same joint angles.
+
+The [athlete selector](../../studio/athlete_appearance.js) opens the resulting
+GLB as **Relaxed hands** and preserves the inspected camera and time. It verifies
+the reviewed model, rig, poses, notices and geometry and consumer reports before
+showing the sampled technical verdict. Appearance and movement remain pending.
+[Measured scope and matched views](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-006.md)
+
 ### Wrist-mounted dumbbell transport on a bounded elbow arc
 
 The [right-arm diagnostic](../../studio/athlete_curl_diagnostic.py) replays the
