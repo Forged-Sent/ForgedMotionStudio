@@ -473,6 +473,27 @@ the reviewed model, rig, poses, notices and geometry and consumer reports before
 showing the sampled technical verdict. Appearance and movement remain pending.
 [Measured scope and matched views](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-006.md)
 
+### Orientation-preserving hand folds
+
+The [local fold projector](../../studio/hand_oriented_skin.py) transports rest
+edges and face normals with the active skin operators. Its signed constraints
+keep a compressed crease from turning through itself. Each displacement is
+shared by a whole weld, with the palm and distal pads pinned. The authoring
+stage pulls the result back into rest space and reuses the
+[frozen RBF/SVD exporter](../../studio/hand_fold_basis.py). The GLB carries
+sparse position and normal deltas and a standard morph-weight track.
+
+The [thumb-web field](../../studio/athlete_fold_study.py) uses the calibrated
+palm-plane CMC axis. The [little-finger field](../../studio/athlete_little_fold.py)
+adds a local PIP correction after the existing frozen targets. The compound
+wrist and digit regression exposed an interpolation miss in the web and
+compression elsewhere in the four fingers. The
+[composed candidate](../../studio/athlete_fold_composite.py) fits a denser CMC and
+MCP grid and reuses the earlier four-slot digit blends on welds disjoint from
+the web. Every export keeps the prescribed skeletal channels. These studies
+cover unloaded skin, with human appearance and movement review pending.
+[Geometry, consumer readback and matched views](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-008.md)
+
 ### Wrist-mounted dumbbell transport on a bounded elbow arc
 
 The [right-arm diagnostic](../../studio/athlete_curl_diagnostic.py) replays the
