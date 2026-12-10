@@ -41,7 +41,7 @@ try {
     assert.match(await status.textContent(), /Human review pending/);
   };
 
-  await page.goto(origin + reviewRoute);
+  await page.goto(origin + reviewRoute + '&appearance=skin');
   await waitStatus('Athlete skin ·');
   await page.getByRole('button', {name:'Pause', exact:true}).click();
   const side = page.getByRole('button', {name:'Side', exact:true});

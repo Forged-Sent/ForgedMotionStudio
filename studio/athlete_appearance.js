@@ -4,14 +4,21 @@ import {evidenceReader} from './hand_review_evidence.mjs';
 const parent = '../outputs/squat-builds/c144fd8167214b13ec6319e0d15f6daf37b777a20a6de88a01efd94448be0675/';
 const athlete = '../outputs/realistic-athlete/v1/';
 const relaxedPath = 'outputs/realistic-athlete/wrist-relaxed-cycle006/';
-const relaxedReceipt = 'f409f5be8fdd35f20075bdd40bc08335818c4e0d98f0fa1ba04ee8f71942ccbe';
+const supportedPath = 'outputs/realistic-athlete/wrist-distal-cycle011/';
 const variants = {
   original: {label: 'Muscle overlay', directory: parent, file: 'squat-technical.glb',
     hash: '1b1e1b5cf489b2e9279b8405c09b5b02ec9e77c7cb2ab5ae5f17f39bc9fb49bf'},
   skin: {label: 'Athlete skin', directory: athlete, file: 'athlete.glb',
     hash: '41119644afd267958c8fbc11375ff7a40626b846a3f1440a70e0aebc4b118f99'},
   relaxed: {label: 'Relaxed hands', directory: '../' + relaxedPath, file: 'relaxed.glb',
-    hash: '2557b8c531969d8155e1ab33469a8bf738bfc38580c18b81afc806b9c72792c9'},
+    hash: '2557b8c531969d8155e1ab33469a8bf738bfc38580c18b81afc806b9c72792c9',
+    review: {path: relaxedPath, receipt: 'f409f5be8fdd35f20075bdd40bc08335818c4e0d98f0fa1ba04ee8f71942ccbe',
+      fields: {schema: 'fms-athlete-relaxed-review/1', engineering: 'PASS'}, status: 'Sampled geometry PASS'}},
+  supported: {label: 'Wrist support', directory: '../' + supportedPath, file: 'wrist-supported.glb',
+    hash: '60d61320385ce28406a7e4e3f7f290b3607e5c263d16b93d107482d1aa69f07c',
+    review: {path: supportedPath, receipt: '08517f32aeb79c82412551df9e288bf2b1b30f018035e35083f29b2ccb40fdc9',
+      fields: {schema: 'fms-athlete-wrist-support-review/1', engineering: 'PARTIAL', wrist_geometry: 'PASS'},
+      status: 'Sampled wrist geometry PASS'}},
 };
 
 export function lightAthleteScene(THREE, renderer, scene) {
@@ -48,22 +55,23 @@ async function fetchFile(url) {
   return response;
 }
 
-async function readRelaxedAsset() {
+async function readMeasuredAsset({review, file, hash}) {
   const reader = evidenceReader(new URL('../', import.meta.url).href);
-  const {value: record} = await reader.json(relaxedPath + 'review.json', relaxedReceipt);
-  const modelPath = relaxedPath + variants.relaxed.file;
-  if (record.schema !== 'fms-athlete-relaxed-review/1' || record.variation !== 'air-squat' ||
-      record.duration_s !== 4 || record.model?.path !== modelPath || record.model.sha256 !== variants.relaxed.hash ||
-      record.engineering !== 'PASS' || record.human_review !== 'pending' || record.public_ready !== false) {
-    throw Error('Relaxed athlete review does not match the displayed model.');
+  const {value: record} = await reader.json(review.path + 'review.json', review.receipt);
+  const modelPath = review.path + file;
+  if (record.variation !== 'air-squat' || record.duration_s !== 4 || record.model?.path !== modelPath ||
+      record.model.sha256 !== hash || record.human_review !== 'pending' || record.public_ready !== false ||
+      Object.entries(review.fields).some(([key, value]) => record[key] !== value)) {
+    throw Error('Athlete review does not match the displayed model.');
   }
   await Promise.all(record.references.map(({path, sha256}) => reader.read(path, sha256)));
-  return (await reader.read(modelPath, variants.relaxed.hash)).bytes;
+  return (await reader.read(modelPath, hash)).bytes;
 }
 
 async function loadVariant(loader, name) {
-  const {directory, file, hash} = variants[name];
-  const bytes = name === 'relaxed' ? await readRelaxedAsset() : await (await fetchFile(directory + file)).arrayBuffer();
+  const asset = variants[name];
+  const {directory, file, hash, review} = asset;
+  const bytes = review ? await readMeasuredAsset(asset) : await (await fetchFile(directory + file)).arrayBuffer();
   if (await sha256(bytes) !== hash) throw Error(`${file} does not match this benchmark's SHA-256.`);
   if (name === 'skin') {
     const provenance = await (await fetchFile(directory + 'provenance.json')).json();
@@ -83,16 +91,19 @@ async function loadVariant(loader, name) {
   gltf.scene.traverse(node => {
     if (node.isSkinnedMesh) node.castShadow = node.receiveShadow = true;
   });
-  return {gltf, bytes: name === 'relaxed' ? bytes : null};
+  return {gltf, bytes: review ? bytes : null};
 }
 
 export async function openAthleteAppearance(loader, initial, showModel) {
-  const relaxedButton = document.createElement('button');
-  relaxedButton.type = 'button';
-  relaxedButton.dataset.appearance = 'relaxed';
-  relaxedButton.textContent = variants.relaxed.label;
-  relaxedButton.setAttribute('aria-pressed', 'false');
-  document.querySelector('#appearance-tools').append(relaxedButton);
+  for (const [name, asset] of Object.entries(variants)) {
+    if (!asset.review) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.appearance = name;
+    button.textContent = asset.label;
+    button.setAttribute('aria-pressed', 'false');
+    document.querySelector('#appearance-tools').append(button);
+  }
   const buttons = [...document.querySelectorAll('[data-appearance]')];
   const status = document.querySelector('#status');
   const files = document.querySelector('#appearance-files');
@@ -100,7 +111,6 @@ export async function openAthleteAppearance(loader, initial, showModel) {
   const download = files.querySelector('[download]');
   const gallery = document.createElement('span');
   const stills = document.createElement('a');
-  stills.href = variants.relaxed.directory + 'review.html';
   stills.textContent = 'Matched stills and loops';
   gallery.append(' · ', stills);
   gallery.hidden = true;
@@ -114,10 +124,10 @@ export async function openAthleteAppearance(loader, initial, showModel) {
     const asset = variants[name];
     if (!current) window.fms = {ready:false};
     status.textContent = `Loading ${asset.label.toLowerCase()}…`;
-    const relaxed = name === 'relaxed';
-    if (!relaxed && !loaded.has(name)) loaded.set(name, loadVariant(loader, name));
+    const review = asset.review;
+    if (!review && !loaded.has(name)) loaded.set(name, loadVariant(loader, name));
     try {
-      const {gltf, bytes} = await (relaxed ? loadVariant(loader, name) : loaded.get(name));
+      const {gltf, bytes} = await (review ? loadVariant(loader, name) : loaded.get(name));
       if (request !== choice) return;
       if (current !== name) showModel(gltf, name, asset.hash);
       current = name;
@@ -126,27 +136,28 @@ export async function openAthleteAppearance(loader, initial, showModel) {
       downloadUrl = bytes ? URL.createObjectURL(new Blob([bytes], {type:'model/gltf-binary'})) : null;
       download.href = downloadUrl ?? asset.directory + asset.file;
       download.download = asset.file;
-      provenance.href = asset.directory + (relaxed ? 'review.json' : 'provenance.json');
-      provenance.textContent = relaxed ? 'Review evidence' : 'Provenance';
+      provenance.href = asset.directory + (review ? 'review.json' : 'provenance.json');
+      provenance.textContent = review ? 'Review evidence' : 'Provenance';
       files.querySelector('[data-attribution]').href = asset.directory + 'ATTRIBUTION.md';
-      gallery.hidden = !relaxed;
+      if (review) stills.href = asset.directory + 'review.html';
+      gallery.hidden = !review;
       files.hidden = false;
-      status.textContent = relaxed ? 'Relaxed hands · Sampled geometry PASS · Human review pending'
+      status.textContent = review ? `${asset.label} · ${review.status} · Human review pending`
         : `${asset.label} · 4.000 s Counterbalance`;
     } catch (error) {
       loaded.delete(name);
       if (request !== choice) return;
-      if (relaxed && current === name) {
+      if (review && current === name) {
         files.hidden = true;
         if (downloadUrl) URL.revokeObjectURL(downloadUrl);
         downloadUrl = null;
       }
-      const unavailable = relaxed ? 'Relaxed hands · NOT VERIFIED.' : `Could not load ${asset.label.toLowerCase()}.`;
+      const unavailable = review ? `${asset.label} · NOT VERIFIED.` : `Could not load ${asset.label.toLowerCase()}.`;
       status.textContent = `${unavailable} ${error.message}` +
         (current ? ` Still showing ${variants[current].label.toLowerCase()}.` : ' Choose another appearance.');
       if (!current) window.fms = {ready: false, error: error.message};
     }
   }
   for (const button of buttons) button.onclick = () => select(button.dataset.appearance);
-  await select(Object.hasOwn(variants, initial) ? initial : 'skin');
+  await select(Object.hasOwn(variants, initial) ? initial : 'supported');
 }
