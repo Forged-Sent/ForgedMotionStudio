@@ -490,6 +490,26 @@ It can verify the ZIP members independently of the checkout while preserving
 the engineering and contact verdicts and the pending human decisions.
 [Motion, measured failures and ZIP readback](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-004.md)
 
+### Fixed-shaft thumb contact on the default MPFB hand
+
+The [offline thumb refinement](../../studio/hand_thumb_contact.py) starts from
+the guarded Handhold candidate and calibrates CMC adduction, opposition and
+twist alongside MCP and IP flexion. It evaluates the original skin against the
+catalog shaft and both heads while keeping the wrist, implement and other
+digit rotations fixed. The fitted thumb adds a connected distal pad patch.
+Every original palm and little-finger face remains qualified. The same-angle
+control shows why the existing mixed thumb-web weight support is required.
+The exported surface must pass exact convex triangle clipping, deformation
+limits and whole-body crossings incident to the changed thumb.
+
+The [motion adapter](../../studio/athlete_curl_thumb.py) transfers only those
+thumb rotations and weights onto the existing right-arm arc. The rigid mount
+and original animation bytes are preserved. All three patches persist in the
+sampled arc. At the fixed shaft placement, the current short flexion ranges
+exclude the remaining three distal pads. Continue with one independently
+qualified digit before closing the hand. Appearance and exercise review
+remain pending. [Static and moving evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-007.md)
+
 ### Bilateral neutral mounts during a forward stride
 
 The [carry mount adapter](../../studio/carry_grip.py) uses the same named wrist
