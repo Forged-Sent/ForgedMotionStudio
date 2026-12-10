@@ -207,6 +207,26 @@ broken Heatsy comparison. See [HEATSY_DEFORMATION_REPAIR.md](../docs/HEATSY_DEFO
 for the explicit weight derivative, controlled diagnostics, before/after evidence,
 renderer profiling and remaining limitations. Earlier output bundles are retained.
 
+## Generate or reopen a farmer’s carry diagnostic
+
+Run `python studio/serve.py --port 8785` and open
+`http://127.0.0.1:8785/studio/animation_authoring.html`. Choose the two-dumbbell
+variation and a 1.6- or 2-second stride, then select **Generate review**. The result
+shows the decoded sole support, wrist mounts, grip and skin-deformation verdicts.
+Use the frame slider or video controls to inspect synchronized 3D in the front or
+side camera. **Download verified ZIP** saves the GLB, recordings, poster, recipe,
+measurements and notices. **Open a review ZIP** verifies and plays its own members.
+
+The builder uses the pinned MPFB athlete and Handhold pose receipts from the
+prepared checkout, the vendored Mesh2Motion Walk clip, the Studio Blender
+toolchain, Node, Playwright Chromium, and FFmpeg/FFprobe. To run the same build
+from the terminal, choose a new run name and use
+`python studio/athlete_carry.py carry-repro --seconds 1.6 --generate`. Exit 2
+with a sealed recipe records blocked engineering gates. The current stride has
+measured support and forward travel. Its bilateral grip and lower-body skin
+remain blocked, with appearance and movement decisions pending.
+[Gates, visual comparisons and commands](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md)
+
 ## Input needed after technical review
 
 Supply a controlled full-body squat capture or existing skeletal motion with a

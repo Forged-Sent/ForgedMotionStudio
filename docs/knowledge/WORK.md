@@ -30,8 +30,8 @@ The [athlete skin benchmark](handoffs/SOL-MAX-REALISTIC-ATHLETE.md) uses the cat
 | ID | Task | State | Done when | Next action |
 | --- | --- | --- | --- | --- |
 | FMS-05 | Goblet and dual-dumbbell variations | **Later** | Three distinct technique/equipment variants export and pass separate movement/grip review | Reuse one approved lower-body base; define grip/contact presets |
-| FMS-06 | Portable versioned release bundle | **Local review ZIP verified. Release later.** | GLB, MP4/WebP, poster and manifest agree on timing, rights, IDs, hashes and approvals | The [internal recipe ZIP](handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-004.md#reproduction-and-review) preserves the blocked grip verdict and binds the motion, consumer reports and notices. Reuse it for the first eligible new motion. |
-| FMS-07 | Minimal nontechnical authoring UI | **Four timed recipes with camera encode replay, selective recovery and exact-frame ZIP reopening** | Person can generate an air squat, compare its shape across cameras and reopen the inspected frame | The [delivery and 3D recovery handoff](handoffs/ASTRA-TIMED-ENCODE-REPLAY.md) identifies the restored recording and pose. Have a first-time reviewer select a frame on a physical phone and reopen its verified camera ZIP. |
+| FMS-06 | Portable versioned release bundle | **Local review ZIP verified. Release later.** | GLB, MP4/WebP, poster and manifest agree on timing, rights, IDs, hashes and approvals | The [recipe ZIP](handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md) follows one traveling MPFB stride and carries the measured grip and skin failures into the review. |
+| FMS-07 | Minimal nontechnical authoring UI | **Timed air squat and diagnostic carry authoring** | Person can generate, compare and reopen the inspected frame of a local package | Keep the [air-squat delivery and recovery](handoffs/ASTRA-TIMED-ENCODE-REPLAY.md) available. Review the carry’s two cadence settings and both recorded cameras through the [cycle 005 handoff](handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md). |
 
 ## Completed engineering proofs (not product approvals)
 

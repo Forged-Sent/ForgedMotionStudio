@@ -473,3 +473,15 @@ the exact rig, pose, reports, notices, GLB, MP4 and poster to the local recipe.
 It can verify the ZIP members independently of the checkout while preserving
 the engineering and contact verdicts and the pending human decisions.
 [Motion, measured failures and ZIP readback](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-004.md)
+
+### Bilateral neutral mounts during a forward stride
+
+The [carry mount adapter](../../studio/carry_grip.py) uses the same named wrist
+calibration, bounded digit seeds and palm attachment. It tests level shaft
+placements against the posed MPFB skin and instances the one catalog mesh
+under two wrist parents. The decoded measurements check both implement solids,
+their clearance from the legs, hand surface drift and neutral wrist angles
+through a traveling stride. The thumbs approach the shafts while the palm and
+four fingers on each side still miss their contact bands. The review exposes
+this contact failure separately from the exported mount and planted sole
+checks. [Bilateral geometry and portable review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md)

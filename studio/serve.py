@@ -12,10 +12,13 @@ import subprocess
 import sys
 from threading import Lock
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 API = '/api/squat-builds'
 OPEN_REVIEW = '/api/open-review'
 DUMBBELL = '/api/equipment/dumbbell'
+ANIMATION_BUILDS = '/api/animation-builds'
+ANIMATION_REVIEWS = '/api/animation-reviews'
 TIMED_ZIP = re.compile(r'outputs/squat-builds/([0-9a-f]{64})/air-squat-(front|side)-([0-9a-f]{16})\.zip')
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -81,6 +84,40 @@ class Builds:
         with self.lock:
             return self.jobs.get(key, {}).copy()
 
+    def start_animation(self, seconds):
+        from athlete_carry import check_seconds
+        seconds = check_seconds(seconds)
+        run = 'carry-' + uuid4().hex[:16]
+        with self.lock:
+            job = dict(run=run, state='queued', stage='Waiting for the local builder')
+            self.jobs[run] = job
+            self.worker.submit(self.execute_animation, run, seconds)
+            return job.copy()
+
+    def execute_animation(self, run, seconds):
+        try:
+            command = [sys.executable, '-u', 'studio/athlete_carry.py', run, '--generate', '--seconds', str(seconds)]
+            env = dict(os.environ, PYTHONIOENCODING='utf-8', OPENBLAS_NUM_THREADS='1')
+            with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, encoding='utf-8', errors='replace', env=env) as child:
+                last = ''
+                for line in child.stdout:
+                    last = line.strip() or last
+                    if last.startswith(('Retargeting', 'Checking', 'Reopening', 'Recording', 'Verifying')):
+                        with self.lock:
+                            self.jobs[run].update(state='building', stage=last)
+                code = child.wait()
+            if code not in (0, 2):
+                raise ValueError(last or f'Carry build exited with {code}')
+            result = json.loads(last)
+            if result.get('run') != run or not re.fullmatch(r'[a-f0-9]{64}', result.get('archive_sha256', '')):
+                raise ValueError('The builder exited without a matching review package')
+            with self.lock:
+                self.jobs[run].update(state='ready', stage='Verified review package ready')
+        except (OSError, ValueError, TypeError) as error:
+            with self.lock:
+                self.jobs[run].update(state='failed', stage=str(error))
+
 
 class Studio(SimpleHTTPRequestHandler):
     def json_response(self, status, value):
@@ -98,12 +135,14 @@ class Studio(SimpleHTTPRequestHandler):
         return self.headers.get('Host') in {f'127.0.0.1:{port}', f'localhost:{port}'}
 
     def do_POST(self):
-        if self.server.review is not None or self.path not in (API, OPEN_REVIEW, DUMBBELL):
+        if self.server.review is not None or self.path not in (API, OPEN_REVIEW, DUMBBELL, ANIMATION_BUILDS, ANIMATION_REVIEWS):
             return self.json_response(404, {'error':'Unknown local Studio route.'})
         if not self.local_host() or self.headers.get('Origin') != 'http://' + self.headers['Host']:
             return self.json_response(403, {'error':'Open this action from the local Studio.'})
         if self.path == OPEN_REVIEW:
             return self.open_review()
+        if self.path == ANIMATION_REVIEWS:
+            return self.open_animation_review()
         if self.path == DUMBBELL:
             if self.headers.get('Content-Length', '0') != '0':
                 return self.json_response(400, {'error': 'The standalone dumbbell uses its fixed geometry.'})
@@ -127,6 +166,11 @@ class Studio(SimpleHTTPRequestHandler):
             if not 0 < length <= 256:
                 raise ValueError('Invalid build request size.')
             data = json.loads(self.rfile.read(length))
+            if self.path == ANIMATION_BUILDS:
+                from carry_review import VARIATION
+                if not isinstance(data, dict) or set(data) != {'variation','duration_s'} or data['variation'] != VARIATION:
+                    raise ValueError('Select the two-dumbbell farmer’s carry variation')
+                return self.json_response(202, self.server.builds.start_animation(data['duration_s']))
             if (not isinstance(data, dict) or set(data) not in ({'variation','duration_s'}, {'variation','duration_s','arm_path'})
                     or data['variation'] != 'air-squat'):
                 raise ValueError('Select the supported air-squat fixture.')
@@ -134,6 +178,22 @@ class Studio(SimpleHTTPRequestHandler):
         except (ValueError, UnicodeError) as error:
             return self.json_response(400, {'error':str(error)})
         self.json_response(202, job)
+
+    def open_animation_review(self):
+        from carry_review import MAX_BYTES, browser_review
+        if self.headers.get_content_type() != 'application/zip':
+            return self.json_response(415, {'error':'Choose an animation review ZIP.'})
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= MAX_BYTES:
+                raise ValueError('Choose a nonempty review ZIP up to 32 MiB.')
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError('The selected ZIP could not be read in full.')
+            selection = browser_review(body, self.headers.get('X-Review-SHA256'))
+        except (OSError, ValueError) as error:
+            return self.json_response(400, {'error':str(error)})
+        return self.json_response(200, selection)
 
     def open_review(self):
         from squat_portable import MAX_BYTES, browser_review
@@ -155,6 +215,18 @@ class Studio(SimpleHTTPRequestHandler):
         if not self.local_host():
             return self.send_error(403)
         path = urlsplit(self.path).path
+        if self.server.review is None:
+            match = re.fullmatch(ANIMATION_BUILDS + r'/(carry-[a-f0-9]{16})', path)
+            if match:
+                job = self.server.builds.status(match[1])
+                return self.json_response(200, job) if job else self.json_response(404, {'error':'Build request not found.'})
+            match = re.fullmatch(ANIMATION_REVIEWS + r'/(carry-[a-z0-9-]{1,64})', path)
+            if match:
+                from carry_review import open_run
+                try:
+                    return self.json_response(200, open_run(match[1]))
+                except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                    return self.json_response(422, {'error':str(error)})
         if path.startswith('/api/'):
             match = re.fullmatch(API + r'/([0-9a-f]{64})', path)
             job = self.server.builds.status(match[1]) if match and self.server.builds else None
