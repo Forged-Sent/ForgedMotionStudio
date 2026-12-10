@@ -12,8 +12,6 @@ movement needs its own source and rights record. [Pinned control](../studio/squa
 - [Standing single-arm dumbbell supinated biceps curl, v1](packets/standing-single-arm-dumbbell-supinated-biceps-curl.md) is the first independent motion family after review of the air-squat visual benchmark.
 - [High-bar barbell back squat, v1](packets/high-bar-barbell-back-squat.md) follows an approved lower-body squat chain and adds upper-back and bilateral hand support.
 
-The later **fireman's-carry / buddy squat** is a separate two-character exercise. Its research needs two articulated rigs, body-to-body contacts, weight support, placement evidence and a qualified human technique review.
-
 Run from the repository root; lookup uses Python's standard library and never downloads:
 
 ```powershell

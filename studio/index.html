@@ -9,6 +9,10 @@ select{color-scheme:dark}
 .recording-only .layout:not([hidden]){display:block;max-width:650px;margin:auto}
 #pose-review{min-width:0;margin:12px 0;padding:6px 0;border:0}#pose-review .controls{margin:4px 0}#recorded-pose{font-variant-numeric:tabular-nums}
 @media(max-width:700px){body:not(.capture) #label{display:none}}
+#appearance-tools[hidden]{display:none}#appearance-tools button[aria-pressed=true],body.athlete-benchmark button[data-view][aria-pressed=true]{border-color:#ffc16e;color:#ffc16e}
+body.athlete-benchmark #canvas-wrap{background:#cdcfcd}body.athlete-benchmark #label{color:#18212a;background:#eef1ed;padding:3px 6px}
+body.athlete-benchmark #frame-status{font-variant-numeric:tabular-nums}
+@media(max-width:700px){body.athlete-benchmark header,body.athlete-benchmark main{padding:14px}body.athlete-benchmark .layout{gap:12px}}
 </style>
 <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
 </head><body><header><h1>Forged Motion Studio</h1><p><a href="review/?item=squat-technical">Return to evidence library</a> · <a href="equipment/">Equipment catalog and experimental use demonstrations</a></p><small>LOCAL TECHNICAL PREVIEW · SYNTHETIC MOTION · NOT APPROVED</small></header>
@@ -19,9 +23,16 @@ select{color-scheme:dark}
 <details><summary>Match a sender’s SHA-256</summary><label>Expected ZIP SHA-256<input id="review-hash" type="text" autocomplete="off" spellcheck="false" pattern="[0-9a-fA-F]{64}"></label></details>
 <p><button type="submit">Open package</button></p><p id="review-feedback" role="status"></p>
 <a id="new-zip-review" hidden href="?fixture=review-file">Start a new ZIP review</a></form>
-<div class="layout"><section><div id="canvas-wrap"><div id="label">SYNTHETIC FIXTURE · Movement and anatomy unreviewed</div></div>
+<div class="layout"><section><div id="appearance-tools" class="controls" role="group" aria-label="Character appearance" hidden>
+<button type="button" data-appearance="original" aria-pressed="false">Muscle overlay</button><button type="button" data-appearance="skin" aria-pressed="false">Athlete skin</button></div>
+<div id="canvas-wrap"><div id="label">SYNTHETIC FIXTURE · Movement and anatomy unreviewed</div></div>
 <div class="controls"><button id="play" disabled>Pause</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="three">Three-quarter</button><button data-view="rear">Rear</button><select id="speed" aria-label="Preview speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div><input id="scrub" aria-label="Animation time" type="range" min="0" max="1000" value="0" disabled><output id="frame-status" role="status"></output></section>
-<aside><h2>Bodyweight squat</h2><p><a id="switch-fixture" href="?fixture=bodyweight-contact">Open contact experiment</a> <a id="author-link" href="?fixture=bodyweight-contact#rep-builder">Build a timed squat</a></p><p>MPFB / MakeHuman character. Analytic motion tests the build pipeline; it is not a cleared capture or exercise instruction.</p><p>Painted regions are approximate editorial highlights, not isolated muscle geometry or measured activation.</p><div id="status">Loading final GLB…</div>
+<aside><h2>Bodyweight squat</h2><p><a id="switch-fixture" href="?fixture=bodyweight-contact">Open contact experiment</a> <a id="author-link" href="?fixture=bodyweight-contact#rep-builder">Build a timed squat</a></p><p id="appearance-entry"><a href="?fixture=athlete-appearance">Compare athlete skin</a></p><p id="default-character-note">MPFB / MakeHuman character. Analytic motion tests the build pipeline; it is not a cleared capture or exercise instruction.</p><p id="default-muscle-note">Painted regions are approximate editorial highlights, not isolated muscle geometry or measured activation.</p><div id="status">Loading final GLB…</div>
+<div id="appearance-notes" hidden>
+<p>Both appearances use the same four-second synthetic Counterbalance rep. Skin color and roughness use the MPFB UV layout and bundled region masks.</p>
+<p>The base face has simple features. Hair, fitted clothing and skin translucency are absent. Hip and knee skin still intersect at depth.</p>
+<p id="appearance-files" hidden><a download>Download displayed GLB</a> · <a data-provenance>Provenance</a> · <a data-attribution>Attribution and licenses</a></p>
+</div>
 <section id="rep-builder" hidden aria-labelledby="build-heading">
 <h3 id="build-heading">Build a timed squat</h3>
 <p><label for="build-arm-path">Arm path</label><br><select id="build-arm-path"><option value="low-arm">Low arm</option><option value="counterbalance">Counterbalance</option></select></p>

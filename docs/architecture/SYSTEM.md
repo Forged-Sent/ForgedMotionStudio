@@ -46,6 +46,7 @@ Two isolated rig experiments operate on pinned GLBs. The [MPFB arm lattice](../.
 binds a shoulder and elbow collar to auxiliary skin joints and verifies a separate neutral GLB before the held endpoint.
 The [axillary refit](../../studio/hand_axillary_support.py) redistributes four existing influences on local welded skin rows. The
 [held readback](../../studio/hand_axillary_check.py) verifies both fold controls, shader corners, shared-corner piercings and consumer identities.
+The [held viewer](../../studio/hand_review_evidence.mjs) checks the selected manifest and the geometry, native and browser reports, glTF assets and sampled surfaces referenced by each receipt. Missing or changed evidence invalidates the current verdict until the exact inputs are restored and a case is selected again.
 The [small swivel study](../../studio/hand_arm_swivel.py) starts from the qualified held GLB and measures interpolated poses at a fixed wrist target.
 The [forearm collar](../../studio/hand_forearm_collar.py) duplicates one skin operator for the mixed distal rows
 and verifies its bind and held exports against the original rig. The [material-driven swivel](../../studio/hand_collar_swivel.py)
@@ -128,6 +129,8 @@ checkout. Its fixed-item builder reuses the catalog mesh exporter, verifies the
 reviewed GLB, dimensions, nominal contact sites and license, then supplies a
 fingerprinted inspection receipt. The equipment viewer reads that receipt
 before opening the model. [Builder](../../studio/dumbbell_inspection.py)
+
+The [athlete appearance benchmark](../../studio/athlete_appearance.js) loads two pinned four-second Counterbalance GLBs into the same Studio scene. The [material derivative](../../studio/athlete_material.py) retains the source geometry and animation bytes and keeps the original highlight attribute as `_MUSCLE_HEAT`. A local [review recipe](../../studio/animation_recipe.py) binds exact variation, rig, normalized input, contacts, rights, outputs and review evidence to file hashes. Its engineering verdict applies to its recorded scope and human decisions stay pending. [Benchmark evidence](../knowledge/handoffs/SOL-MAX-REALISTIC-ATHLETE.md)
 
 ## Current limitations and non-goals
 

@@ -3,11 +3,14 @@ const params = new URLSearchParams(location.search);
 const fixture = params.get('fixture') ?? 'bodyweight';
 const picked = fixture === 'review-file';
 const portable = picked || fixture === 'portable-review';
+const athlete = fixture === 'athlete-appearance';
 const capture = params.has('capture');
 const recordingAvailable = portable || !capture && ['bodyweight-contact', 'bodyweight-timed'].includes(fixture);
 document.body.classList.toggle('capture', capture);
+document.body.classList.toggle('athlete-benchmark', athlete);
+document.querySelector('#appearance-entry').hidden = portable || athlete;
 const wrap = document.querySelector('#canvas-wrap');
-let THREE, loader, renderer, rendererError, scene, camera, controls, clock;
+let THREE, loader, renderer, rendererError, scene, camera, controls, clock, appearance;
 try {
   const [three, {GLTFLoader}, {OrbitControls}] = await Promise.all([
     import('three'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/controls/OrbitControls.js'),
@@ -17,10 +20,16 @@ try {
   renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:capture});
   renderer.setPixelRatio(1);
   wrap.prepend(renderer.domElement);
-  scene = new THREE.Scene(); scene.background = new THREE.Color(0x10151c);
-  scene.add(new THREE.HemisphereLight(0xdfe8ff,0x30343a,1.6));
-  const sun = new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(3,5,2); scene.add(sun);
-  scene.add(new THREE.GridHelper(6,30,0x526074,0x28303b));
+  scene = new THREE.Scene();
+  if (athlete) {
+    appearance = await import('./athlete_appearance.js');
+    appearance.lightAthleteScene(THREE, renderer, scene);
+  } else {
+    scene.background = new THREE.Color(0x10151c);
+    scene.add(new THREE.HemisphereLight(0xdfe8ff,0x30343a,1.6));
+    const sun = new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(3,5,2); scene.add(sun);
+    scene.add(new THREE.GridHelper(6,30,0x526074,0x28303b));
+  }
   camera = new THREE.PerspectiveCamera(35,1,.01,50);
   controls = new OrbitControls(camera,renderer.domElement);
   clock = new THREE.Clock();
@@ -35,7 +44,7 @@ try {
     : 'The Studio’s local Three.js runtime is unavailable. Install the project dependencies and reload for 3D.';
   status.hidden = false;
 }
-let mixer, actions=[],duration=0,time=0,playing=false, poses;
+let mixer, playbackScene, actions=[],duration=0,time=0,playing=false, poses;
 let reviewContextLost = false;
 const scrub = document.querySelector('#scrub');
 function render(){renderer?.render(scene,camera);}
@@ -49,16 +58,20 @@ function resize() {
 }
 function view(name) {
   if (!controls) return;
-  const positions = {front:[0,1.0,3.6], side:[3.6,1.0,0], three:[2.4,1.3,2.8], rear:[0,1.0,-3.6]};
+  const positions = athlete ? {front:[0,1.02,3.25], side:[3.25,1.02,0], three:[1.94,1.15,2.6], rear:[0,1.02,-3.25]} :
+    {front:[0,1.0,3.6], side:[3.6,1.0,0], three:[2.4,1.3,2.8], rear:[0,1.0,-3.6]};
   camera.position.set(...positions[name]);
   controls.target.set(0,.85,0);
   controls.update();
+  if (athlete) document.querySelectorAll('[data-view]').forEach(button =>
+    button.setAttribute('aria-pressed', String(button.dataset.view === name)));
   render();
 }
 function seek(t){
   time = t;
   mixer.setTime(t);
   scrub.value = poses ? poses.nearestFrame(t) : t / duration * 1000;
+  if (athlete) document.querySelector('#frame-status').textContent = `${t.toFixed(2)} / 4.00 s`;
   render();
 }
 window.addEventListener('resize',resize); view('three');resize();
@@ -71,7 +84,7 @@ function setPlaying(active) {
   playing = active;
   if (playing) {
     clock.start();
-    document.querySelector('#frame-status').textContent = '';
+    if (!athlete) document.querySelector('#frame-status').textContent = '';
   }
   renderer?.setAnimationLoop(playing ? animate : null);
   document.querySelector('#play').textContent = playing ? 'Pause' : 'Play';
@@ -135,8 +148,15 @@ if (renderer && recordingAvailable && !capture) {
 }
 
 function startPlayback(gltf, savedFrame) {
-  scene.add(gltf.scene);
-  mixer = new THREE.AnimationMixer(gltf.scene);
+  if (mixer) {
+    setPlaying(false);
+    mixer.stopAllAction();
+    mixer.uncacheRoot(playbackScene);
+    scene.remove(playbackScene);
+  }
+  playbackScene = gltf.scene;
+  scene.add(playbackScene);
+  mixer = new THREE.AnimationMixer(playbackScene);
   actions = gltf.animations.map(clip => mixer.clipAction(clip).setLoop(THREE.LoopRepeat).play());
   window.fms = {
     ready:true, duration, seek, view, pause:() => setPlaying(false),
@@ -175,10 +195,36 @@ function startPlayback(gltf, savedFrame) {
   setPlaying(!capture && savedFrame == null && !reviewContextLost);
   if (reviewContextLost) showReviewContext(true);
 }
+async function openAppearanceBenchmark() {
+  if (!appearance || !renderer) throw rendererError ?? Error('Interactive 3D is unavailable.');
+  document.title = 'Forged Motion Studio | Athlete appearance';
+  document.querySelector('header h1').textContent = 'Air squat appearance';
+  document.querySelector('header small').textContent = 'Synthetic motion · Movement and anatomy unapproved';
+  document.querySelector('aside h2').textContent = 'MPFB Counterbalance';
+  for (const id of ['default-character-note','default-muscle-note','author-link']) document.getElementById(id).hidden = true;
+  const back = document.querySelector('#switch-fixture');
+  back.href = '?fixture=bodyweight-timed&build=c144fd8167214b13ec6319e0d15f6daf37b777a20a6de88a01efd94448be0675';
+  back.textContent = 'Open source motion review';
+  document.querySelector('#appearance-tools').hidden = false;
+  document.querySelector('#appearance-notes').hidden = false;
+  document.querySelector('#frame-status').removeAttribute('role');
+  document.querySelector('#status').setAttribute('role', 'status');
+  if (capture) document.querySelector('#label').hidden = true;
+  await appearance.openAthleteAppearance(loader, params.get('appearance'), (gltf, name, hash) => {
+    const switching = !!mixer;
+    const resume = playing;
+    duration = 4;
+    startPlayback(gltf, switching ? time * 30 : null);
+    if (switching && resume) setPlaying(true);
+    Object.assign(window.fms, {appearance: name, modelSha256: hash});
+  });
+}
 let contactBuildControls;
 let recoverTimedBuild;
 let missingContactPreview = false;
 try {
+ if (athlete) await openAppearanceBenchmark();
+ else {
  if (capture && rendererError) throw rendererError;
  if (!['bodyweight', 'bodyweight-contact', 'bodyweight-counterbalance', 'bodyweight-timed', 'portable-review', 'review-file'].includes(fixture)) throw Error('Unknown bodyweight fixture');
  const contact = fixture === 'bodyweight-contact';
@@ -350,6 +396,7 @@ try {
          document.querySelector('#switch-fixture').after(' · ', link);
        }
      }).catch(() => {});
+ }
  }
 } catch(e) {
  document.querySelector('#status').textContent = missingContactPreview ?

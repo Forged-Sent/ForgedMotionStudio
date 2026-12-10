@@ -23,6 +23,8 @@
 
 FMS-03 retains the [abdominal correction](handoffs/ASTRA-SQUAT-RESIDUALS.md) on the [pelvis derivative](handoffs/ASTRA-PELVIS-SUPPORT.md). All five target edges clear. Seven proximal-mask knee pairs lie on three longer intersection curves at depth. The [independent thigh/calf fields](handoffs/ASTRA-POSTERIOR-KNEE.md) and [flexion-bisector field](handoffs/ASTRA-KNEE-BISECTOR.md#knee-support-rejected) are exhausted. Review the 54 mm hip tissue change and the complete posterior contours before choosing another correction.
 
+The [athlete skin benchmark](handoffs/SOL-MAX-REALISTIC-ATHLETE.md) uses the catalog Counterbalance geometry with the original hip and knee concerns visible. Its material export and playback passed engineering checks and its appearance review is **PARTIAL**. The same handoff records the FMS-11 proof that the held viewer withholds verdicts after evidence changes and recovers after exact restoration.
+
 ## Later, gated by accepted bodyweight proof
 
 | ID | Task | State | Done when | Next action |

@@ -16,6 +16,13 @@ This is the **sequence of capabilities**, not a promise of dates. Only [WORK](..
 | 5. Portable release contract | **Deferred; local preview seam demonstrated** | Versioned GLB/MP4/WebP/poster + metadata and lightweight consumer | Local catalog/Quick Peek exist; a distributable release still needs rights and approvals |
 | 6. Small nontechnical Studio authoring flow | **Internal build, preview, ZIP reopen and recovery implemented** | Select the synthetic air squat, build either arm path at 3 or 4 seconds, preview and reopen its camera ZIP. Known build links can regenerate a missing model | Broader technique authoring follows movement evidence and human review. [Four recipes](../knowledge/handoffs/ASTRA-PELVIS-SUPPORT.md#studio-authoring) · [Recovery](../knowledge/handoffs/ASTRA-SQUAT-RESIDUALS.md#studio-recovery) |
 
+## Realistic athlete movement sequence
+
+1. **Air squat.** The four-second synthetic Counterbalance appearance benchmark is available for local review. The hip and knee intersections and human appearance and movement decisions remain open. [Benchmark handoff](../knowledge/handoffs/SOL-MAX-REALISTIC-ATHLETE.md)
+2. **Standing single-arm dumbbell supinated biceps curl.** First new movement. The packet stays **PENDING** until a rights-cleared standing take and full-cycle hand, shaft and body clearance evidence are available. [Curl packet](../../reference-library/packets/standing-single-arm-dumbbell-supinated-biceps-curl.md)
+3. **High-bar barbell back squat.** **PENDING** on a qualified lower-body chain, a rights-cleared take and full-cycle upper-back support and bilateral grip evidence. [High-bar packet](../../reference-library/packets/high-bar-barbell-back-squat.md)
+4. **Farmer’s carry with two dumbbells.** Later **PENDING** proposal for one athlete walking with one neutral-grip dumbbell in each hand. [Packet proposal](../../reference-library/packets/farmers-carry-two-dumbbells.md)
+
 ## Product rule
 A **variation** changes movement technique or equipment. A **workout** composes variation IDs with sets/reps/rest and is a different later concern.
 

@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {evidenceReader,loadHandReviews} from './hand_review_evidence.mjs';
 const params=new URLSearchParams(location.search),run=params.get('run')||'initial';
 if(!/^[a-z0-9][a-z0-9_-]{0,70}$/.test(run))throw Error('Invalid run');
 document.body.classList.toggle('capture',params.has('capture'));
@@ -30,25 +31,30 @@ for(const [position,intensity] of [[[3,5,4],2.7],[[-3,2,-3],1.3]]){const light=n
 const camera=new THREE.PerspectiveCamera(35,1,.005,30),controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=false;
 const loader=new GLTFLoader();let manifest,active,model,mixer,current,viewName='palm',pending=null,loading=false,disposed=false,serial=0,loads=0,disposals=0,staleDisposals=0;
 let currentTime=0,duration=0,playing=false,animationFrame=null,lastTick=0,actions=[],animationControls=null;
-let validation,visualReview,contactOverlay=null;let diagnosticRows=[];const evidence={validation:'missing',visual:'missing'};
-const sha256=async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(v=>v.toString(16).padStart(2,'0')).join('');
-async function jsonBytes(file,optional=false){try{const response=await fetch(base+file,{cache:'no-store'});if(!response.ok){if(optional)return {state:response.status===404?'missing':'unavailable'};throw Error('Manifest unavailable');}const bytes=await response.arrayBuffer(),hash=await sha256(bytes);return {state:'loaded',hash,value:JSON.parse(new TextDecoder().decode(bytes))};}catch(error){if(optional)return {state:'invalid'};throw error;}}
-async function checkReports(reports){
- if(reports===undefined)return 'current';
- if(!reports||typeof reports!=='object'||Array.isArray(reports)||!Object.keys(reports).length)return 'invalid evidence list';
- const entries=Object.entries(reports);
- if(entries.some(([file,hash])=>!/^([a-z0-9_-]+\/)*[a-z0-9_-]+(\.[a-z0-9_-]+)*\.json$/i.test(file)||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash)))return 'invalid evidence list';
- const states=await Promise.all(entries.map(async ([file,hash])=>{
-   const report=await jsonBytes(file,true);
-   if(report.state!=='loaded')return report.state+' '+file;
-   return report.hash===hash?'current':'changed '+file;
- }));
- return states.find(state=>state!=='current')||'current';
+let manifestHash,contactOverlay=null;let diagnosticRows=[];
+function caseReview(item,{validation,visualReview,evidence}){
+ const measured=validation?.cases.find(row=>row.id===item.id);
+ const valid=!!measured&&measured.glb_sha256===item.sha256;
+ const visual=valid?visualReview?.cases[item.id]:undefined;
+ const reason=measured?'asset mismatch':evidence.validation==='current'?'case missing':evidence.validation;
+ let technical='NOT VERIFIED — '+reason;
+ if(valid){
+   if(measured.technical_pass===true)technical='PASS';
+   else if(measured.technical_pass===false)technical=`FAIL — measured checks (record: ${measured.status??'failed'})`;
+   else technical='NOT VERIFIED — no technical result';
+ }
+ return {technical,visual:visual?.visual||'NOT VERIFIED — '+(valid&&evidence.visual==='current'?'case missing':valid?evidence.visual:reason),
+   notes:visual?.notes,control:measured?.control===true||item.id==='wrist-only-control'};
 }
-async function reviews(manifestHash){const [v,r]=await Promise.all([jsonBytes('validation.json',true),jsonBytes('visual-review.json',true)]);evidence.manifest_sha256=manifestHash;evidence.validation_sha256=v.hash||null;evidence.visual_sha256=r.hash||null;
- evidence.validation=v.state;if(v.state==='loaded'){evidence.validation=v.value.schema==='hand-capabilities-validation/1'&&Array.isArray(v.value.cases)&&new Set(v.value.cases.map(c=>c.id)).size===v.value.cases.length?(v.value.manifest_sha256===manifestHash?await checkReports(v.value.evidence):'stale'):'invalid';if(evidence.validation==='current')validation=v.value;}
- evidence.visual=r.state;if(r.state==='loaded'){evidence.visual=r.value.schema==='hand-capabilities-visual-review/1'&&r.value.cases&&typeof r.value.cases==='object'&&!Array.isArray(r.value.cases)?(evidence.validation==='current'&&r.value.manifest_sha256===manifestHash&&r.value.validation_sha256===v.hash?'current':'stale'):'invalid';if(evidence.visual==='current')visualReview=r.value;}api.evidence=evidence;}
-function caseReview(item){const measured=validation?.cases.find(c=>c.id===item.id),valid=measured&&measured.glb_sha256===item.sha256;const visual=visualReview?.cases[item.id];return {statuses:{Technical:valid?(measured.technical_pass===true?'PASS':measured.technical_pass===false?'FAIL — measured checks (record: '+measured.status+')':'Unreviewed — no technical result'):'Unreviewed — '+(measured?'asset mismatch':evidence.validation==='current'?'case missing':evidence.validation),'Engineering visual':valid&&visual?.visual?visual.visual:'Unreviewed — '+(evidence.visual==='current'?'case missing':evidence.visual),'Human approval':'Pending — no human approval recorded','Bilateral progression':'BLOCKED'},notes:valid&&visual?visual.notes:[],control:valid?measured.control===true:item.id==='wrist-only-control'};}
+function showStatuses(technical,visual){
+ const values={Technical:technical,'Engineering visual':visual,'Human approval':'Pending — no human approval recorded','Bilateral progression':'BLOCKED'};
+ api.displayedStatuses=values;
+ const statuses=document.querySelector('#statuses');statuses.replaceChildren();
+ for(const [key,value] of Object.entries(values)){
+   const dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent=key;dd.textContent=typeof value==='string'?value:JSON.stringify(value);statuses.append(dt,dd);
+ }
+}
 function safeFile(file){if(typeof file!=='string'||!file.endsWith('.glb')||!file.split('/').every(part=>/^[a-zA-Z0-9_-]+(?:\.glb)?$/.test(part)))throw Error('Unsafe GLB path');return file;}
 function vector(value,label){if(!Array.isArray(value)||value.length!==3||value.some(v=>!Number.isFinite(v)))throw Error('Invalid '+label);return new THREE.Vector3(...value);}
 function contactData(item){const rows=item.contactDiagnostics??[];if(!Array.isArray(rows)||rows.length>32||new Set(rows.map(row=>row.region)).size!==rows.length)throw Error('Invalid contact diagnostic regions');return rows.map(row=>{if(typeof row.region!=='string'||!row.region.trim()||!Number.isFinite(row.gapMm))throw Error('Invalid contact diagnostic');const h=vector(row.handPoint,'hand point'),e=vector(row.equipmentPoint,'equipment point'),hn=vector(row.handNormal,'hand normal'),en=vector(row.equipmentNormal,'equipment normal');if(hn.length()<1e-8||en.length()<1e-8)throw Error('Degenerate contact normal');return {...row,handPoint:h.toArray(),equipmentPoint:e.toArray(),handNormalEnd:h.clone().addScaledVector(hn.normalize(),.01).toArray(),equipmentNormalEnd:e.clone().addScaledVector(en.normalize(),.01).toArray()};});}
@@ -73,18 +79,57 @@ function view(name){if(!model)return;const f=frame(current),target=vector(curren
  if(name==='context'||name==='front'){if(current.contextFocus)target.copy(vector(current.contextFocus,'contextFocus'));distance=Number(current.contextDistance??manifest.contextDistance??1.1);direction=name==='front'?new THREE.Vector3(0,0,1):new THREE.Vector3(.75,.25,1).normalize();camera.up.set(0,1,0);}
  else{const three=f.normal.clone().multiplyScalar(.8).addScaledVector(f.across,.6).addScaledVector(f.longitudinal,.25);const directions={palm:f.normal,dorsal:f.normal.clone().negate(),side:f.across,three,fingers:three,wrist:f.across};direction=directions[name];if(!direction)throw Error('Unknown view');direction=direction.clone().normalize();camera.up.copy(f.longitudinal);if(name==='fingers'||name==='wrist'){target.copy(vector(current[name==='fingers'?'fingerFocus':'wristFocus']??current.focus,'contact camera focus'));distance=Number(current.contactDistance??manifest.contactDistance??.36);}}
  if(!(distance>0&&Number.isFinite(distance)))throw Error('Invalid camera distance');viewName=name;camera.position.copy(target).addScaledVector(direction,distance);controls.target.copy(target);controls.minDistance=.08;controls.maxDistance=5;controls.update();document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.view===name)));render();}
-function activate(asset,item){active=asset;model=asset.scene;current=item;scene.add(model);
+function activate(asset,item,reviews){active=asset;model=asset.scene;current=item;scene.add(model);
  configureAnimation(item,asset);const hasContacts=contactData(item).length>0&&!duration;contactToggle.hidden=!hasContacts;document.querySelectorAll('[data-contact-view]').forEach(button=>button.hidden=!(hasContacts||(button.dataset.view==='front'&&item.contextFocus)));
  if(asset.animations.length){mixer=new THREE.AnimationMixer(model);for(const clip of asset.animations){const action=mixer.clipAction(clip).setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();actions.push(action);}mixer.setTime(0);}
- model.updateMatrixWorld(true);document.querySelector('#case').value=item.id;document.querySelector('#case-name').textContent=item.name||item.id;const review=caseReview(item);api.displayedStatuses=review.statuses;document.querySelector('#control-note').hidden=!review.control;const note=value=>Array.isArray(value)?value.join('\n'):value||'';document.querySelector('#notes').textContent=[note(item.notes||item.description),note(review.notes)].filter(Boolean).join('\n')||'No case-specific observation recorded.';
- const statuses=document.querySelector('#statuses');statuses.replaceChildren();for(const [key,value] of Object.entries(review.statuses)){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=typeof value==='string'?value:JSON.stringify(value);statuses.append(dt,dd);}document.querySelector('#evidence-note').textContent=`Status evidence: validation ${evidence.validation}; engineering visual review ${evidence.visual}. Current sidecars must match the fetched manifest and validation hashes. Missing or stale records confer no approval.`;
+ model.updateMatrixWorld(true);document.querySelector('#case').value=item.id;document.querySelector('#case-name').textContent=item.name||item.id;const review=caseReview(item,reviews);document.querySelector('#control-note').hidden=!review.control;const note=value=>Array.isArray(value)?value.join('\n'):value||'';document.querySelector('#notes').textContent=[note(item.notes||item.description),note(review.notes)].filter(Boolean).join('\n')||'No case-specific observation recorded.';
+ api.evidence=reviews.evidence;showStatuses(review.technical,review.visual);
+ document.querySelector('#evidence-note').textContent=`Validation evidence is ${reviews.evidence.validation}. Visual review evidence is ${reviews.evidence.visual}.`;
  const rejected=item.animation?.geometryPassed===false;
  document.querySelector('#watermark').textContent=rejected?`${item.id} · REJECTED ARM GEOMETRY · DIAGNOSTIC`:`${item.id} · ${duration?'HAND MOTION':'STATIC HAND'} STUDY · NOT APPROVED EXERCISE`;
  document.querySelector('#loading').hidden=true;
  document.querySelector('#status').textContent=rejected?'Arm geometry failed. Scrub to inspect the diagnostic.':duration?'Experimental hand cycle · drag to orbit · play or scrub':'Held pose at t=0 · drag to orbit · no animation playback';
  resize();view(item.animation?.reviewView||viewName);Object.assign(api,{ready:true,error:null,selectedId:item.id});}
-async function pump(){if(loading)return;loading=true;try{while(pending){const request=pending;pending=null;let asset;try{loads++;const url=new URL(base+safeFile(request.item.glb),location.href),response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error('GLB unavailable');const bytes=await response.arrayBuffer();if(!request.item.sha256||await sha256(bytes)!==request.item.sha256)throw Error('GLB hash does not match manifest');asset=await loader.parseAsync(bytes,new URL('.',url).href);if(disposed||request.token!==serial){disposeAsset(asset);staleDisposals++;request.resolve(false);continue;}activate(asset,request.item);request.resolve(true);}catch(error){if(asset===active)release();else if(asset)disposeAsset(asset);if(!disposed&&request.token===serial){api.error=error.message;document.querySelector('#status').textContent='FAILED: '+error.message;document.querySelector('#loading').hidden=true;request.reject(error);}else request.resolve(false);}}}finally{loading=false;}}
-function select(id){if(disposed)return Promise.reject(Error('Viewer disposed'));const item=manifest.cases.find(c=>c.id===id);if(!item)return Promise.reject(Error('Unknown case'));const token=++serial;pending?.resolve(false);release();api.ready=false;api.error=null;document.querySelector('#loading').hidden=false;return new Promise((resolve,reject)=>{pending={token,item,resolve,reject};pump();});}
+function showError(error){
+ api.error=error.message;
+ showStatuses('NOT VERIFIED — '+error.message,'NOT VERIFIED — '+error.message);
+ document.querySelector('#status').textContent='Could not open the case. '+error.message;
+ document.querySelector('#loading').hidden=true;
+}
+async function pump(){
+ if(loading)return;
+ loading=true;
+ try{while(pending){
+   const request=pending;pending=null;
+   let asset;
+   try{
+     loads++;
+     const {glb,sha256}=request.item;
+     const reader=evidenceReader(base);
+     if(!/^[a-f0-9]{64}$/.test(sha256))throw Error('Missing GLB digest');
+     const {bytes}=await reader.read(glb,sha256);
+     const reviews=await loadHandReviews(reader,manifestHash,manifest.cases);
+     const url=new URL(base+glb,location.href);
+     asset=await loader.parseAsync(bytes,new URL('.',url).href);
+     if(disposed||request.token!==serial){disposeAsset(asset);staleDisposals++;request.resolve(false);continue;}
+     activate(asset,request.item,reviews);request.resolve(true);
+   }catch(error){
+     if(asset===active)release();else if(asset)disposeAsset(asset);
+     if(!disposed&&request.token===serial){showError(error);request.reject(error);}else request.resolve(false);
+   }
+ }}finally{loading=false;}
+}
+function select(id){
+ if(disposed)return Promise.reject(Error('Viewer disposed'));
+ const item=manifest.cases.find(c=>c.id===id);
+ if(!item)return Promise.reject(Error('Unknown case'));
+ const token=++serial;pending?.resolve(false);release();
+ Object.assign(api,{ready:false,error:null,evidence:null});
+ showStatuses('NOT VERIFIED — checking evidence','NOT VERIFIED — checking evidence');
+ document.querySelector('#evidence-note').textContent='';
+ document.querySelector('#loading').hidden=false;
+ return new Promise((resolve,reject)=>{pending={token,item,resolve,reject};pump();});
+}
 function dispose(){if(disposed)return;disposed=true;serial++;pending?.resolve(false);pending=null;release();controls.dispose();renderer.renderLists.dispose();renderer.dispose();api.ready=false;}
 function nodeSnapshot(){render();const nodes=[];model?.traverse(node=>{nodes.push({name:node.userData.name||node.name,runtimeName:node.name,type:node.type,position:node.getWorldPosition(new THREE.Vector3()).toArray(),matrixWorld:node.matrixWorld.toArray()});});return nodes;}
 function staticSurfaceError(expected){
@@ -108,5 +153,5 @@ Object.assign(api,{select,view,dispose,seek,play,nodeSnapshot,renderCheck,state:
 Object.assign(api,{diagnostics,diagnosticSnapshot});contactToggle.onclick=()=>diagnostics(!contactOverlay);
 if(params.has('capture'))api.staticSurfaceError=staticSurfaceError;
 controls.addEventListener('change',render);document.querySelector('#case').onchange=event=>select(event.target.value).catch(()=>{});document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>view(button.dataset.view));window.addEventListener('resize',resize);window.addEventListener('pagehide',dispose);window.addEventListener('pageshow',event=>{if(event.persisted&&disposed)location.reload();});
-try{const loaded=await jsonBytes('manifest.json');manifest=loaded.value;if(!Array.isArray(manifest.cases)||!manifest.cases.length||new Set(manifest.cases.map(c=>c.id)).size!==manifest.cases.length)throw Error('Invalid case manifest');for(const item of manifest.cases){if(!/^[a-z0-9][a-z0-9_-]*$/.test(item.id))throw Error('Invalid case ID');safeFile(item.glb);vector(item.focus,'focus');frame(item);const option=document.createElement('option');option.value=item.id;option.textContent=item.name||item.id;document.querySelector('#case').append(option);}api.cases=manifest.cases.map(c=>c.id);api.manifest=manifest;await reviews(loaded.hash);await select(params.get('case')||manifest.cases[0].id);}catch(error){api.error=error.message;document.querySelector('#status').textContent='FAILED: '+error.message;document.querySelector('#loading').hidden=true;throw error;}
+try{const loaded=await evidenceReader(base).json('manifest.json');manifest=loaded.value;manifestHash=loaded.hash;if(!Array.isArray(manifest.cases)||!manifest.cases.length||new Set(manifest.cases.map(c=>c.id)).size!==manifest.cases.length)throw Error('Invalid case manifest');for(const item of manifest.cases){if(!/^[a-z0-9][a-z0-9_-]*$/.test(item.id))throw Error('Invalid case ID');safeFile(item.glb);vector(item.focus,'focus');frame(item);const option=document.createElement('option');option.value=item.id;option.textContent=item.name||item.id;document.querySelector('#case').append(option);}api.cases=manifest.cases.map(c=>c.id);api.manifest=manifest;await select(params.get('case')||manifest.cases[0].id);}catch(error){showError(error);}
 </script></body></html>

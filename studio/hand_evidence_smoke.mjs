@@ -7,7 +7,7 @@ import path from 'node:path';
 import {chromium} from 'playwright';
 
 const baseline = process.argv.slice(2).includes('--baseline');
-const revision = 'b467452284206c73797832f244a706d90f5ddccd';
+const revision = 'd7491df806af20fec0318416e86efc46b33abf6e';
 const fixtures = [
   ['dec9-axilla-final', 'held-readback.json', 'geometry.json'],
   ['cycle8-collar', 'collar-readback.json', 'collar.json'],
@@ -43,7 +43,10 @@ async function copyInputs(run, names) {
 }
 for (const [run, receipt, geometry] of fixtures) {
   await copyInputs(run, ['manifest.json','validation.json','visual-review.json','held.glb','bind.glb',
-    receipt, geometry, ...consumers,'parity-samples.json']);
+    receipt, geometry, ...consumers,'parity-samples.json','source-bind.glb']);
+  const samples = JSON.parse(await readFile(path.join(folder(run), 'parity-samples.json')));
+  await copyInputs(run, samples.cases.flatMap(row => row.samples.flatMap(sample =>
+    [sample.surface, sample.equipment_surface])));
 }
 const server = spawn('python', ['-u','-m','http.server','0','--bind','127.0.0.1','--directory',site],
   {stdio:['ignore','pipe','ignore'], windowsHide:true});
@@ -77,7 +80,7 @@ try {
   for (const [run, receipt, geometry] of fixtures) {
     assert.equal((await inspect(run)).Technical, 'PASS');
     const files = [geometry, ...consumers, 'parity-samples.json'];
-    if (!baseline) files.push(receipt);
+    if (!baseline) files.push(receipt, 'source-bind.glb', 'control-0-surface.f32');
     for (const name of files) {
       const target = path.join(site, folder(run), name);
       const original = await readFile(target);

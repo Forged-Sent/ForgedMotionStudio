@@ -135,10 +135,15 @@ try {
   // Serve a different *valid* GLB on the first request only. A second disk read
   // for hashing would incorrectly validate the archive against the wrong pose.
   const glb = '**/' + base + 'squat-technical.glb';
+  const beforeWrongModel = downloads;
   await page.route(glb, route => route.fulfill({path: 'outputs/bodyweight/squat-technical.glb'}), {times: 1});
   await page.reload();
-  await save.waitFor();
-  await previewBlocked('index does not match the displayed model');
+  const wrongModel = 'The contact model differs from the qualified Low Arm export.';
+  await page.waitForFunction(message => window.fms?.error === message, wrongModel);
+  assert(await save.isHidden());
+  assert.equal(await page.locator('video').getAttribute('src'), null);
+  assert.equal(downloads, beforeWrongModel);
+  report.blocked.push(await page.locator('#status').textContent());
   await page.getByRole('link', {name: 'Open original squat'}).click();
   await page.waitForFunction(() => window.fms?.ready);
   assert.equal(await save.isVisible(), false);
