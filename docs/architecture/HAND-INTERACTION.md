@@ -430,3 +430,29 @@ elbow weights clears the sampled strain and proper-crossing checks. It preserves
 the calibrated wrist and motion tracks. Four held-out static arm orientations
 also pass the regional strain check and retain identical hand/equipment geometry.
 The historical six-contact hold uses its own reviewed rig and deformers.
+
+### Frozen unloaded hand deformation on the realistic athlete
+
+The [MPFB hand support](../../studio/hand_skin_support.py) calibrates wrist,
+thumb and finger axes on each side. It smooths the existing four-slot weight
+gradients on the welded rest mesh. The distal pads and the surrounding body
+stay pinned. The [offline basis](../../studio/hand_skin_basis.py) projects the
+mixed tissue on fixed angle grids before compression. Separate wrist, thumb
+and digit fields share two adjacent MCP interaction fields. This basis is tied
+to the original split vertices, inverse binds and neutral local rotations.
+
+The [study builder](../../studio/athlete_hand_surface.py) uses the same frozen
+basis in two independently timed clips. It checks the decoded skin at every
+key and midpoint. The conservative triangle search includes contacts between
+each wrist or hand and the rest of the body. The first timing intersected the
+thigh during the opening transition. The retained timing moves the hand keys
+into the middle of the four-second body track. The measured little-finger
+counterexamples still fail within the construction bounds.
+
+The [compact exporter](../../studio/hand_skin_compact.py) converts signed
+target pairs to nonnegative tracks with a constant offset shape. Both exports
+use standard glTF skeletal and morph-weight channels. The compact encoding
+keeps the same animated skin while reducing the number of target arrays
+expanded by the browser. An unloaded surface proof leaves equipment contact,
+appearance and movement for their separate checks.
+[Measured deformation, consumers and curl reach](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-003.md)

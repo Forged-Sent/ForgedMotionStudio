@@ -131,12 +131,13 @@ def pivot_variant(case):
     return data,translations,dict(offset_local_m=offset.tolist(),section_vertices=len(section))
 
 
-def strain_corrector(data,selection):
+def strain_corrector(data,selection,*,edge_floor=.56):
     """Offline local strain projection, a geometric candidate, not a skin model.
 
     Weld split UV vertices, pin every unselected vertex, constrain ordinary edges.
     A safety margin inside the unchanged acceptance interval allows export error.
     """
+    if not .5 < edge_floor <= 1.:raise ValueError('Expected an authoring margin above the deformation floor')
     rest=data['attributes']['POSITION'];unique,inverse=np.unique(np.round(rest,7),axis=0,return_inverse=True)
     tri=inverse[data['tri']];edges=np.unique(np.sort(np.concatenate([tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]]),axis=1),axis=0)
     count=np.bincount(inverse);movable=np.bincount(inverse,weights=selection)/count>.999
@@ -159,7 +160,7 @@ def strain_corrector(data,selection):
         for iteration in range(iterations):
             worst=0.
             for ids in colors:
-                va,vb=a[ids],b[ids];v=p[vb]-p[va];l=np.linalg.norm(v,axis=1);goal=np.clip(l,.56*lengths[ids],1.85*lengths[ids]);diff=l-goal
+                va,vb=a[ids],b[ids];v=p[vb]-p[va];l=np.linalg.norm(v,axis=1);goal=np.clip(l,edge_floor*lengths[ids],1.85*lengths[ids]);diff=l-goal
                 worst=max(worst,float(abs(diff).max(initial=0)))
                 direction=v/np.maximum(l[:,None],1e-12);delta=direction*(diff/denom[ids])[:,None]
                 p[va]+=delta*mob[va,None];p[vb]-=delta*mob[vb,None]

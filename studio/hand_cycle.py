@@ -85,10 +85,10 @@ def sampled_rotation(base,delta,scale,times):
     return values.astype('<f4')
 
 
-def append_tracks(original,blob,tracks,times,name):
+def append_tracks(original,blob,tracks,times,name,*,allowed=ALLOWED):
     """Preserve old binary/accessors/views; replace only allowed rotation samplers."""
     if len(original.get('animations',[]))!=1:raise ValueError('One protected source animation required')
-    if not tracks or not set(tracks)<=set(ALLOWED):raise ValueError('Unsupported moving channels')
+    if not tracks or not set(tracks)<=set(allowed):raise ValueError('Unsupported moving channels')
     times=np.asarray(times,dtype='<f4')
     if times.ndim!=1 or len(times)<2 or not np.isfinite(times).all() or times[0]<0 or np.any(np.diff(times)<=0):
         raise ValueError('Animation keys must strictly increase')

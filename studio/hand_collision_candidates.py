@@ -42,3 +42,32 @@ def grouped_pairs(triangles, centers, radii):
             result.append(np.column_stack((np.minimum(a, b), np.maximum(a, b))))
     pairs = np.concatenate(result)
     return pairs[np.lexsort((pairs[:, 1], pairs[:, 0]))]
+
+
+def incident_pairs(triangles, patches):
+    """Find box-overlapping pairs with at least one face in a requested patch."""
+    lo, hi = triangles.min(axis=1), triangles.max(axis=1)
+    centers = triangles.mean(axis=1)
+    radii = np.linalg.norm(triangles-centers[:, None], axis=2).max(axis=1)
+    slack = 1e-12
+    buckets = np.floor(np.log2(np.maximum(radii, slack))).astype(int)
+
+    def bins(indices):
+        groups = []
+        for bucket in np.unique(buckets[indices]):
+            ids = indices[buckets[indices] == bucket]
+            groups.append((ids, cKDTree(centers[ids]), float(radii[ids].max())))
+        return groups
+
+    result = []
+    for faces in patches:
+        lower, upper = lo[faces].min(axis=0), hi[faces].max(axis=0)
+        nearby = np.flatnonzero(((lo <= upper+slack) & (hi >= lower-slack)).all(axis=1))
+        other_groups = bins(nearby)
+        for a, a_tree, a_radius in bins(faces):
+            for b, b_tree, b_radius in other_groups:
+                matches = a_tree.sparse_distance_matrix(b_tree, a_radius+b_radius+slack, output_type='ndarray')
+                x, y = a[matches['i']], b[matches['j']]
+                overlap = (x != y) & ((lo[x] <= hi[y]+slack) & (lo[y] <= hi[x]+slack)).all(axis=1)
+                result.append(np.sort(np.column_stack((x[overlap], y[overlap])), axis=1))
+    return np.unique(np.concatenate(result), axis=0) if result else np.empty((0, 2), dtype=int)
