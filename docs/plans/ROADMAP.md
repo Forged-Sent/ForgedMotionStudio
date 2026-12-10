@@ -19,7 +19,7 @@ This is the **sequence of capabilities**, not a promise of dates. Only [WORK](..
 ## Realistic athlete movement sequence
 
 1. **Air squat.** The four-second synthetic Counterbalance appearance benchmark is available for local review. The hip and knee intersections and human appearance and movement decisions remain open. [Benchmark handoff](../knowledge/handoffs/SOL-MAX-REALISTIC-ATHLETE.md)
-2. **Standing single-arm dumbbell supinated biceps curl.** First new movement. The packet stays **PENDING** until a rights-cleared standing take and full-cycle hand, shaft and body clearance evidence are available. [Curl packet](../../reference-library/packets/standing-single-arm-dumbbell-supinated-biceps-curl.md)
+2. **Standing single-arm dumbbell supinated biceps curl.** First new movement. A bounded synthetic lift verifies wrist-mounted dumbbell transport and the recipe ZIP. The exercise stays **PENDING** on thumb and finger contact, deeper elbow deformation, movement review and documented source rights. [Curl packet](../../reference-library/packets/standing-single-arm-dumbbell-supinated-biceps-curl.md) · [Moving diagnostic](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-004.md)
 3. **High-bar barbell back squat.** **PENDING** on a qualified lower-body chain, a rights-cleared take and full-cycle upper-back support and bilateral grip evidence. [High-bar packet](../../reference-library/packets/high-bar-barbell-back-squat.md)
 4. **Farmer’s carry with two dumbbells.** Later **PENDING** proposal for one athlete walking with one neutral-grip dumbbell in each hand. [Packet proposal](../../reference-library/packets/farmers-carry-two-dumbbells.md)
 

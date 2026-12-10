@@ -19,34 +19,43 @@ def fingerprint(path, root=ROOT):
     return dict(path=relative, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
 
-def verify_file(expected, root):
+def reference_path(expected):
     if not isinstance(expected, dict) or not isinstance(expected.get('path'), str):
         raise ValueError('Missing file reference')
     relative = PurePosixPath(expected['path'])
     if (relative.is_absolute() or '..' in relative.parts or not relative.parts or
             any(':' in part or '\\' in part for part in relative.parts) or relative.as_posix() != expected['path']):
         raise ValueError(f'Invalid relative file path {expected["path"]}')
+    if (set(expected) != {'path', 'sha256'} or not isinstance(expected['sha256'], str) or
+            not re.fullmatch(r'[a-f0-9]{64}', expected['sha256'])):
+        raise ValueError(f'Invalid file fingerprint: {relative}')
+    return relative
+
+
+def verify_file(expected, root):
+    relative = reference_path(expected)
     if fingerprint(root.joinpath(*relative.parts), root) != expected:
         raise ValueError(f'File fingerprint mismatch: {relative}')
 
 
-def verify_recipe(recipe, variation_id, root=ROOT):
-    """Check a local review manifest against its intended variation and file bytes."""
+def recipe_references(recipe, variation_id):
+    """Validate review scope and collect the exact files it binds."""
     if not ID.fullmatch(variation_id) or recipe['schema'] != SCHEMA or recipe['variation_id'] != variation_id:
         raise ValueError('Recipe variation or schema mismatch')
     rig, motion = recipe['rig'], recipe['motion']
     contact, rights, review = (recipe[key] for key in ('equipment_contact', 'source_rights', 'review'))
     outputs = recipe['outputs']
+    references = []
     if rig is not None:
         if not ID.fullmatch(rig['id']):
             raise ValueError('Invalid rig ID')
-        verify_file(rig['source'], root)
+        references.append(rig['source'])
     if motion is not None:
         seconds = motion['duration_s']
         if (motion['kind'] not in ('synthetic', 'captured') or type(seconds) not in (int, float) or
                 not math.isfinite(seconds) or seconds <= 0):
             raise ValueError('Invalid motion kind or duration')
-        verify_file(motion['source'], root)
+        references.append(motion['source'])
     if any(not ID.fullmatch(name) or type(count) is not int or count < 1
            for name, count in contact['implements'].items()):
         raise ValueError('Invalid equipment identity or count')
@@ -70,8 +79,20 @@ def verify_recipe(recipe, variation_id, root=ROOT):
             'glb' not in outputs or not review['evidence']):
         raise ValueError('Engineering PASS requires rig, motion, rights, full-cycle contact, output and review evidence')
     for files in (contact['evidence'], rights['evidence'], outputs, review['evidence']):
-        for file in files.values():
-            verify_file(file, root)
+        references.extend(files.values())
+    paths = {}
+    for expected in references:
+        name = reference_path(expected).as_posix()
+        if name in paths and paths[name] != expected:
+            raise ValueError(f'Conflicting file fingerprints: {name}')
+        paths[name] = expected
+    return paths
+
+
+def verify_recipe(recipe, variation_id, root=ROOT):
+    """Check a local review manifest against its intended variation and file bytes."""
+    for expected in recipe_references(recipe, variation_id).values():
+        verify_file(expected, root)
 
 
 def athlete_benchmark(browser_path, native_path, gltf_path):

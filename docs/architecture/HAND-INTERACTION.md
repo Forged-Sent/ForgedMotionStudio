@@ -456,3 +456,20 @@ keeps the same animated skin while reducing the number of target arrays
 expanded by the browser. An unloaded surface proof leaves equipment contact,
 appearance and movement for their separate checks.
 [Measured deformation, consumers and curl reach](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-003.md)
+
+### Wrist-mounted dumbbell transport on a bounded elbow arc
+
+The [right-arm diagnostic](../../studio/athlete_curl_diagnostic.py) replays the
+named wrist IK target and the archived grip on the retained smoothed-elbow
+MPFB skin. The catalog dumbbell becomes a rigid glTF child of the wrist with
+one palm-relative transform. A single elbow channel drives the lift and return.
+The parent transform follows the wrist between keys as well as at the keys.
+The decoded checks cover exact pad patches, implement intersections, the
+moving arm against the body and the fixed left arm and lower body.
+
+The bounded geometry passes. Contact and full-range curl progression remain
+blocked. The [recipe archive](../../studio/animation_recipe_archive.py) binds
+the exact rig, pose, reports, notices, GLB, MP4 and poster to the local recipe.
+It can verify the ZIP members independently of the checkout while preserving
+the engineering and contact verdicts and the pending human decisions.
+[Motion, measured failures and ZIP readback](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-004.md)
