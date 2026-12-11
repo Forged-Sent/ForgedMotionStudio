@@ -1,6 +1,6 @@
 # Sol Max evening hand-system handoff
 
-[Latest cycle and portable diagnostic](#cycle-003--full-range-curl-and-seated-digit-tracks)
+[Latest Studio review and arm witnesses](#cycle-004--studio-curl-zip-review)
 
 ## Cycle 001 · Seated right index through the sampled curl
 
@@ -552,3 +552,120 @@ node --test tests/studio_setup.test.mjs tests/studio_review.test.mjs
 
 The build and seal return **2** for this blocked diagnostic. Inspect each
 consumer exit and receipt before proceeding to the portable pack.
+
+## Cycle 004 · Studio curl ZIP review
+
+Continued from runner checkpoint `b793a7d8520d4b870e49d56d0fed6f0fa506d896`
+over recovered `41f736a` on `codex/sol-max-grip-20261210-214844`.
+Open the [local Studio curl review](http://127.0.0.1:8804/studio/curl_review.html),
+select the [original diagnostic ZIP](../../../outputs/hand-capabilities/curl-full-arc-evening-003/review.zip)
+and enter its SHA-256 from the table below. The loopback service stops at
+07:00 Phoenix. Run `python -B studio/serve.py --port 8804` to reopen the page
+in a later session.
+
+| Gate | Observed result |
+| --- | --- |
+| Portable Studio review | **PASS.** Chromium 145.0.7632.6 opened, scrubbed, downloaded and reopened the ZIP at 960 and 320 px. The preview and MP4 agreed at **10** checked frames, including the final recorded hold. The largest dumbbell position difference was **0.024 µm**. Review made zero requests for checkout outputs. |
+| Sampled contact | **PASS** on **157** poses. Shared palm, thumb, index, middle, ring and little patches contain **99/41/16/9/14/11** faces. Index and middle closest gaps range from **0.074–0.177 mm** and **0.093–0.277 mm**. Both heads remain at least **1.019/0.500 mm** clear. |
+| Curl generation | **BLOCKED.** Studio rejects the exact curl build request. Shoulder stretch reaches **4.152×** rest edge length. Elbow compression reaches **0.0604×**. At the **126°** peak, **108** proper crossing pairs and **7** low-area faces remain. |
+| Visual review | **REJECTED** for the complete rep. The palm comparison shows the index and middle closing around the shaft. The near head obscures part of the thumb and wrist in profile. The peak inner elbow is visibly pinched. |
+| Movement and rights | Movement and anatomy **NOT VERIFIED**. Human approval and redistribution review are pending. The ZIP carries the pinned MPFB CC0, project and equipment MIT, Handhold MIT and other source notices. The exact variation packet contains text evidence and has no local matching movement footage. |
+| Reuse and custody | The earlier static right neutral holds retain their bounded six-patch result. Loaded carry remains **BLOCKED**. The unloaded wrist selector retains its sampled geometry **PASS** and engineering **PARTIAL**. Both original athlete paths hash-match where readable here. Cross-session original-path custody remains **BLOCKED**. |
+
+| Artifact | SHA-256 |
+| --- | --- |
+| [GLB](../../../outputs/hand-capabilities/curl-full-arc-evening-003/wrist-mounted.glb) | `247ee09efa703802525a29e0a8e60270fbac29982967523f78ec933282746819` |
+| [Watermarked MP4](../../../outputs/hand-capabilities/curl-full-arc-evening-003/quick-peek.mp4) | `dd8cfa281fe001e7719c126b58a5c4314a376ff34a72c4f493ca9ce92838d6dc` |
+| [Review ZIP](../../../outputs/hand-capabilities/curl-full-arc-evening-003/review.zip) | `0eb1345b04126e4b2416ab6d9106ec4ca0fbac36114a5ef94ebed95acb7ccc4d` |
+
+[Viewer manifest](../../../outputs/hand-capabilities/curl-full-arc-evening-003/manifest.json) ·
+[Recipe](../../../outputs/hand-capabilities/curl-full-arc-evening-003/recipe.json) ·
+[Sampled geometry](../../../outputs/hand-capabilities/curl-full-arc-evening-003/geometry.json) ·
+[ZIP reproduction](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/portable-reproduce.log)
+
+### Source changes and compatibility
+
+The [loopback route](../../../studio/serve.py) uses the existing archive verifier
+and the [curl receipt reader](../../../studio/curl_review.py). The reader checks
+the externally supplied ZIP digest, pinned MPFB and implement sources, component
+notices, the wrist joint, arm veto, paired consumer receipts and the recording
+clock. The [page](../../../studio/curl_review.html) and
+[browser controller](../../../studio/curl_review.js) hash media spans in the
+selected file and replay those bytes. The interactive cameras use the sealed
+right palm transform. Tempo and side are fixed by the recorded clip.
+
+The first integration changed sources pinned by eight saved carry recipes.
+The saved carry refused to open on that fingerprint mismatch. The dedicated
+curl view preserves the prior authoring HTML, animation preview JS and ZIP
+packer byte for byte. An independent read-only review confirmed those pins
+and the restored carry download and reopen. The Studio server now supplies
+the JavaScript MIME type for `.mjs` on Windows.
+
+| Comparison | Evidence |
+| --- | --- |
+| Peak palm, original rejected curl and current curl | [Original open index and middle, 960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-003/full-matched/rejected-1000ms-palm-960.png) · [Current fingers around the shaft, 960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-003/full-matched/candidate-1000ms-palm-960.png) |
+| Wrist and fold | [Current wrist, 320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-003/full-matched/candidate-1000ms-wrist-320.png) · [Rejected peak elbow, 960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-003/full-matched/candidate-1000ms-elbow-960.png) |
+| Sealed ZIP opened in Studio | [960 px viewport](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/curl-live-final/reopened-960.png) · [320 px viewport](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/curl-live-final/reopened-320.png) |
+
+### Arm readback and next work
+
+The [operator audit](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/arm-operator-audit.json)
+matched vertex positions and topology across the unloaded wrist, bounded curl
+and full-range curl exports. On shoulder edge `39765–58159`, unequal vertex
+influences under the archived joint transforms contribute **37.780 mm** along
+the **48.384 mm** unloaded edge. The common skin operator contributes
+**10.603 mm** and the morph contributes zero. At full-range peak, **8 of 57**
+welded edges in this two-ring shoulder neighborhood still exceed **2.0×**.
+
+The peak elbow edge `5301–53682` measures **7.095 mm** at rest, **1.926 mm**
+with the same authored joint transforms and zero morph weights, and
+**0.469 mm** in the actual export. **11 of 55** neighboring welded edges
+remain under **0.5×** in both evaluations. Test the shoulder influence
+transition first against unloaded and loaded poses. Qualify a separate elbow
+field at deep flexion with the seated hand, shaft and original binds fixed.
+[Read-only measurement command](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/arm_operator_audit.py)
+
+### Verification
+
+- Python **429/429** with the exact fixture configured and Node **11/11**.
+  Seven substituted members fail with both the original and recomputed ZIP
+  digests. A recomputed recipe that promotes engineering also fails.
+  [Python](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/python-final.log) ·
+  [Receiver tests](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/curl-receiver-tests-final.log) ·
+  [Node](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/node-suite.log)
+- Khronos reports zero errors and one inherited skin warning on both copied
+  GLBs. Blender **4.5.11** matches the pinned surface, joints and equipment
+  within **1.633 µm** over the control and nine moving poses. FFmpeg decodes
+  **48** frames with equal endpoints at 24 fps. GLB, MP4 and original ZIP
+  fingerprints match the previous checkpoint.
+  [Blender](../../../outputs/hand-capabilities/curl-review-cycle004-parity/blender-parity.json) ·
+  [Khronos](../../../outputs/hand-capabilities/curl-review-cycle004-parity/wrist-mounted.glb.gltf.json) ·
+  [MP4 probe](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/video-probe.json)
+- The live viewer refused six requests, including missing and wrong SHA-256,
+  a failed reopen after success and a curl build POST. The carry control passed
+  its saved-run and upload path at 320 px. The pinned-copy wrist baseline
+  passed at both widths and refused five missing-evidence probes.
+  [Curl browser journey](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/curl-live-final/journey.json) ·
+  [Carry control](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/carry-restored/journey.json) ·
+  [Wrist selector](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/wrist-selector-after.json)
+
+```powershell
+$cycle = 'work/overnight/sol-max-hands-evening-20261210/cycle-004'
+$run = 'outputs/hand-capabilities/curl-full-arc-evening-003'
+$variation = 'standing-single-arm-dumbbell-supinated-biceps-curl'
+$env:FMS_CURL_REVIEW_ZIP = "$run/review.zip"
+$env:FMS_CURL_REVIEW_SHA256 = '0eb1345b04126e4b2416ab6d9106ec4ca0fbac36114a5ef94ebed95acb7ccc4d'
+python -B -m unittest discover -s tests -v
+node --test tests/studio_setup.test.mjs tests/studio_review.test.mjs
+node studio/curl_review_smoke.mjs "$run/review.zip" $env:FMS_CURL_REVIEW_SHA256 "$cycle/recheck"
+node studio/carry_review_smoke.mjs --existing carry-morning-verify "$cycle/carry-recheck"
+python -B studio/animation_recipe_archive.py pack "$run/recipe.json" "$cycle/recheck.zip" --variation $variation
+python -B studio/animation_recipe_archive.py verify "$cycle/recheck.zip" --variation $variation --sha256 $env:FMS_CURL_REVIEW_SHA256
+```
+
+The six owner files, 45 historical pins and both archived recovery files match.
+Root `debug.log` is absent. The runner owns the source checkpoint and Git
+index. [Custody receipt](../../../work/overnight/sol-max-hands-evening-20261210/cycle-004/custody-final.json)
+
+The first Python suite used system temporary storage through the existing test
+harness. The final suite and browser reruns used the ignored cycle directory.

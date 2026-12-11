@@ -1,0 +1,205 @@
+"""Open a sealed full-range MPFB curl for internal Studio playback."""
+
+from io import BytesIO
+import math
+from pathlib import PurePosixPath
+import re
+from struct import error as StructError, unpack_from
+from zipfile import BadZipFile, ZipFile
+
+from animation_recipe_archive import digest, reopen
+from squat_portable import fields, json_record, require
+
+
+VARIATION = 'standing-single-arm-dumbbell-supinated-biceps-curl'
+WATERMARK = 'wrist-mounted · REJECTED ARM GEOMETRY · DIAGNOSTIC'
+CASES = ('control', 'wrist-mounted')
+PADS = {'palm', 'thumb', 'index', 'middle', 'ring', 'little'}
+# The exact MPFB/implement inputs of the full-range curl profile. The receiver
+# stays independent of the offline builder and its numerical dependencies.
+RIG_SHA256 = '3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da'
+DUMBBELL_SHA256 = 'eadc1cd47bead9993cce7cee306a25cd92653b418ad7ff4760c636720295ae4d'
+NOTICES = {
+    'HANDHOLD-MIT.txt': 'f95988124673c284825e5db5950053bcd3af9ac5effc433542517e9657479563',
+    'MPFB-ASSETS-CC0.md': 'f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c',
+    'MPFB-CODE-GPL3.md': '26c03bc049c15fc5b9e52d791a06f1a6bc32f89edc8f8c701ab0aadf66e85b82',
+    'MPFB-LICENSE.md': '5cefb60680cb9efd4550a2e65d719021cfbec9dad3658481d11d48ae863ce04d',
+    'OPENGYM-MIT.txt': '651f49afe5c568bd25d04cd15e2dc28d4a7b70a59deb527cca5918d6e8c7fb19',
+    'PROJECT-MIT.txt': '651f49afe5c568bd25d04cd15e2dc28d4a7b70a59deb527cca5918d6e8c7fb19',
+    'THREE-LICENSE.txt': '4c40a1ef62450b857c3b2aaf294936304cd552d965fbcd9d32d4c5bcf4ba4454',
+    'walk_cc0.txt': '52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f',
+}
+PARITY = {'blender-parity.json': 'equipment_center_m', 'capture/browser.json': 'equipment_matrix_error'}
+REPORTS = {'geometry.json', 'motion.json', 'rig-calibration.json', *PARITY,
+           *(case + '.glb.gltf.json' for case in CASES)}
+
+
+def check_model(data, motion_sha256):
+    require(len(data) >= 20 and unpack_from('<4sII', data) == (b'glTF', 2, len(data)),
+            'The curl model is missing a valid GLB header')
+    size, chunk = unpack_from('<I4s', data, 12)
+    end = 20 + size
+    require(chunk == b'JSON' and size % 4 == 0 and 20 < end <= len(data) - 8, 'The curl GLB has invalid metadata')
+    model = json_record(data[20:end])
+    fields(model['asset']['extras']['diagnostic'], variation=VARIATION,
+           motion_sha256=motion_sha256, public_ready=False)
+    binary_size, binary_kind = unpack_from('<I4s', data, end)
+    buffer, = model['buffers']
+    require(binary_kind == b'BIN\0' and binary_size == len(data) - end - 8 and
+            0 <= binary_size - buffer['byteLength'] <= 3, 'The curl GLB binary buffer differs')
+    require(all('uri' not in item for item in [buffer, *model.get('images', [])]),
+            'The curl GLB must carry its own buffers and images')
+    wrist, = [node for node in model['nodes'] if node.get('name') == 'wrist.R']
+    tool, = [index for index, node in enumerate(model['nodes']) if node.get('name') == 'Dumbbell']
+    require(tool in wrist['children'], 'The curl GLB lost its right wrist attachment')
+
+
+def check_consumers(report, models, manifest_hash):
+    for case, model in models.items():
+        schema = report(case + '.glb.gltf.json')
+        fields(schema, status='PASS', glb_sha256=model)
+        fields(schema['issues'], numErrors=0)
+    sample_hash = report('blender-parity.json')['samples_sha256']
+    require(re.fullmatch(r'[a-f0-9]{64}', sample_hash), 'Missing curl parity sample fingerprint')
+    for name, metric in PARITY.items():
+        proof = report(name)
+        fields(proof, status='PASS', manifest_sha256=manifest_hash, samples_sha256=sample_hash, tolerance_m=1e-5)
+        require(len(proof['cases']) == len(models) and
+                {row['id']: row['glb_sha256'] for row in proof['cases']} == models,
+                'Curl consumer evidence identifies different models')
+        sampled = {}
+        for row in proof['cases']:
+            fields(row, passed=True)
+            sampled[row['id']] = tuple(sample['time'] for sample in row['samples'])
+            require(all(sample['passed'] is True and all(0 <= sample[key] < 1e-5 for key in
+                        ('surface_m', 'joint_m', 'equipment_m', metric)) for sample in row['samples']),
+                    'Curl consumer samples exceeded the parity limit')
+        require(sampled['control'] == (0.,) and sampled['wrist-mounted'] ==
+                (0., .21875, .5, .78125, 1., 1.21875, 1.5, 1.78125, 2.),
+                'Curl consumer samples differ from the measured review times')
+
+
+def verify_curl(recipe, files):
+    """Check the archived measurement and diagnostic provenance before opening media."""
+    review, rights = recipe['review'], recipe['source_rights']
+    contact, outputs = recipe['equipment_contact'], recipe['outputs']
+    motion_ref = recipe['motion']['source']
+    evidence = review['evidence']
+    fields(recipe, variation_id=VARIATION)
+    fields(review, engineering='BLOCKED', movement='pending', appearance='pending', public_ready=False)
+    fields(rights, status='pending', motion_license=None)
+    fields(contact, implements={'dumbbell': 1}, coverage='full-cycle')
+    for filename, checksum in NOTICES.items():
+        notice = rights['evidence'][PurePosixPath(filename).stem]
+        require(PurePosixPath(notice['path']).name == filename and notice['sha256'] == checksum,
+                'The curl ZIP has a different component notice: ' + filename)
+    for key, filename in (('ATTRIBUTION', 'ATTRIBUTION.md'), ('packet', VARIATION + '.md')):
+        ref = rights['evidence'][key]
+        require(PurePosixPath(ref['path']).name == filename and files[ref['path']].strip(),
+                'The curl ZIP lacks source evidence: ' + filename)
+    require(REPORTS <= evidence.keys() and motion_ref == evidence['motion.json'] and
+            contact['evidence']['geometry'] == evidence['geometry.json'], 'Curl recipe evidence differs')
+    fields(recipe['rig'], id='mpfb-default-163')
+    fields(recipe['rig']['source'], sha256=RIG_SHA256)
+    fields(contact['evidence']['implement'], sha256=DUMBBELL_SHA256)
+    fields(recipe['motion'], kind='synthetic')
+
+    def report(name):
+        return json_record(files[evidence[name]['path']])
+
+    motion = report('motion.json')
+    fields(motion, schema='fms-curl-diagnostic-motion/1', variation=VARIATION,
+           motion_kind='synthetic', hand='R', wrist='wrist.R')
+    require(motion['duration_s'] == recipe['motion']['duration_s'] == 2.,
+            'The curl motion and authored clock differ')
+    require(all(ref in motion['inputs'] for ref in
+                (recipe['rig']['source'], contact['evidence']['implement'], rights['evidence']['packet'])),
+            'The curl source rig, implement or reference packet differs')
+    calibration = report('rig-calibration.json')
+    fields(calibration, schema='fms-mpfb-curl-rep-calibration/1', wrist='wrist.R')
+    require(len(calibration['finger_coordinates']) == 15, 'Missing calibrated curl digit channels')
+    palm = motion['wrist_from_palm']
+    require(len(palm) == 4 and all(len(row) == 4 and all(math.isfinite(n) for n in row) for row in palm) and
+            palm[3] == [0, 0, 0, 1], 'Invalid curl palm camera frame')
+
+    manifest = report('viewer_manifest')
+    control, candidate = manifest['cases']
+    fields(manifest, schema='hand-capabilities/1', bilateral_allowed=False, human_approval='PENDING',
+           geometry_sha256=evidence['geometry.json']['sha256'])
+    fields(control, id='control', glb='control.glb')
+    fields(candidate, id='wrist-mounted', glb='wrist-mounted.glb', sha256=outputs['glb']['sha256'])
+    require(PurePosixPath(outputs['glb']['path']).name == candidate['glb'], 'The curl GLB differs from its viewer case')
+    fields(candidate['animation'], fps=24, geometryPassed=False, reviewView='context')
+    require(candidate['animation']['duration'] == motion['duration_s'], 'The curl viewer clock differs')
+    models = {case['id']: case['sha256'] for case in manifest['cases']}
+    manifest_hash = evidence['viewer_manifest']['sha256']
+    fields(report('viewer_receipt'), schema='hand-capabilities-validation/1', status='BLOCKED', public_ready=False,
+           manifest_sha256=manifest_hash, evidence={name: evidence[name]['sha256'] for name in REPORTS},
+           cases=[dict(id=case, glb_sha256=models[case], technical_pass=False, status='BLOCKED') for case in CASES])
+    check_consumers(report, models, manifest_hash)
+    check_model(files[outputs['glb']['path']], motion_ref['sha256'])
+
+    geometry = report('geometry.json')
+    fields(geometry, schema='fms-wrist-mounted-dumbbell-geometry/1', variation=VARIATION, status='BLOCKED',
+           glb_sha256=outputs['glb']['sha256'], motion_sha256=motion_ref['sha256'], deformation_pass=False,
+           contact_pass=False, wrist_mount_pass=True, loop_equal=True, movement='pending',
+           appearance='pending', public_ready=False)
+    rows = geometry['measurements']
+    sampled = [row['time_s'] for row in rows]
+    require(geometry['samples'] == len(rows) and sampled and sorted(set(sampled)) == sampled and
+            sampled[0] == 0 and sampled[-1] == motion['duration_s'], 'Missing curl lift and return samples')
+    shared = geometry['shared_patch_faces']
+    require(shared.keys() == PADS, 'The curl report is missing a named contact region')
+    patches = geometry['all_six_patches_pass']
+    clearance = geometry['equipment_clearance_pass']
+    require(type(patches) is bool and type(clearance) is bool and (not patches or all(
+            len(set(faces)) >= 3 for faces in shared.values())) and
+            (not patches or all(row['patch_pass'] is True for row in rows)) and
+            clearance == all(row['equipment_pass'] is True for row in rows),
+            'The curl contact summary differs from the measured patches or clearance')
+    fields(contact, status='PASS' if patches and clearance else 'BLOCKED')
+
+    recording = report('capture/browser.json')['video']
+    fields(recording, file=PurePosixPath(outputs['loop']['path']).name, sha256=outputs['loop']['sha256'],
+           geometry_sha256=evidence['geometry.json']['sha256'], frames=48, fps=24, pixels=320,
+           endpoint_images_equal=True, decoded_endpoints_equal=True, diagnostic_only=True, watermark=WATERMARK,
+           bytes=len(files[outputs['loop']['path']]))
+    require(recording['duration'] == motion['duration_s'], 'The curl recording clock differs')
+    poster = outputs['poster']
+    require(any(row['id'] == candidate['id'] and row['file'] == PurePosixPath(poster['path']).name and
+                row['sha256'] == poster['sha256'] for row in report('capture/browser.json')['screenshots']),
+            'The curl poster differs from the archived capture')
+    return geometry, palm, recording
+
+
+def browser_review(data, expected=None):
+    """Return verified member spans in the reviewer's selected ZIP."""
+    require(expected and re.fullmatch(r'[a-f0-9]{64}', expected), 'Enter the SHA-256 supplied with the curl review ZIP')
+    try:
+        recipe = reopen(data, VARIATION, expected)
+        with ZipFile(BytesIO(data)) as archive:
+            files = {name: archive.read(name) for name in archive.namelist()}
+        geometry, palm, recording = verify_curl(recipe, files)
+        outputs = recipe['outputs']
+        paths = dict(glb=outputs['glb']['path'], context=outputs['loop']['path'], poster=outputs['poster']['path'],
+                     geometry=recipe['equipment_contact']['evidence']['geometry']['path'], recipe='recipe.json')
+        members = {}
+        for key, path in paths.items():
+            asset = files[path]
+            start = data.find(asset)
+            require(asset and start >= 0, 'Cannot locate a verified curl review member')
+            members[key] = dict(start=start, bytes=len(asset), sha256=digest(asset))
+    except (BadZipFile, StructError, KeyError, TypeError, AttributeError, IndexError,
+            RuntimeError, RecursionError) as error:
+        raise ValueError('Could not verify the curl ZIP and its required evidence') from error
+    return dict(variation=VARIATION, archive_sha256=expected, engineering='BLOCKED', public_ready=False,
+                duration_s=recording['duration'], fps=recording['fps'], members=members,
+                wrist_from_palm=palm, watermark=WATERMARK,
+                checks=[
+                    f'Six right-hand shaft patches · {"PASS" if geometry["all_six_patches_pass"] else "BLOCKED"}',
+                    f'Equipment clearance · {"PASS" if geometry["equipment_clearance_pass"] else "BLOCKED"}',
+                    f'Sampled lift and return · {geometry["samples"]} poses',
+                    'Shoulder and elbow skin deformation · BLOCKED',
+                    'Movement and anatomy · NOT VERIFIED',
+                    'Source rights · Pending review',
+                ])

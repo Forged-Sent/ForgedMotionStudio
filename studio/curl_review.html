@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curl diagnostic review | Forged Motion Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0d10;color:#e8ecf1;font:15px/1.5 system-ui}
+header,main{max-width:1080px;margin:auto;padding:18px}header{border-bottom:1px solid #354353}
+h1{font-size:24px;margin:6px 0}h2{font-size:20px;margin:0 0 8px}p{margin:8px 0}a{color:#87caff}
+form,#result{border:1px solid #354353;border-radius:6px;padding:12px}label{display:block}
+button,select{font:inherit;background:#202b38;color:#fff;border:1px solid #506178;border-radius:5px;padding:7px}
+input{max-width:100%}input[type=range]{width:100%}input[type=text]{width:100%;max-width:39rem;padding:7px}
+form label+label{margin:10px 0}button:disabled{opacity:.6}#status,#archive-fingerprint{overflow-wrap:anywhere}
+#status,#preview-warning{color:#ffce8c}#archive-fingerprint{color:#c3d2e0}ul{padding-left:20px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0}
+.media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:14px 0}
+#preview-panel{position:relative;min-width:0}#canvas-box,video{aspect-ratio:1;width:100%;background:#121b26}
+canvas,video{display:block}canvas{width:100%;height:100%}
+#preview-warning{position:absolute;bottom:0;left:0;right:0;padding:6px 8px;background:#121b26e8;font-size:11px;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-width:650px){.media{grid-template-columns:minmax(0,1fr)}header,main{padding:12px}}
+</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+<header><a href="./">Forged Motion Studio</a><h1>Review a dumbbell curl diagnostic</h1>
+<p>Curl generation is blocked by shoulder and elbow deformation.</p></header>
+<main>
+<form id="receiver">
+  <label>Review ZIP <input id="review-file" type="file" accept=".zip,application/zip" required></label>
+  <label>SHA-256 supplied with the ZIP
+    <input id="review-sha" type="text" pattern="[0-9a-fA-F]{64}" autocomplete="off" spellcheck="false">
+  </label>
+  <button type="submit">Open package</button>
+</form>
+<p id="status" role="status"></p>
+<section id="result" hidden>
+  <h2>Standing right-arm dumbbell curl</h2>
+  <ul id="checks"></ul>
+  <div class="controls">
+    <label id="interactive-view">3D camera <select id="curl-view">
+      <option value="front">Front</option><option value="right">Right side</option><option value="oblique">Oblique</option>
+      <option value="palm">Palm</option><option value="wrist">Wrist</option>
+    </select></label>
+    <a id="archive" download>Download verified ZIP</a><a id="model" download="wrist-mounted.glb">GLB</a>
+    <a id="recording" download="quick-peek.mp4">MP4</a><a id="poster" download="curl.png">Poster</a>
+    <a id="report" download="geometry.json">Measurements</a><a id="recipe" download="recipe.json">Recipe</a>
+  </div>
+  <output id="archive-fingerprint"></output>
+  <div class="media">
+    <div id="preview-panel"><div id="canvas-box" aria-label="Interactive 3D preview"></div><span id="preview-warning"></span></div>
+    <video controls muted playsinline loop aria-label="Archived curl recording"></video>
+  </div>
+  <label for="frames">Inspect a recorded frame</label><input type="range" id="frames" min="0" value="0">
+  <output id="frame-status"></output>
+</section>
+</main>
+<script type="module" src="curl_review.js"></script>
+</body>
+</html>

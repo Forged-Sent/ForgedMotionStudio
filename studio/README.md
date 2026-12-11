@@ -228,6 +228,19 @@ middle fingers still miss each shaft and the lower-body skin fails its strain
 limits. Appearance and movement reviews are pending.
 [Measured comparisons and commands](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
 
+## Reopen a sealed right-arm curl diagnostic
+
+Run `python studio/serve.py --port 8804` and open the
+[curl review page](http://127.0.0.1:8804/studio/curl_review.html). Choose the
+sealed diagnostic ZIP and enter the SHA-256 from its handoff. Studio verifies the
+archive, opens the GLB and recorded MP4 at the same frame, and offers front,
+side, oblique, palm and wrist cameras for the interactive model. The recording
+has one fixed camera. **Download verified ZIP** saves the exact selected bytes.
+
+The sampled six-region grip and equipment clearance pass. Shoulder and elbow
+deformation block generation. Movement, human approval and rights review
+remain pending. [Exact archive and reproduced checks](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-004--studio-curl-zip-review)
+
 ## Input needed after technical review
 
 Supply a controlled full-body squat capture or existing skeletal motion with a

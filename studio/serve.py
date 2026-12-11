@@ -1,4 +1,4 @@
-"""Serve the local Studio and its supported air-squat builds on loopback."""
+"""Serve the local Studio, authoring and diagnostic review on loopback."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -19,6 +19,7 @@ OPEN_REVIEW = '/api/open-review'
 DUMBBELL = '/api/equipment/dumbbell'
 ANIMATION_BUILDS = '/api/animation-builds'
 ANIMATION_REVIEWS = '/api/animation-reviews'
+CURL_REVIEW = ANIMATION_REVIEWS + '/curl'
 TIMED_ZIP = re.compile(r'outputs/squat-builds/([0-9a-f]{64})/air-squat-(front|side)-([0-9a-f]{16})\.zip')
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -120,6 +121,8 @@ class Builds:
 
 
 class Studio(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.mjs': 'text/javascript'}
+
     def json_response(self, status, value):
         data = json.dumps(value, allow_nan=False).encode()
         self.send_response(status)
@@ -135,13 +138,14 @@ class Studio(SimpleHTTPRequestHandler):
         return self.headers.get('Host') in {f'127.0.0.1:{port}', f'localhost:{port}'}
 
     def do_POST(self):
-        if self.server.review is not None or self.path not in (API, OPEN_REVIEW, DUMBBELL, ANIMATION_BUILDS, ANIMATION_REVIEWS):
+        if self.server.review is not None or self.path not in (
+                API, OPEN_REVIEW, DUMBBELL, ANIMATION_BUILDS, ANIMATION_REVIEWS, CURL_REVIEW):
             return self.json_response(404, {'error':'Unknown local Studio route.'})
         if not self.local_host() or self.headers.get('Origin') != 'http://' + self.headers['Host']:
             return self.json_response(403, {'error':'Open this action from the local Studio.'})
         if self.path == OPEN_REVIEW:
             return self.open_review()
-        if self.path == ANIMATION_REVIEWS:
+        if self.path in (ANIMATION_REVIEWS, CURL_REVIEW):
             return self.open_animation_review()
         if self.path == DUMBBELL:
             if self.headers.get('Content-Length', '0') != '0':
@@ -168,6 +172,10 @@ class Studio(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
             if self.path == ANIMATION_BUILDS:
                 from carry_review import VARIATION
+                from curl_review import VARIATION as CURL_VARIATION
+
+                if isinstance(data, dict) and data.get('variation') == CURL_VARIATION:
+                    raise ValueError('Curl generation is blocked by shoulder and elbow deformation. Open a sealed curl review ZIP.')
                 if not isinstance(data, dict) or set(data) != {'variation','duration_s'} or data['variation'] != VARIATION:
                     raise ValueError('Select the two-dumbbell farmer’s carry variation')
                 return self.json_response(202, self.server.builds.start_animation(data['duration_s']))
@@ -180,7 +188,12 @@ class Studio(SimpleHTTPRequestHandler):
         self.json_response(202, job)
 
     def open_animation_review(self):
-        from carry_review import MAX_BYTES, browser_review
+        from animation_recipe_archive import MAX_BYTES
+        if self.path == CURL_REVIEW:
+            from curl_review import browser_review
+        else:
+            from carry_review import browser_review
+
         if self.headers.get_content_type() != 'application/zip':
             return self.json_response(415, {'error':'Choose an animation review ZIP.'})
         try:

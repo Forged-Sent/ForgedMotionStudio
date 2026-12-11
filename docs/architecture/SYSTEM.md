@@ -148,7 +148,21 @@ alongside the successful contact groups. The earlier carry ZIP remains readable.
 
 The shared `fms-animation-recipe/1` contract binds local review inputs, contacts, outputs and approvals to file hashes after generation. The timed squat recipe is an executable timing input for a pinned parent. Carry and curl builders consume prior sealed receipts as parent checks and take their motion parameters from the local builder. A shared authoring input can use existing variation and equipment IDs to select a normalized source, constraints and correction layers, then pass the result through the existing mesh, consumer and media checks before sealing a review receipt. [Recipe verifier](../../studio/animation_recipe.py) · [Squat timing](../../studio/squat_timing.py) · [Production milestones](../plans/ROADMAP.md#mpfb-production-milestones)
 
-The sealed right-arm lift has five measured shaft patches through the sampled arc. The same held pad method seats the index at a static right neutral carry station. The traveling carry still uses four patches per wrist. The unloaded distal wrist uses localized weight transfer and the loaded elbow uses a joint-angle-driven shape field. [Hand interaction](HAND-INTERACTION.md) · [Evening evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md)
+The [curl receiver](../../studio/curl_review.py) reopens the measured right-arm
+diagnostic using the existing recipe ZIP verifier and a separately supplied
+archive SHA-256. It cross-checks the archived rig, implement, component notices,
+geometry, consumer reports and media. The [review page](../../studio/curl_review.html)
+checks byte ranges against the user's selected ZIP and uses those bytes for
+the model, recording and downloads. Historical carry recipes pin their original
+viewer and packer sources. The curl route keeps those files valid and carries
+the arm veto into review and the build API.
+[Verified reopen](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-004--studio-curl-zip-review)
+
+Six shaft patches remain seated through the sampled full-range right curl. The
+registered hand also passes at two isolated right neutral carry stations. The
+traveling carry still uses four patches per wrist. The unloaded distal wrist uses
+localized weight transfer and the loaded elbow uses a joint-angle-driven shape
+field. [Hand interaction](HAND-INTERACTION.md) · [Evening evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md)
 
 ## Current limitations and non-goals
 
