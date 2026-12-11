@@ -709,8 +709,27 @@ The [curl derivative](../../studio/athlete_curl_shoulder.py) reuses the seated
 grip, right wrist driver, animation clock, and literal dumbbell mesh.
 
 The shoulder field carries separate edge-length, area, intersection and fold
-checks. The arm still needs a deep-elbow surface reference. A control with the
-same joint motion and only the held-grip morph reproduces the elbow crossings,
-so removing the arm morphs alone cannot qualify the rep. The Studio receiver
-continues to open the engineering diagnostic at **BLOCKED**.
+checks. A control with the same joint motion and only the held-grip morph
+reproduces the elbow crossings. A second collar field qualifies the added
+shoulder-fold check while pinning the hand and elbow.
 [Cycle 006 geometry and visible comparison](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-006--right-shoulder-bind-transition)
+
+### Material coordinates for the deep curl
+
+The [elbow reference](../../studio/hand_elbow_material.py) measures the bent
+bind from the original proximal and forearm pivots. It carries cross-sections
+between the posed bone rays, distributes axial twist separately, and translates
+whole sections to give the inner elbow more room. A welded edge relaxation
+distributes the remaining compression. The corrected shoulder and the
+calibrated wrist and hand are fixed boundaries.
+
+The [curl bake](../../studio/athlete_curl_material.py) stores that reference in
+16 frozen position and normal targets along the measured right-arm motion.
+The original first 20 morph targets, 18 animated rotation channels, bind,
+skin weights, textures and equipment mesh are retained. Readback checks
+all six finite-shaft patches, both head gaps, arm edge and area bounds,
+proper incident crossings and opposed corners through lift and return. The
+new shape clears the sampled strain and crossing failures. Its proximal
+elbow fold still exceeds the 10° added-fold limit from the held reference.
+Curl generation remains **BLOCKED**.
+[Cycle 008 export and fold witness](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-008--deep-elbow-material-reference)

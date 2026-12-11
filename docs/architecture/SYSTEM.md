@@ -161,8 +161,10 @@ the arm veto into review and the build API.
 Six shaft patches remain seated through the sampled full-range right curl. The
 registered hand also passes at two isolated right neutral carry stations. The
 traveling carry still uses four patches per wrist. The unloaded distal wrist uses
-localized weight transfer and the loaded elbow uses a joint-angle-driven shape
-field. [Hand interaction](HAND-INTERACTION.md) · [Evening evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md)
+localized weight transfer. The loaded curl adds an elbow surface that preserves
+the wrist and shoulder while clearing sampled edge compression and proper
+crossings. The added proximal fold keeps generation gated.
+[Hand interaction](HAND-INTERACTION.md#material-coordinates-for-the-deep-curl) · [Evening evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-008--deep-elbow-material-reference)
 
 ## Current limitations and non-goals
 

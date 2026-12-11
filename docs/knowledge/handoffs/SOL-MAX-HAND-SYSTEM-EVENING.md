@@ -1196,3 +1196,158 @@ index has no staged changes, and HEAD remains at the runner checkpoint. The core
 adapter, exact shaft checker, offline Handhold wrapper, producer and six
 regressions are the source changes. The runner owns the checkpoint.
 [Custody receipts](../../../work/overnight/sol-max-hands-evening-20261210/cycle-007/custody-final.json)
+
+## Cycle 008 · Deep elbow material reference
+
+Started at runner checkpoint `99f18b517115dca3c1ddd528d85344af3bb67185`, descended
+from recovered `41f736a` on `codex/sol-max-grip-20261210-214844`. The sampled
+grip, shaft and heads pass. Elbow strain, proper incident crossings and
+opposed shader corners recover through the lift and return. The full exercise
+stays **BLOCKED** on a new proximal elbow fold. Human anatomy, movement and
+redistribution decisions remain pending.
+
+### Before and after on the exported mesh
+
+The [baseline readback](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/baseline.json)
+reproduces index and middle distances of 38.395 and 46.598 mm at all five
+tested phases of the [historical curl](../../../outputs/hand-capabilities/curl-elbow-morning-verify/wrist-mounted.glb).
+The [old Handhold comparison](../../../outputs/hand-capabilities/handhold-mpfb-verified/capture/handhold-palm-960.png)
+shows the open-thumb pose and floating contacts. The [registered static MPFB grip](../../../outputs/hand-capabilities/grip-adapter-evening-007-final/capture/right-supinated-0ms-fingers-960.png)
+seats the index and middle on the actual shaft. Cycle 008 uses the exact Cycle 007
+moving grip and keeps its 15 calibrated local digit rotations, including the
+small MCP, PIP, DIP and thumb offsets about the closed seat.
+
+| Region | Welded faces in one shared patch across 157 times | Range of closest gaps, mm |
+| --- | ---: | ---: |
+| Palm | 100 | 0.8000–0.8001 |
+| Thumb | 41 | 0.2432–0.2741 |
+| Index | 16 | 0.0738–0.1769 |
+| Middle | 9 | 0.0927–0.2770 |
+| Ring | 14 | 0.4920–0.4961 |
+| Little | 11 | 0.6262–0.7353 |
+
+Every qualified pad face meets the opposing-normal rule and the finite
+shaft walls' 5 mm palm and thumb or 2 mm digit limit. The closest head gaps
+are **1.019 and 0.500 mm**. The solid-entry check reports zero body faces
+inside the shaft or either head at the sampled times. The right wrist's local
+rotation stays at the accepted calibration and both feet have zero measured drift.
+The 15°–126° arm motion and its loop endpoints are unchanged.
+[Exact geometry and all sample witnesses](../../../outputs/hand-capabilities/curl-material-final-evening-008/geometry.json)
+
+The [material reference](../../../studio/hand_elbow_material.py) measures
+the **47.150°** elbow bend in the original bind. It carries whole cross-sections
+between the bone rays with separate axial twist, then distributes leftover
+strain on welded edges. The shoulder and wrist boundaries are pinned. The
+[exporter](../../../studio/athlete_curl_material.py) appends 16 position and
+normal targets to the 20 retained targets and mirrors their weights on return.
+It retains the 18 animated rotation tracks, all source skin attributes,
+inverse binds, textures and the original dumbbell triangles. The new field
+affects 847 welds. All decoded positions outside that support are bit-identical
+to the parent at the 157 measured times.
+
+The worst elbow support edge improves from **0.0604× to 0.5314×** across the
+rep. The new range is **0.5314–1.7514×** with zero collapsed faces. All **108**
+proper peak crossing pairs clear, with zero sampled proper incident crossings
+or newly opposed shader corners. An independent readback compared the original
+elbow collar and the expanded morph neighborhood at eight times, including
+off-key samples, and reproduced the peak reduction to zero. It found all six
+pad records identical at the five movement phases. The two inspected GLBs
+have the same binary payload and differ in their bound motion digest.
+[Decoded summary and identity check](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/summary.json)
+
+### Remaining fold and path
+
+The fold guard fails at **67 of 157** times. Faces **22531/22530** at the proximal
+join form a **110.206°** bend at peak, up **104.386°** from the Cycle 007 surface.
+The unrelaxed material reference already bends these faces **176.792°**.
+Welded strain relaxation reduces the fold and cannot satisfy the held
+reference's **10°** added-fold guard. A second bounded profile extended the
+section translation smoothly into both straight segments. At **0.78125 s**
+its added fold fell from **55.201° to 33.208°**. At peak it rose to **140.090°**,
+with strain and proper crossings still passing the sampled probe. This
+points to a transition between the independently shaped elbow and the fixed
+proximal collar. Rework that transition while preserving the separated crease
+and the shoulder throughout lift and return.
+[Fold witnesses](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/fold-witness.log) · [Profile counterexample](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/fold-profile-probe.json)
+
+The dumbbell centre still travels **181.5 mm** laterally while the elbow
+has effectively zero lateral travel. The [exact variation packet](../../../reference-library/packets/standing-single-arm-dumbbell-supinated-biceps-curl.md)
+has standing one-hand curl text and no matching source footage. The local
+related wrist-curl frames show a seated supported forearm. The synthetic
+path, thumb technique and actual grip force still need review from matching
+evidence. The CC0 body assets and existing component notices accompany the local
+build. The portable rights record stays pending.
+
+### Matched appearance and portable review
+
+The 960 and 320 px stills show the existing small crease opening into a deep
+U-shaped pocket. A sharp upper rim and broader outer bend remain conspicuous
+even in the 320 px elbow view. The full exercise appearance is **REJECTED**.
+Both fingers still wrap the shaft. The near head partly occludes the thumb in
+the wrist view, where a diagonal shading line is still visible. Independent
+review recomputed all **116** image hashes and checked **58** equal camera
+pairings covering standing, ascent, peak, descent and loop closure. The peak
+hand and wrist views match byte-for-byte at both sizes.
+[Before elbow, 960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/matched-curl-material-final-evening-008/before-1000ms-elbow-960.png) · [After elbow, 960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/matched-curl-material-final-evening-008/after-1000ms-elbow-960.png) · [After elbow, 320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/matched-curl-material-final-evening-008/after-1000ms-elbow-320.png) · [Palm, 320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/matched-curl-material-final-evening-008/after-1000ms-palm-320.png) · [Wrist, 960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/matched-curl-material-final-evening-008/after-1000ms-wrist-960.png) · [All matched views](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/matched-curl-material-final-evening-008/browser.json)
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| [GLB](../../../outputs/hand-capabilities/curl-material-final-evening-008/wrist-mounted.glb) | `62ff1590d8d98ab083afc1df11a4adc6f9188b98c36e50c7d5571e79c3ffd110` |
+| [Manifest](../../../outputs/hand-capabilities/curl-material-final-evening-008/manifest.json) | `2b854f9e1e7d7a69375c819929515c883668b365a44edcd63b55cdabdf6b1379` |
+| [48-frame diagnostic MP4](../../../outputs/hand-capabilities/curl-material-final-evening-008/quick-peek.mp4) | `c456499831c332c3286f5258b86ded06f473debc32ac5f64b10312ef90c360d2` |
+| [26-member review ZIP](../../../outputs/hand-capabilities/curl-material-final-evening-008/review.zip) | `ca033f1fa7d56a83c81898a8cbeb0cb5bd4af40218397f08c1b1e5359cadab73` |
+
+The MP4's decoded loop endpoints match. Studio reopens the archive at 960 and
+320 px, synchronizes **10** GLB and MP4 frames within **0.024 µm** at the tool and
+refuses **six** changed opens or build requests. The downloaded ZIP and a new
+pack match the original bytes. The archive checks also refuse seven rehashed
+member substitutions and one attempt to promote the engineering verdict.
+The local archive records contact **PASS**, engineering **BLOCKED** and
+human appearance and movement pending. The live visual review displays
+**REJECTED** at both widths and returns to **NOT VERIFIED** when its visual
+receipt is missing. Generation and side and tempo selection remain gated.
+[Live GLB viewer](http://127.0.0.1:8804/studio/hand-capabilities.html?run=curl-material-final-evening-008&case=wrist-mounted) · [Studio ZIP receiver](http://127.0.0.1:8804/studio/curl_review.html) · [Reopen receipt](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/reopen/journey.json) · [Visual and reproduction receipt](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/review-evidence.json) · [Live evidence check](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/visual-live-final.json)
+
+### Reproduction and custody
+
+The final and fresh replay builds match **36** files byte-for-byte. Both
+Khronos checks have **zero errors** and one inherited non-root skinned mesh
+warning each. Blender **4.5.11 LTS** and Chromium **145.0.7632.6** agree with the
+decoded surfaces within **1.633 µm** and **0.293 µm**, respectively. Python
+**440/440** includes the three checks against the final archive. Node **11/11**.
+The saved-athlete wrist passes the archived 960 and 320 px browser selector
+and refuses five missing inputs. The static carry grip remains the qualified reuse
+diagnostic. Loaded carry and the exact curl technique are still unapproved.
+[Blender readback](../../../outputs/hand-capabilities/curl-material-final-evening-008/blender-parity.json) · [Chromium readback](../../../outputs/hand-capabilities/curl-material-final-evening-008/capture/browser.json) · [Python](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/python-final.log) · [Node](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/node.log) · [Unloaded wrist](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/wrist-selector-after.json)
+
+The build and seal exit **2** with the measured fold failure. Reproduce in a
+fresh run directory with the pinned files and installed tools. Restore the
+logged archive environment variables for the Python checks.
+
+```powershell
+$run='curl-material-final-evening-008'
+$output="outputs/hand-capabilities/$run"
+$variation='standing-single-arm-dumbbell-supinated-biceps-curl'
+$evidence='work/overnight/sol-max-hands-evening-20261210/cycle-008'
+python -B studio/athlete_curl_material.py $run
+Get-ChildItem $output -Filter '*.glb' | ForEach-Object { node studio/validate_gltf.mjs $_.FullName }
+& work/toolchain/blender-4.5.11-windows-x64/blender.exe --background --factory-startup -t 2 --python-exit-code 1 -P studio/hand_grip_motion_native.py -- $run
+node studio/hand_grip_motion_capture.mjs $run
+node studio/hand_grip_diagnostic_video.mjs $run
+python -B studio/athlete_curl_rep_review.py $run
+python -B studio/animation_recipe_archive.py pack "$output/recipe.json" "$output/review.zip" --variation $variation
+$digest=(Get-FileHash "$output/review.zip").Hash.ToLowerInvariant()
+python -B studio/animation_recipe_archive.py verify "$output/review.zip" --variation $variation --sha256 $digest
+node studio/curl_review_smoke.mjs "$output/review.zip" $digest "$evidence/reopen" 'http://127.0.0.1:8804'
+$env:FMS_CURL_REVIEW_ZIP=(Resolve-Path "$output/review.zip").Path
+$env:FMS_CURL_REVIEW_SHA256=$digest
+python -B -m unittest discover -s tests -v
+node --test tests/studio_review.test.mjs tests/studio_setup.test.mjs
+```
+
+Six owner files, 45 historical paths and both pinned recovery copies match
+their original digests. Both original-path athlete files were readable and
+hash-matched during this cycle. Original-path custody remains **BLOCKED** across
+sessions. The root has no `debug.log` and the Git index is empty. The runner
+owns the source checkpoint.
+[Final custody receipt](../../../work/overnight/sol-max-hands-evening-20261210/cycle-008/custody-final.json)
