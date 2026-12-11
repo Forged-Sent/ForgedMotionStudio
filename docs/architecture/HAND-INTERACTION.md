@@ -747,3 +747,18 @@ At peak flexion the full material target is smooth at the worst exported
 fold pair. The gain transition into the pinned shoulder creates the fold.
 A harmonic proximal blend moves the residual to another part of the collar
 and still exceeds the fold limit. [Transition diagnosis](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#curl-transition-follow-up)
+
+### Fold relaxation across a baked curl
+
+The [fold solver](../../studio/hand_elbow_fold.py) fits the welded elbow
+neighborhood to dihedral, area and edge-length targets with the outer collar
+pinned. The [exporter](../../studio/athlete_curl_fold.py) appends sparse position
+and normal targets to the existing clock. It fits the interpolation through the
+original skinning matrices and reads back the actual GLB at the main poses and a
+finer set of between-key times. The exported hand and shaft retain their six
+connected regions and both head clearances. The measured fold and strain gates
+pass. The peak elbow still has a deep pocket and an enlarged outer contour.
+
+The [review seal](../../studio/athlete_curl_rep_review.py) binds the recording
+to the exact model, geometry and consumer receipt. Studio reports the sampled
+arm result and the blocked exercise verdict. [Cycle 011 evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-011.md)

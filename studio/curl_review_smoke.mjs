@@ -142,7 +142,6 @@ try {
       assert.match(await open(page, zip, expected), /integrity PASS.*Engineering BLOCKED/);
     }
     assert.match(await page.locator('#result h2').innerText(), /right-arm dumbbell curl/);
-    assert.match(await page.locator('#preview-warning').innerText(), /REJECTED ARM GEOMETRY/);
     assert.match(await page.locator('#checks').innerText(), /Six right-hand shaft patches · PASS/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     assert.equal(await page.locator('video').getAttribute('poster'), null);
@@ -151,17 +150,23 @@ try {
       const geometry = await (await fetch(document.querySelector('#report').href)).json();
       const manifest = await (await fetch(document.querySelector('#manifest').href)).json();
       const recipe = await (await fetch(document.querySelector('#recipe').href)).json();
-      const folds = geometry.measurements.filter(row => row.elbow_material?.added_fold_pass === false);
-      const worst = folds.sort((a,b) => b.elbow_material.maximum_added_fold_deg - a.elbow_material.maximum_added_fold_deg)[0];
+      const folds = geometry.measurements.filter(row => row.elbow_material?.added_fold_pass === false)
+        .map(row => ({time:row.time_s, angle:row.elbow_material.maximum_added_fold_deg,
+          faces:row.elbow_material.maximum_added_fold_faces}));
+      const extra = geometry.elbow_fold_relaxation?.between_keys.readings ?? [];
+      const additionalFailures = extra.filter(row => row.added_deg > geometry.elbow_fold_relaxation.export_limit_deg);
+      for (const row of additionalFailures) folds.push({time:row.time_s, angle:row.added_deg, faces:row.faces});
+      const worst = folds.sort((a,b) => b.angle - a.angle)[0];
       return {duration:video.duration, width:video.videoWidth, height:video.videoHeight,
         approval:manifest.approval, model:manifest.files[recipe.outputs.glb.path].sha256,
-        video:manifest.files[recipe.outputs.loop.path].sha256,
-        fold:worst && {time:worst.time_s, count:folds.length, samples:geometry.samples,
-          angle:worst.elbow_material.maximum_added_fold_deg, faces:worst.elbow_material.maximum_added_fold_faces},
+        video:manifest.files[recipe.outputs.loop.path].sha256, deformation:geometry.deformation_pass,
+        fold:worst && {...worst, count:folds.length, samples:geometry.samples + (additionalFailures.length ? extra.length : 0)},
         samples:geometry.measurements.filter(row => [0,.5,1,1.5,2].includes(row.time_s))
           .map(row => [row.time_s, row.dumbbell_m])};
     });
     assert.deepEqual([media.duration, media.width, media.height], [2,320,320]);
+    assert.match(await page.locator('#preview-warning').innerText(),
+      media.deformation ? /NOT APPROVED EXERCISE/ : /REJECTED ARM GEOMETRY/);
     assert.deepEqual(media.approval, {engineering:'BLOCKED', contact:'PASS', movement:'pending',
       appearance:'pending', source_rights:'pending', public_ready:false});
     await page.screenshot({path:out + '/reopened-' + width + '.png', fullPage:true});

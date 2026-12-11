@@ -13,6 +13,9 @@ from squat_portable import fields, json_record, require
 
 VARIATION = 'standing-single-arm-dumbbell-supinated-biceps-curl'
 WATERMARK = 'wrist-mounted · REJECTED ARM GEOMETRY · DIAGNOSTIC'
+STUDY_WATERMARK = 'wrist-mounted · HAND MOTION STUDY · NOT APPROVED EXERCISE'
+FOLD_RECORDER = 'studio/hand_grip_motion_capture.mjs'
+FOLD_RECORDING = 'capture/fold-recording.json'
 CASES = ('control', 'wrist-mounted')
 PADS = {'palm', 'thumb', 'index', 'middle', 'ring', 'little'}
 # The exact MPFB/implement inputs of the full-range curl profile. The receiver
@@ -105,6 +108,92 @@ def elbow_fold_witness(geometry):
                 failed_samples=len(failures), samples=geometry['samples'])
 
 
+def sampled_deformation(geometry, motion):
+    """Validate the fold study's measured scope while retaining the exercise veto."""
+    settings = motion.get('elbow_fold_relaxation')
+    proof = geometry.get('elbow_fold_relaxation')
+    if settings is None and proof is None:
+        fields(geometry, deformation_pass=False, contact_pass=False)
+        return False
+    require(isinstance(settings, dict) and isinstance(proof, dict), 'Missing curl fold relaxation evidence')
+    fields(settings, export_limit_deg=10.)
+    fields(proof, **settings)
+    rows = geometry['measurements']
+    times = {row['time_s'] for row in rows}
+    body = geometry['elbow_material']
+    fields(body, added_fold_limit_deg=settings['export_limit_deg'],
+           strain_pass=all(row['strain_pass'] is True for row in rows),
+           crossings_pass=all(row['crossings_pass'] is True and not row['body_crossings']['proper'] for row in rows),
+           no_new_opposed_corners=all(not row['elbow_material']['newly_opposed_faces'] for row in rows))
+    folds_pass = elbow_fold_witness(geometry) is None
+    seams = [row['added_seam_m'] for row in rows]
+    require(seams and all(type(value) in (int, float) and 0 <= value < 1. for value in seams),
+            'Invalid curl seam displacement')
+    fields(proof, added_seam_m=max(seams), seam_pass=max(seams) < 1e-5)
+
+    between = proof['between_keys']
+    samples = between['readings']
+    expected = [time / 256 for time in range(513) if time / 256 not in times]
+    require(expected and [row['time_s'] for row in samples] == expected, 'Missing curl between-key poses')
+    trained = set(settings['fit_subkeys_s'])
+    trained |= {2. - time for time in trained}
+    failed = 0
+    for row in samples:
+        fields(row, trained=row['time_s'] in trained)
+        angle, edge, strain = row['added_deg'], row['minimum_edge_ratio'], row['strain_pass']
+        require(type(angle) in (int, float) and -180 <= angle <= 180 and
+                type(edge) in (int, float) and 0 <= edge and math.isfinite(edge) and
+                type(strain) is bool and (not strain or edge >= .5),
+                'Invalid curl between-key fold or strain')
+        failed += angle > settings['export_limit_deg'] or not strain
+    fields(between, samples=len(expected), held_out=sum(time not in trained for time in expected),
+           failures=failed, passed=failed == 0, worst_fold=max(samples, key=lambda row: row['added_deg']))
+    passed = (folds_pass and body['strain_pass'] and body['crossings_pass'] and body['no_new_opposed_corners']
+              and proof['seam_pass'] and between['passed'])
+    fields(geometry, deformation_pass=passed,
+           contact_pass=passed and geometry['all_six_patches_pass'] and geometry['equipment_clearance_pass'])
+    return passed
+
+
+def check_fold_recording(recording, duration):
+    fields(recording, file='quick-peek.mp4', frames=48, fps=24, pixels=320,
+           endpoint_images_equal=True, decoded_endpoints_equal=True)
+    require(type(recording['duration']) in (int, float) and recording['duration'] == duration,
+            'The curl fold recording clock differs')
+    frames = recording['frames_sha256']
+    require(len(frames) == recording['frames'] and frames[0] == frames[-1] and
+            all(re.fullmatch(r'[0-9a-f]{64}', key) for key in frames) and len(set(frames)) >= 4 and
+            type(recording['distinct_decoded_frames']) is int and 4 <= recording['distinct_decoded_frames'] <= len(frames),
+            'Invalid curl fold recording frames')
+
+
+def fold_recording_binding(recording, motion, geometry_sha, manifest_sha, model_sha, browser_sha):
+    """Describe the fresh capture's exact model, evidence and encoder inputs."""
+    recorders = {row['sha256'] for row in motion['inputs'] if row['path'] == FOLD_RECORDER}
+    require(len(recorders) == 1, 'Missing pinned curl fold recorder')
+    return dict(schema='fms-curl-fold-recording/1', geometry_sha256=geometry_sha, manifest_sha256=manifest_sha,
+                glb_sha256=model_sha, browser_sha256=browser_sha, video_sha256=recording['sha256'],
+                recorder_sha256=recorders.pop(), watermark=STUDY_WATERMARK)
+
+
+def displayed_fold_witness(geometry):
+    witness = elbow_fold_witness(geometry)
+    proof = geometry.get('elbow_fold_relaxation')
+    if proof is None:
+        return witness
+    limit = proof['export_limit_deg']
+    extra = proof['between_keys']['readings']
+    failures = [row for row in extra if row['added_deg'] > limit]
+    if not failures:
+        return witness
+    worst = max(failures, key=lambda row: row['added_deg'])
+    previous = 0 if witness is None else witness['failed_samples']
+    if witness is None or worst['added_deg'] > witness['added_deg']:
+        witness = {key: worst[key] for key in ('time_s', 'added_deg', 'faces')}
+    return dict(witness, failed_samples=previous + len(failures),
+                samples=geometry['samples'] + len(extra), limit_deg=limit)
+
+
 def verify_curl(recipe, files):
     """Check the archived measurement and diagnostic provenance before opening media."""
     review, rights = recipe['review'], recipe['source_rights']
@@ -147,6 +236,8 @@ def verify_curl(recipe, files):
     palm = motion['wrist_from_palm']
     require(len(palm) == 4 and all(len(row) == 4 and all(math.isfinite(n) for n in row) for row in palm) and
             palm[3] == [0, 0, 0, 1], 'Invalid curl palm camera frame')
+    geometry = report('geometry.json')
+    deformation = sampled_deformation(geometry, motion)
 
     manifest = report('viewer_manifest')
     control, candidate = manifest['cases']
@@ -155,20 +246,20 @@ def verify_curl(recipe, files):
     fields(control, id='control', glb='control.glb')
     fields(candidate, id='wrist-mounted', glb='wrist-mounted.glb', sha256=outputs['glb']['sha256'])
     require(PurePosixPath(outputs['glb']['path']).name == candidate['glb'], 'The curl GLB differs from its viewer case')
-    fields(candidate['animation'], fps=24, geometryPassed=False, reviewView='context')
+    fields(candidate['animation'], fps=24, geometryPassed=deformation, reviewView='context')
     require(candidate['animation']['duration'] == motion['duration_s'], 'The curl viewer clock differs')
     models = {case['id']: case['sha256'] for case in manifest['cases']}
     manifest_hash = evidence['viewer_manifest']['sha256']
     fields(report('viewer_receipt'), schema='hand-capabilities-validation/1', status='BLOCKED', public_ready=False,
            manifest_sha256=manifest_hash, evidence={name: evidence[name]['sha256'] for name in REPORTS},
-           cases=[dict(id=case, glb_sha256=models[case], technical_pass=False, status='BLOCKED') for case in CASES])
+           cases=[dict(id=case, glb_sha256=models[case], technical_pass=deformation and case == 'wrist-mounted',
+                       status='PASS' if deformation and case == 'wrist-mounted' else 'BLOCKED') for case in CASES])
     check_consumers(report, models, manifest_hash)
     check_model(files[outputs['glb']['path']], motion_ref['sha256'])
 
-    geometry = report('geometry.json')
     fields(geometry, schema='fms-wrist-mounted-dumbbell-geometry/1', variation=VARIATION, status='BLOCKED',
-           glb_sha256=outputs['glb']['sha256'], motion_sha256=motion_ref['sha256'], deformation_pass=False,
-           contact_pass=False, wrist_mount_pass=True, loop_equal=True, movement='pending',
+           glb_sha256=outputs['glb']['sha256'], motion_sha256=motion_ref['sha256'],
+           wrist_mount_pass=True, loop_equal=True, movement='pending',
            appearance='pending', public_ready=False)
     if 'elbow_material' in motion or 'elbow_material' in geometry:
         settings = motion.get('elbow_material')
@@ -194,9 +285,16 @@ def verify_curl(recipe, files):
 
     recording = report('capture/browser.json')['video']
     fields(recording, file=PurePosixPath(outputs['loop']['path']).name, sha256=outputs['loop']['sha256'],
-           geometry_sha256=evidence['geometry.json']['sha256'], frames=48, fps=24, pixels=320,
-           endpoint_images_equal=True, decoded_endpoints_equal=True, diagnostic_only=True, watermark=WATERMARK,
+           frames=48, fps=24, pixels=320, endpoint_images_equal=True, decoded_endpoints_equal=True,
            bytes=len(files[outputs['loop']['path']]))
+    if deformation:
+        check_fold_recording(recording, motion['duration_s'])
+        require(FOLD_RECORDING in evidence, 'Missing curl fold recording provenance')
+        fields(report(FOLD_RECORDING), **fold_recording_binding(
+            recording, motion, evidence['geometry.json']['sha256'], manifest_hash,
+            models['wrist-mounted'], evidence['capture/browser.json']['sha256']))
+    else:
+        fields(recording, geometry_sha256=evidence['geometry.json']['sha256'], diagnostic_only=True, watermark=WATERMARK)
     require(recording['duration'] == motion['duration_s'], 'The curl recording clock differs')
     poster = outputs['poster']
     require(any(row['id'] == candidate['id'] and row['file'] == PurePosixPath(poster['path']).name and
@@ -214,7 +312,7 @@ def browser_review(data, expected=None):
         with ZipFile(BytesIO(data)) as archive:
             files = {name: archive.read(name) for name in archive.namelist()}
         geometry, palm, recording = verify_curl(recipe, files)
-        witness = elbow_fold_witness(geometry)
+        witness = displayed_fold_witness(geometry)
         outputs = recipe['outputs']
         paths = dict(glb=outputs['glb']['path'], context=outputs['loop']['path'], poster=outputs['poster']['path'],
                      geometry=recipe['equipment_contact']['evidence']['geometry']['path'], recipe='recipe.json',
@@ -228,14 +326,18 @@ def browser_review(data, expected=None):
     except (BadZipFile, StructError, KeyError, TypeError, AttributeError, IndexError,
             RuntimeError, RecursionError) as error:
         raise ValueError('Could not verify the curl ZIP and its required evidence') from error
+    fold_proof = geometry.get('elbow_fold_relaxation')
+    additional = [f'Between-key fold and strain · {fold_proof["between_keys"]["samples"]} additional poses'] if fold_proof else []
     return dict(variation=VARIATION, archive_sha256=expected, engineering='BLOCKED', public_ready=False,
                 duration_s=recording['duration'], fps=recording['fps'], members=members,
-                wrist_from_palm=palm, watermark=WATERMARK, elbow_fold=witness,
+                wrist_from_palm=palm, watermark=STUDY_WATERMARK if geometry['deformation_pass'] else WATERMARK,
+                elbow_fold=witness,
                 checks=[
                     f'Six right-hand shaft patches · {"PASS" if geometry["all_six_patches_pass"] else "BLOCKED"}',
                     f'Equipment clearance · {"PASS" if geometry["equipment_clearance_pass"] else "BLOCKED"}',
                     f'Sampled lift and return · {geometry["samples"]} poses',
-                    'Arm skin deformation · BLOCKED',
+                    *additional,
+                    'Arm skin deformation · ' + ('PASS at sampled poses' if geometry['deformation_pass'] else 'BLOCKED'),
                     'Movement and anatomy · NOT VERIFIED',
                     'Source rights · Pending review',
                 ])

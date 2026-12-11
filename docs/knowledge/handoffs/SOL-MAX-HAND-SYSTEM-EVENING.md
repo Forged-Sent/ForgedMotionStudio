@@ -1622,3 +1622,25 @@ All six owner files, 45 historic paths and both pinned recovery copies match.
 Both original athlete files were readable here and matched. Original-path
 custody across sessions remains **BLOCKED**. Root `debug.log` and staged
 changes are absent. [Custody receipt](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/custody-final.json)
+
+## Cycle 011 · Seated curl grip and elbow fold
+
+The rejected dynamic curl reproduces **38.395/46.598 mm** gaps at index
+face `13311` and middle face `14187`. The measured seated grip preserves
+the calibrated wrist and its exact six-region contact through the lift and
+return. The seated index/middle gaps are **0.074–0.177/0.093–0.277 mm**.
+The five-phase capture and same-rig ablations isolate shallow digit angles,
+the shaft seat and the held skin corrective.
+
+Whole-neighborhood fold relaxation passes the existing 10° guard across
+157 archived poses and 384 additional poses. The largest added fold is **9.142°**
+and all six pad patches and both head clearances pass. At peak the close-ups show
+a softer proximal crease, a deep inner pocket and a bulky outer elbow.
+Appearance stays **REJECTED** and generation **BLOCKED**. Human movement,
+anatomy and release are pending.
+
+The 27-member bound ZIP reopens through the Studio file picker and the read-only
+receiver. It refuses rehashed substitution of the earlier recording. The unloaded
+wrist and held bilateral neutral grip regressions pass. Loaded gait remains
+**BLOCKED**. Review the peak contour and the measured wrist and tool trajectories
+with the seated hand locked. [Cycle 011 handoff](SOL-MAX-HAND-SYSTEM-CYCLE-011.md)

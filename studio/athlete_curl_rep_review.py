@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+import subprocess
 
 import numpy as np
 
@@ -10,9 +11,13 @@ from athlete_curl_diagnostic import (ATHLETE, DURATION_S, FPS, PACKET, VARIATION
                                       arc_weights, consumer_evidence, read, run_folder, write_receipt)
 from athlete_curl_rep import STATION
 from athlete_grip_reference import EQUIPMENT, verify as verify_station
+from curl_review import (FOLD_RECORDER, FOLD_RECORDING, check_fold_recording, fold_recording_binding,
+                         sampled_deformation)
 from hand_capabilities_validate import sha
+from hand_grip_study import write_json
 from hand_grip_trajectory import SEATED_LIMIT
 from heatsy_gltf import load
+from squat_portable import fields
 
 
 def check_recording(video, geometry_sha256, recorder_sha256):
@@ -38,6 +43,38 @@ def check_digit_coverage(motion, geometry):
         raise ValueError('The digit trajectory receipt differs from the sampled lift and return')
 
 
+def capture_fold(run):
+    """Capture a fresh fold study and bind the recording before it can be sealed."""
+    folder = run_folder(run)
+    model, manifest_path, geometry_path, motion_path = (folder / name for name in
+        ('wrist-mounted.glb', 'manifest.json', 'geometry.json', 'motion.json'))
+    manifest, geometry, motion = (read(path) for path in (manifest_path, geometry_path, motion_path))
+    candidate, = [row for row in manifest['cases'] if row['id'] == 'wrist-mounted']
+    if (not sampled_deformation(geometry, motion) or candidate['animation']['geometryPassed'] is not True
+            or manifest['geometry_sha256'] != sha(geometry_path) or geometry['motion_sha256'] != sha(motion_path)
+            or candidate['sha256'] != geometry['glb_sha256'] or candidate['sha256'] != sha(model)):
+        raise ValueError('Expected a measured fold study with its exact geometry and motion')
+    source = [fingerprint(path) for path in (manifest_path, geometry_path, motion_path, model, ROOT / FOLD_RECORDER)]
+    if source[-1] not in motion['inputs']:
+        raise ValueError('The fold capture recorder differs from the pinned source')
+    if (folder / 'capture').exists():
+        raise FileExistsError('Use a fresh capture directory for a fold recording')
+    subprocess.run(['node', FOLD_RECORDER, run], cwd=ROOT, check=True)
+    for record in source:
+        verify_file(record, ROOT)
+    browser_path = folder / 'capture/browser.json'
+    browser = read(browser_path)
+    video = browser['video']
+    check_fold_recording(video, DURATION_S)
+    verify_file(dict(path=video['file'], sha256=video['sha256']), folder)
+    for index, digest in enumerate(video['frames_sha256']):
+        verify_file(dict(path=f'capture/frames/{index:04d}.png', sha256=digest), folder)
+    binding = fold_recording_binding(video, motion, source[1]['sha256'], source[0]['sha256'],
+                                     candidate['sha256'], sha(browser_path))
+    write_json(folder / FOLD_RECORDING, binding)
+    return 0
+
+
 def seal(run):
     folder = run_folder(run)
     manifest_path, geometry_path, motion_path = (folder / key for key in ('manifest.json', 'geometry.json', 'motion.json'))
@@ -50,21 +87,26 @@ def seal(run):
     control, candidate = cases
     document, _ = load(folder / 'wrist-mounted.glb')
     model = document['asset']['extras']['diagnostic']
+    deformation = sampled_deformation(geometry, motion)
     if ((control['id'], control['glb'], candidate['id'], candidate['glb']) !=
             ('control', 'control.glb', 'wrist-mounted', 'wrist-mounted.glb') or
             manifest['geometry_sha256'] != sha(geometry_path) or geometry['glb_sha256'] != candidate['sha256'] or
             geometry['motion_sha256'] != sha(motion_path) or model['motion_sha256'] != geometry['motion_sha256'] or
             geometry['variation'] != VARIATION or motion['variation'] != VARIATION or
             geometry['status'] != 'BLOCKED' or not all(row['public_ready'] is False for row in (geometry, model)) or
-            geometry['wrist_mount_pass'] is not True or any(value is not False for value in (
-                geometry['deformation_pass'], candidate['animation']['geometryPassed']))):
+            geometry['wrist_mount_pass'] is not True or candidate['animation']['geometryPassed'] is not deformation):
         raise ValueError('The geometry, motion, manifest and diagnostic veto disagree')
     check_digit_coverage(motion, geometry)
     evidence = {name: fingerprint(folder / name) for name in consumer_evidence(folder, cases)}
     browser = read(folder / 'capture/browser.json')
     recorder = ROOT / 'studio/hand_grip_diagnostic_video.mjs'
     video = browser['video']
-    check_recording(video, manifest['geometry_sha256'], sha(recorder))
+    if deformation:
+        check_fold_recording(video, DURATION_S)
+        fields(read(folder / FOLD_RECORDING), **fold_recording_binding(
+            video, motion, sha(geometry_path), sha(manifest_path), candidate['sha256'], sha(folder / 'capture/browser.json')))
+    else:
+        check_recording(video, manifest['geometry_sha256'], sha(recorder))
     verify_file(dict(path=video['file'], sha256=video['sha256']), folder)
     poster, = [row for row in browser['screenshots'] if row['id'] == candidate['id'] and row['time'] == 1.
                and row['view'] == 'front' and row['pixels'] == 960]
@@ -80,7 +122,8 @@ def seal(run):
     write_receipt(receipt, dict(
         schema='hand-capabilities-validation/1', status='BLOCKED', public_ready=False,
         manifest_sha256=sha(manifest_path), evidence={name: row['sha256'] for name, row in evidence.items()},
-        cases=[dict(id=case['id'], glb_sha256=case['sha256'], technical_pass=False, status='BLOCKED') for case in cases],
+        cases=[dict(id=case['id'], glb_sha256=case['sha256'], technical_pass=deformation and case is candidate,
+                    status='PASS' if deformation and case is candidate else 'BLOCKED') for case in cases],
     ))
     recipe = dict(
         schema=SCHEMA, variation_id=VARIATION, rig=dict(id='mpfb-default-163', source=fingerprint(ATHLETE)),
@@ -96,6 +139,8 @@ def seal(run):
                     evidence={**evidence, 'viewer_receipt': fingerprint(receipt),
                               'viewer_manifest': fingerprint(manifest_path)}),
     )
+    if deformation:
+        recipe['review']['evidence'][FOLD_RECORDING] = fingerprint(folder / FOLD_RECORDING)
     verify_recipe(recipe, VARIATION)
     write_receipt(folder / 'recipe.json', recipe)
     print('BLOCKED engineering diagnostic; sampled shaft contact and equipment clearance: ' + verdict)
@@ -105,7 +150,9 @@ def seal(run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run')
-    return seal(parser.parse_args().run)
+    parser.add_argument('--capture-fold', action='store_true', help='Capture and bind the measured fold study video')
+    args = parser.parse_args()
+    return capture_fold(args.run) if args.capture_fold else seal(args.run)
 
 
 if __name__ == '__main__':

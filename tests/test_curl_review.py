@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from animation_recipe_archive import digest, manifest
-from curl_review import MAX_BYTES, VARIATION, browser_review, check_model, elbow_fold_witness, load_review
+from curl_review import MAX_BYTES, VARIATION, browser_review, check_model, elbow_fold_witness, load_review, sampled_deformation
 from squat_review_archive import archive_bytes
 
 
@@ -48,6 +48,29 @@ class CurlReviewInputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'added_fold_pass'):
             elbow_fold_witness(geometry)
         self.assertIsNone(elbow_fold_witness({}))
+
+    def test_fold_study_cannot_omit_between_key_poses(self):
+        settings = dict(export_limit_deg=10., fit_subkeys_s=[])
+        row = dict(time_s=0., strain_pass=True, crossings_pass=True, body_crossings={'proper': []},
+                   added_seam_m=0., elbow_material=dict(maximum_added_fold_deg=0., added_fold_pass=True,
+                                                       maximum_added_fold_faces=[1, 2], newly_opposed_faces=[]))
+        samples = [dict(time_s=i / 256, trained=False, added_deg=0., strain_pass=True, minimum_edge_ratio=1.)
+                   for i in range(1, 513)]
+        between = dict(readings=samples, samples=len(samples), held_out=len(samples), failures=0,
+                       passed=True, worst_fold=samples[0])
+        geometry = dict(samples=1, measurements=[row], all_six_patches_pass=True, equipment_clearance_pass=True,
+                        contact_pass=True, deformation_pass=True,
+                        elbow_material=dict(added_fold_limit_deg=10., added_fold_pass=True, strain_pass=True,
+                                            crossings_pass=True, no_new_opposed_corners=True),
+                        elbow_fold_relaxation=dict(settings, added_seam_m=0., seam_pass=True, between_keys=between))
+        motion = {'elbow_fold_relaxation': settings}
+        self.assertIs(sampled_deformation(geometry, motion), True)
+        samples[-1]['added_deg'] = 11.
+        with self.assertRaisesRegex(ValueError, 'failures'):
+            sampled_deformation(geometry, motion)
+        samples.pop()
+        with self.assertRaisesRegex(ValueError, 'Missing curl between-key'):
+            sampled_deformation(geometry, motion)
 
     def test_curl_glb_requires_bound_embedded_wrist_attachment(self):
         expected = '9' * 64

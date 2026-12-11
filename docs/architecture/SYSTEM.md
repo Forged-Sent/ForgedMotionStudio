@@ -166,8 +166,11 @@ registered hand also passes at two isolated right neutral carry stations. The
 traveling carry still uses four patches per wrist. The unloaded distal wrist uses
 localized weight transfer. The loaded curl adds an elbow surface that preserves
 the wrist and shoulder while clearing sampled edge compression and proper
-crossings. The added proximal fold keeps generation gated.
-[Hand interaction](HAND-INTERACTION.md#material-coordinates-for-the-deep-curl) · [Evening evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-008--deep-elbow-material-reference)
+crossings. The fold relaxation passes the finer sampled elbow checks. The
+portable receiver binds the updated recording to its exact GLB and report.
+Generation remains blocked while the peak elbow contour and movement path
+await resolution.
+[Hand interaction](HAND-INTERACTION.md#fold-relaxation-across-a-baked-curl) · [Cycle 011 evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-011.md)
 
 ## Current limitations and non-goals
 
