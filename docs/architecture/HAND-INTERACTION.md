@@ -22,6 +22,33 @@ and endpoint overlays; unsupported controls are disclosed.
 
 The [unloaded MPFB preset](../../studio/hand_relaxed.py) bakes the validated local wrist rest into selected skeletal clips. Its optional relaxed fingers use mirrored axes from each hand's own bind geometry. It preserves the translated wrist path, the skin and the supporting body tracks. The four-second [air-squat comparison](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-001.md) holds the wrist basis fixed in both exports and records the remaining proximal forearm strain failure. This path produces a versioned local review candidate with pending appearance and movement review.
 
+## Static dumbbell tool targets
+
+The offline [MPFB grip adapter](../../studio/hand_grip_adapter.py) calibrates the
+named anatomical wrist, palm, elbow, forearm and finger chains from the bound
+rig. A request supplies the desired rigid world frame of the dumbbell. The
+adapter uses the registered wrist-to-equipment seat to calculate the required
+wrist frame and solves the arm on its calibrated forearm axis. The local wrist
+and joint lengths stay fixed. Export rechecks the full tool target on the
+actual seed and requires the exact base skin of the held corrective.
+
+The frozen digit rotations and sparse position/normal field belong to the
+same held reference. The right field serves neutral and supinated tool targets.
+The left field has its own calibrated skin and is exercised at a held carry
+station. `RELAXED_OPEN` continues through the existing unloaded wrist study.
+`HIGH_BAR_SUPPORT`, finger approach and release, and independently varying
+digit angles require separate evidence.
+
+[Finite shaft checks](../../studio/hand_shaft_contact.py) project the three
+corners and centroid of each pad triangle onto the nearest exposed equipment
+triangles. The original triangle IDs and winding normals give a reproducible
+witness. Three distinct welded faces sharing edges are required in each of
+six regions, with both heads checked on their actual geometry. The offline
+[Handhold wrench check](../../studio/handhold_grip_quality.mjs) uses those
+surface witnesses, the pinned MIT implementation and explicit friction and
+gap-closure assumptions. Measured grip forces and human approval remain
+pending. [Cycle 007 evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-007--rigid-dumbbell-tool-targets)
+
 ## Proposed components
 
 | Component | Owns | Must not assume |
