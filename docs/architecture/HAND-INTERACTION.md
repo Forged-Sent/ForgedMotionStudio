@@ -624,3 +624,29 @@ patch through a bounded surface displacement. The pinned Handhold solver
 supplies a conditional friction-cone check from exported triangle witnesses.
 Finger-angle interpolation, measured forces and new equipment shapes require
 separate evidence. [Cycle 002 review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-002--registered-neutral-and-supinated-grips)
+
+### Full-range curl diagnostic with seated finger trajectories
+
+The [loaded trajectory](../../studio/hand_grip_trajectory.py) decodes signed
+MCP, PIP, DIP and thumb rotations on the original calibrated axes. Its small
+angle range comes from the sealed right supinated seat and two rejected
+extensions of the same trial. The closed hand corrective keeps its original
+reference and coefficient. Its demonstrated reuse covers this coupled angle
+path. A different seat, wider angles, independent combinations and unloading
+need their own measurements.
+
+The [curl exporter](../../studio/athlete_curl_rep.py) seeds the arm from the
+unloaded standing rotation. A forward lift, modest shoulder motion and axial
+roll through both forearm joints retain the local wrist and implement mount.
+The exporter freezes a separate welded arm correction on an angle grid and
+samples it into sparse position and normal targets with nonnegative weights.
+Readback checks the original body, 15 digit joints, six connected contact
+regions, equipment triangle entry, both head clearances, the three arm
+transitions and incident body crossings throughout the lift and return.
+
+The loaded hand reaches the shaft across the recorded arm range. Elbow
+compression and proper skin crossings still block the full exercise. The
+[diagnostic recorder](../../studio/hand_grip_diagnostic_video.mjs) records
+rejected playback with its watermark. The [review seal](../../studio/athlete_curl_rep_review.py)
+binds the recording, measured geometry and source rights for portable review.
+The exercise-generation gate remains tied to the arm result. [Cycle 003 review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-003--full-range-curl-and-seated-digit-tracks)
