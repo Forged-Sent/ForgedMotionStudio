@@ -582,3 +582,23 @@ source hashes accompany the trace. The missing index and middle contacts keep
 both complete grips blocked. [Bilateral measurements and Studio review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
 
 The [carry ZIP receiver](../../studio/carry_review.py) requires the packaged provenance and both consumers' validation records. It binds the readbacks to the capture plan and the recorded views to the reviewed bytes before presenting the diagnostic verdict. [Morning archive checks](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md)
+
+### Fixed-angle index support at the named wrist
+
+The [held pad adapter](../../studio/hand_loaded_pad.py) takes an explicit MPFB
+side, a prescribed MCP/PIP/DIP pose, the attached shaft and the retained contact
+faces. It preserves the wrist and uses welded distance from the existing patches
+to keep the palm seated as the MCP bends. A dual-quaternion authoring reference
+and the signed skin projector support the fold. A separate distal field seats an
+opposed three-face patch against the actual shaft polygon.
+
+The [curl builder](../../studio/athlete_curl_pad.py) pins the source recipe and
+stores the held correction as one sparse position and normal target. The original
+elbow motion and morph weights drive the lift and return alongside this fixed
+index support. The exporter checks the five retained patches, both heads and skin
+at the keys, midpoints and off-grid times. The same method also seats the index at
+the measured right neutral station when graded against the original carry bind.
+Its calibrated pose applies to those measured holds. Independent finger angles,
+left-hand transport and the loaded stride need their own checks. The middle PIP
+and MCP surface still fail at a reachable contact pose.
+[Evening measurements and review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md)
