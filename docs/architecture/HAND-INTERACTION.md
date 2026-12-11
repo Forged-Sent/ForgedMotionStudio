@@ -669,3 +669,21 @@ the two hand corrections local. The two held poses pass their bilateral grip
 checks. The traveling carry still fails hip and knee deformation. The
 reference scope is neutral shaft seating on this rig and these held stations.
 [Paired readback and loaded gait audit](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-005--bilateral-neutral-grip-diagnostic)
+
+### Welded shoulder transition for the seated curl
+
+The [shoulder transition](../../studio/athlete_shoulder_transition.py) diffuses
+the proximal influence field over the welded bind surface. Its screened
+cotangent solve holds the outer collar and uses the actual shoulder-to-elbow
+bind length to set the support. Distal and opposite-arm influence masses stay
+fixed. The difference between the two dual-quaternion evaluations becomes
+three frozen position and normal targets on the original four-influence skin.
+The [curl derivative](../../studio/athlete_curl_shoulder.py) reuses the seated
+grip, right wrist driver, animation clock, and literal dumbbell mesh.
+
+The shoulder field carries separate edge-length, area, intersection and fold
+checks. The arm still needs a deep-elbow surface reference. A control with the
+same joint motion and only the held-grip morph reproduces the elbow crossings,
+so removing the arm morphs alone cannot qualify the rep. The Studio receiver
+continues to open the engineering diagnostic at **BLOCKED**.
+[Cycle 006 geometry and visible comparison](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-006--right-shoulder-bind-transition)

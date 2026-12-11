@@ -803,3 +803,183 @@ and both archived recovery copies match. Both original files were readable
 here and match their pins. Original-path custody remains **BLOCKED** across
 sessions. Root `debug.log` and index entries are absent. The runner owns the
 source checkpoint. [Custody check](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/custody-final.json)
+
+## Cycle 006 · Right shoulder bind transition
+
+Continued from runner checkpoint `ec22fcb18d0816cc0218bd5d8efdfeacb0b62684`
+on `codex/sol-max-grip-20261210-214844` over recovered `41f736a`. The historical
+four-patch curl and the current six-patch curl are separate exports. The current
+cycle carries forward the seated grip and motion and evaluates a separate
+right shoulder correction. The full exercise remains **BLOCKED**.
+
+### Index and middle before the shoulder change
+
+The five decoded phases were lowered, mid-lift, peak, descent and loop end.
+Each gap comes from the exported skin and embedded shaft triangles in the
+equipment frame. Face IDs are zero-based within the named GLB.
+
+| Fixture | Index | Middle |
+| --- | --- | --- |
+| Historical right curl `67e81f…dc26` | 38.395 mm at all five phases. Hand face `13311`, shaft face `0`. | 46.598 mm at all five phases. Hand face `14187`, shaft face `69`. |
+| Reviewed left static donor `884019…ac70` | 0.200 mm on patch `65556/65557/65598/65599`. | 0.277 mm on patch `67044/67084/67085/67086/67087`. |
+| Seated full arc `247ee0…6819` | 0.074–0.177 mm. Closest hand face `13294`. | 0.093–0.277 mm. Closest hand faces `14717` and `14754`. |
+
+`wrist.R` owns the dumbbell. The thumb chain begins at `finger1-1.R` directly
+under the wrist. `metacarpal1.R` is a palm ray. The older Handhold experiment
+had selected the homologous left metacarpal as its attachment. In the original
+curl the index MCP/PIP/DIP angles were 6.00°/12.00°/5.62°, and the middle angles were
+7.00°/14.25°/6.75°. The named proxy suggested 16°/24°/12° for each chain.
+The palmar flexion signs agree on both sides. The mirrored axis residual is
+at most `1.762e-6`. The original wrist quaternion and mounted dumbbell are
+constant in wrist coordinates. The original export kept the shallow digit
+angles used to retain palm coverage at the earlier seat. The left donor's
+patches use different export indices, inverse binds and weights. The existing
+registered right grip addresses that mismatch via rest-surface registration,
+the measured seat and its welded corrective.
+[Exact face and transform readback](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/before.json) · [Registration measurements](#cycle-002--registered-neutral-and-supinated-grips)
+
+All 300 archived comparison PNGs match their receipts. Independent review
+at 960 and 320 px saw both formerly extended fingers curl over the shaft.
+The palm view exposes the tips and the wrist view partly occludes the thumb
+behind the dumbbell head. The original motion reference packet contains text.
+The separately viewed StrengthLog wrist-curl frames have a supported forearm
+and obscure the shaft-pad boundary. The full curl uses authored joint motion.
+[Rejected palm at peak, 960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-003/full-matched/rejected-1000ms-palm-960.png) · [Rejected palm, 320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-003/full-matched/rejected-1000ms-palm-320.png) · [Seated palm, 960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-003/full-matched/candidate-1000ms-palm-960.png) · [Seated palm, 320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-003/full-matched/candidate-1000ms-palm-320.png) · [Exact curl packet](../../../reference-library/packets/standing-single-arm-dumbbell-supinated-biceps-curl.md)
+
+### Shoulder and elbow isolation
+
+The new field diffuses proximal joint influences over the welded bind surface
+using a screened cotangent solve. A fixed geodesic collar and proximal
+support omit live elbow vertices. Opposite-arm influence weights remain at
+their original values. Three sparse position and normal targets transport the
+field through the existing motion and preserve the GLB's original four-weight
+skin, articulation tracks, attributes, textures, wrist matrix, and tool mesh.
+Anchor times are 0, 0.5625 and 1.000 s. The return shares the same weights.
+[Field](../../../studio/athlete_shoulder_transition.py) · [Exporter](../../../studio/athlete_curl_shoulder.py)
+
+In the independent 157-pose elbow control, zeroing the 13 arm morphs and
+keeping the fitted grip and exact joint motion puts the first crossing at
+87.021° of flexion. With the archived arm morphs it appears at 88.645°.
+Peak pairs are 107 and 108 respectively. Edge `22622–31444` reaches a minimum
+of 0.120× with the grip alone and 0.060× with the arm morphs. Those minima
+occur at different times. A separate witness at 126° is distinct from the
+worst edge time at 101.042°. Reconstruct a deep-elbow surface reference over
+the verified onset range with the seated wrist and shoulder field pinned.
+[All 157 same-joint comparisons and face pairs](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/elbow-phase-audit.json)
+
+A second control transferred the measured axial roll between `lowerarm01.R`
+and `lowerarm02.R` at three held phases. The distal forearm, wrist, and
+equipment matrices remained fixed. At peak, the original 35% proximal share
+had 107 collar crossings. The 0% and 100% proximal controls still had 99 and
+120, with minimum edges of 0.170× and 0.216×. The measured patches and heads
+passed in the held controls. Pad vertices still shifted when proximal skin
+weights saw a different rotation. This rules out either endpoint of the roll
+redistribution as an elbow repair with a fixed hand surface.
+[Roll controls and all crossing IDs](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/elbow-roll-isolate.json)
+
+Weakening the entire shoulder field with one coefficient cannot clear its
+remaining fold. Edge `39765–58159` requires at least 78.2%–79.3% of the field
+at lowered, mid-lift and peak to stay within twice its bind length. Over each
+allowed coefficient interval, a conservative normal-angle bound leaves at
+least 24.6° of added fold at faces `11786/11677`. The fold limit is 10°.
+An independent spatial revision must preserve the repaired edge and address
+the collar fold jointly.
+[Quadratic edge and normal-angle bounds](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/shoulder-blend-bound.json)
+
+### Exported result
+
+| Gate | Observation |
+| --- | --- |
+| Right grip and equipment | **PASS over 157 samples.** The same persistent patches contain 99 palm, 41 thumb, 16 index, 9 middle, 14 ring and 11 little faces. Index and middle gaps are 0.074–0.177 and 0.093–0.277 mm. Head gaps are at least 1.019 and 0.500 mm. No equipment triangle entry was detected. The wrist mount agrees within 0.445 µm. |
+| Right shoulder geometry | **Strain and crossing PASS within scope.** The maximum edge ratio falls from 4.152× to 1.922×. The minimum is 0.608× over 6,645 measured edges. All 3,988 triangles meet the area floor. The derivative adds zero sampled proper crossings on nonadjacent incident triangles, and zero welded seam separation. The frozen targets agree with the exact shoulder operator to 0.992 µm at 152 off-anchor samples. |
+| Shoulder fold | **FAIL.** On anterior chest faces `11786/11677`, edge `3034–48778` changes from 13.233° to 44.651° at the lowered pose. Every sampled pose exceeds the 10° guard somewhere in the collar. The nine sampled shader checks find zero newly opposed corners. |
+| Full curl | **BLOCKED.** The minimum elbow edge is 0.060412× at 0.700 s, with 108 proper pairs at peak. Technique, force stability, human anatomy, and redistribution remain unreviewed. |
+
+The 10,949,548-byte GLB is `9bdb3b6defc925eeb85a1c88f61011d636b42f15c83dd5d6334e5ceed8052ef8`.
+It reproduced byte for byte from the sealed parent and 107 verified input
+fingerprints. The 14 parent targets retain their original bytes. The appended
+targets affect 2,196 position rows across 1,756 welds and 2,421 normal rows.
+Both Khronos checks had zero errors and one inherited
+`NODE_SKINNED_MESH_NON_ROOT` warning each. Blender 4.5.11 LTS and Chromium
+145.0.7632.6 measured maximum position differences of **1.633 µm** and
+**0.293 µm** across one held control and nine moving samples. The 320 px
+MP4 has 48 frames at 24 fps with equal decoded endpoints.
+[GLB](../../../outputs/hand-capabilities/curl-shoulder-evening-006/wrist-mounted.glb) · [Manifest](../../../outputs/hand-capabilities/curl-shoulder-evening-006/manifest.json) · [Geometry](../../../outputs/hand-capabilities/curl-shoulder-evening-006/geometry.json) · [Blender](../../../outputs/hand-capabilities/curl-shoulder-evening-006/blender-parity.json) · [Chromium](../../../outputs/hand-capabilities/curl-shoulder-evening-006/capture/browser.json) · [Normal readback](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/curl-shoulder-evening-006-normals.json) · [MP4](../../../outputs/hand-capabilities/curl-shoulder-evening-006/quick-peek.mp4)
+
+### Matched views and review archive
+
+The 116 checked PNGs cover five phases of the original full-range curl and
+the shoulder derivative. Independent inspection saw the same index and middle
+wrap and partial thumb occlusion in the current grip. The outer shoulder
+stays rounded and the underarm-to-chest shading band extends farther across
+the chest. The anterior crease and peak elbow pinch are still visible at
+both widths. Engineering appearance is **REJECTED** for the full rep.
+[Image receipt](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/image-custody.json) · [Independent visual verdict](../../../outputs/hand-capabilities/curl-shoulder-evening-006/visual-review.json)
+
+| View | Earlier full arc | Shoulder derivative |
+| --- | --- | --- |
+| Lowered shoulder | [960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/before-0ms-shoulder-960.png) · [320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/before-0ms-shoulder-320.png) | [960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/after-0ms-shoulder-960.png) · [320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/after-0ms-shoulder-320.png) |
+| Peak palm and wrist | [960 px palm](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/before-1000ms-palm-960.png) · [320 px wrist](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/before-1000ms-wrist-320.png) | [960 px palm](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/after-1000ms-palm-960.png) · [320 px wrist](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/after-1000ms-wrist-320.png) |
+| Peak elbow | [960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/before-1000ms-elbow-960.png) · [320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/before-1000ms-elbow-320.png) | [960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/after-1000ms-elbow-960.png) · [320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/matched-curl-shoulder-evening-006/after-1000ms-elbow-320.png) |
+
+The 26-member ZIP reproduced byte for byte with SHA-256
+`6fdfe40aef7ae104aee60f0ae1b37c3be5abc778798de302909dcd3cff94d42f`.
+Studio at 960 and 320 px reopened the same ZIP and synchronized GLB and MP4
+at 10 frames within 0.024 µm at the dumbbell. Six invalid opens or generation
+requests were refused. The archive tests also refused seven rehashed changed
+members and a promoted verdict. The review archive identifies sampled contact
+as **PASS** and exercise engineering as **BLOCKED**.
+[Review ZIP](../../../outputs/hand-capabilities/curl-shoulder-evening-006/review.zip) · [Live GLB viewer](http://127.0.0.1:8796/studio/hand-capabilities.html?run=curl-shoulder-evening-006&case=wrist-mounted) · [Studio ZIP receiver](http://127.0.0.1:8804/studio/curl_review.html) · [Replay receipt](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/studio-reopen/journey.json) · [Archive faults](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/archive-faults.log)
+
+### Reproduction and regression checks
+
+Use these commands with a fresh run name. The exporter and seal both return
+**2** for the measured arm block. Integrity verification returns **0**.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:PLAYWRIGHT_BROWSERS_PATH = 'C:/Users/Cornw/AppData/Local/ms-playwright'
+$run = 'curl-shoulder-evening-006-recheck'
+$output = "outputs/hand-capabilities/$run"
+$variation = 'standing-single-arm-dumbbell-supinated-biceps-curl'
+python -B studio/athlete_curl_shoulder.py $run
+node studio/validate_gltf.mjs "$output/control.glb"
+node studio/validate_gltf.mjs "$output/wrist-mounted.glb"
+& 'work/toolchain/blender-4.5.11-windows-x64/blender.exe' --background --factory-startup -t 2 --python-exit-code 1 --python studio/hand_grip_motion_native.py -- $run
+node studio/hand_grip_motion_capture.mjs $run
+node studio/hand_grip_diagnostic_video.mjs $run
+python -B studio/athlete_curl_rep_review.py $run
+python -B studio/animation_recipe_archive.py pack "$output/recipe.json" "$output/review.zip" --variation $variation
+$env:FMS_CURL_REVIEW_ZIP = "$output/review.zip"
+$env:FMS_CURL_REVIEW_SHA256 = (Get-FileHash -LiteralPath "$output/review.zip").Hash.ToLowerInvariant()
+python -B studio/animation_recipe_archive.py verify "$output/review.zip" --variation $variation --sha256 $env:FMS_CURL_REVIEW_SHA256
+python -B -m unittest discover -s tests -v
+node --test tests/studio_review.test.mjs tests/studio_setup.test.mjs
+```
+
+The pinned-copy wrist selector passed at 960 and 320 px, with five missing
+evidence probes refused. The bilateral neutral carry manifest reverified at its
+two static stations. Loaded gait remains **BLOCKED** and the squat's inherited
+lower-body limits are still open. High-bar exercise geometry was outside this
+cycle. The protected saved-athlete copy supplies only the unloaded regression.
+[Wrist regression](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/wrist-selector-after.json) · [Held carry verifier](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/carry-held-recheck.log)
+
+Python 3.13.7 passed **432** tests with the new archive configured. Node
+22.19.0 passed **11** tests. Khronos glTF Validator was `2.0.0-dev.3.10`.
+The initial Python harness used Windows temporary storage for its disposable
+fixtures. The final run put its fixtures in the cycle's `unit-temp` directory
+and cleaned them up.
+The live GLB viewer restored **REJECTED** at both widths after refusing the
+prior run's stale visual receipt. The six owner files, 45 historical pins and
+two recovery copies match. Both original files read and hash-match in this
+session. Original-path custody remains **BLOCKED** across sessions. The Git
+index is empty, root `debug.log` is absent, and the runner owns the checkpoint.
+[Python with new archive](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/python-release.log) · [Node](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/node.log) · [Live visual evidence replay](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/visual-viewer.json) · [Custody](../../../work/overnight/sol-max-hands-evening-20261210/cycle-006/custody-final.json)
+
+The next reference should qualify the two interacting elbow surfaces at the
+first observed crossings and around the 101° compression minimum. Preserve
+the wrist, six contact patches, and working shoulder edge bounds during that
+fit. Check neighboring surfaces, then test between the new anchors and at
+full flexion. On the shoulder, constrain the anterior chest hinge separately
+alongside edge `39765–58159`. Keep Studio generation blocked until those
+measured gates clear and the resulting rep receives its own visual review.
