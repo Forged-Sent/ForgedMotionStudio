@@ -697,6 +697,15 @@ checks. The traveling carry still fails hip and knee deformation. The
 reference scope is neutral shaft seating on this rig and these held stations.
 [Paired readback and loaded gait audit](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-005--bilateral-neutral-grip-diagnostic)
 
+The [holdout exporter](../../studio/athlete_carry_grip_holdout.py) verifies the
+paired receipt, then reads the sealed corrective arrays, digit rotations and
+two wrist-local mount transforms directly from the held reference. It applies
+them at two off-grid times from the same carry clip. The matched controls keep
+the original carry grips. The holdout receipt binds the exact pose times,
+calibration, finite-wall pad witnesses, materials and consumer samples. Both
+static exports retain six patches per hand. Hip and knee strain still veto
+loaded gait. [Holdout measurements and visible comparison](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-010--bilateral-neutral-grip-holdouts)
+
 ### Welded shoulder transition for the seated curl
 
 The [shoulder transition](../../studio/athlete_shoulder_transition.py) diffuses
@@ -733,3 +742,8 @@ new shape clears the sampled strain and crossing failures. Its proximal
 elbow fold still exceeds the 10° added-fold limit from the held reference.
 Curl generation remains **BLOCKED**.
 [Cycle 008 export and fold witness](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-008--deep-elbow-material-reference)
+
+At peak flexion the full material target is smooth at the worst exported
+fold pair. The gain transition into the pinned shoulder creates the fold.
+A harmonic proximal blend moves the residual to another part of the collar
+and still exceeds the fold limit. [Transition diagnosis](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#curl-transition-follow-up)

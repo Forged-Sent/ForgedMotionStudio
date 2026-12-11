@@ -1466,3 +1466,159 @@ Next qualify the proximal shoulder-to-elbow transition with the seated wrist
 and grip pinned. Use the measured face pair and nearby off-key poses to screen
 the transition, then measure the dumbbell's 181.5 mm lateral path before enabling
 generation.
+
+## Cycle 010 · Bilateral neutral grip holdouts
+
+**Static grip contact PASS on both hands at 0.413 s and 1.383 s.** Loaded gait
+remains **BLOCKED**. The two poses are off the saved stride's 201-point
+audit grid, near its knee and hip compression respectively. Cycle 010
+started at runner checkpoint `1a78467b825cdf8eb00bae1ae076c7d3fbea015e` on
+`codex/sol-max-grip-20261210-214844`, descended from recovered `41f736a`.
+The external runner owns the next commit. [Left-hand review](http://127.0.0.1:8804/studio/hand-capabilities.html?run=carry-neutral-holdout-evening-010-verified&case=paired-1383ms-l) · [Right-hand review](http://127.0.0.1:8804/studio/hand-capabilities.html?run=carry-neutral-holdout-evening-010-verified&case=paired-0413ms-r)
+
+### Frozen source and decoded geometry
+
+The [holdout exporter](../../../studio/athlete_carry_grip_holdout.py) verifies
+the Cycle 005 bilateral manifest `cd97635668fc2b4a2260b549e6a5de966735fdf67d6572ca82e0f7d949953585`.
+It reads both sides' digit rotations, wrist-local dumbbell mounts and
+bind-space POSITION/NORMAL arrays directly from the sealed 0 s GLB. It applies
+those arrays and the same four repaired weight rows `3204, 26598, 26619, 58765`
+to the held carry poses. The decoded mounts, rotations and sparse fields
+match the donor. Both wrist world transforms, all unrelated skin, the original
+topology and inverse binds, textures and equipment triangles match the controls.
+The control and candidate share their lower-body measurements exactly. The
+verification command binds the complete case list, capture plan, motion,
+rights and sampled geometry to the selected manifest digest.
+
+| Measured gate | Result at both holdouts |
+| --- | --- |
+| Six connected patches | Left palm/thumb/index/middle/ring/little have 100/40/19/9/14/11 welded faces. Right has 100/41/19/9/14/11. Each face's three corners and centroid meet the finite shaft's opposing-normal test and the 2 mm digit or 5 mm palm/thumb band. Both earlier index and middle gaps of 38.395/46.598 mm close to 0.074/0.277 mm. |
+| Skin and equipment | Minimum hand edge is **0.5782×** of bind. Both shafts and all four heads have zero measured solid entry. Near and far head clearance is at least **0.500/1.019 mm**. Conservative tool-to-leg clearance is at least **55.398 mm**. The two dumbbells clear by at least **470.910 mm**. |
+| 0.413 s lower body | Hip minimum **0.12966×** and maximum **2.974×**. Knee edge `49685–61306` reaches **0.18664×** with four collapsed knee faces. |
+| 1.383 s lower body | Hip edge `17480–69822` reaches **0.050509×** with four collapsed hip faces and **3.803×** maximum stretch. Minimum knee edge is **0.33574×**. |
+| Review status | Static contact **PASS**. Appearance **PARTIAL**. Loaded gait **BLOCKED**. Human movement and anatomy **NOT VERIFIED**. Redistribution review **PENDING**. |
+
+The pinned stride is `477b8ad45b1563b1ea0cb88f480c2dc4313fa769a0a8747cfe06be40a93982a2`.
+It derives from the vendored CC0 Mesh2Motion Walk. The bind is
+`3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da` and the
+MIT catalog dumbbell is `eadc1cd47bead9993cce7cee306a25cd92653b418ad7ff4760c636720295ae4d`.
+The tracked Handhold MIT notice matches the checkout at
+`270b74ee4d5c64f8e7d7ac19aea760115d3aba59`. The related local reference
+sheet shows long farmer-carry handles, with an oblique view that hides the
+finger pads. It supplied equipment and view context. Review of the exact
+two-dumbbell variation still needs matched footage and clear hand views.
+[Geometry and source fingerprints](../../../outputs/hand-capabilities/carry-neutral-holdout-evening-010-verified/geometry.json) · [Notices](../../../outputs/hand-capabilities/carry-neutral-holdout-evening-010-verified/ATTRIBUTION.md) · [Exact carry packet](../../../reference-library/packets/farmers-carry-two-dumbbells.md)
+
+| Verified holdout artifact | SHA-256 |
+| --- | --- |
+| [Paired GLB, 0.413 s](../../../outputs/hand-capabilities/carry-neutral-holdout-evening-010-verified/paired-0413ms.glb) | `a8e61125505b4213a04ed5f3dfa4fd5d86a90c0288b77db22436d26ed9a1e29b` |
+| [Paired GLB, 1.383 s](../../../outputs/hand-capabilities/carry-neutral-holdout-evening-010-verified/paired-1383ms.glb) | `34c31d283990794839c7ad771040e6199aff7158bdb14c5d8a3009869a9943f3` |
+| [Manifest](../../../outputs/hand-capabilities/carry-neutral-holdout-evening-010-verified/manifest.json) | `3fc417791297e0f6bcbfec954af3b49fb69bc354f3ab6e846fc8d38b6a7c2fe3` |
+
+### Appearance and independent readback
+
+The index and middle fingers curl over the shaft in the matched outer views.
+The palm views reveal the seated fingers where the old control had open gaps.
+A head partly hides each thumb, the web is dark in the close-ups, and a faint
+line remains across the left wrist at 960 px. The matched side views retain
+the same rear-knee notch. The independent review compared both widths, checked
+the source and image hashes, and compared the binary corrective arrays.
+
+| View | Control | Frozen grip |
+| --- | --- | --- |
+| Right outer view at 0.413 s | [960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/paired-browser-verified/control-0413ms-r-outer-three-960.png) | [960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/paired-browser-verified/paired-0413ms-r-outer-three-960.png) |
+| Left outer view at 1.383 s | [320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/paired-browser-verified/control-1383ms-l-outer-three-320.png) | [320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/paired-browser-verified/paired-1383ms-l-outer-three-320.png) |
+| Left wrist at 1.383 s | [960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/paired-browser-verified/control-1383ms-l-wrist-960.png) | [960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/paired-browser-verified/paired-1383ms-l-wrist-960.png) |
+| Body profile at 1.383 s | [320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/paired-browser-verified/control-1383ms-profile-320.png) | [320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/paired-browser-verified/paired-1383ms-profile-320.png) |
+
+Blender **4.5.11 LTS** imported the **105,776 oriented body triangles** and
+**276 triangles per implement** in each GLB. It agrees with decoded skin,
+joints and equipment within **5.479 µm**. Evaluated Blender skin reproduces
+every paired patch face ID and the same lower-body failure verdicts. At
+1.383 s the Blender control includes one additional left little-pad face
+`69491` with the same scoped contact classification. Chromium **145.0.7632.6**
+matched eight consumer samples within **0.289 µm**, captured **88** stills
+and refused eight changed inputs. All stills match their own receipt.
+Between runs, one 320 px dorsal still changed by one channel level in one
+pixel with the same GLB and parity data. Khronos found zero errors in all four
+GLBs. Controls have the inherited skin-node warning. The paired candidates
+also have four zero-weight joint-slot warnings on the preserved joint indices.
+[Blender import](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/native-surfaces-verified/readback.json) · [Blender patch readback](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/native-measure-verified.json) · [Chromium](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/paired-browser-verified/browser.json) · [Khronos example](../../../outputs/hand-capabilities/carry-neutral-holdout-evening-010-verified/paired-1383ms.glb.gltf.json)
+
+### Curl transition follow-up
+
+The sealed curl retains all six pad regions in 157 decoded poses. The
+independent review reproduced index and middle gaps of **0.074–0.177 /
+0.093–0.277 mm** and the visible wrap at peak. The full curl stays
+**BLOCKED** and its appearance **REJECTED**. On faces `22531/22530` at 1 s,
+the parent dihedral is **5.820°**. The full-strength material target measures
+**1.791°** at the same four corners. Applying the original gain transition
+brings it to **176.792°** before relaxation and **110.206°** in the export.
+The four active corners are **13.3–30.9 mm** along the bind surface from the
+pinned collar and their gains range from **0.418 to 1.000**.
+
+A defined harmonic interpolation across **229 proximal welds** with
+**86 fixed neighbors** brings the original pair down to **9.989°** at peak.
+The maximum added fold shifts to faces `28448/28451`, where it is
+**44.072°** against the **10°** limit. The four-pose screen retains sampled
+strain and zero proper crossings. It remains a rejected preflight. The next
+correction needs to distribute the transition across both residual locations
+and respect the fixed shoulder and wrist boundaries. First measure the
+entire affected collar, then qualify between-key poses and review the
+181.5 mm lateral path. [Exact fold decomposition](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/elbow-transition.json) · [Harmonic probe](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/elbow-gain.json)
+
+The existing [curl GLB](../../../outputs/hand-capabilities/curl-material-final-evening-008/wrist-mounted.glb),
+[MP4](../../../outputs/hand-capabilities/curl-material-final-evening-008/quick-peek.mp4)
+and [26-member ZIP](../../../outputs/hand-capabilities/curl-material-final-evening-008/review.zip)
+retain their earlier checksums. The [read-only Studio viewer](http://127.0.0.1:8820/studio/curl_review.html?sha256=ca033f1fa7d56a83c81898a8cbeb0cb5bd4af40218397f08c1b1e5359cadab73)
+opens the sealed ZIP and jumps to the peak fold at both viewport widths. It
+is served on loopback through the 07:00 Phoenix cutoff. The older process on
+port 8804 returned stale curl member metadata, and the first fresh picker
+run timed out. The fresh retry passed with ten synchronized frames and six
+refused requests. The portable reader passed with ten frames and seven
+refusals. [Fresh file picker](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/curl-reopen-retry/journey.json) · [Read-only regression](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/curl-portable/journey.json) · [Live viewer](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/curl-live.json)
+
+### Reproduction and custody
+
+A fresh holdout build reproduced **40 files byte for byte**. The CLI
+refused seven altered members and three rehashed scope or membership faults.
+Python **443/443** and Node **11/11** passed. The pinned unloaded wrist
+selector passes at 960 and 320 px with five missing-evidence refusals.
+The existing 320 px carry packet downloaded, rejected a wrong checksum and
+reopened at the same pose with engineering still blocked.
+[Exact files and faults](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/holdout-receipts-verified.json) · [Python](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/python-verified.log) · [Node](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/node.log) · [Wrist selector](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/wrist-selector-after.json) · [Carry reopen](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/carry-reopen/journey.json)
+
+```powershell
+$cycle = 'work/overnight/sol-max-hands-evening-20261210/cycle-010'
+$run = 'carry-neutral-holdout-evening-010-verified'
+$digest = '3fc417791297e0f6bcbfec954af3b49fb69bc354f3ab6e846fc8d38b6a7c2fe3'
+$curlDigest = 'ca033f1fa7d56a83c81898a8cbeb0cb5bd4af40218397f08c1b1e5359cadab73'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:TMP = $env:TEMP = (Resolve-Path "$cycle/unit-temp").Path
+$env:FMS_CURL_REVIEW_ZIP = 'outputs/hand-capabilities/curl-material-final-evening-008/review.zip'
+$env:FMS_CURL_REVIEW_SHA256 = $curlDigest
+python -B studio/athlete_carry_grip_holdout.py carry-neutral-holdout-evening-010-fresh
+python -B studio/athlete_carry_grip_holdout.py $run --verify-sha256 $digest
+python -B -m unittest discover -s tests -v
+node --test tests/studio_setup.test.mjs tests/studio_review.test.mjs
+node studio/curl_review_smoke.mjs $env:FMS_CURL_REVIEW_ZIP $curlDigest "$cycle/recheck-curl" --portable
+```
+
+The consumer checks used these commands. The capture and native scripts write
+their evidence to ignored run directories.
+
+```powershell
+$out = "outputs/hand-capabilities/$run"
+$blender = 'work/toolchain/blender-4.5.11-windows-x64/blender.exe'
+Get-ChildItem -LiteralPath $out -Filter '*.glb' | ForEach-Object { node studio/validate_gltf.mjs $_.FullName }
+& $blender -b --factory-startup -t 2 --python-exit-code 1 -P "$cycle/native_holdout.py" -- $run $digest
+python -B "$cycle/native_measure.py" $run
+node "$cycle/paired-browser.mjs" $run "$cycle/recheck-pair"
+python -B "$cycle/elbow_transition_probe.py"
+python -B "$cycle/elbow_gain_probe.py"
+```
+
+All six owner files, 45 historic paths and both pinned recovery copies match.
+Both original athlete files were readable here and matched. Original-path
+custody across sessions remains **BLOCKED**. Root `debug.log` and staged
+changes are absent. [Custody receipt](../../../work/overnight/sol-max-hands-evening-20261210/cycle-010/custody-final.json)
