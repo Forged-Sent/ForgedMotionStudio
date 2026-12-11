@@ -9,6 +9,8 @@ This is the lightweight counterpart of Forged & Sent's Git-and-Obsidian project 
 4. [ADRs](../architecture/DECISIONS.md): accepted versus proposed choices.
 5. The single [next-slice plan](../plans/NEXT-SLICE.md) or the milestone report relevant to your task.
 
+For the MPFB athlete lane, start with the [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recovery) and its [production milestones](../plans/ROADMAP.md#mpfb-production-milestones).
+
 ## Sources and authority
 
 **Implementation:** source code and tests. **Measured evidence:** build-specific reports and generated artifacts, with source SHA and commands. **Approved intent:** accepted ADRs. **Plans:** WORK and roadmap. Never treat a proposed feature or an agent's claim as implemented.

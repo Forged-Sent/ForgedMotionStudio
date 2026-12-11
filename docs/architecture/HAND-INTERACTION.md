@@ -473,6 +473,8 @@ the reviewed model, rig, poses, notices and geometry and consumer reports before
 showing the sampled technical verdict. Appearance and movement remain pending.
 [Measured scope and matched views](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-006.md)
 
+The [distal wrist support](../../studio/hand_wrist_support.py) redistributes the existing forearm blend on that relaxed derivative. The saved athlete opens by default. Select **Wrist support** to compare the derivative. Studio checks the pinned evidence and displays the sampled wrist result alongside the **PARTIAL** engineering verdict. [Morning measurements and comparison](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md)
+
 ### Orientation-preserving hand folds
 
 The [local fold projector](../../studio/hand_oriented_skin.py) transports rest
@@ -578,3 +580,5 @@ three convex components of each dumbbell against every nearby skin triangle.
 The exact wrist names, contact IDs, support widths, rotation values and
 source hashes accompany the trace. The missing index and middle contacts keep
 both complete grips blocked. [Bilateral measurements and Studio review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
+
+The [carry ZIP receiver](../../studio/carry_review.py) requires the packaged provenance and both consumers' validation records. It binds the readbacks to the capture plan and the recorded views to the reviewed bytes before presenting the diagnostic verdict. [Morning archive checks](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md)

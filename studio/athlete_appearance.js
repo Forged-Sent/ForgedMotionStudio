@@ -18,7 +18,7 @@ const variants = {
     hash: '60d61320385ce28406a7e4e3f7f290b3607e5c263d16b93d107482d1aa69f07c',
     review: {path: supportedPath, receipt: '08517f32aeb79c82412551df9e288bf2b1b30f018035e35083f29b2ccb40fdc9',
       fields: {schema: 'fms-athlete-wrist-support-review/1', engineering: 'PARTIAL', wrist_geometry: 'PASS'},
-      status: 'Sampled wrist geometry PASS'}},
+      status: 'Engineering PARTIAL · Sampled wrist geometry PASS'}},
 };
 
 export function lightAthleteScene(THREE, renderer, scene) {
@@ -159,5 +159,5 @@ export async function openAthleteAppearance(loader, initial, showModel) {
     }
   }
   for (const button of buttons) button.onclick = () => select(button.dataset.appearance);
-  await select(Object.hasOwn(variants, initial) ? initial : 'supported');
+  await select(Object.hasOwn(variants, initial) ? initial : 'skin');
 }

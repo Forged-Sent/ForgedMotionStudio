@@ -14,7 +14,7 @@ const model = 'outputs/realistic-athlete/v1/athlete.glb';
 const provenance = JSON.parse(await readFile('outputs/realistic-athlete/v1/provenance.json'));
 const skinBytes = await readFile(model);
 const hashes = {skin:digest(skinBytes), original:digest(await readFile(provenance.source))};
-const route = '/studio/?fixture=athlete-appearance&appearance=skin';
+const route = '/studio/?fixture=athlete-appearance';
 const report = {status:'FAIL', route, hashes, screenshots:[], errors:[], failedRequests:[]};
 report.viewerSha256 = Object.fromEntries(await Promise.all([
   'studio/index.html', 'studio/viewer.js', 'studio/athlete_appearance.js',
@@ -64,7 +64,6 @@ try {
   await page.waitForFunction(() => window.fms?.ready);
   assert.equal(await page.getByRole('button', {name:'Athlete skin'}).isVisible(), false);
   await page.getByRole('link', {name:'Compare athlete skin'}).click();
-  await page.getByRole('button', {name:'Athlete skin', exact:true}).click();
   await ready(page, 'skin');
   await page.getByRole('button', {name:'Pause', exact:true}).click();
   assert.match(await page.locator('header small').textContent(), /Movement and anatomy unapproved/);

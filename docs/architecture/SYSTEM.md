@@ -130,7 +130,7 @@ reviewed GLB, dimensions, nominal contact sites and license, then supplies a
 fingerprinted inspection receipt. The equipment viewer reads that receipt
 before opening the model. [Builder](../../studio/dumbbell_inspection.py)
 
-The [athlete appearance benchmark](../../studio/athlete_appearance.js) loads two pinned four-second Counterbalance GLBs into the same Studio scene. The [material derivative](../../studio/athlete_material.py) retains the source geometry and animation bytes and keeps the original highlight attribute as `_MUSCLE_HEAT`. A local [review recipe](../../studio/animation_recipe.py) binds exact variation, rig, normalized input, contacts, rights, outputs and review evidence to file hashes. Its engineering verdict applies to its recorded scope and human decisions stay pending. [Benchmark evidence](../knowledge/handoffs/SOL-MAX-REALISTIC-ATHLETE.md)
+The [athlete appearance benchmark](../../studio/athlete_appearance.js) loads pinned four-second Counterbalance GLBs into the same Studio scene. The saved athlete is the default and the relaxed and distal wrist versions are selectable comparisons. The [material derivative](../../studio/athlete_material.py) retains the source geometry and animation bytes and keeps the original highlight attribute as `_MUSCLE_HEAT`. A local [review recipe](../../studio/animation_recipe.py) binds exact variation, rig, normalized input, contacts, rights, outputs and review evidence to file hashes. Its engineering verdict applies to its recorded scope and human decisions stay pending. [Benchmark evidence](../knowledge/handoffs/SOL-MAX-REALISTIC-ATHLETE.md)
 
 The [animation authoring page](../../studio/animation_authoring.html) uses the local Studio build worker and the existing animation recipe ZIP verifier for a traveling carry diagnostic. The [walking adapter](../../studio/locomotion.py) reads normalized Mesh2Motion leg directions and the same clip’s ankle trajectory, solves alternating heel-to-toe support on the MPFB sole, and writes standard local TRS tracks. The GLB records forward translation over one stride. Its start and end poses match after applying the stride’s translation. The [carry builder](../../studio/athlete_carry.py) binds the two dumbbell instances, sampled geometry, native and browser readbacks, two recordings and a poster to the recipe. The browser scrubs each recording at its presentation timestamps and verifies the portable archive before playing it. [Observed gates and reproduction](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md)
 
@@ -143,6 +143,12 @@ records retained patch faces and convex solid entry at each key and midpoint.
 The archive carries the attachment provenance and the complete-grip failure
 alongside the successful contact groups. The earlier carry ZIP remains readable.
 [Loaded carry review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
+
+### Authoring inputs and review receipts
+
+The shared `fms-animation-recipe/1` contract binds local review inputs, contacts, outputs and approvals to file hashes after generation. The timed squat recipe is an executable timing input for a pinned parent. Carry and curl builders consume prior sealed receipts as parent checks and take their motion parameters from the local builder. A shared authoring input can use existing variation and equipment IDs to select a normalized source, constraints and correction layers, then pass the result through the existing mesh, consumer and media checks before sealing a review receipt. [Recipe verifier](../../studio/animation_recipe.py) · [Squat timing](../../studio/squat_timing.py) · [Production milestones](../plans/ROADMAP.md#mpfb-production-milestones)
+
+Shaft-oriented hand support currently has four measured loaded contact groups across the curl and both carry wrists. The distal wrist correction is a localized weight transfer on the relaxed athlete. The loaded elbow uses a joint-angle-driven shape field. These pieces carry forward into the next contact profile and regional correction work. [Hand interaction](HAND-INTERACTION.md) · [Recovery evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md)
 
 ## Current limitations and non-goals
 

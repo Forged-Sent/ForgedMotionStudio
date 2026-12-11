@@ -12,6 +12,7 @@ from animation_recipe_archive import MAX_BYTES, digest, reopen
 
 VARIATION = 'farmers-carry-two-dumbbells'
 RUN = re.compile(r'carry-[a-z0-9]+(?:-[a-z0-9]+)*')
+SOURCE_RECORDS = {'walk_clip_pack', 'attribution', 'equipment', 'handhold', 'mpfb', 'project', 'three', 'walk_cc0'}
 
 
 def grip_transport_checks(geometry, provenance, report):
@@ -56,6 +57,36 @@ def grip_transport_checks(geometry, provenance, report):
     return messages
 
 
+def verify_archived_checks(archive, recipe, plan, plan_ref):
+    if not SOURCE_RECORDS <= recipe['source_rights']['evidence'].keys():
+        raise ValueError('The carry ZIP is missing required source and attribution records')
+
+    evidence = recipe['review']['evidence']
+
+    def report(name):
+        return json.loads(archive.read(evidence[name]['path']))
+
+    outputs = recipe['outputs']
+    expected = {'carry': outputs['glb']['sha256'], 'control': evidence['gait_control']['sha256']}
+    if {row['id']: row['sha256'] for row in plan['cases']} != expected:
+        raise ValueError('The carry capture plan identifies different models')
+    for case, model_hash in expected.items():
+        gltf = report(case + '.glb.gltf.json')
+        if gltf['glb_sha256'] != model_hash or gltf['issues']['numErrors'] != 0:
+            raise ValueError('The carry ZIP has missing or failed glTF validation')
+
+    native, browser = report('blender-parity.json'), report('browser.json')
+    for readback in (native, browser):
+        models = {row['id']: row['glb_sha256'] for row in readback['cases']}
+        if (models != expected or readback['status'] != 'PASS' or readback['plan_sha256'] != plan_ref['sha256']
+                or not re.fullmatch(r'[a-f0-9]{64}', readback['samples_sha256'])):
+            raise ValueError('The carry ZIP has stale or failed consumer readback')
+    if (native['samples_sha256'] != browser['samples_sha256']
+            or browser['videos']['side']['sha256'] != outputs['loop']['sha256']
+            or browser['videos']['front']['sha256'] != outputs['front_loop']['sha256']):
+        raise ValueError('The carry ZIP recordings and consumer readbacks disagree')
+
+
 def browser_review(data, expected=None):
     if expected is not None and not re.fullmatch(r'[a-f0-9]{64}', expected):
         raise ValueError('Expected SHA-256 must contain 64 hexadecimal characters')
@@ -76,6 +107,7 @@ def browser_review(data, expected=None):
                     plan['playback'] != 'relative-repeat' or plan['travel_m'] != motion['travel_per_stride_m'][2] or
                     recipe['equipment_contact']['implements'] != {'dumbbell': 2} or report['samples'] != 201):
                 raise ValueError('The carry reports disagree with their recipe')
+            verify_archived_checks(archive, recipe, plan, plan_ref)
             checks = {key: report[key] for key in
                       ('gait_pass', 'lower_shape_pass', 'upper_shape_pass', 'mount_pass', 'contact_pass')}
             if any(type(flag) is not bool for flag in checks.values()):
