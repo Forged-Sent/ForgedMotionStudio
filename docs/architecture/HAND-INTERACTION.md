@@ -602,3 +602,25 @@ Its calibrated pose applies to those measured holds. Independent finger angles,
 left-hand transport and the loaded stride need their own checks. The middle PIP
 and MCP surface still fail at a reachable contact pose.
 [Evening measurements and review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md)
+
+### Registered surface for a held transverse grip
+
+The [grip adapter](../../studio/hand_equipment_grip.py) registers the reviewed
+left MPFB hold to the right athlete using reciprocal welded rest points and
+matching oriented triangles. The wrist skin operator sets the registration
+frame. The fit adjusts the orientation of the named metacarpals and phalanges
+with their original local translations and bind matrices. The residual bakes
+into a sparse position and normal target for that held pose. The catalog shaft
+and both heads keep their geometry. The source hand supplies the wrist-local
+seat, and the wrist transform comes from the receiving motion.
+
+The [static builder](../../studio/athlete_grip_reference.py) qualifies two
+right-hand wrist stations with the actual six connected pad regions. The
+[motion transport](../../studio/athlete_curl_grip.py) applies the frozen shape
+at those same local finger angles and retains the elbow corrective grid. Each
+export reads back shaft facets, head clearance, welded seams and unaffected
+skin. A [separate palm field](../../studio/hand_palm_seat.py) seats an opposed
+patch through a bounded surface displacement. The pinned Handhold solver
+supplies a conditional friction-cone check from exported triangle witnesses.
+Finger-angle interpolation, measured forces and new equipment shapes require
+separate evidence. [Cycle 002 review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-002--registered-neutral-and-supinated-grips)

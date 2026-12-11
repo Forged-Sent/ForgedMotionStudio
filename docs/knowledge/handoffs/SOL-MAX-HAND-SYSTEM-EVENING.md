@@ -193,3 +193,210 @@ Recheck a held-out bend or roll before any reuse claim. After all six
 contacts and the arm path qualify, exercise the Studio authoring flow for the
 right curl. Keep the static neutral proof available for a subsequent stride
 test with separate hip and knee gates.
+
+## Cycle 002 · Registered neutral and supinated grips
+
+Cycle 002 started from the runner's `f0adea711328410a3019f193ebada7a16f244443`
+checkpoint above recovered `41f736a`. New source is in the working tree for
+the runner's next checkpoint. The right MPFB hand wraps the catalog dumbbell
+at both measured wrist stations. Its six patches persist across the existing
+two-second lift and return.
+
+| Gate | Observed verdict |
+| --- | --- |
+| Technical contact | **PASS** at the right neutral and supinated static stations and at **157** times through the bounded right-arm arc. The readback found no proper crossings, solid entries or added seams in the measured scopes. |
+| Appearance | **PARTIAL.** The index and middle now visibly wrap around the shaft. Close views retain dark knuckle hollows and a faint wrist band. The head occludes the thumb in profile. The outward sweep and sharp inner-elbow fold still prevent a convincing full exercise demo. |
+| Human movement, anatomy and actual load | **NOT VERIFIED.** The inherited elbow arc is **23.248°–87.248°**. The wrist travels **115.1 mm** laterally and **141.4 mm** forward from its lowered pose to the peak. The force-model result assumes closed gaps and friction. Human review remains pending. |
+| Source rights and public review | The inputs are the CC0 MPFB athlete, the MIT procedural dumbbell, the retained procedural curl and the CC0-derived carry station. The archive preserves the project and pinned Handhold MIT notices. External reference visuals establish context only. The portable review keeps rights and public use pending. |
+
+### Fixed wrist, newly calibrated shaft seat
+
+The [source adapter](../../../studio/hand_equipment_grip.py) matched **6,734**
+left-to-right rest welds and **13,423** oriented triangles with reflection
+and a measured floor offset. Maximum rest error was **2.89 µm**. The paused
+left source is the pinned [six-region hold](../../MPFB_LOCALIZED_INDEX_PAD_REVIEW.md)
+with GLB SHA-256
+`8840193fb0a0e6f7cfb07029d136f64c332154145ef82f4633a4a8dd859aac70`.
+The [fixed-seat transfer counterexample](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/reference-compatibility.json)
+lost pads and entered the equipment. The new rigid seat moves the shaft center
+**24.0 mm** and turns its axis **15.93°** from the cycle 1 seat. The wrist, arm,
+binds, bone lengths, original vertex attributes, textures and catalog equipment
+geometry were preserved in the derivatives.
+
+The fit uses `wrist.R` under `lowerarm02.R`. The joint `lowerarm01.R` supplies
+the elbow frame. The thumb root attaches at the wrist. The index and middle roots
+attach under `metacarpal1.R` and `metacarpal2.R`. The builder records both
+wrist axes, the elbow and forearm axes and the signed MCP/PIP/DIP axes. The
+skin reference is constrained to the fitted closed pose. The sparse support
+changes **8,331** position rows and **8,386** normal rows, with **7.983 mm**
+maximum posed displacement from the original skin at the fitted articulation.
+The first fit used the reflected operators to seed the original hierarchy.
+Fitting the metacarpal and phalanx orientations cut its largest positional
+residual from about **13.78 mm**. The [calibration](../../../outputs/hand-capabilities/registered-grip-evening-002/rig-calibration.json)
+and [hold geometry](../../../outputs/hand-capabilities/registered-grip-evening-002/geometry.json)
+record the local quaternions, actual facet normals and input identities.
+
+| Connected patch | Faces retained through the arc | Closest witness, mm | Worst patch sample, mm | Least opposed normal dot |
+| --- | ---: | ---: | ---: | ---: |
+| Palm | 99 | 1.626 | 4.968 | −0.830 |
+| Thumb | 41 | 0.279 | 4.776 | −0.676 |
+| Index | 19 | 0.074 | 1.997 | −0.758 |
+| Middle | 9 | 0.277 | 1.539 | −0.914 |
+| Ring | 14 | 0.496 | 1.915 | −0.864 |
+| Little | 11 | 0.735 | 1.934 | −0.888 |
+
+The cycle 1 curl index and middle were **1.483 mm** and **46.598 mm** from
+the shaft. The registered arc has **1.019 mm** and **0.500 mm** minimum head
+clearances, with a **0.578211×** minimum hand edge. At the measured static
+poses the index retains four connected faces at a tighter **1 mm** band.
+The outer face of the 19-face patch has only **3.1 µm** of margin at the
+standard **2 mm** band. The static neutral gallery includes the four-patch
+archived carry frame and the separately reconstructed five-patch cycle 1
+hold. The new neutral proof covers the right hand at the carry start station.
+The left implement is unchanged and checked separately for body entry.
+[Animated triangle readback](../../../outputs/hand-capabilities/curl-registered-evening-002/geometry.json)
+
+### Palm seating and force-model check
+
+The [palm field](../../../studio/hand_palm_seat.py) uses the exact shaft
+normal at the qualified palm witness. It moves a welded **15 mm** geodesic
+neighborhood by up to **0.826 mm**, with a smooth boundary and digit patches
+pinned. Both on-disk static holds have **0.800 mm** closest palm gaps and keep
+all original qualifying faces. Head clearance and skin checks pass.
+[Seated palm geometry](../../../outputs/hand-capabilities/registered-grip-palm-evening-002/geometry.json)
+
+The same palm shape passes the complete **157-sample** bounded arc with
+**100** palm faces and the same five digit regions. Symmetric poses yield
+**80** distinct geometry evaluations. At carry frames **0.400 s**
+and **1.200 s**, the frozen neutral skin and mount also pass on decoded static
+GLBs, with zero right or left equipment entry. Those are two held-out
+stations within the existing gait source. Loaded gait has its own unresolved
+body and bilateral gates. [Seated arc](../../../outputs/hand-capabilities/curl-palm-registered-evening-002/geometry.json) ·
+[Held-out neutral readback](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/neutral-heldout.json)
+
+The offline [Handhold MIT source](https://github.com/Ozbrett/handhold/blob/270b74ee4d5c64f8e7d7ac19aea760115d3aba59/LICENSE)
+was checked at `270b74ee4d5c64f8e7d7ac19aea760115d3aba59`. Its wrench
+solver used one real shaft witness per qualified region. At assumed
+friction **0.6** and **1 mm** of allowed gap closure, both holds became
+feasible for unit gravity after palm seating. The unseated cases lacked
+the palm witness at that gap. All four holds retain positive surface separation.
+Actual forces and material friction remain unmeasured.
+[Original wrench check](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/handhold-wrench.json) ·
+[Seated palm check](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/handhold-palm-wrench.json)
+
+### View and replay
+
+- [Supinated static hold](http://127.0.0.1:8796/studio/hand-capabilities.html?run=registered-grip-evening-002&case=supinated) ·
+  [Neutral static hold](http://127.0.0.1:8796/studio/hand-capabilities.html?run=registered-grip-evening-002&case=neutral) ·
+  [Seated neutral](http://127.0.0.1:8796/studio/hand-capabilities.html?run=registered-grip-palm-evening-002&case=neutral)
+- [Bounded arc in Studio](http://127.0.0.1:8796/studio/hand-capabilities.html?run=curl-registered-evening-002&case=wrist-mounted) ·
+  [GLB](../../../outputs/hand-capabilities/curl-registered-evening-002/wrist-mounted.glb) ·
+  [48-frame MP4](../../../outputs/hand-capabilities/curl-registered-evening-002/quick-peek.mp4) ·
+  [Manifest](../../../outputs/hand-capabilities/curl-registered-evening-002/manifest.json) ·
+  [Recipe](../../../outputs/hand-capabilities/curl-registered-evening-002/recipe.json) ·
+  [25-member ZIP](../../../outputs/hand-capabilities/curl-registered-evening-002/review.zip)
+- [Seated palm arc in Studio](http://127.0.0.1:8796/studio/hand-capabilities.html?run=curl-palm-registered-evening-002&case=wrist-mounted) ·
+  [GLB](../../../outputs/hand-capabilities/curl-palm-registered-evening-002/wrist-mounted.glb) ·
+  [48-frame MP4](../../../outputs/hand-capabilities/curl-palm-registered-evening-002/quick-peek.mp4) ·
+  [Manifest](../../../outputs/hand-capabilities/curl-palm-registered-evening-002/manifest.json) ·
+  [ZIP](../../../outputs/hand-capabilities/curl-palm-registered-evening-002/review.zip) ·
+  [Peak palm view](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/palm-moving-matched/after-1000ms-palm-960.png)
+- [Peak profile before](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/moving-matched/before-1000ms-right-profile-960.png) ·
+  [Peak profile after](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/moving-matched/after-1000ms-right-profile-960.png) ·
+  [Descent oblique at 320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/moving-matched/after-1500ms-outer-three-320.png)
+- [Right neutral before](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/static-matched/neutral-before-0ms-outer-three-960.png) ·
+  [Right neutral after](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/static-matched/neutral-after-0ms-outer-three-960.png) ·
+  [Supinated palm at 320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/static-matched/supinated-after-0ms-palm-320.png)
+
+The first registered arc GLB is
+`8867766963ac28c235184af480f1d842a1a607565c678a6888b97dcc03bd6c42`.
+The ZIP is `5ef079781b011614411bb1a622543907e408222e214a3508e91354837f6195e5`.
+The seated palm arc GLB is
+`6f6dea6840de1d81795fcbce0c90514fb16ef35a2a3181944e9b5cca0050c3f7`.
+Its ZIP is `e061877672637184b957f5d0861685f63b02bbd43f049e827a8adf811890a3e5`.
+Portable integrity is **PASS**, with **PARTIAL** engineering and contact
+for the exercise. The existing viewer shows **BLOCKED** for the full
+exercise. The builder and archive verifier are available from the CLI, and
+Studio plays the result. The exercise selector still serves the tested
+squat and carry variants. Both local browser replays loaded their archive
+members and matched the equipment transform at three decoded MP4 times.
+[Original ZIP readback](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/deep-browser-reopen.json) ·
+[Seated ZIP readback](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/latest-zip/deep-browser-reopen.json) ·
+[Live Studio check](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/live-review.json)
+
+### Checks and custody
+
+- Python `python -m unittest discover -s tests -v` ran **418 PASS**. Node
+  `node --test tests/studio_setup.test.mjs tests/studio_review.test.mjs` ran
+  **11 PASS**. The fresh static rebuild matched four GLBs and six reports
+  byte for byte. [Logs](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/)
+- Khronos `node studio/validate_gltf.mjs` reported zero errors and one
+  inherited non-root skin warning per checked GLB. Blender **4.5.11 LTS**
+  and Chromium **145.0.7632.6** compared evaluated skin, joints and tool
+  geometry. Maximum position errors were **1.221 µm** and **0.248 µm**.
+  The static and moving browser runs captured **80** and **160** matched
+  960/320 images. The independent read-only review inspected both settings,
+  confirmed the wrapped fingers and reported the remaining elbow and wrist
+  appearance limitations.
+  [Static browser](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/static-matched/browser.json) ·
+  [Moving browser](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/moving-matched/browser.json) ·
+  [Seated arc comparisons](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/palm-moving-matched/browser.json)
+- Decoded corrected normals stayed within **39.29°** of welded geometric
+  normals across five phases of each arc and **48.65°** in the neutral
+  holds. No sampled corrected row reversed. Texture, material and original
+  binary bytes match the paired input assets.
+  [Normal and material readback](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/normal-and-material-readback.json)
+- Seven static and six moving Chromium fault probes rejected changed or
+  missing model, motion, rig, rights and validation evidence. The offline
+  static verifier also reads the complete source and rights list. The
+  existing wrist selector passed again at 960/320 using hash-matched
+  recovery files. All **six** owner files and **45** historical hashes
+  matched. Both original-path files were readable and hash-matched in
+  this session. Cross-session original-path custody remains **BLOCKED**.
+  The Git index was empty. [Wrist regression](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/wrist-selector-after.json) ·
+  [Custody audit](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/custody.json)
+
+### Reproduce from the pinned fixture
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:PLAYWRIGHT_BROWSERS_PATH = 'C:/Users/Cornw/AppData/Local/ms-playwright'
+$blender = 'work/toolchain/blender-4.5.11-windows-x64/blender.exe'
+$static = 'registered-grip-repro'
+$curl = 'curl-registered-repro'
+$variation = 'standing-single-arm-dumbbell-supinated-biceps-curl'
+python -B studio/athlete_grip_reference.py $static
+foreach ($case in 'control','supinated','neutral-control','neutral') {
+    node studio/validate_gltf.mjs "outputs/hand-capabilities/$static/$case.glb"
+}
+& $blender -b --factory-startup --python-exit-code 1 -P studio/hand_grip_motion_native.py -- $static
+node studio/hand_grip_motion_capture.mjs $static
+python -B studio/athlete_grip_reference.py $static --seal
+python -B studio/athlete_grip_reference.py $static --verify
+python -B studio/athlete_curl_grip.py $curl --station $static
+foreach ($case in 'control','wrist-mounted') {
+    node studio/validate_gltf.mjs "outputs/hand-capabilities/$curl/$case.glb"
+}
+& $blender -b --factory-startup --python-exit-code 1 -P studio/hand_grip_motion_native.py -- $curl
+node studio/hand_grip_motion_capture.mjs $curl
+python -B studio/athlete_curl_grip.py $curl --seal
+python -B studio/animation_recipe_archive.py pack "outputs/hand-capabilities/$curl/recipe.json" "outputs/hand-capabilities/$curl/review.zip" --variation $variation
+python -B studio/animation_recipe_archive.py verify "outputs/hand-capabilities/$curl/review.zip" --variation $variation
+python -B studio/hand_palm_seat.py $static registered-grip-palm-repro
+```
+
+The static build and seal return zero when both holds pass. The curl builder
+and seal return **2** for the partial exercise. The palm derivative uses the
+same static validation commands in its fresh run directory.
+
+### Arm-path limit and next decision
+
+With the new shaft seat and a freshly evaluated elbow field, a held
+**21.248°** bend clears the head that intersected the former grip at that
+angle. At **15.248°** the positive head enters **47** faces by up to **1.798 mm**
+and yields **44** proper crossings. An axis turned **42.59°** toward the torso
+plane keeps six patches but drops minimum elbow edge ratio to **0.345×**
+at **81.860°**, and **0.080×** at **104.973°** with **32** collapsed transition
+triangles. These are held preflights. The next candidate needs a joint
+trajectory and deformation reference that qualify together through range,
+then a separate right neutral stride check. [Arm-range evidence](../../../work/overnight/sol-max-hands-evening-20261210/cycle-002/arm-range-probe.json)
