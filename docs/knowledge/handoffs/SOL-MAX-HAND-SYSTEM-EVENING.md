@@ -669,3 +669,137 @@ index. [Custody receipt](../../../work/overnight/sol-max-hands-evening-20261210/
 
 The first Python suite used system temporary storage through the existing test
 harness. The final suite and browser reruns used the ignored cycle directory.
+
+## Cycle 005 · Bilateral neutral grip diagnostic
+
+Cycle 005 starts at runner checkpoint `9bb5bd8944d82abd18cf8ce76980dbb2a274f149`
+on `codex/sol-max-grip-20261210-214844`, descended from recovered `41f736a`.
+The two neutral dumbbells pass the scoped contact and deformation checks in
+held poses at 0.000 s and 0.400 s of the pinned carry. The full carry and curl
+remain **BLOCKED**. Human movement and anatomy review and the public release
+decision remain pending. [Live static viewer](http://127.0.0.1:8804/studio/hand-capabilities.html?run=carry-neutral-bilateral-evening-005-final&case=paired-0000ms-l) · [Measured report](../../../outputs/hand-capabilities/carry-neutral-bilateral-evening-005-final/geometry.json)
+
+### Exact geometry and sources
+
+| Gate | Observation |
+| --- | --- |
+| Bilateral neutral contact | **PASS** for both held times. Palm, thumb, index, middle, ring and little patches hold **100/40/19/9/14/11** faces on the left and **100/41/19/9/14/11** on the right. The former **38.395/46.598 mm** index/middle gaps close to **0.074/0.277 mm**. Worst qualified index and middle face samples reach **1.997/1.539 mm** within the **2 mm** band. All retained faces survive. |
+| Clearance and wrist | Both catalog heads clear skin by at least **0.500 mm**. Conservative dumbbell-to-leg and tool-to-tool bounds are at least **54.827 mm** and **470.910 mm**. The measured surfaces have zero solid entry and zero proper crossings in the tested scope. Wrist angles stay neutral and the wrist parents and body poses match the control. |
+| Static hand shape | **PASS** against the original MPFB bind. Hand edges range **0.578–1.610×** with zero collapsed faces and zero added positional seam displacement. The earlier carry stores a bent ring in base `POSITION`. Using that posed surface as the rest denominator gives **0.164×** on both hands. The final report carries both measurements and identifies the bind used to qualify the grip. |
+| Visual appearance | **PARTIAL.** The outer views show the previously extended index and middle bending around both shafts. Shadows accentuate hollows at the knuckles, the head hides part of the thumb and a subtle shading band is visible at the wrist. The pure inward palm camera can hit the torso. The close palm camera shows part of the finger-to-shaft interface. |
+
+The [paired exporter](../../../studio/athlete_carry_grip_station.py) freezes
+two matched poses from `carry-morning-verify` (`477b8ad4…982a2`) and keeps the
+sealed right neutral grip (`76d6963f…0fbe7`). The same adapter registers the
+reviewed left donor without reflection at `wrist.L`. It matches **6,734** rest
+welds and **13,423** oriented faces within **2.612 µm**, and bakes a separately
+seated palm. Both tools keep their original catalog meshes and receive separate
+rigid wrist mounts. The original-pose controls are exported with their archived
+skin. The paired GLBs append two sparse grip targets and one weight accessor.
+
+The first left fit moved four right index vertices by up to **0.145 mm**.
+The [four cross-hand witnesses](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/left-preflight-scope.json)
+have the same float32 weight fingerprints as the earlier cross-hand repair.
+The derivative transfers the stray `finger3-1.L` share to the dominant
+`finger2-1.R` slot at `3204`, `26598`, `26619` and `58765`. The isolated left
+preflight then measured zero displaced vertices outside its hand scope.
+The original GLBs, weight slots, topology, inverse binds and material payloads
+retain their pinned bytes. The bundle retains the MPFB CC0 asset notice,
+the Mesh2Motion Walk CC0 grant and the pinned Handhold MIT notice. The
+exact carry packet has no matched dumbbell hand footage. The inspected
+StrengthLog frame sheet shows long carry handles with insufficient finger
+detail. [Isolated left readback](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/left-preflight.json) · [Carry reference packet](../../../reference-library/packets/farmers-carry-two-dumbbells.md) · [Attribution](../../../outputs/hand-capabilities/carry-neutral-bilateral-evening-005-final/ATTRIBUTION.md)
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| [Paired hold at 0.000 s](../../../outputs/hand-capabilities/carry-neutral-bilateral-evening-005-final/paired-0000ms.glb) | `cd0c01a1d496ca2521932f53eb53cfeabe40a5b5544df04779a57155be652a21` |
+| [Paired hold at 0.400 s](../../../outputs/hand-capabilities/carry-neutral-bilateral-evening-005-final/paired-0400ms.glb) | `7ea88bbb24d3fe2b3d727833b0b89230585b4e3a352f1b9f47951bb7d28e4ba4` |
+| [Viewer manifest](../../../outputs/hand-capabilities/carry-neutral-bilateral-evening-005-final/manifest.json) | `cd97635668fc2b4a2260b549e6a5de966735fdf67d6572ca82e0f7d949953585` |
+| [Contact and clearance report](../../../outputs/hand-capabilities/carry-neutral-bilateral-evening-005-final/geometry.json) | `e911df25a249cf47f78ced7dbf1e6f8638f6a9a2b54eb8e67bad79ba369c8b4e` |
+
+| Matched image | Archived grip | Paired grip |
+| --- | --- | --- |
+| Left hand at 960 px | [Outer view](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/paired-browser-final/control-0000ms-l-outer-three-960.png) | [Outer view](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/paired-browser-final/paired-0000ms-l-outer-three-960.png) |
+| Right hand at 320 px | [Outer view](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/paired-browser-final/control-0400ms-r-outer-three-320.png) | [Outer view](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/paired-browser-final/paired-0400ms-r-outer-three-320.png) |
+| Wrist and whole body | [Wrist at 320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/paired-browser-final/control-0400ms-l-wrist-320.png) | [Wrist at 320 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/paired-browser-final/paired-0400ms-l-wrist-320.png) · [Oblique at 960 px](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/paired-browser-final/paired-0400ms-context-960.png) |
+
+### Loaded carry and curl deformation
+
+Readback independently reproduced all **201** lower-body rows in each of the
+`carry-cycle010-ring` and `carry-morning-verify` GLBs. Hip and knee both fail
+every sampled pose. At **1.384 s**, hip edge `17480–69822` reaches **0.051×**
+and **0.479 mm** from **9.445 mm** at rest. At **0.400 s**, knee edge
+`49685–61306` reaches **0.185×** and **2.070 mm** from **11.180 mm**. Unequal
+skin operators subtract **8.768 mm** and **7.407 mm** respectively along the
+common-operator direction. Peak counts are six collapsed hip faces and five
+collapsed knee faces. The earlier short stride also failed. [Independent lower-body witnesses](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/carry-lower-witnesses-final.json) · [Short-stride result](SOL-MAX-HAND-SYSTEM-CYCLE-010.md#lower-swing-follow-up)
+
+One follow-up on the curl tested transfer of existing shoulder weight between
+the upper-arm subtree and torso, with fixed proportions inside both groups.
+It gives each edge and pose independently favorable endpoints. Even that
+optimistic bound leaves shoulder edge `39765–58159` above **3.523×** at peak
+curl and **3.563×** in the unloaded pose against the **2.0×** limit. The
+0.12 weight-fraction bound misses six stretched edges in each tested pose.
+This rules out that redistribution alone with the current transforms and
+morphs. The next work is a separate shoulder surface reference and a held-out
+deep-elbow corrective, with the seated wrist and equipment fixed. The
+full-range curl still has the arm deformation veto and the sealed Studio
+review remains available. [Curl shoulder capacity probe](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/shoulder-weight-capacity.json) · [Full-range curl review](http://127.0.0.1:8804/studio/curl_review.html)
+
+### Reproduction and consumers
+
+- **430 Python** and **11 Node** tests passed. The second build reproduced
+  **40** files byte for byte, including the four GLBs and manifest. The
+  receipt verifier uses the recorded manifest SHA-256 to recheck the named
+  sources and outputs. It refused six modified receipt inputs, including a
+  changed Walk notice and a promoted release verdict.
+  [Python](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/python-suite-final.log) · [Node](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/node-suite.log) · [Reproduction hashes](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/reproduced-assets.json) · [Receipt faults](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/pair-receiver-faults.json)
+- All four GLBs have zero Khronos errors. Each control has one inherited
+  skin-node warning. Each paired export has the inherited warning and four
+  warnings for the preserved joint indices in the zero-weight slots. Blender
+  **4.5.11 LTS** checked the skin, joints and both implements within **6.210 µm**
+  in all four exports. Chromium **145.0.7632.6** checked the same exports at
+  both widths within **0.2621 µm**. It captured **88** matched stills and
+  refused eight changed asset or evidence probes. An initial raw palm capture
+  was occluded. The verified rerun uses the closer matched palm camera.
+  [Khronos example](../../../outputs/hand-capabilities/carry-neutral-bilateral-evening-005-final/paired-0400ms.glb.gltf.json) · [Blender](../../../outputs/animation-recipes/carry-neutral-bilateral-evening-005-final/blender-parity.json) · [Chromium](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/paired-browser-final/browser.json)
+- The unloaded wrist selector passed at **960/320** with five missing-evidence
+  probes refused. The existing curl ZIP reopened at both widths with **10**
+  synchronized frames and **6** rejected requests. The independent reviewer
+  checked both widths and confirmed the wrapped fingers, partial occlusion
+  and wrist shading. [Wrist selector](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/wrist-selector-after.json) · [Curl replay](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/curl-control/journey.json)
+
+```powershell
+$cycle = 'work/overnight/sol-max-hands-evening-20261210/cycle-005'
+$run = 'carry-neutral-bilateral-evening-005-final'
+$fresh = 'carry-neutral-bilateral-fresh'
+$manifestSha = 'cd97635668fc2b4a2260b549e6a5de966735fdf67d6572ca82e0f7d949953585'
+$env:TMP = (Resolve-Path "$cycle/tmp").Path
+$env:TEMP = $env:TMP
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:FMS_CURL_REVIEW_ZIP = 'outputs/hand-capabilities/curl-full-arc-evening-003/review.zip'
+$env:FMS_CURL_REVIEW_SHA256 = '0eb1345b04126e4b2416ab6d9106ec4ca0fbac36114a5ef94ebed95acb7ccc4d'
+python -B studio/athlete_carry_grip_station.py $fresh
+python -B studio/athlete_carry_grip_station.py $run --verify-sha256 $manifestSha
+$source = "outputs/hand-capabilities/$fresh"
+$native = "outputs/animation-recipes/$fresh"
+New-Item -ItemType Directory -Path $native | Out-Null
+foreach ($file in Get-ChildItem -LiteralPath $source -File) {
+    if ($file.Extension -eq '.glb') { node studio/validate_gltf.mjs $file.FullName }
+    if ($file.Extension -eq '.glb' -or $file.Name -match '-0-(surface|[lr]-equipment)\.f32$|^(capture-plan|parity-samples)\.json$') {
+        Copy-Item -LiteralPath $file.FullName -Destination $native
+    }
+}
+node "$cycle/paired-browser.mjs" $fresh "$cycle/paired-browser-recheck"
+& 'work/toolchain/blender-4.5.11-windows-x64/blender.exe' --background -t 2 --factory-startup --python-exit-code 1 --python studio/carry_native.py -- $fresh
+python -B -m unittest discover -s tests -v
+node --test tests/studio_setup.test.mjs tests/studio_review.test.mjs
+```
+
+Blender read the separate, hash-matched copy in `outputs/animation-recipes`
+using the existing carry parity entrypoint. Use fresh run and capture folder
+names when repeating these commands. All six owner files, 45 historical pins
+and both archived recovery copies match. Both original files were readable
+here and match their pins. Original-path custody remains **BLOCKED** across
+sessions. Root `debug.log` and index entries are absent. The runner owns the
+source checkpoint. [Custody check](../../../work/overnight/sol-max-hands-evening-20261210/cycle-005/custody-final.json)

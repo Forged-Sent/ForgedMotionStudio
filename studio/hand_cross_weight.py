@@ -29,10 +29,10 @@ RIGHT_JOINTS = ('finger2-1.R', 'metacarpal1.R', 'finger2-2.R')
 LEAK = 'finger3-1.L'
 
 
-def corrected_weights(data):
+def corrected_weights(data, *, vertices=VERTICES):
     """Move the stray share into the existing dominant right-index slot."""
-    weights = data['attributes']['WEIGHTS_0'][VERTICES].copy()
-    joints = data['attributes']['JOINTS_0'][VERTICES]
+    weights = data['attributes']['WEIGHTS_0'][vertices].copy()
+    joints = data['attributes']['JOINTS_0'][vertices]
     names = data['names']
     if not np.array_equal(weights.view('<u4'), list(ROWS.values())):
         raise ValueError('Reviewed cross-hand weights differ from source')

@@ -650,3 +650,22 @@ compression and proper skin crossings still block the full exercise. The
 rejected playback with its watermark. The [review seal](../../studio/athlete_curl_rep_review.py)
 binds the recording, measured geometry and source rights for portable review.
 The exercise-generation gate remains tied to the arm result. [Cycle 003 review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-003--full-range-curl-and-seated-digit-tracks)
+
+### Bilateral neutral grip diagnostics at held carry stations
+
+The [paired station builder](../../studio/athlete_carry_grip_station.py) reuses
+the sealed right neutral grip and registers the reviewed left transverse grip
+to the calibrated left wrist. Each side retains its own palm-to-implement
+transform, digit rotations and sparse position and normal target. The paired
+export checks both named wrist parents, the embedded catalog triangles and
+the exact six pad regions against the original MPFB bind. The older carry
+export already stores a bent ring in its base positions. Strain relative to
+that surface accompanies the original-bind result as a diagnostic comparison.
+
+The [weight repair](../../studio/hand_cross_weight.py) recognizes the same four
+fingerprint-matched rows at their carry vertex indices. Transferring each
+stray left-middle influence to its existing dominant right-index slot keeps
+the two hand corrections local. The two held poses pass their bilateral grip
+checks. The traveling carry still fails hip and knee deformation. The
+reference scope is neutral shaft seating on this rig and these held stations.
+[Paired readback and loaded gait audit](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-005--bilateral-neutral-grip-diagnostic)

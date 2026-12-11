@@ -63,6 +63,18 @@ class CrossWeightRepairTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'weights differ'):
             corrected_weights(modified)
 
+    def test_same_four_fingerprints_in_reindexed_skin(self):
+        data = self.candidate.data
+        row_indices = [3, 0, 4, 2]
+        reindexed = {name: np.zeros((5, 4), dtype=values.dtype) for name, values in data['attributes'].items()
+                     if name in ('WEIGHTS_0', 'JOINTS_0')}
+        for name, values in reindexed.items():
+            values[row_indices] = data['attributes'][name][VERTICES]
+        moved = {**data, 'attributes': reindexed}
+        np.testing.assert_array_equal(corrected_weights(moved, vertices=row_indices), corrected_weights(data))
+        with self.assertRaisesRegex(ValueError, 'weights differ'):
+            corrected_weights(moved, vertices=[0, 3, 4, 2])
+
 
 if __name__ == '__main__':
     unittest.main()
