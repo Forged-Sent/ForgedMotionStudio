@@ -92,6 +92,7 @@ def seal(run):
             ('control', 'control.glb', 'wrist-mounted', 'wrist-mounted.glb') or
             manifest['geometry_sha256'] != sha(geometry_path) or geometry['glb_sha256'] != candidate['sha256'] or
             geometry['motion_sha256'] != sha(motion_path) or model['motion_sha256'] != geometry['motion_sha256'] or
+            model.get('shoulder_transport_deg') != motion.get('shoulder_transport', {}).get('degrees') or
             geometry['variation'] != VARIATION or motion['variation'] != VARIATION or
             geometry['status'] != 'BLOCKED' or not all(row['public_ready'] is False for row in (geometry, model)) or
             geometry['wrist_mount_pass'] is not True or candidate['animation']['geometryPassed'] is not deformation):

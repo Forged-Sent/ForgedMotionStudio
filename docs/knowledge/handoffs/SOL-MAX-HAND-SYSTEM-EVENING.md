@@ -1663,3 +1663,20 @@ is less prominent and remains visibly synthetic. Exercise appearance is
 **REJECTED** and generation **BLOCKED**. The 27-member diagnostic ZIP
 reopens through both Studio paths. Original-path asset custody remains
 **BLOCKED** across sessions. [Cycle 012 handoff](SOL-MAX-HAND-SYSTEM-CYCLE-012.md)
+
+## Cycle 013 · Narrower standing curl with the seated grip
+
+The 8° shoulder transport reduces the right dumbbell's lateral span
+from 176.997 to 94.453 mm along the torso axis. The original lower-arm
+and digit tracks, neutral wrist, rigid attachment, rested skin and feet
+retain their source values. The full 157 decoded poses keep six shaft
+patches and both head clearances. Shoulder and elbow fold and strain
+pass the 384 extra probes. The final recording shows the whole rep,
+and its 27-member ZIP reopens in both Studio readers.
+
+The matched views show the lowered arm closer to the body and the
+index and middle fingers still wrapped. The same peak elbow pocket
+and outer bulge keep appearance **REJECTED** and generation **BLOCKED**.
+The unloaded wrist and held neutral carry regressions pass their
+sampled scopes. Movement, anatomy and redistribution review remain
+pending. [Cycle 013 handoff](SOL-MAX-HAND-SYSTEM-CYCLE-013.md)

@@ -797,3 +797,27 @@ matched peak views show less outward overhang and a shallower inner
 pocket. The remaining contour keeps appearance rejected and exercise
 generation blocked. The same Studio receiver opens the diagnostic ZIP.
 [Profile measurements and matched views](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-012.md#full-curl-elbow-profile-diagnostic)
+
+### Shoulder transport for a narrower curl path
+
+The [path exporter](../../studio/athlete_curl_path.py) verifies the exact
+sealed profile archive and applies a constant turn to the animated shoulder
+in its parent frame. The other joint tracks and all existing corrective
+targets and coefficients retain their source bytes. The mesh defaults give
+the new targets zero weight. The complete distal arm moves in the same
+rigid frame as the dumbbell.
+
+The [welded shoulder transport](../../studio/hand_shoulder_transport.py)
+follows the measured boundary between fixed and moving skin. It relaxes
+the proximal surface under the fold and strain limits for both shoulder
+references. Its new targets pin the mixed weights across the torso
+midplane and above the base of the neck. The decoded export checks the
+fixed body, the rigid arm, all six finite shaft patches, both heads, and
+proper intersections with the surrounding skin. Additional poses check
+the interpolated shoulder and elbow strain and fold limits.
+
+The [Studio receiver](../../studio/curl_review.py) requires the shoulder
+readings, the measured tool span and the corresponding GLB metadata when
+opening this derivative. The portable review keeps the exercise veto
+while the peak elbow appearance awaits a qualified reference.
+[Cycle 013 evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-013.md)

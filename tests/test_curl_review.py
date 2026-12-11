@@ -9,7 +9,8 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from animation_recipe_archive import digest, manifest
-from curl_review import MAX_BYTES, VARIATION, browser_review, check_model, elbow_fold_witness, load_review, sampled_deformation
+from curl_review import (MAX_BYTES, VARIATION, browser_review, check_model, elbow_fold_witness, load_review,
+                         sampled_deformation, sampled_shoulder_transport)
 from squat_review_archive import archive_bytes
 
 
@@ -92,9 +93,42 @@ class CurlReviewInputTests(unittest.TestCase):
             check_model(glb(model), '8' * 64)
         with self.assertRaisesRegex(ValueError, 'own buffers'):
             check_model(glb({**model, 'images': [{'uri': 'skin.png'}]}), expected)
+        diagnostic = model['asset']['extras']['diagnostic']
+        diagnostic['shoulder_transport_deg'] = 8.
+        check_model(glb(model), expected, 8.)
+        with self.assertRaisesRegex(ValueError, 'shoulder transport evidence'):
+            check_model(glb(model), expected)
         model['nodes'][0]['children'] = []
         with self.assertRaisesRegex(ValueError, 'wrist attachment'):
-            check_model(glb(model), expected)
+            check_model(glb(model), expected, 8.)
+
+    def test_shoulder_transport_requires_main_and_between_key_evidence(self):
+        settings = dict(degrees=8., lateral_axis_world=[1, 0, 0], anchors_s=[0., 1.])
+        shape = dict(minimum=.6, maximum=1.88, triangles_below_tenth_area=0, passed=True)
+        sample = dict(strain=shape, sealed_added_deg=5., original_added_deg=6., passed=True,
+                      rigid_surface_error_m=1e-7, joint_transport_error=1e-7, fixed_body_error_m=1e-7)
+        main = [dict(sample, time_s=0., lateral_tool_m=-.33, newly_opposed_faces=[]),
+                dict(sample, time_s=1., lateral_tool_m=-.23, newly_opposed_faces=[])]
+        dense = [dict(sample, time_s=.5)]
+        proof = dict(settings, readings=main, between_keys=dense, passed=True, lateral_span_m=.1,
+                     source_lateral_span_m=.18, anchors=[dict(time_s=0.), dict(time_s=1.)])
+        motion = {'shoulder_transport': settings}
+        geometry = dict(shoulder_transport=proof, measurements=[
+            dict(time_s=0., dumbbell_m=[-.33, 1, 0]), dict(time_s=1., dumbbell_m=[-.23, 1, 0])])
+        self.assertIs(sampled_shoulder_transport(geometry, motion, [.5]), True)
+        with self.assertRaisesRegex(ValueError, 'Missing curl shoulder transport poses'):
+            sampled_shoulder_transport(geometry, motion, [.25, .5])
+        with self.assertRaisesRegex(ValueError, 'tool span differs'):
+            sampled_shoulder_transport(dict(geometry, shoulder_transport=dict(proof, lateral_span_m=.01)),
+                                       motion, [.5])
+        dense[0].update(original_added_deg=10.1, passed=False)
+        with self.assertRaisesRegex(ValueError, 'field: passed'):
+            sampled_shoulder_transport(geometry, motion, [.5])
+        proof['passed'] = False
+        self.assertIs(sampled_shoulder_transport(geometry, motion, [.5]), False)
+        dense[0]['fixed_body_error_m'] = 1.1e-5
+        with self.assertRaisesRegex(ValueError, 'pinned skin differs'):
+            sampled_shoulder_transport(geometry, motion, [.5])
 
 
 @unittest.skipUnless(os.environ.get('FMS_CURL_REVIEW_ZIP'), 'Set FMS_CURL_REVIEW_ZIP to verify a sealed curl archive')

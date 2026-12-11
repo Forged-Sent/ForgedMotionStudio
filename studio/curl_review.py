@@ -37,15 +37,17 @@ REPORTS = {'geometry.json', 'motion.json', 'rig-calibration.json', *PARITY,
            *(case + '.glb.gltf.json' for case in CASES)}
 
 
-def check_model(data, motion_sha256):
+def check_model(data, motion_sha256, shoulder_degrees=None):
     require(len(data) >= 20 and unpack_from('<4sII', data) == (b'glTF', 2, len(data)),
             'The curl model is missing a valid GLB header')
     size, chunk = unpack_from('<I4s', data, 12)
     end = 20 + size
     require(chunk == b'JSON' and size % 4 == 0 and 20 < end <= len(data) - 8, 'The curl GLB has invalid metadata')
     model = json_record(data[20:end])
-    fields(model['asset']['extras']['diagnostic'], variation=VARIATION,
-           motion_sha256=motion_sha256, public_ready=False)
+    diagnostic = model['asset']['extras']['diagnostic']
+    fields(diagnostic, variation=VARIATION, motion_sha256=motion_sha256, public_ready=False)
+    require(diagnostic.get('shoulder_transport_deg') == shoulder_degrees,
+            'The curl GLB differs from the shoulder transport evidence')
     binary_size, binary_kind = unpack_from('<I4s', data, end)
     buffer, = model['buffers']
     require(binary_kind == b'BIN\0' and binary_size == len(data) - end - 8 and
@@ -108,11 +110,56 @@ def elbow_fold_witness(geometry):
                 failed_samples=len(failures), samples=geometry['samples'])
 
 
+def sampled_shoulder_transport(geometry, motion, dense_times):
+    """Check the additional shoulder and tool path receipts on retargeted curls."""
+    settings = motion.get('shoulder_transport')
+    proof = geometry.get('shoulder_transport')
+    if settings is None and proof is None:
+        return True
+    require(isinstance(settings, dict) and isinstance(proof, dict), 'Missing curl shoulder transport evidence')
+    fields(proof, **settings)
+    degrees, axis = settings['degrees'], settings['lateral_axis_world']
+    require(type(degrees) in (int, float) and 0 < abs(degrees) < 180 and len(axis) == 3 and
+            all(type(value) in (int, float) and math.isfinite(value) for value in axis) and
+            abs(math.hypot(*axis) - 1.) < 1e-6, 'Invalid shoulder transport frame')
+    readings, dense = proof['readings'], proof['between_keys']
+    require([item['time_s'] for item in readings] == [row['time_s'] for row in geometry['measurements']] and
+            [item['time_s'] for item in dense] == dense_times, 'Missing curl shoulder transport poses')
+    require([item['time_s'] for item in proof['anchors']] == settings['anchors_s'],
+            'The shoulder transport anchors differ from the motion')
+
+    for row in (*readings, *dense):
+        strain = row['strain']
+        low, high, collapsed = strain['minimum'], strain['maximum'], strain['triangles_below_tenth_area']
+        folds = (row['sealed_added_deg'], row['original_added_deg'])
+        require(0 <= low <= high and math.isfinite(high) and type(collapsed) is int and collapsed >= 0 and
+                all(-180 <= angle <= 180 for angle in folds), 'Invalid shoulder fold or strain evidence')
+        fields(strain, passed=low >= .5 and high <= 2. and collapsed == 0)
+        fields(row, passed=strain['passed'] and max(folds) <= 10.)
+        require(all(0 <= row[key] < 1e-5 for key in
+                    ('rigid_surface_error_m', 'joint_transport_error', 'fixed_body_error_m')),
+                'The rigid arm or pinned skin differs from the shoulder transport')
+
+    path = [sum(value * direction for value, direction in zip(row['dumbbell_m'], axis, strict=True))
+            for row in geometry['measurements']]
+    require(path and all(math.isclose(item['lateral_tool_m'], lateral, rel_tol=0., abs_tol=1e-9)
+                         for item, lateral in zip(readings, path, strict=True)) and
+            math.isclose(proof['lateral_span_m'], max(path) - min(path), rel_tol=0., abs_tol=1e-9) and
+            math.isfinite(proof['source_lateral_span_m']) and proof['source_lateral_span_m'] > 0.,
+            'The shoulder transport tool span differs from the measured path')
+    passed = (all(row['passed'] and not row['newly_opposed_faces'] for row in readings)
+              and all(row['passed'] for row in dense))
+    fields(proof, passed=passed)
+    return passed
+
+
 def sampled_deformation(geometry, motion):
     """Validate the fold study's measured scope while retaining the exercise veto."""
     settings = motion.get('elbow_fold_relaxation')
     proof = geometry.get('elbow_fold_relaxation')
     if settings is None and proof is None:
+        require('shoulder_transport' not in geometry and 'shoulder_transport' not in motion,
+                'Shoulder transport requires the inherited curl deformation evidence')
         fields(geometry, deformation_pass=False, contact_pass=False)
         return False
     require(isinstance(settings, dict) and isinstance(proof, dict), 'Missing curl fold relaxation evidence')
@@ -148,8 +195,9 @@ def sampled_deformation(geometry, motion):
         failed += angle > settings['export_limit_deg'] or not strain
     fields(between, samples=len(expected), held_out=sum(time not in trained for time in expected),
            failures=failed, passed=failed == 0, worst_fold=max(samples, key=lambda row: row['added_deg']))
+    shoulder = sampled_shoulder_transport(geometry, motion, expected)
     passed = (folds_pass and body['strain_pass'] and body['crossings_pass'] and body['no_new_opposed_corners']
-              and proof['seam_pass'] and between['passed'])
+              and proof['seam_pass'] and between['passed'] and shoulder)
     fields(geometry, deformation_pass=passed,
            contact_pass=passed and geometry['all_six_patches_pass'] and geometry['equipment_clearance_pass'])
     return passed
@@ -255,7 +303,8 @@ def verify_curl(recipe, files):
            cases=[dict(id=case, glb_sha256=models[case], technical_pass=deformation and case == 'wrist-mounted',
                        status='PASS' if deformation and case == 'wrist-mounted' else 'BLOCKED') for case in CASES])
     check_consumers(report, models, manifest_hash)
-    check_model(files[outputs['glb']['path']], motion_ref['sha256'])
+    check_model(files[outputs['glb']['path']], motion_ref['sha256'],
+                motion.get('shoulder_transport', {}).get('degrees'))
 
     fields(geometry, schema='fms-wrist-mounted-dumbbell-geometry/1', variation=VARIATION, status='BLOCKED',
            glb_sha256=outputs['glb']['sha256'], motion_sha256=motion_ref['sha256'],
@@ -328,6 +377,13 @@ def browser_review(data, expected=None):
         raise ValueError('Could not verify the curl ZIP and its required evidence') from error
     fold_proof = geometry.get('elbow_fold_relaxation')
     additional = [f'Between-key fold and strain · {fold_proof["between_keys"]["samples"]} additional poses'] if fold_proof else []
+    shoulder = geometry.get('shoulder_transport')
+    if shoulder:
+        additional.extend((
+            f'Shoulder transition · {"PASS" if shoulder["passed"] else "BLOCKED"}',
+            f'Lateral tool span · {shoulder["lateral_span_m"]*1e3:.1f} mm '
+            f'({shoulder["source_lateral_span_m"]*1e3:.1f} mm in source curl)',
+        ))
     return dict(variation=VARIATION, archive_sha256=expected, engineering='BLOCKED', public_ready=False,
                 duration_s=recording['duration'], fps=recording['fps'], members=members,
                 wrist_from_palm=palm, watermark=STUDY_WATERMARK if geometry['deformation_pass'] else WATERMARK,

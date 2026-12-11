@@ -3,11 +3,23 @@ from pathlib import Path
 import sys
 import unittest
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
+from athlete_curl_path import morph_weights
 from athlete_curl_rep_review import check_digit_coverage, check_recording
 
 
 class CurlDiagnosticReviewTests(unittest.TestCase):
+    def test_shoulder_corrective_keeps_one_shape_for_the_standing_holds(self):
+        opening, first_frame, hold_end, lifting, descending, last_frame, closing = morph_weights(
+            np.array([0., 1. / 24., .125, .25, 1.75, 47. / 24., 2.]))
+        for weights in (first_frame, hold_end, last_frame, closing):
+            np.testing.assert_array_equal(weights, opening)
+        self.assertEqual(np.count_nonzero(opening), 1)
+        self.assertFalse(np.array_equal(opening, lifting))
+        np.testing.assert_array_equal(lifting, descending)
+
     def test_rejected_recording_is_bound_to_the_geometry_and_watermark(self):
         video = dict(file='quick-peek.mp4', duration=2., fps=24, frames=48, pixels=320,
                      endpoint_images_equal=True, decoded_endpoints_equal=True, distinct_decoded_frames=31,
