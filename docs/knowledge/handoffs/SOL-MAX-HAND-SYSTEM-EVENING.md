@@ -1644,3 +1644,22 @@ receiver. It refuses rehashed substitution of the earlier recording. The unloade
 wrist and held bilateral neutral grip regressions pass. Loaded gait remains
 **BLOCKED**. Review the peak contour and the measured wrist and tool trajectories
 with the seated hand locked. [Cycle 011 handoff](SOL-MAX-HAND-SYSTEM-CYCLE-011.md)
+
+## Cycle 012 · Bilateral dumbbell orientation and elbow profile
+
+The calibrated wrist adapter reaches one-dumbbell neutral and palm-forward
+holds on either side. All four pass the six finite-shaft patches and both
+head clearances. The original held fields and joint hierarchy carry the
+different forearm rolls. Matched captures show wrapped index and middle
+fingers and remaining thumb occlusion and wrist shading. The left-neutral
+medial palm camera is occluded. The side and wrist views show the hold.
+The isolated roll remains **BLOCKED** by proximal arm deformation and an
+intervening right head collision on its original path.
+
+The full curl profile derivative shifts the elbow section inward by about
+10 mm with the tool, wrist and seated grip fixed. All 157 contact and arm
+samples and 384 additional fold and strain samples pass. The peak contour
+is less prominent and remains visibly synthetic. Exercise appearance is
+**REJECTED** and generation **BLOCKED**. The 27-member diagnostic ZIP
+reopens through both Studio paths. Original-path asset custody remains
+**BLOCKED** across sessions. [Cycle 012 handoff](SOL-MAX-HAND-SYSTEM-CYCLE-012.md)

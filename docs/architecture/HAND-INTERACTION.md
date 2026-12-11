@@ -762,3 +762,38 @@ pass. The peak elbow still has a deep pocket and an enlarged outer contour.
 The [review seal](../../studio/athlete_curl_rep_review.py) binds the recording
 to the exact model, geometry and consumer receipt. Studio reports the sampled
 arm result and the blocked exercise verdict. [Cycle 011 evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-011.md)
+
+### Bilateral palm targets on the calibrated forearm
+
+[PalmRoll](../../studio/hand_grip_orientation.py) projects an explicit world
+palm direction onto the plane perpendicular to the forearm. It applies the
+signed roll about the elbow-to-wrist rail and composes the registered
+wrist-to-dumbbell transform. The rigid reach solver supplies the proximal
+and distal forearm rotations at the original neutral wrist. The source pose
+provides the shoulder and elbow station. Each side keeps its own finger
+rotations and one position and normal field at the registered held pose.
+
+The [static study](../../studio/athlete_grip_orientation.py) uses the same
+adapter for neutral and palm-forward targets on both sides. Each export
+contains one original dumbbell. The seal requires the exact source notices,
+decoded measurements, native and browser model agreement, the complete
+320/960 capture set and the pinned Handhold wrench probes. The latter use
+assumed closure and friction. All four held profiles pass their sampled
+contact and distal deformation gates. Static appearance remains partial.
+The roll-and-return diagnostic exposes an intervening right head collision
+and inherited proximal arm compression. [Cycle 012 evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-012.md)
+
+### Profile correction on the separated elbow
+
+The [profile objective](../../studio/hand_elbow_profile.py) guides the central
+elbow section inward during deep flexion. It uses the existing separated
+material support and the welded fold, edge and area constraints. The
+[exporter](../../studio/athlete_curl_profile.py) adds sparse position and
+normal targets on the original clock. The seated hand and wrist, joint
+paths, prior morphs and unrelated skin retain their original values.
+
+The decoded curl clears the sampled strain, fold and contact checks. The
+matched peak views show less outward overhang and a shallower inner
+pocket. The remaining contour keeps appearance rejected and exercise
+generation blocked. The same Studio receiver opens the diagnostic ZIP.
+[Profile measurements and matched views](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-012.md#full-curl-elbow-profile-diagnostic)
