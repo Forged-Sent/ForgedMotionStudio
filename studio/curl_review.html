@@ -24,8 +24,8 @@ canvas,video{display:block}canvas{width:100%;height:100%}
 <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
 </head>
 <body>
-<header><a href="./">Forged Motion Studio</a><h1>Review a dumbbell curl diagnostic</h1>
-<p>Curl generation is blocked by shoulder and elbow deformation.</p></header>
+<header><a id="studio-library" href="review/">Studio evidence library</a><h1>Review a dumbbell curl diagnostic</h1>
+<p>Curl generation is blocked by arm deformation.</p></header>
 <main>
 <form id="receiver">
   <label>Review ZIP <input id="review-file" type="file" accept=".zip,application/zip" required></label>
@@ -38,14 +38,19 @@ canvas,video{display:block}canvas{width:100%;height:100%}
 <section id="result" hidden>
   <h2>Standing right-arm dumbbell curl</h2>
   <ul id="checks"></ul>
+  <div id="fold-witness" hidden>
+    <p id="fold-reading"></p>
+    <button id="fold-frame" type="button">Inspect nearest recorded frame</button>
+  </div>
   <div class="controls">
     <label id="interactive-view">3D camera <select id="curl-view">
       <option value="front">Front</option><option value="right">Right side</option><option value="oblique">Oblique</option>
-      <option value="palm">Palm</option><option value="wrist">Wrist</option>
+      <option value="palm">Palm</option><option value="wrist">Wrist</option><option value="elbow">Elbow</option>
     </select></label>
     <a id="archive" download>Download verified ZIP</a><a id="model" download="wrist-mounted.glb">GLB</a>
     <a id="recording" download="quick-peek.mp4">MP4</a><a id="poster" download="curl.png">Poster</a>
     <a id="report" download="geometry.json">Measurements</a><a id="recipe" download="recipe.json">Recipe</a>
+    <a id="manifest" download="manifest.json">Manifest</a>
   </div>
   <output id="archive-fingerprint"></output>
   <div class="media">

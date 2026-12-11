@@ -175,7 +175,7 @@ class Studio(SimpleHTTPRequestHandler):
                 from curl_review import VARIATION as CURL_VARIATION
 
                 if isinstance(data, dict) and data.get('variation') == CURL_VARIATION:
-                    raise ValueError('Curl generation is blocked by shoulder and elbow deformation. Open a sealed curl review ZIP.')
+                    raise ValueError('Curl generation is blocked by arm deformation. Open a sealed curl review ZIP.')
                 if not isinstance(data, dict) or set(data) != {'variation','duration_s'} or data['variation'] != VARIATION:
                     raise ValueError('Select the two-dumbbell farmer’s carry variation')
                 return self.json_response(202, self.server.builds.start_animation(data['duration_s']))
@@ -350,10 +350,13 @@ class Studio(SimpleHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, help='Authoring defaults to 8000. Each ZIP review gets a free local port.')
-    parser.add_argument('--review-zip', type=Path, help='Open one downloaded timed squat ZIP for read-only review.')
+    packages = parser.add_mutually_exclusive_group()
+    packages.add_argument('--review-zip', type=Path, help='Open one downloaded timed squat ZIP for read-only review.')
+    packages.add_argument('--curl-review-zip', type=Path, help='Open one sealed curl ZIP for read-only review. Requires --sha256.')
     parser.add_argument('--sha256', help='Match a ZIP fingerprint received separately.')
     args = parser.parse_args()
     review = None
+    route = ''
     if args.review_zip:
         from squat_portable import load_review
         try:
@@ -362,14 +365,25 @@ def main():
             parser.exit(1, f'Cannot open review ZIP: {error}\n')
         review['session.json'] = json.dumps(dict(archive_sha256=digest,
             camera=manifest['presentation']['camera'], expected_hash_matched=bool(args.sha256))).encode()
+        route = 'studio/?fixture=portable-review'
+    elif args.curl_review_zip:
+        from curl_review import load_review
+        checksum = (args.sha256 or '').strip().lower()
+        if not re.fullmatch(r'[0-9a-f]{64}', checksum):
+            parser.error('--curl-review-zip requires the supplied 64-digit --sha256 fingerprint')
+        try:
+            selection, archive = load_review(args.curl_review_zip, checksum)
+        except (OSError, ValueError) as error:
+            parser.exit(1, f'Cannot open curl review ZIP: {error}\n')
+        review = {'curl.json': json.dumps(selection, allow_nan=False).encode(), 'review.zip': archive}
+        route = f'studio/curl_review.html?sha256={checksum}'
     elif args.sha256:
-        parser.error('--sha256 requires a review ZIP')
+        parser.error('--sha256 requires --review-zip or --curl-review-zip')
     port = args.port if args.port is not None else (0 if review is not None else 8000)
     with ThreadingHTTPServer(('127.0.0.1', port), partial(Studio, directory=ROOT)) as server:
         server.review = review
         server.equipment_lock = Lock()
         server.builds = Builds() if review is None else None
-        route = 'studio/?fixture=portable-review' if review is not None else ''
         print(f'Forged Motion Studio http://127.0.0.1:{server.server_port}/{route}', flush=True)
         try:
             server.serve_forever()

@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from animation_recipe_archive import digest, manifest
-from curl_review import VARIATION, browser_review, check_model
+from curl_review import MAX_BYTES, VARIATION, browser_review, check_model, elbow_fold_witness, load_review
 from squat_review_archive import archive_bytes
 
 
@@ -25,6 +25,29 @@ class CurlReviewInputTests(unittest.TestCase):
         data = b'not a review ZIP'
         with self.assertRaisesRegex(ValueError, 'required evidence'):
             browser_review(data, digest(data))
+
+    def test_rejects_empty_and_oversize_archives(self):
+        for data in (b'', bytes(MAX_BYTES + 1)):
+            with self.subTest(size=len(data)), self.assertRaisesRegex(ValueError, 'up to 32 MiB'):
+                browser_review(data, '0' * 64)
+
+    def test_fold_witness_reports_the_worst_failed_pose(self):
+        geometry = {'elbow_material': {'added_fold_limit_deg': 10, 'added_fold_pass': False},
+                    'samples': 3, 'measurements': []}
+        for time, angle, passed in ((0, 0, True), (.5, 10.5, False), (1, 12.5, False)):
+            geometry['measurements'].append({'time_s': time, 'elbow_material': {
+                'maximum_added_fold_deg': angle, 'added_fold_pass': passed,
+                'maximum_added_fold_faces': [7, 8]}})
+        self.assertEqual(elbow_fold_witness(geometry), dict(time_s=1, added_deg=12.5, faces=[7, 8],
+                                                           limit_deg=10, failed_samples=2, samples=3))
+        geometry['measurements'][-1]['elbow_material']['added_fold_pass'] = True
+        with self.assertRaisesRegex(ValueError, 'added_fold_pass'):
+            elbow_fold_witness(geometry)
+        geometry['measurements'][-1]['elbow_material']['added_fold_pass'] = False
+        geometry['elbow_material']['added_fold_pass'] = True
+        with self.assertRaisesRegex(ValueError, 'added_fold_pass'):
+            elbow_fold_witness(geometry)
+        self.assertIsNone(elbow_fold_witness({}))
 
     def test_curl_glb_requires_bound_embedded_wrist_attachment(self):
         expected = '9' * 64
@@ -90,9 +113,18 @@ class SealedCurlArchiveTests(unittest.TestCase):
                  (('glb', 'glb'), ('context', 'loop'), ('poster', 'poster'))}
         paths['geometry'] = self.recipe['equipment_contact']['evidence']['geometry']['path']
         paths['recipe'] = 'recipe.json'
+        paths['manifest'] = 'manifest.json'
         self.assertEqual(set(reply['members']), paths.keys())
         for key, row in reply['members'].items():
             self.assertEqual(self.data[row['start']:row['start'] + row['bytes']], self.files[paths[key]])
+
+    def test_read_only_session_snapshots_the_same_verified_archive(self):
+        archive = Path(os.environ['FMS_CURL_REVIEW_ZIP'])
+        selection, snapshot = load_review(archive, self.expected)
+        self.assertEqual(snapshot, self.data)
+        self.assertEqual(selection, browser_review(self.data, self.expected))
+        with self.assertRaisesRegex(ValueError, 'fingerprint differs'):
+            load_review(archive, '0' * 64)
 
     def test_rehashed_members_still_need_matching_model_motion_rig_review_and_rights(self):
         rig = self.recipe['rig']['source']['path']

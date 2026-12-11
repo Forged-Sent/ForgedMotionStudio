@@ -152,11 +152,14 @@ The [curl receiver](../../studio/curl_review.py) reopens the measured right-arm
 diagnostic using the existing recipe ZIP verifier and a separately supplied
 archive SHA-256. It cross-checks the archived rig, implement, component notices,
 geometry, consumer reports and media. The [review page](../../studio/curl_review.html)
-checks byte ranges against the user's selected ZIP and uses those bytes for
-the model, recording and downloads. Historical carry recipes pin their original
-viewer and packer sources. The curl route keeps those files valid and carries
-the arm veto into review and the build API.
-[Verified reopen](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-004--studio-curl-zip-review)
+checks the ZIP digest and the member byte ranges for the model, recording,
+measurements and manifest. Reviewers can upload from the evidence library or
+launch a loopback read-only session that verifies the ZIP before listening and
+serves that snapshot. Both paths use the same receiver and
+playback code. The material-elbow archive links the measured fold to its motion
+record and the nearest recorded frame. Curl generation stays blocked by the arm
+gate in the build API.
+[Loopback server](../../studio/serve.py) · [Verified read-only and file-picker replay](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-009--read-only-studio-curl-review)
 
 Six shaft patches remain seated through the sampled full-range right curl. The
 registered hand also passes at two isolated right neutral carry stations. The

@@ -6,8 +6,9 @@ import {sha256} from './review/packet.js';
 
 const $ = id => document.getElementById(id);
 const types = {glb:'model/gltf-binary', context:'video/mp4', poster:'image/png',
-  geometry:'application/json', recipe:'application/json'};
-const download = {archive:'archive', model:'glb', recording:'context', poster:'poster', report:'geometry', recipe:'recipe'};
+  geometry:'application/json', recipe:'application/json', manifest:'application/json'};
+const download = {archive:'archive', model:'glb', recording:'context', poster:'poster', report:'geometry',
+  recipe:'recipe', manifest:'manifest'};
 const handView = name => name === 'palm' || name === 'wrist';
 const cameras = {front:[0, .95, 3.72], right:[-3.72, .99, 0], oblique:[-2.65, 1.26, 2.65]};
 
@@ -30,17 +31,18 @@ function releaseModel(model) {
 
 async function preview(bytes, review, host) {
   const {scene:model, animations} = await new GLTFLoader().parseAsync(bytes, '');
-  let wrist, tool;
+  let wrist, tool, elbow;
   model.traverse(node => {
     const name = node.userData.name || node.name;
     if (name === 'wrist.R') wrist = node;
     if (name === 'Dumbbell') tool = node;
+    if (name === 'lowerarm01.R') elbow = node;
     if (node.isMesh) node.castShadow = node.receiveShadow = true;
     if (node.isSkinnedMesh) node.frustumCulled = false;
   });
-  if (!wrist || tool?.parent !== wrist || animations.length !== 1 || animations[0].duration !== review.duration_s) {
+  if (!elbow || !wrist || tool?.parent !== wrist || animations.length !== 1 || animations[0].duration !== review.duration_s) {
     releaseModel(model);
-    throw Error('The decoded GLB has a different clock or wrist attachment');
+    throw Error('The decoded GLB has a different clock or arm rig');
   }
   let renderer;
   try {
@@ -85,6 +87,10 @@ async function preview(bytes, review, host) {
       const direction = name === 'palm' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, .25, 0);
       camera.position.copy(controls.target).addScaledVector(direction.transformDirection(worldPalm),
         name === 'palm' ? .46 : .38);
+    } else if (name === 'elbow') {
+      elbow.getWorldPosition(controls.target);
+      camera.position.copy(controls.target);
+      camera.position.x -= .43;
     } else {
       controls.target.set(0, .85, 0);
       camera.position.set(...cameras[name]);
@@ -96,7 +102,7 @@ async function preview(bytes, review, host) {
     action.reset().play();
     mixer.setTime(time);
     model.updateMatrixWorld(true);
-    if (handView(cameraName)) view(cameraName);
+    if (handView(cameraName) || cameraName === 'elbow') view(cameraName);
     else draw();
   }
   view('front');
@@ -112,17 +118,44 @@ async function preview(bytes, review, host) {
     }};
 }
 
-async function selectReview(file, expected) {
+function checkZipSize(file) {
   if (!file?.size || file.size > 32 * 1024 * 1024) throw Error('Choose a nonempty review ZIP up to 32 MiB');
-  const response = await fetch('/api/animation-reviews/curl', {method:'POST',
-    headers:{'Content-Type':'application/zip', 'X-Review-SHA256':expected}, body:file});
+}
+
+async function readReview(response, unavailable) {
   if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw Error('Start python studio/serve.py and open its local address');
+    throw Error(unavailable);
   }
   const review = await response.json();
   if (!response.ok) throw Error(review.error);
+  return review;
+}
+
+async function uploadReview(file, expected) {
+  checkZipSize(file);
+  const response = await fetch('/api/animation-reviews/curl', {method:'POST',
+    headers:{'Content-Type':'application/zip', 'X-Review-SHA256':expected}, body:file});
+  const review = await readReview(response, 'Start python studio/serve.py and open its local address');
+  return {file, review};
+}
+
+async function portableReview(expected) {
+  if (!/^[a-f0-9]{64}$/.test(expected)) throw Error('Open the Studio review address printed by the server');
+  const review = await readReview(await fetch('/portable-review/curl.json', {cache:'no-store'}),
+    'This server has no open curl review ZIP');
+  if (review.archive_sha256 !== expected) throw Error('The review address identifies a different ZIP revision');
+  const response = await fetch('/portable-review/review.zip', {cache:'no-store'});
+  if (!response.ok) throw Error('Could not read the verified curl review ZIP');
+  return {file:await response.blob(), review};
+}
+
+async function verifiedBlobs(file, expected, review) {
+  checkZipSize(file);
   if (review.archive_sha256 !== expected || await sha256(await file.arrayBuffer()) !== expected) {
     throw Error('The verified ZIP differs from the selected revision');
+  }
+  if (review.engineering !== 'BLOCKED' || review.public_ready !== false) {
+    throw Error('The curl review lacks its diagnostic verdict');
   }
   const blobs = await Promise.all(Object.entries(types).map(async ([key, type]) => {
     const {start, bytes, sha256:checksum} = review.members[key];
@@ -132,7 +165,7 @@ async function selectReview(file, expected) {
     if (await sha256(await blob.arrayBuffer()) !== checksum) throw Error('Changed review member ' + key);
     return [key, blob];
   }));
-  return {review, blobs:Object.fromEntries(blobs)};
+  return Object.fromEntries(blobs);
 }
 
 function firstFrame(video, source, duration) {
@@ -161,7 +194,8 @@ const video = document.querySelector('video');
 const frames = $('frames');
 const camera = $('curl-view');
 const status = $('status');
-const submit = $('receiver').querySelector('button');
+const receiver = $('receiver');
+const submit = receiver.querySelector('button');
 let review, viewer, presentedTime, urls = {};
 
 function showTime(time) {
@@ -179,11 +213,16 @@ function presented(_, {mediaTime}) {
 if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(presented);
 else video.ontimeupdate = () => { if (review) showTime(video.currentTime); };
 camera.onchange = () => viewer?.view(camera.value);
-frames.oninput = () => {
+function seekFrame(frame) {
   video.pause();
-  const time = Number(frames.value) / review.fps;
+  const time = Math.min(frame, Number(frames.max)) / review.fps;
   video.currentTime = time + .0001;
   showTime(time);
+}
+frames.oninput = () => seekFrame(Number(frames.value));
+$('fold-frame').onclick = () => {
+  if (viewer) camera.value = 'elbow';
+  seekFrame(Math.round(review.elbow_fold.time_s * review.fps));
 };
 
 function clear() {
@@ -200,21 +239,19 @@ function clear() {
 }
 window.addEventListener('pagehide', event => { if (!event.persisted) clear(); });
 
-$('receiver').onsubmit = async event => {
-  event.preventDefault();
+async function openArchive(expected, select) {
   if (submit.disabled) return;
   submit.disabled = true;
   clear();
   status.textContent = 'Checking ZIP and its evidence…';
   try {
-    const file = $('review-file').files[0];
-    const expected = $('review-sha').value.trim().toLowerCase();
-    const selected = await selectReview(file, expected);
-    urls = Object.fromEntries(Object.entries({...selected.blobs, archive:file})
+    const {file, review:selection} = await select();
+    const blobs = await verifiedBlobs(file, expected, selection);
+    urls = Object.fromEntries(Object.entries({...blobs, archive:file})
       .map(([key, blob]) => [key, URL.createObjectURL(blob)]));
-    viewer = await preview(await selected.blobs.glb.arrayBuffer(), selected.review, $('canvas-box'));
-    await firstFrame(video, urls.context, selected.review.duration_s);
-    review = selected.review;
+    viewer = await preview(await blobs.glb.arrayBuffer(), selection, $('canvas-box'));
+    await firstFrame(video, urls.context, selection.duration_s);
+    review = selection;
     $('preview-panel').hidden = $('interactive-view').hidden = !viewer;
     $('preview-warning').textContent = review.watermark.replace(/^wrist-mounted · /, '');
     $('archive-fingerprint').textContent = 'SHA-256 ' + expected;
@@ -225,6 +262,13 @@ $('receiver').onsubmit = async event => {
       item.textContent = text;
       return item;
     }));
+    const fold = review.elbow_fold;
+    $('fold-witness').hidden = !fold;
+    if (fold) {
+      $('fold-reading').textContent = `Elbow fold limit exceeded at ${fold.failed_samples} of ${fold.samples} poses. ` +
+        `Faces ${fold.faces.join(' and ')} add ${fold.added_deg.toFixed(3)}° at ${fold.time_s.toFixed(3)} s ` +
+        `with a ${fold.limit_deg}° limit.`;
+    }
     frames.max = Math.round(review.duration_s * review.fps) - 1;
     camera.value = 'front';
     showTime(0);
@@ -239,4 +283,18 @@ $('receiver').onsubmit = async event => {
   } finally {
     submit.disabled = false;
   }
+}
+
+receiver.onsubmit = event => {
+  event.preventDefault();
+  const file = $('review-file').files[0];
+  const expected = $('review-sha').value.trim().toLowerCase();
+  return openArchive(expected, () => uploadReview(file, expected));
 };
+
+const portableHash = new URLSearchParams(location.search).get('sha256');
+if (portableHash !== null) {
+  receiver.hidden = true;
+  $('studio-library').hidden = true;
+  openArchive(portableHash, () => portableReview(portableHash));
+}

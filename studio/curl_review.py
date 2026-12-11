@@ -7,7 +7,7 @@ import re
 from struct import error as StructError, unpack_from
 from zipfile import BadZipFile, ZipFile
 
-from animation_recipe_archive import digest, reopen
+from animation_recipe_archive import MAX_BYTES, digest, reopen
 from squat_portable import fields, json_record, require
 
 
@@ -79,6 +79,32 @@ def check_consumers(report, models, manifest_hash):
                 'Curl consumer samples differ from the measured review times')
 
 
+def elbow_fold_witness(geometry):
+    """Read the worst measured fold from archives with a material-elbow report."""
+    if 'elbow_material' not in geometry:
+        return None
+    summary = geometry['elbow_material']
+    limit = summary['added_fold_limit_deg']
+    require(type(limit) in (int, float) and 0 < limit < 180, 'Invalid curl elbow fold limit')
+    failures = []
+    for row in geometry['measurements']:
+        fold = row['elbow_material']
+        added = fold['maximum_added_fold_deg']
+        require(type(added) in (int, float) and -180 <= added <= 180, 'Invalid curl elbow fold angle')
+        fields(fold, added_fold_pass=added <= limit)
+        faces = fold['maximum_added_fold_faces']
+        require(isinstance(faces, list) and len(faces) == 2 and
+                all(type(index) is int and index >= 0 for index in faces) and faces[0] != faces[1],
+                'Invalid curl elbow fold face pair')
+        if added > limit:
+            failures.append(dict(time_s=row['time_s'], added_deg=added, faces=faces))
+    fields(summary, added_fold_pass=not failures)
+    if not failures:
+        return None
+    return dict(max(failures, key=lambda row: row['added_deg']), limit_deg=limit,
+                failed_samples=len(failures), samples=geometry['samples'])
+
+
 def verify_curl(recipe, files):
     """Check the archived measurement and diagnostic provenance before opening media."""
     review, rights = recipe['review'], recipe['source_rights']
@@ -144,6 +170,13 @@ def verify_curl(recipe, files):
            glb_sha256=outputs['glb']['sha256'], motion_sha256=motion_ref['sha256'], deformation_pass=False,
            contact_pass=False, wrist_mount_pass=True, loop_equal=True, movement='pending',
            appearance='pending', public_ready=False)
+    if 'elbow_material' in motion or 'elbow_material' in geometry:
+        settings = motion.get('elbow_material')
+        material = geometry.get('elbow_material')
+        require(isinstance(settings, dict) and settings.keys() ==
+                {'support_welds', 'bind_angle_deg', 'half_width_m', 'anchors_s'} and isinstance(material, dict),
+                'Missing curl elbow material evidence')
+        fields(material, **settings)
     rows = geometry['measurements']
     sampled = [row['time_s'] for row in rows]
     require(geometry['samples'] == len(rows) and sampled and sorted(set(sampled)) == sampled and
@@ -175,14 +208,17 @@ def verify_curl(recipe, files):
 def browser_review(data, expected=None):
     """Return verified member spans in the reviewer's selected ZIP."""
     require(expected and re.fullmatch(r'[a-f0-9]{64}', expected), 'Enter the SHA-256 supplied with the curl review ZIP')
+    require(0 < len(data) <= MAX_BYTES, 'Choose a nonempty review ZIP up to 32 MiB.')
     try:
         recipe = reopen(data, VARIATION, expected)
         with ZipFile(BytesIO(data)) as archive:
             files = {name: archive.read(name) for name in archive.namelist()}
         geometry, palm, recording = verify_curl(recipe, files)
+        witness = elbow_fold_witness(geometry)
         outputs = recipe['outputs']
         paths = dict(glb=outputs['glb']['path'], context=outputs['loop']['path'], poster=outputs['poster']['path'],
-                     geometry=recipe['equipment_contact']['evidence']['geometry']['path'], recipe='recipe.json')
+                     geometry=recipe['equipment_contact']['evidence']['geometry']['path'], recipe='recipe.json',
+                     manifest='manifest.json')
         members = {}
         for key, path in paths.items():
             asset = files[path]
@@ -194,12 +230,19 @@ def browser_review(data, expected=None):
         raise ValueError('Could not verify the curl ZIP and its required evidence') from error
     return dict(variation=VARIATION, archive_sha256=expected, engineering='BLOCKED', public_ready=False,
                 duration_s=recording['duration'], fps=recording['fps'], members=members,
-                wrist_from_palm=palm, watermark=WATERMARK,
+                wrist_from_palm=palm, watermark=WATERMARK, elbow_fold=witness,
                 checks=[
                     f'Six right-hand shaft patches · {"PASS" if geometry["all_six_patches_pass"] else "BLOCKED"}',
                     f'Equipment clearance · {"PASS" if geometry["equipment_clearance_pass"] else "BLOCKED"}',
                     f'Sampled lift and return · {geometry["samples"]} poses',
-                    'Shoulder and elbow skin deformation · BLOCKED',
+                    'Arm skin deformation · BLOCKED',
                     'Movement and anatomy · NOT VERIFIED',
                     'Source rights · Pending review',
                 ])
+
+
+def load_review(path, expected):
+    """Take one verified snapshot of the selected ZIP for a read-only session."""
+    with path.open('rb') as stream:
+        data = stream.read(MAX_BYTES + 1)
+    return browser_review(data, expected), data

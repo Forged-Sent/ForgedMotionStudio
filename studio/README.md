@@ -230,16 +230,23 @@ limits. Appearance and movement reviews are pending.
 
 ## Reopen a sealed right-arm curl diagnostic
 
-Run `python studio/serve.py --port 8804` and open the
-[curl review page](http://127.0.0.1:8804/studio/curl_review.html). Choose the
-sealed diagnostic ZIP and enter the SHA-256 from its handoff. Studio verifies the
-archive, opens the GLB and recorded MP4 at the same frame, and offers front,
-side, oblique, palm and wrist cameras for the interactive model. The recording
-has one fixed camera. **Download verified ZIP** saves the exact selected bytes.
+From the Studio evidence library, choose **Open a curl diagnostic**, select the
+sealed ZIP and enter its SHA-256 from the handoff. To open the same ZIP in a
+dedicated read-only session, run the following and open the printed address.
 
-The sampled six-region grip and equipment clearance pass. Shoulder and elbow
-deformation block generation. Movement, human approval and rights review
-remain pending. [Exact archive and reproduced checks](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-004--studio-curl-zip-review)
+```powershell
+python studio/serve.py --curl-review-zip "path/to/review.zip" --sha256 "SHA-256 from the handoff"
+```
+
+The read-only session uses the verified ZIP, the viewer and the installed Three.js
+modules. Studio synchronizes the GLB with the fixed-camera MP4 and exposes the
+manifest, recipe and measurements. For archives with a measured elbow fold
+failure, **Inspect nearest recorded frame** seeks both views and selects the 3D
+elbow camera. **Download verified ZIP** saves the exact reviewed bytes.
+
+The latest diagnostic passes sampled six-region grip and equipment clearance.
+The proximal elbow fold blocks curl generation. Human movement, anatomy and
+rights review remain pending. [Exact archives and reproduced checks](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-009--read-only-studio-curl-review)
 
 ## Input needed after technical review
 
