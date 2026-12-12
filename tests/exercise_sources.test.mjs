@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {test} from 'node:test';
-import {inputsMatch, recordedInputs, sourceChecksFor} from '../studio/exercise_sources.js';
+import {inputsMatch, recordedInputs, recoveryFor, sourceChecksFor, toolRecovery} from '../studio/exercise_sources.js';
 
 const row = {variation_id:'air-squat', action:'generate', capability_sha256:'a'.repeat(64),
   parameters:{arm_path:{choices:['low-arm','counterbalance']}}};
@@ -22,6 +22,35 @@ test('readiness is specific to an exact capability and each supported arm path',
   for (const action of ['planned','review_only']) assert.throws(() => sourceChecksFor(response,{...row,action}));
   const carry = {...row,variation_id:'farmers-carry-two-dumbbells',parameters:{}};
   assert.throws(() => sourceChecksFor({...response,variation_id:carry.variation_id,checks:[{...cold,arm_path:null}]},carry));
+});
+
+test('local recovery advice is confined to the failed exercise and arm path', () => {
+  const unavailable = {...cold,state:'unavailable',problem:'counterbalance'};
+  const inspect = check => sourceChecksFor({...response,checks:[checked,check]},row)[1];
+  assert.match(recoveryFor(inspect(unavailable))[0],/Counterbalance/);
+  assert.equal(recoveryFor(checked),null);
+  assert.equal(recoveryFor({...unavailable,arm_path:'low-arm'}),null);
+  for (const problem of ['walk','grip','__proto__','constructor','PASS','../motion','',null,['contact']])
+    assert.throws(() => inspect({...unavailable,problem}));
+  for (const change of [{...cold,problem:'setup'},{...unavailable,action:'generate'},
+    {...checked,arm_path:'counterbalance',problem:'counterbalance'}])
+    assert.throws(() => inspect(change));
+  const carry = {...row,variation_id:'farmers-carry-two-dumbbells',parameters:{}};
+  const inspectCarry = problem => sourceChecksFor({...response,variation_id:carry.variation_id,
+    checks:[{...unavailable,arm_path:null,problem}]},carry)[0];
+  for (const group of ['grip','walk','athlete','stride','dumbbell','builder','notices'])
+    assert.ok(recoveryFor(inspectCarry(group))[1].length > 0);
+  assert.throws(() => inspectCarry('contact'));
+});
+
+test('optional build tool information is bounded and separate from source identity', () => {
+  assert.equal(toolRecovery(response),null);
+  assert.equal(toolRecovery({missing_tools:[]}),null);
+  const answer = {...response,missing_tools:['blender','ffprobe']};
+  assert.match(toolRecovery(answer)[0],/Blender, ffprobe/);
+  assert.deepEqual(sourceChecksFor(answer,row),response.checks);
+  for (const missing_tools of [false, null,'blender',['__proto__'],['PASS'],['tool','node'],['node','node'],[{}]])
+    assert.throws(() => toolRecovery({missing_tools}));
 });
 
 test('timed ZIP comparison keeps every parent input and excludes only the derived pair', async () => {

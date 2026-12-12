@@ -14,7 +14,7 @@ from animation_recipe_archive import manifest
 from carry_review import browser_review as carry_receiver
 from exercise_variations import (CARRY, CARRY_INPUTS_SHA256, CURL, HIGH_BAR, REQUEST, REVIEW, ROOT, SQUAT, VARIATIONS,
                                  capability, catalog, check_local_sources, delivery, digest, legacy_request,
-                                 local_sources, open_package, request_for, request_record, validate_request)
+                                 local_sources, missing_tools, open_package, request_for, request_record, validate_request)
 from serve import Builds
 from squat_portable import REVIEW_POSES, browser_review as timed_review, encoded, load_review as load_timed_review
 from squat_review_archive import archive_bytes
@@ -162,13 +162,90 @@ class VariationContractTests(unittest.TestCase):
             self.assertEqual(low, dict(arm_path='low-arm', state='checked', input_count=1,
                                        inputs_sha256=digest(encoded({'parent':'original'}))))
             self.assertEqual(counter, dict(arm_path='counterbalance', state='unavailable',
-                                           input_count=0, inputs_sha256=None))
+                                           input_count=0, inputs_sha256=None, problem='counterbalance'))
             read.side_effect = FileNotFoundError('missing evidence')
-            self.assertEqual([c['state'] for c in local_sources(SQUAT)['checks']], ['unavailable']*2)
+            broken = local_sources(SQUAT)['checks']
+            self.assertEqual([(c['state'], c['problem']) for c in broken], [('unavailable', 'contact')]*2)
             with patch.object(Path, 'exists', return_value=False):
                 self.assertEqual([c['state'] for c in local_sources(SQUAT)['checks']], ['prepare']*2)
             build.assert_not_called()
             restore.assert_not_called()
+
+    def test_read_only_check_distinguishes_missing_export_tools_from_a_cold_parent(self):
+        import squat_timed_build as timed
+        with patch.object(timed, 'CONTROL', ROOT/'missing-parent/control.glb'), \
+                patch.object(Path, 'is_file', return_value=False):
+            self.assertEqual([c['problem'] for c in local_sources(SQUAT)['checks']], ['setup']*2)
+
+    def test_tool_lookup_respects_the_carry_ffmpeg_fallback_and_never_starts_a_process(self):
+        with patch('exercise_variations.shutil.which', return_value=None), \
+                patch.object(Path, 'is_file', return_value=False), patch('serve.subprocess.Popen') as launch:
+            for key in (SQUAT, CARRY):
+                self.assertEqual(missing_tools(key), ['blender','node','three','ffmpeg','ffprobe'])
+            with patch.object(Path, 'is_file', return_value=True):
+                self.assertEqual(missing_tools(CARRY), ['node'])
+                self.assertEqual(missing_tools(SQUAT), ['node','ffmpeg','ffprobe'])
+            for key in (HIGH_BAR, CURL):
+                with self.assertRaises(ValueError):
+                    missing_tools(key)
+            launch.assert_not_called()
+
+    def test_missing_tools_block_new_jobs_but_do_not_invalidate_existing_sources(self):
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        with patch.object(builds.worker, 'submit'), patch('serve.subprocess.Popen') as launch, \
+                patch('exercise_variations.missing_tools',return_value=['blender']), \
+                patch('exercise_variations.check_local_sources'), patch('exercise_variations.carry_inputs',return_value=[1]):
+            report = local_sources(CARRY)
+            self.assertEqual(report['missing_tools'], ['blender'])
+            self.assertEqual(report['checks'][0]['state'],'checked')
+            for key, params in ((CARRY,dict(duration_s=2)),(SQUAT,dict(duration_s=3,arm_path='low-arm'))):
+                request = selection(key, **params)
+                run = builds.start_exercise(request)['run']
+                if key == SQUAT:
+                    builds.execute(run, 3, 'low-arm', request)
+                else:
+                    builds.execute_animation(run, 2, request)
+                self.assertEqual(builds.status(run)['state'],'failed')
+            launch.assert_not_called()
+
+    def test_unavailable_source_group_identifies_the_gate_without_returning_the_exception(self):
+        from athlete_carry import ATHLETE, EQUIPMENT, SOURCE, SOURCE_NOTICE
+        from athlete_carry_loaded import PARENT, GRIP
+        import squat_timed_build as timed
+        cases = [(SQUAT, ROOT/'motions/synthetic/squat.json', 'squat-motion'),
+                 (SQUAT, ROOT/'LICENSE', 'notices'), (CARRY, SOURCE, 'walk'),
+                 (CARRY, SOURCE_NOTICE, 'notices'), (CARRY, ATHLETE, 'athlete')]
+        if timed.CONTROL.is_file():
+            cases.append((SQUAT, timed.CONTROL, 'original'))
+        if (PARENT/'recipe.json').is_file() and (GRIP/'manifest.json').is_file():
+            cases.extend([(CARRY, EQUIPMENT, 'dumbbell'), (CARRY, PARENT/'recipe.json', 'stride'),
+                          (CARRY, PARENT/'motion.json', 'stride'), (CARRY, GRIP/'r-neutral-candidate.glb', 'grip'),
+                          (CARRY, GRIP/'grip-review-receipt.json', 'grip'),
+                          (CARRY, ROOT/'studio/carry_loaded_geometry.py', 'builder')])
+        read = Path.read_bytes
+        for key, path, group in cases:
+            def missing(candidate):
+                if candidate == path:
+                    raise FileNotFoundError('private path ' + str(candidate))
+                return read(candidate)
+            with self.subTest(group=group, path=path), patch.object(Path, 'read_bytes', missing):
+                result = local_sources(key)
+                self.assertNotIn('private', str(result))
+                for check in result['checks']:
+                    self.assertEqual(check, dict(arm_path=check['arm_path'], state='unavailable',
+                                                problem=group, input_count=0, inputs_sha256=None))
+
+    def test_failed_worker_withholds_paths_and_review_even_if_logging_fails(self):
+        for code in ('parent', 'native', 'render', 'package', 'ready'):
+            job = dict(run='c'*32, request=selection(SQUAT, duration_s=3, arm_path='low-arm'),
+                       state='building', stage_code=code, review={'stale':True})
+            with self.subTest(code=code), patch('serve.sys.stderr.write', side_effect=OSError('closed')):
+                Builds.fail(job, FileNotFoundError('private details'))
+                self.assertEqual(job['state'], 'failed')
+                self.assertNotIn('review', job)
+                self.assertIn('cccccccc', job['stage'])
+                self.assertNotIn('private', job['stage'])
 
     def test_unavailable_inputs_do_not_change_the_catalog_or_expose_local_paths(self):
         before = catalog()
@@ -269,6 +346,23 @@ class VariationContractTests(unittest.TestCase):
                 queue.assert_called_with(builds.execute_animation, job['run'], seconds, request)
                 self.assertNotEqual(builds.start_exercise(request)['run'], job['run'])
         self.assertEqual(builds.status('0'*32), {})
+
+    def test_cold_progress_counts_only_the_pinned_installed_models_for_the_selected_path(self):
+        import squat_timed_build as timed
+        from exercise_variations import stage_progress
+        job = dict(run='1'*32, state='building', stage_code='parent')
+        installed = {timed.CONTROL:timed.CONTROL_SHA, timed.PARENT/MODEL:'changed'}
+        with patch.object(Path, 'is_file', lambda p:p in installed), \
+                patch.object(timed, 'sha', side_effect=installed.__getitem__):
+            for arm, total in [('low-arm',2),('counterbalance',3)]:
+                job['request'] = selection(SQUAT, arm_path=arm, duration_s=4)
+                self.assertEqual(stage_progress(job), dict(label='Base models on file', count=1, total=total))
+            installed[timed.PARENT/MODEL] = ARM_PATHS['low-arm']['parent']
+            self.assertEqual(stage_progress(job)['count'], 2)
+            installed[timed.COUNTER_PARENT/MODEL] = ARM_PATHS['counterbalance']['parent']
+            self.assertEqual(stage_progress(job)['count'], 3)
+            job['state'] = 'failed'
+            self.assertIsNone(stage_progress(job))
 
     def test_stage_counts_exclude_partial_probes_unrelated_files_and_finished_jobs(self):
         builds = Builds()

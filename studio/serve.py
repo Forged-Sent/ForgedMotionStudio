@@ -35,6 +35,32 @@ class Builds:
         self.lock = Lock()
         self.jobs = {}
 
+    @staticmethod
+    def fail(job, error):
+        """Keep private worker paths and subprocess output out of the shared form."""
+        message = str(error)
+        if 'request' in job:
+            # Include the run ID in the local log so a detailed failure can be
+            # diagnosed even after the browser reconnects to another run.
+            try:
+                print(f"Exercise run {job['run']}: {error}", file=sys.stderr)
+            except (OSError, ValueError):
+                pass  # A closed console cannot keep a failed job in progress.
+            step = {
+                'parent':'preparing the squat model',
+                'timing':'writing the animation',
+                'geometry':'checking the model and motion',
+                'native':'checking the export in Blender',
+                'validation':'validating the 3D files',
+                'render':'recording the camera views',
+                'encode':'encoding the recordings',
+                'package':'verifying the review files',
+                'ready':'rechecking the completed review',
+            }.get(job.get('stage_code'), 'checking the local build inputs')
+            message = f"Stopped while {step}. See the Studio server log for run {job['run'][:8]}."
+        job.pop('review', None)
+        job.update(state='failed', stage_code='failed', stage=message)
+
     def start(self, seconds, arm_path='low-arm'):
         from exercise_variations import SQUAT, request_for
         return self._queue(request_for(SQUAT, dict(duration_s=seconds, arm_path=arm_path)), legacy=True)
@@ -89,8 +115,10 @@ class Builds:
             with self.lock:
                 self.jobs[key].update(state='building', stage_code=code, stage=stage)
         try:
-            from exercise_variations import SQUAT, check_local_sources
+            from exercise_variations import SQUAT, check_local_sources, missing_tools
             check_local_sources(SQUAT)
+            if request and missing_tools(SQUAT):
+                raise ValueError('Missing local build tools')
             # Each request runs the currently fingerprinted sources. A server
             # left open across edits must never qualify bytes with old imports.
             failure, result = None, None
@@ -128,7 +156,7 @@ class Builds:
                 self.jobs[key].update(result, state='ready', stage_code='ready', stage='Verified build ready')
         except Exception as error:
             with self.lock:
-                self.jobs[key].update(state='failed', stage_code='failed', stage=str(error))
+                self.fail(self.jobs[key], error)
 
     def status(self, key):
         with self.lock:
@@ -142,8 +170,7 @@ class Builds:
                     raise ValueError('The completed exercise delivery changed.')
             except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError,
                     IndexError, ImportError, OverflowError) as error:
-                job.pop('review', None)
-                job.update(state='failed', stage_code='failed', stage=str(error))
+                self.fail(job, error)
         if 'request' in job and job['state'] == 'building':
             from exercise_variations import stage_progress
             # A missing progress file cannot override the worker's actual
@@ -152,14 +179,16 @@ class Builds:
                 progress = stage_progress(job)
                 if progress:
                     job['progress'] = progress
-            except OSError:
+            except (OSError, ImportError):
                 pass
         return job
 
     def execute_animation(self, run, seconds, request=None):
         try:
-            from exercise_variations import CARRY, carry_inputs, check_local_sources
+            from exercise_variations import CARRY, carry_inputs, check_local_sources, missing_tools
             check_local_sources(CARRY)
+            if request and missing_tools(CARRY):
+                raise ValueError('Missing local build tools')
             carry_inputs()
             name = 'carry-' + run if request else run
             command = [sys.executable, '-u', 'studio/athlete_carry_loaded.py', name, '--generate', '--seconds', str(seconds)]
@@ -194,7 +223,7 @@ class Builds:
                 self.jobs[run].update(review, state='ready', stage='Verified review package ready')
         except Exception as error:
             with self.lock:
-                self.jobs[run].update(state='failed', stage=str(error))
+                self.fail(self.jobs[run], error)
 
 
 class Studio(SimpleHTTPRequestHandler):

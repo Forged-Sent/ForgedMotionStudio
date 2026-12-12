@@ -29,6 +29,14 @@ button:hover,summary:hover {color:var(--green);border-color:var(--green)}
 #variations button:before {content:attr(data-number);font:600 .81rem ui-monospace,monospace;color:var(--muted)}
 #variations button small {grid-column:2;font-size:.79rem;font-weight:500;margin-top:5px;color:var(--muted)}
 #variations [aria-pressed=true] {border-color:var(--green);background:var(--soft);box-shadow:inset 3px 0 var(--green);color:#074e43}
+.choices {min-width:0}
+#recent {margin-top:18px}
+#recent-count {margin-left:4px;border-radius:4px;background:#dbe8e6;padding:1px 6px;font-size:.84rem}
+#recent p {margin:10px 0;color:var(--muted);font-size:.85rem}
+#recent-list {display:grid;gap:8px}
+#recent-list button {display:block;text-align:left;width:100%;font-size:.9rem;line-height:1.35}
+#recent-list small {display:block;margin-top:4px;font-weight:500;color:var(--muted);font-size:.82rem}
+#recent-list button:hover {background:var(--soft)}
 .panel,#result {min-width:0;background:white;border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,32px);box-shadow:0 4px 12px #12282f06}
 .meta {margin-bottom:16px}
 #gate {font-size:.72rem;letter-spacing:.02em;padding:4px 9px;border-radius:5px;background:var(--soft);color:#13584e}
@@ -44,7 +52,10 @@ button:hover,summary:hover {color:var(--green);border-color:var(--green)}
 #source-match {margin-top:8px;font-size:.93rem;color:var(--muted)}
 #source-state[data-state=checked],#source-match[data-state=checked] {color:var(--green)}
 #source-state[data-state=unavailable],#source-match[data-state=unavailable] {color:#8f301e}
-#recheck {font-size:.86rem;padding:7px 12px}
+#local-inputs button {font-size:.86rem;padding:8px 12px}
+#recovery {flex-basis:100%;min-width:0;margin:0;padding:10px 14px;border:0;background:#f3f6f5;border-radius:8px;overflow-wrap:anywhere}
+#recovery p {margin-top:8px}
+#local-inputs:has(#source-state[data-state=unavailable]) {margin-top:4px}
 #generate:disabled {background:var(--muted);color:white;opacity:.85;cursor:default}
 .primary {background:var(--green);color:white;border-color:transparent}
 .primary:hover {background:#084e45;color:white}

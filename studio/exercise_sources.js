@@ -1,5 +1,54 @@
 import {sha256} from './review/packet.js';
 
+// Only these local instructions can appear in the form. A source response
+// never supplies a path to open, a command to run, or a new action.
+const shared = {
+  builder:['Studio build files', 'Check the Python dependencies and restore the matching Studio code and reference files. Restart the local server if you changed the code.'],
+  notices:['Source notices', 'Restore the project and component licenses from the same checkout. For a carry, include the Walk and Handhold notices.']
+};
+const squat = {
+  'squat-motion':['Synthetic squat motion', 'Restore motions/synthetic/squat.json from the matching checkout. A recording or an exported model cannot replace the motion file.'],
+  setup:['Squat export tools', 'The first build needs Blender and the MPFB add-on. Follow the Windows setup steps in studio/README.md on the computer running Studio.'],
+  original:['Original squat model', 'Restore the complete original bodyweight proof from a verified backup. Studio preserves an incomplete existing folder.'],
+  contact:['Planted squat study', 'Restore the complete bodyweight-contact study with its model, reports and notices. Both arm paths depend on it.'],
+  counterbalance:['Counterbalance study', 'Restore the bodyweight-counterbalance study including the arm path and crossing reports.']
+};
+const carry = {
+  walk:['Mesh2Motion Walk clip', 'Restore the original human-base-animations.glb and its CC0 notice from the matching checkout.'],
+  athlete:['Carry athlete', 'Restore the prepared wrist-elbow-cycle002 athlete and its evidence from the reviewed installation.'],
+  dumbbell:['Dumbbell model', 'Restore the reviewed equipment-library dumbbell and notices. An inspection preview cannot replace this input.'],
+  grip:['Neutral grip studies', 'Restore both named-grip-cycle002-final and named-grip-thumb-cycle007-review with their receipts, inputs and left and right models.'],
+  stride:['Planted stride', 'Restore the complete carry-cycle005-review folder with its recipe, recordings, model and support checks.']
+};
+
+export function recoveryFor(check) {
+  const name = check?.problem;
+  if (check?.state !== 'unavailable' || typeof name !== 'string') return null;
+  if (Object.hasOwn(shared,name)) return shared[name];
+  const groups = check.arm_path === null ? carry : squat;
+  if (name === 'counterbalance' && check.arm_path !== name) return null;
+  return Object.hasOwn(groups,name) ? groups[name] : null;
+}
+
+export function toolRecovery(result) {
+  const names = {blender:'Blender',node:'Node.js',three:'Three.js',ffmpeg:'FFmpeg',ffprobe:'ffprobe'};
+  // Earlier sources/1 servers only checked files. No client-side lookup
+  // grants generation or certifies the executables on those installations.
+  if (!Object.hasOwn(result,'missing_tools')) return null;
+  const missing = result.missing_tools;
+  if (!Array.isArray(missing) || new Set(missing).size !== missing.length ||
+      !missing.every(name => typeof name === 'string' && Object.hasOwn(names,name)))
+    throw Error('Unsupported build tool check');
+  if (!missing.length) return null;
+  const steps = [];
+  if (missing.some(name => ['node','blender','three'].includes(name)))
+    steps.push('Follow the Windows setup steps in studio/README.md for the missing tools.');
+  if (missing.some(name => ['ffmpeg','ffprobe'].includes(name)))
+    steps.push('Make FFmpeg and ffprobe available on the Studio server’s PATH.');
+  steps.push('Restart Studio if you changed PATH. A verified ZIP can still play here.');
+  return ['Missing build tools · ' + missing.map(name => names[name]).join(', '),steps.join(' ')];
+}
+
 // Only the normalized, bounded input records participate in this comparison.
 // Never resolve paths supplied by the ZIP or let it select a builder.
 export function sourceChecksFor(result, row) {
@@ -8,7 +57,8 @@ export function sourceChecksFor(result, row) {
       result.variation_id !== row.variation_id || result.capability_sha256 !== row.capability_sha256 ||
       !Array.isArray(result.checks) || result.checks.length !== paths.length || !paths.every(path => {
         const check = result.checks.find(item => item.arm_path === path);
-        if (!check || Object.keys(check).length !== 4) return false;
+        if (!check || Object.keys(check).length !== (Object.hasOwn(check,'problem') ? 5 : 4)) return false;
+        if (Object.hasOwn(check,'problem') && !recoveryFor(check)) return false;
         if (check.state === 'checked')
           return Number.isSafeInteger(check.input_count) && check.input_count > 0 &&
             typeof check.inputs_sha256 === 'string' && /^[a-f0-9]{64}$/.test(check.inputs_sha256);

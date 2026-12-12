@@ -25,7 +25,7 @@ async function sourceFaults(page, origin, squat, carry, width, report) {
   const url = origin + '/api/exercises/' + squat.variation_id + '/sources';
   const original = await (await page.request.get(url)).json();
   const [low,counter] = original.checks;
-  const unavailable = {...counter,state:'unavailable',input_count:0,inputs_sha256:null};
+  const unavailable = {...counter,state:'unavailable',input_count:0,inputs_sha256:null,problem:'counterbalance'};
   const choose = key => page.locator('#variations button[value="' + key + '"]').click();
   const button = page.locator('#generate');
   const state = text => page.locator('#source-state[data-state="' + text + '"]').waitFor();
@@ -35,10 +35,15 @@ async function sourceFaults(page, origin, squat, carry, width, report) {
   page.on('request',built);
   for (const [label,changes] of [
     ['foreign sources',{variation_id:carry.variation_id}],
+    ['unrecognized build tool',{missing_tools:['../private']}],
+    ['duplicate build tool',{missing_tools:['blender','blender']}],
     ['wrong source revision',{capability_sha256:carry.capability_sha256}],
     ['duplicate input check',{checks:[low,low]}],
     ['missing input digest',{checks:[{...low,inputs_sha256:null},counter]}],
-    ['invented source approval',{checks:[{...low,state:'PASS'},counter]}]
+    ['invented source approval',{checks:[{...low,state:'PASS'},counter]}],
+    ['foreign recovery group',{checks:[low,{...unavailable,problem:'grip'}]}],
+    ['untrusted recovery text',{checks:[low,{...unavailable,problem:'../private'}]}],
+    ['contradictory source check',{checks:[{...low,problem:'contact'},counter]}]
   ]) {
     await page.route(url,r => r.fulfill({json:{...original,...changes}}));
     await choose(squat.variation_id);
@@ -57,6 +62,13 @@ async function sourceFaults(page, origin, squat, carry, width, report) {
   await state('unavailable');
   assert.ok(await button.isDisabled());
   assert.ok(await page.locator('#import summary').isVisible());
+  await page.locator('#recovery summary').click();
+  assert.match(await page.locator('#recovery-step').innerText(),/bodyweight-counterbalance/);
+  await page.locator('#use-low-arm').click();
+  assert.ok(await page.locator('input[value="low-arm"]').isChecked());
+  assert.ok(await button.isEnabled());
+  assert.ok(await page.locator('#recovery').isHidden());
+  await page.locator('input[value="counterbalance"]').check();
   await page.unroute(url);
   await page.locator('#recheck').click();
   await state('checked');
@@ -80,6 +92,8 @@ async function sourceFaults(page, origin, squat, carry, width, report) {
   assert.ok(await button.isDisabled());
   await choose(squat.variation_id);
   await state('checked');
+  assert.ok(await page.locator('input[value="counterbalance"]').isChecked());
+  await page.locator('input[value="low-arm"]').check();
   page.off('request',built);
   (report.sourceRecovery ??= []).push({width,retry:true,lateResponseIgnored:true});
 }
@@ -331,6 +345,23 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
     // Substitute a foreign job on the first poll. This must never be a download.
     const queued = {schema:'fms-exercise-run/1',run:'1'.repeat(32),request:valid,state:'queued',stage:'Waiting'};
     await page.route(route, r => r.fulfill({status:202,json:queued}));
+    // Simulate a failed attempt after a tool disappears while a job waits.
+    // It must never become a saved review.
+    const sourcePath = origin + '/api/exercises/' + squat.variation_id + '/sources';
+    const checked = await (await page.request.get(sourcePath)).json();
+    await page.route(sourcePath,r => r.fulfill({json:{...checked,missing_tools:['blender']}}));
+    await page.route(route + '/' + queued.run, r => r.fulfill({json:{...queued,state:'failed',stage:'Worker stopped'}}));
+    await page.locator('#generate').click();
+    await page.locator('#status').filter({hasText:'NOT VERIFIED. Worker stopped'}).waitFor();
+    assert.match(await page.locator('#source-state').innerText(),/records checked.*Missing build tools.*Blender/);
+    for (const id of ['result','resume','recent','use-low-arm']) assert.ok(await page.locator('#'+id).isHidden());
+    assert.ok(await page.locator('#generate').isDisabled());
+    assert.equal(await page.locator('#archive').getAttribute('href'), null);
+    report.refused.push({width,label:'inputs lost in queue',error:await page.locator('#source-state').innerText()});
+    await page.unroute(sourcePath);
+    await page.unroute(route + '/' + queued.run);
+    await page.locator('#recheck').click();
+    await page.locator('#source-state[data-state="checked"]').waitFor();
     await page.route(route + '/' + queued.run, r => r.fulfill({json:{...queued,state:'ready',run:'2'.repeat(32)}}));
     await page.locator('#generate').click();
     await page.locator('#status').filter({hasText:'different exercise run'}).waitFor();
@@ -366,6 +397,7 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
     await page.locator('#status').filter({hasText:'Unknown or expired exercise run'}).waitFor();
     assert.equal(resubmitted,false);
     assert.ok(await page.locator('#result').isHidden());
+    assert.ok(await page.locator('#resume').isHidden());
     report.refused.push({width,label:'expired resume',error:await page.locator('#status').textContent()});
     await page.unroute(route);
     if (shortSquat && carryZip) await cameraFaults(page,studio,squat,carry,report,width);

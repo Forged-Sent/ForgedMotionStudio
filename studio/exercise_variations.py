@@ -1,10 +1,13 @@
 """Small, versioned authoring contract over the two existing local builders."""
 
+from contextlib import contextmanager
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation
 import json
 import re
+import shutil
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
 
 from animation_recipe import ROOT, verify_file
@@ -149,32 +152,94 @@ def legacy_request(key, data):
     return request_for(key, params)
 
 
+UNAVAILABLE = (OSError, ImportError, ValueError, KeyError, TypeError, AttributeError,
+               IndexError, RuntimeError, OverflowError, RecursionError)
+
+
+class SourceProblem(ValueError):
+    """A fixed group identifier, never a filename or exception from the installation."""
+    def __init__(self, group):
+        self.group = group
+        super().__init__('Local inputs could not be verified (' + group + ').')
+
+
+@contextmanager
+def source_group(group):
+    try:
+        yield
+    except SourceProblem:
+        raise
+    except UNAVAILABLE as error:
+        raise SourceProblem(group) from error
+
+
 def check_local_sources(key):
     """Check the installed motion and notices separately from a portable ZIP."""
     if key == SQUAT:
-        require(digest((ROOT/'motions/synthetic/squat.json').read_bytes()) in SYNTHETIC,
-                'The synthetic squat motion changed')
+        with source_group('squat-motion'):
+            require(digest((ROOT/'motions/synthetic/squat.json').read_bytes()) in SYNTHETIC,
+                    'The synthetic squat motion changed')
     elif key == CARRY:
         # Keep the scientific builder dependencies out of catalog and ZIP reads.
-        from athlete_carry import PINS
-        verify_file(dict(path=carry_review.ARCHIVER, sha256=carry_review.ARCHIVER_SHA), ROOT)
-        verify_file(dict(path=carry_review.GENERATOR, sha256=carry_review.GENERATOR_SHA), ROOT)
+        with source_group('builder'):
+            from athlete_carry import ATHLETE, EQUIPMENT, GRIP_POSES, GRIP_RECEIPT, PINS, SOURCE
+            verify_file(dict(path=carry_review.ARCHIVER, sha256=carry_review.ARCHIVER_SHA), ROOT)
+            verify_file(dict(path=carry_review.GENERATOR, sha256=carry_review.GENERATOR_SHA), ROOT)
+        groups = {SOURCE:'walk', ATHLETE:'athlete', EQUIPMENT:'dumbbell',
+                  GRIP_POSES:'grip', GRIP_RECEIPT:'grip'}
         for path, expected in PINS.items():
-            verify_file(dict(path=path.relative_to(ROOT).as_posix(), sha256=expected), ROOT)
+            with source_group(groups.get(path, 'notices')):
+                verify_file(dict(path=path.relative_to(ROOT).as_posix(), sha256=expected), ROOT)
     else:
         raise ValueError('No builder for this variation')
-    for name, expected in COMPONENT_NOTICES.items():
-        path = 'LICENSE' if name == 'OPENGYM-MIT.txt' else 'studio/licenses/' + name
-        verify_file(dict(path=path, sha256=expected), ROOT)
+    with source_group('notices'):
+        for name, expected in COMPONENT_NOTICES.items():
+            path = 'LICENSE' if name == 'OPENGYM-MIT.txt' else 'studio/licenses/' + name
+            verify_file(dict(path=path, sha256=expected), ROOT)
 
 
 def carry_inputs():
     """Verify the planted parent, both grip studies and the actual tool set."""
-    from athlete_carry_loaded import source_records
-    records = source_records()[2]
-    require(digest(encoded(records)) == CARRY_INPUTS_SHA256,
-            'The loaded carry inputs differ from the reviewed generator')
+    with source_group('builder'):
+        from athlete_carry_loaded import GRIP, INPUT_PINS, PARENT, read, source_records, verify_grip, verify_recipe
+        try:
+            records = source_records()[2]
+        except UNAVAILABLE:
+            # Diagnose the failed gate using its own pins and readers. These
+            # narrower checks can never qualify a failed source_records call.
+            for path, expected in INPUT_PINS.items():
+                with source_group('stride' if path.parent == PARENT else 'grip'):
+                    verify_file(dict(path=path.relative_to(ROOT).as_posix(), sha256=expected), ROOT)
+            with source_group('stride'):
+                verify_recipe(read(PARENT/'recipe.json'), CARRY)
+            with source_group('grip'):
+                require(verify_grip(GRIP.name)['status'] == 'PARTIAL', 'Invalid neutral grip study')
+            raise
+        require(digest(encoded(records)) == CARRY_INPUTS_SHA256,
+                'The loaded carry inputs differ from the reviewed generator')
     return records
+
+
+def missing_tools(key):
+    """Check for missing local executables without launching them or reading a ZIP."""
+    require(key in (SQUAT, CARRY), 'No local builder')
+    missing = []
+    if not (ROOT/'work/toolchain/blender-4.5.11-windows-x64/blender.exe').is_file():
+        missing.append('blender')
+    if not shutil.which('node'):
+        missing.append('node')
+    if not (ROOT/'node_modules/three/build/three.module.js').is_file():
+        missing.append('three')
+    # athlete_carry_loaded.generate also tries the Windows FFmpeg folder
+    # when ffmpeg is absent from PATH. The timed worker uses PATH alone.
+    fallback = Path('C:/ffmpeg/bin')
+    ffmpeg = shutil.which('ffmpeg')
+    use_folder = key == CARRY and not ffmpeg and (fallback/'ffmpeg.exe').is_file()
+    if not ffmpeg and not use_folder:
+        missing.append('ffmpeg')
+    if not shutil.which('ffprobe') and not (use_folder and (fallback/'ffprobe.exe').is_file()):
+        missing.append('ffprobe')
+    return missing
 
 
 def local_sources(key):
@@ -184,14 +249,22 @@ def local_sources(key):
     paths = list(ARM_PATHS) if key == SQUAT else [None]
     checks = []
 
-    def record(path, state, inputs=None):
+    def record(path, state, inputs=None, **details):
         checks.append(dict(arm_path=path, state=state, input_count=len(inputs) if inputs else 0,
-                           inputs_sha256=digest(encoded(inputs)) if inputs else None))
+                           inputs_sha256=digest(encoded(inputs)) if inputs else None, **details))
+
+    def prepare(path):
+        # A cold parent needs the local exporter. Installing it or generating
+        # the proof is never a side effect of opening the form.
+        export = (not timed.CONTROL.is_file() or not timed.PARENT.exists() or
+                  (path == timed.COUNTERBALANCE and not timed.COUNTER_PARENT.exists()))
+        if export and not (ROOT/'work/toolchain/addons/mpfb/blender_manifest.toml').is_file():
+            record(path, 'unavailable', problem='setup')
+        else:
+            record(path, 'prepare')
 
     # An unavailable generator must not take down the catalog, the other
     # variation, or ZIP review on a machine without build dependencies.
-    unavailable = (OSError, ImportError, ValueError, KeyError, TypeError, AttributeError,
-                   IndexError, RuntimeError, OverflowError, RecursionError)
     try:
         check_local_sources(key)
         if key == CARRY:
@@ -200,24 +273,28 @@ def local_sources(key):
             import squat_timed_build as timed
             # A missing parent can be built or recovered by the existing
             # worker. A changed parent is never treated as a cold start.
-            if timed.CONTROL.parent.exists():
-                require(timed.sha(timed.CONTROL) == timed.CONTROL_SHA, 'Changed original squat')
+            with source_group('original'):
+                if timed.CONTROL.parent.exists():
+                    require(timed.sha(timed.CONTROL) == timed.CONTROL_SHA, 'Changed original squat')
             if not timed.CONTROL.is_file() or not (timed.PARENT / MODEL).exists():
                 for path in paths:
-                    record(path, 'prepare')
+                    prepare(path)
             else:
-                contact, revision = timed.inputs()
+                with source_group('contact'):
+                    contact, revision = timed.inputs()
                 record(LOW_ARM, 'checked', revision)
                 if timed.COUNTER_PARENT.exists():
-                    record(timed.COUNTERBALANCE, 'checked', timed.counterbalance_inputs(timed.COUNTER_PARENT, contact)[1])
+                    with source_group('counterbalance'):
+                        record(timed.COUNTERBALANCE, 'checked', timed.counterbalance_inputs(timed.COUNTER_PARENT, contact)[1])
                 else:
-                    record(timed.COUNTERBALANCE, 'prepare')
-    except unavailable:
+                    prepare(timed.COUNTERBALANCE)
+    except UNAVAILABLE as error:
         # Retain a verified low-arm path if only Counterbalance failed.
         for path in paths:
             if not any(entry['arm_path'] == path for entry in checks):
-                record(path, 'unavailable')
-    return dict(schema=SOURCES, variation_id=key, capability_sha256=row['capability_sha256'], checks=checks)
+                record(path, 'unavailable', problem=error.group if isinstance(error, SourceProblem) else 'builder')
+    return dict(schema=SOURCES, variation_id=key, capability_sha256=row['capability_sha256'],
+                checks=checks, missing_tools=missing_tools(key))
 
 
 def stage_progress(job):
@@ -229,6 +306,16 @@ def stage_progress(job):
     stage = job.get('stage_code')
     if key not in (SQUAT, CARRY):
         return None
+    if stage == 'parent' and key == SQUAT:
+        # A first export can spend minutes on the original and contact proofs
+        # before the timed camera frames exist. Count pinned models only in
+        # their installed locations, never an unfinished staging folder.
+        from squat_timed_build import CONTROL, CONTROL_SHA, COUNTER_PARENT, COUNTERBALANCE, PARENT, sha
+        models = [(CONTROL, CONTROL_SHA), (PARENT/MODEL, ARM_PATHS[LOW_ARM]['parent'])]
+        if job['request']['parameters']['arm_path'] == COUNTERBALANCE:
+            models.append((COUNTER_PARENT/MODEL, ARM_PATHS[COUNTERBALANCE]['parent']))
+        count = sum(path.is_file() and sha(path) == expected for path, expected in models)
+        return dict(label='Base models on file', count=count, total=len(models))
     folder = ROOT/'outputs/animation-recipes'/('carry-' + run) if key == CARRY else ROOT/'outputs/squat-builds/runs'/run
     if stage == 'geometry' and key == CARRY:
         # carry_geometry.expected_pose writes the body and two tool surfaces

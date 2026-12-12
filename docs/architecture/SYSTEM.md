@@ -171,6 +171,13 @@ assets or queueing work. A checked snapshot includes a count and SHA-256 of
 the sorted compact JSON input record. A missing squat parent can require
 preparation. An unavailable source disables generation for that selection.
 The capability digest and saved settings remain independent of installation state.
+An unavailable check can carry a fixed `problem` code for the first failed group.
+The [client](../../studio/exercise_sources.js) owns the recovery text. A separate
+`missing_tools` list reports observed absences of Blender, Node, the local Three.js
+module, FFmpeg and ffprobe. This probe runs no commands. The worker checks tool
+availability before a new shared build. ZIP playback and source comparison
+remain independent of that probe. The cold squat counter counts only installed
+base models whose bytes match the original, planted and selected arm path pins.
 
 The [shared page](../../studio/exercise_studio.html) submits
 `fms-exercise-request/1` to `POST /api/exercise-runs`. The [server](../../studio/serve.py)
@@ -179,6 +186,11 @@ serializes the timed squat and loaded carry through its existing worker.
 it returns a review bound to the isolated delivery and verified archive. The browser
 retains only a run reference, settings and fingerprints in the tab history. Returning
 to a run rechecks the live job and delivery. Failure hides prior results.
+The [tab history](../../studio/exercise_runs.js) separates a pending reference per
+builder from the last completed reference per setting. A failed attempt drops
+its pending reference and refreshes local checks. An expired ID is discarded
+on a 404. Detailed build errors stay in the local server log. The page reports
+the failed stage and the run prefix. [Recovery evidence](../knowledge/handoffs/ASTRA63-EXERCISE-RECOVERY.md)
 
 Saved settings use the same five request fields as generation.
 `POST /api/exercise-requests` validates the original JSON bytes and returns the

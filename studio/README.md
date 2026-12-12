@@ -42,16 +42,20 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
 
 1. Select an exercise and choose its settings. Wait for the local input check,
    then press **Generate review**. Studio can prepare a missing squat parent.
-   If you see **Local inputs NOT VERIFIED**, restore the required files and
-   choose **Check again**. A damaged Counterbalance study can leave Low arm
-   available. You can still open a sealed review with its checksum.
+   If you see **Local inputs NOT VERIFIED** or **Missing build tools**, expand
+   **How to restore this build**. Restore the named group and choose **Check again**.
+   Your choices stay in place. If only Counterbalance failed, **Use Low arm**
+   keeps the rep duration. **Open a ZIP instead** lets you review a sealed delivery
+   with its checksum. See [recovery steps](#recover-a-local-build).
    The worker builds a new delivery in an isolated run. A carry needs the prepared
    planted stride and neutral grips described [below](#generate-or-reopen-a-farmers-carry-diagnostic).
-   Keep the server running. The counter shows comparison poses or camera frames
+   Keep the server running. The counter shows installed base models, comparison poses or camera frames
    for the current stage. Other checks can continue after it reaches its total.
    To reconnect after a refresh or switch, select the same
-   exercise and **Return to last run**. This rechecks the server job without submitting
-   another build. A server restart expires job IDs.
+   exercise and **Return to last run**. You can also open **Recent builds** under the
+   exercise list. It keeps the last completed run for each setting in this tab,
+   even if a retry fails. Opening a run rechecks the server job and its downloads
+   without submitting another build. A server restart expires job IDs.
 2. Choose **Side** or **Front** above the recording. Changing cameras keeps the
    current frame, playback speed and 3D orbit. **Left hand** and **Right hand**
    follow the athlete's hand. Drag to orbit or choose **Full body** to reset.
@@ -119,8 +123,34 @@ The [rebuild handoff](../docs/knowledge/handoffs/ASTRA63-EXERCISE-REBUILDS.md)
 records both carry clocks, source notices and compatibility checks.
 Read-only [squat input checks](http://127.0.0.1:8765/api/exercises/air-squat/sources)
 and [carry input checks](http://127.0.0.1:8765/api/exercises/farmers-carry-two-dumbbells/sources)
-report installed source records independently of tool availability and movement review.
+report installed source records separately from missing build tools and movement review.
 See the [input comparison and refusal tests](../docs/knowledge/handoffs/ASTRA63-EXERCISE-INPUTS.md).
+
+### Recover a local build
+
+Studio names the first input group that failed. A new check may identify another
+group. Preserve any incomplete evidence and restore the matching files from a
+trusted installation. A portable review contains the delivered files. Generating a
+new run also requires the original studies and the tools that produced them.
+
+| Message | What to check |
+| --- | --- |
+| Synthetic squat motion or source notices | Restore the matching motion and license files from the checkout. Keep their original contents and attribution. |
+| Original squat model or planted squat study | Check the original `outputs/bodyweight` and `outputs/bodyweight-contact` studies. A clean first build can generate missing folders. A missing contact model can be recovered from a verified local camera archive with the remaining evidence intact. |
+| Counterbalance study | Restore the complete `outputs/bodyweight-counterbalance` study, including the arm path and crossing reports. Low arm uses the planted study directly. |
+| Walk, carry athlete, dumbbell, neutral grip studies or planted stride | Restore the [prepared carry inputs](#generate-or-reopen-a-farmers-carry-diagnostic), including their referenced files. Installing Blender alone does not create those studies. |
+| Build files, export tools or missing tools | Follow [Windows setup](#windows-commands). Check the server's Python dependencies, Blender installation, MPFB add-on for new squat parents, Node, Three.js, FFmpeg and ffprobe. Restart Studio after changing its environment. |
+
+If a running build stops, match the short run ID on the page to the Studio
+server terminal for details. The initial squat build runs the regression suite.
+A partially installed optional fixture can fail that step. For example, restoring
+the index pad GLB also requires its pinned manifest, measurements and controls.
+Restore the complete fixture before retrying. A failed job creates no review.
+
+The tool check looks for the files and programs it names. It cannot certify that
+Blender, the video encoders or Chromium will run successfully. Only the worker
+and the verified result establish that a build finished.
+[Browser checks and limitations](../docs/knowledge/handoffs/ASTRA63-EXERCISE-RECOVERY.md)
 
 ### Generate a timed air squat
 

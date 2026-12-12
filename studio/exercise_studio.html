@@ -15,7 +15,15 @@
 <main>
   <div class="heading"><h1>Exercise Studio</h1><span>Local review only</span></div>
   <div class="workspace">
-    <fieldset id="variations"><legend>Choose an exercise</legend></fieldset>
+    <div class="choices">
+      <fieldset id="variations"><legend>Choose an exercise</legend></fieldset>
+      <details id="recent" hidden>
+        <summary>Recent builds <span id="recent-count"></span></summary>
+        <p>Last completed build for each setting in this tab. Select one to recheck its files and open it.</p>
+        <fieldset id="recent-list" aria-label="Recheck a previous build"></fieldset>
+        <p>Save a ZIP before restarting Studio. Restarting expires these links.</p>
+      </details>
+    </div>
     <div class="panel">
       <section id="editor" hidden aria-labelledby="name">
         <div class="meta"><span id="kind"></span><span id="gate"></span></div>
@@ -26,7 +34,14 @@
           <div id="parameters"></div>
           <div id="local-inputs">
             <span id="source-state" role="status"></span>
+            <details id="recovery" hidden>
+              <summary>How to restore this build</summary>
+              <p id="recovery-step"></p>
+              <p>Keep existing evidence. After restoring the files, choose <strong>Check again</strong>. Studio will keep your settings.</p>
+            </details>
             <button type="button" id="recheck" hidden>Check again</button>
+            <button type="button" id="use-low-arm" hidden>Use Low arm</button>
+            <button type="button" id="use-zip" hidden>Open a ZIP instead</button>
           </div>
           <button id="generate" class="primary" aria-describedby="source-state" disabled>Generate review <span aria-hidden="true">→</span></button>
           <button id="resume" type="button" hidden>Return to last run</button>

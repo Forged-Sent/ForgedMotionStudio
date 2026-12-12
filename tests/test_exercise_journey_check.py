@@ -62,6 +62,14 @@ class JourneyReadbackTests(unittest.TestCase):
                 for i, variation in enumerate((SQUAT, CARRY)) for width in (960, 320)]
         report = dict(status='PASS', errors=[], catalog=catalog(), runs=runs)
         self.assertEqual(matrix(report), runs)
+        for task in runs:
+            task['settings'] = dict(duration_s=2) if task['variation'] == CARRY else dict(duration_s=3, arm_path='low-arm')
+            task['recent'] = dict(run=task['id'], parameters=task['settings'], archive=task['reopened'], submissions=0)
+        self.assertEqual(matrix(report), runs)
+        report['tabRechecks'] = [dict(task['recent'],width=task['width']) for task in runs]
+        self.assertEqual(matrix(report), runs)
+        report['tabRechecks'].extend(dict(task['recent'],width=320) for task in runs if task['width'] == 960)
+        self.assertEqual(matrix(report), runs)
         for change in (lambda r: r['runs'].pop(),
                        lambda r: r.update(status='NOT VERIFIED'),
                        lambda r: r.update(errors=['bad preview']),
@@ -70,6 +78,15 @@ class JourneyReadbackTests(unittest.TestCase):
                        lambda r: r['runs'][0].update(id='../work'),
                        lambda r: r['runs'][0].update(progress=[]),
                        lambda r: r['runs'][0].update(submissions=2),
+                       lambda r: r['runs'][0].pop('recent'),
+                       lambda r: r['runs'][0]['recent'].update(run=runs[1]['id']),
+                       lambda r: r['runs'][0]['recent'].update(submissions=1),
+                       lambda r: r['runs'][0]['recent'].update(archive='b'*64),
+                       lambda r: r['runs'][0]['recent'].update(parameters=dict(duration_s=4, arm_path='low-arm')),
+                       lambda r: r['tabRechecks'].pop(),
+                       lambda r: r['tabRechecks'][-1].update(archive='a'*64),
+                       lambda r: r['tabRechecks'][-1].update(submissions=True),
+                       lambda r: r['tabRechecks'][-1].update(width=960),
                        lambda r: r['runs'][0].update(returned='d'*64),
                        lambda r: r['catalog']['variations'][2].update(action='generate')):
             edited = deepcopy(report)

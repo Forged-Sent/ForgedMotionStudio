@@ -32,8 +32,26 @@ def matrix(report):
             'Expected one squat and one carry at each width')
     require(all(re.fullmatch('[a-f0-9]{32}', r['id']) for r in runs)
             and len({r['id'] for r in runs}) == len(runs), 'Invalid or repeated build ID')
+    # Historical journeys predate the tab list. A new journey must cover
+    # every delivery if it claims any recent-build rechecks.
+    recent = any('recent' in task for task in runs)
+    if 'tabRechecks' in report:
+        checks = report['tabRechecks']
+        regular = {(task['id'], task['width']) for task in runs}
+        narrowed = regular | {(task['id'], 320) for task in runs}
+        require(recent and isinstance(checks, list) and all(isinstance(c,dict) for c in checks),
+                'Missing recent build references')
+        pairs = {(c.get('run'), c.get('width')) for c in checks}
+        require(len(checks) == len(pairs) and pairs in (regular, narrowed),
+                'Expected one live check for each visible build')
+        for check in checks:
+            original = next(task for task in runs if task['id'] == check['run'])
+            fields(check, archive=original['reopened'], parameters=original['settings'], submissions=0)
     for run in runs:
         fields(run, submissions=1, playingSwitch=True, returned=run['reopened'])
+        if recent:
+            require(isinstance(run.get('recent'), dict), 'Missing recent build recheck')
+            fields(run['recent'], run=run['id'], parameters=run['settings'], archive=run['reopened'], submissions=0)
         progress = run['progressShown']
         observed = {k: progress[k] for k in ('count', 'total', 'label')}
         require(0 < progress['count'] < progress['total'] and observed in run['progress']
@@ -233,6 +251,7 @@ def verify(source, out):
     runs = [check_run(source, out, task) for task in matrix(report)]
     result = dict(status='PASS', scope='Local exercise journey readback', journey_sha256=digest(raw),
                   chromium=report['chromium'], runs=runs,
+                  recent_rechecks=len(report.get('tabRechecks', [r for r in report['runs'] if 'recent' in r])),
                   frames=sum(c['decoded'] for r in runs for c in r['cameras'].values()),
                   hand_max_m=max(p['maximum_m'] for r in runs for p in r['hands']))
     publish_readback(out, result)

@@ -224,13 +224,20 @@ async function checkCameras(page, run, out, id, frames, shot) {
 
 await studioJourney(directory, async ({out, browser, origin, report}) => {
   report.runs = [];
+  let retained;
   for (const width of onlyWidth ? [Number(onlyWidth)] : [960,320]) {
-    const page = await browser.newPage({viewport:{width,height:940},acceptDownloads:true});
-    page.on('pageerror', error => report.errors.push(error.message));
-    await page.context().addInitScript(watchFrames);
-    await page.goto(origin + '/studio/');
+    // In the alternate run, keep the same tab when narrowing the viewport.
+    // Both clocks for each exercise must remain individually reachable.
+    const page = retained ?? await browser.newPage({viewport:{width,height:940},acceptDownloads:true});
+    if (retained) await page.setViewportSize({width,height:940});
+    else {
+      page.on('pageerror', error => report.errors.push(error.message));
+      await page.context().addInitScript(watchFrames);
+      await page.goto(origin + '/studio/');
+    }
     const received = page.waitForResponse(r => r.url() === origin + '/api/exercises');
-    await page.getByRole('link', {name:'Exercise Studio', exact:true}).click();
+    if (retained) await page.reload();
+    else await page.getByRole('link', {name:'Exercise Studio', exact:true}).click();
     const catalog = await (await received).json();
     assert.equal(catalog.schema, 'fms-exercise-catalog/1');
     report.catalog ??= catalog;
@@ -347,6 +354,21 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       assert.ok(count > 0 && count < total && text.includes(count+' of '+total));
       assert.ok(run.progress.some(s => s.label===label && s.count===count && s.total===total));
       await shot(id + '-progress');
+      if (label === 'Base models on file') {
+        assert.ok(isSquat && total === (settings.arm_path === 'counterbalance' ? 3 : 2));
+        await page.waitForFunction(() => {
+          const bar = document.querySelector('progress');
+          return bar.getAttribute('aria-label') === 'Camera frames' && bar.value > 0 && bar.value < bar.max ||
+            document.querySelector('#status').dataset.failed === 'true';
+        }, null, {timeout:10*60_000});
+        const frames = await page.locator('progress').evaluate(bar => ({
+          label:bar.getAttribute('aria-label'),count:bar.value,total:bar.max
+        }));
+        assert.equal(frames.label,'Camera frames');
+        assert.ok(run.progress.some(s => s.label === frames.label && s.count === frames.count && s.total === frames.total));
+        run.cameraProgressShown = frames;
+        await shot(id + '-camera-progress');
+      }
       await waitForResult(page);
       page.off('response', progress);
       run.sources = await page.locator('#rights').textContent();
@@ -459,6 +481,44 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       page.off('request',track);
       console.log('Reopened', sha);
     }
-    await page.close();
+    // Start from a clean page in this tab. No media, source verdict or
+    // review is restored from history. Reopen both exercises via live GETs.
+    const completed = report.runs.filter(run => retained || run.width === width);
+    const posts = [];
+    const countPosts = req => {
+      if (req.method() === 'POST' && req.url() === origin + '/api/exercise-runs') posts.push(req.url());
+    };
+    page.on('request',countPosts);
+    await page.reload();
+    await page.locator('#recent summary').click();
+    assert.equal(await page.locator('#recent-list button').count(), completed.length);
+    assert.ok(await page.locator('#result').isHidden());
+    await fits();
+    await shot('recent');
+    for (const run of completed) {
+      const row = catalog.variations.find(r => r.variation_id === run.variation);
+      const url = origin + '/api/exercise-runs/' + run.id;
+      const polled = page.waitForResponse(r => r.url() === url && r.request().method() === 'GET');
+      const settings = [run.settings.arm_path?.replaceAll('-',' '),run.settings.duration_s + ' s'].filter(Boolean).join(' · ');
+      await page.locator('#recent-list button').filter({hasText:row.display_name}).filter({hasText:settings}).click();
+      const response = await polled;
+      assert.equal(response.status(),200);
+      assert.deepEqual((await response.json()).review,run.result);
+      await waitForResult(page);
+      const restored = await snapshot(page,run.poses[1].frame);
+      assert.equal(restored.archive,run.reopened);
+      assert.deepEqual(restored.parameters,run.settings);
+      assert.equal(new URL(page.url()).hash,'#' + run.variation);
+      assert.equal(await page.locator('#source-match').innerText(),run.generatedMatch);
+      assert.equal(posts.length,0);
+      const event = {run:run.id,archive:restored.archive,parameters:restored.parameters,submissions:posts.length};
+      if (run.width === width) run.recent = event;
+      (report.tabRechecks ??= []).push({width,...event});
+      await fits();
+      await shot((run.variation === squat ? 'squat' : 'carry') + '-recent' + (run.width !== width ? '-prior' : ''));
+    }
+    page.off('request',countPosts);
+    if (alternate && width === 960) retained = page;
+    else await page.close();
   }
 });

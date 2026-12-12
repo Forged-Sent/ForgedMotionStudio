@@ -1,6 +1,7 @@
 import {sha256} from './review/packet.js';
 import {archiveName, recordingPlayer, reviewChecksum, reviewLink} from './exercise_recording.js';
-import {inputsMatch, recordedInputs, sourceChecksFor} from './exercise_sources.js';
+import {inputsMatch, recordedInputs, recoveryFor, sourceChecksFor, toolRecovery} from './exercise_sources.js';
+import {supportedSettings, tabRuns} from './exercise_runs.js';
 
 const $ = id => document.getElementById(id);
 const player = recordingPlayer(time => preview?.seek(time), fail);
@@ -9,8 +10,9 @@ const fingerprint = /^[a-f0-9]{64}$/;
 const formats = {glb:'model/gltf-binary', video:'video/mp4', poster:'image/png',
   evidence:'application/json', recipe:'application/json', provenance:'application/json'};
 let catalog, selected, current, preview, target, busy = false, pendingLink = false;
-let sourceChecks, sourceQuery = 0;
+let sourceChecks, toolsNeeded, sourceQuery = 0;
 const urls = new Map();
+const drafts = new Map();
 
 function status(text, failed = false) {
   if ($('status').textContent !== text) $('status').textContent = text;
@@ -38,7 +40,11 @@ async function request(path, options = {}) {
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw Error('Open Exercise Studio from the local Studio server.');
   const data = await response.json();
-  if (!response.ok) throw Error(data.error || 'The Studio server could not verify this review.');
+  if (!response.ok) {
+    const error = Error(data.error || 'The Studio server could not verify this review.');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -98,18 +104,25 @@ function displaySources() {
   // Read the checked radio even when an in-flight operation disables its fieldset.
   const path = $('parameters').querySelector('[name="arm_path"]:checked')?.value ?? null;
   const match = sourceChecks?.find(item => item.arm_path === path);
-  const state = sourceChecks === null ? 'pending' : match?.state ?? 'unavailable';
+  const state = sourceChecks === null ? 'pending' : toolsNeeded ? 'unavailable' : match?.state ?? 'unavailable';
+  const toolsOnly = toolsNeeded && match && match.state !== 'unavailable';
+  const recovery = toolsOnly ? toolsNeeded : recoveryFor(match);
   const message = {
     pending:'Checking local build inputs…',
     checked:'Local inputs checked · ' + match?.input_count + ' records',
     prepare:'Studio will prepare and check the missing squat model during generation.',
-    unavailable:'Local inputs NOT VERIFIED. ' + (path ?
-      'Check the squat motion, parent model and notices.' :
-      'Check the Walk clip, planted stride, grip studies and notices.') + ' You can still reopen a ZIP.'
+    unavailable:toolsOnly ? (match.input_count ? match.input_count + ' input records checked. ' : '') + toolsNeeded[0] + '.' :
+      'Local inputs NOT VERIFIED. ' + (recovery ? recovery[0] + ' missing or changed.' :
+        'Studio could not confirm the inputs. Check the local server and try again.')
   };
   $('source-state').textContent = message[state];
   $('source-state').dataset.state = state;
-  $('recheck').hidden = state !== 'unavailable';
+  $('recovery').hidden = !recovery;
+  if (!recovery) $('recovery').open = false;
+  $('recovery-step').textContent = recovery?.[1] ?? '';
+  $('recheck').hidden = $('use-zip').hidden = state !== 'unavailable';
+  $('use-low-arm').hidden = state !== 'unavailable' || !!toolsNeeded || path !== 'counterbalance' ||
+    !sourceChecks?.some(item => item.arm_path === 'low-arm' && item.state === 'checked');
   button.disabled = busy || !['checked','prepare'].includes(state);
 }
 
@@ -117,12 +130,14 @@ async function checkSources() {
   const query = ++sourceQuery;
   const row = selected;
   sourceChecks = null;
+  toolsNeeded = null;
   displaySources();
   if (row.action !== 'generate') return;
   try {
     const result = await request('/api/exercises/' + row.variation_id + '/sources');
     if (query !== sourceQuery) return;
     sourceChecks = sourceChecksFor(result,row);
+    toolsNeeded = toolRecovery(result);
   } catch {
     if (query !== sourceQuery) return;
     sourceChecks = [];
@@ -215,7 +230,7 @@ function choose(variation, point = null) {
     $('parameters').append(group);
   }
   $('editor').hidden = false;
-  updateSettings();
+  updateSettings(!target && (drafts.get(selected.variation_id) ?? lastRun()?.parameters));
   updateResume();
   if (!target) checkSources();
   status('');
@@ -231,12 +246,6 @@ function sameSettings(actual, wanted) {
   return actual && typeof actual === 'object' && !Array.isArray(actual) &&
     Object.keys(actual).length === Object.keys(wanted).length &&
     Object.entries(wanted).every(([key,value]) => actual[key] === value);
-}
-
-function supportedParameters(values, row = selected) {
-  return values && typeof values === 'object' && !Array.isArray(values) &&
-    Object.keys(values).length === Object.keys(row.parameters).length &&
-    Object.entries(row.parameters).every(([name, spec]) => spec.choices.includes(values[name]));
 }
 
 function buildRequest(row, settings) {
@@ -261,36 +270,67 @@ function updateSettings(values) {
   if ($('settings').hidden) return;
   // Disabled fieldsets are absent from FormData during resume and ZIP open.
   const settings = values ?? parameters();
-  if (!supportedParameters(settings)) return;
+  if (!supportedSettings(settings,selected)) return;
+  drafts.set(selected.variation_id,settings);
   const json = JSON.stringify(buildRequest(selected,settings), null, 2) + '\n';
   link.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(json);
   link.download = [selected.variation_id,settings.arm_path,settings.duration_s + 's'].filter(Boolean).join('-') + '.json';
 }
 
-// Remember only an opaque job reference in this history entry. Neither files
-// nor verdicts come from browser storage. Returning always checks the server.
+function runs() {
+  return tabRuns(history.state,catalog.variations);
+}
+
 function lastRun() {
-  const saved = history.state?.runs?.[selected.variation_id];
-  if (selected.action !== 'generate' || !saved || typeof saved.run !== 'string' ||
-      !/^[a-f0-9]{32}$/.test(saved.run) || saved.capability !== selected.capability_sha256 ||
-      !supportedParameters(saved.parameters) || (saved.archive && !fingerprint.test(saved.archive))) return null;
-  return saved;
+  const matches = runs().filter(item => item.row === selected);
+  return (matches.find(item => !item.saved.archive) ?? matches[0])?.saved;
+}
+
+function settingsLabel(row, saved) {
+  return Object.entries(row.parameters).map(([name,spec]) =>
+    spec.unit ? saved.parameters[name] + ' ' + spec.unit : saved.parameters[name].replaceAll('-', ' ')).join(' · ');
 }
 
 function updateResume() {
   const saved = lastRun();
   $('resume').hidden = !saved;
-  if (!saved) return;
-  const values = Object.entries(selected.parameters).map(([name,spec]) =>
-    spec.unit ? saved.parameters[name] + ' ' + spec.unit : saved.parameters[name].replaceAll('-', ' '));
-  $('resume').textContent = 'Return to last run · ' + values.join(' · ');
+  if (saved) $('resume').textContent = 'Return to last run · ' + settingsLabel(selected,saved);
+  const completed = runs().filter(item => item.saved.archive);
+  $('recent').hidden = !!target || !completed.length;
+  $('recent-count').textContent = completed.length;
+  $('recent-list').replaceChildren(...completed.map(({row,saved}) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const settings = document.createElement('small');
+    settings.textContent = settingsLabel(row,saved);
+    button.append(row.display_name,settings);
+    button.onclick = () => {
+      if (busy || target) return;
+      choose(row);
+      work('resume',saved);
+    };
+    return button;
+  }));
+}
+
+function updateRuns(jobs) {
+  const next = tabRuns({jobs},catalog.variations);
+  history.replaceState({jobs:next.map(item => item.saved)}, '');
+  updateResume();
 }
 
 function remember(run, parameters, archive = null, alternate = null) {
-  const runs = {...history.state?.runs};
-  runs[selected.variation_id] = {run, parameters, capability:selected.capability_sha256, archive, alternate};
-  history.replaceState({runs}, '');
-  updateResume();
+  const saved = {run, parameters, capability:selected.capability_sha256, archive, alternate};
+  updateRuns([saved,...runs().map(item => item.saved)]);
+}
+
+async function pollRun(run) {
+  try {
+    return await request(runPath + '/' + run);
+  } catch (error) {
+    if (error.status === 404) updateRuns(runs().map(item => item.saved).filter(item => item.run !== run));
+    throw error;
+  }
 }
 
 function verifyReview(review) {
@@ -299,7 +339,7 @@ function verifyReview(review) {
       review.status !== selected.status || !fingerprint.test(review.archive_sha256) ||
       review.fps !== selected.fps || !selected.cameras.includes(review.camera) ||
       !Number.isFinite(review.travel_m) || !Array.isArray(review.checks) || !review.checks.length ||
-      !supportedParameters(review.parameters))
+      !supportedSettings(review.parameters,selected))
     throw Error('The archive has a different variation, settings or review status.');
 }
 
@@ -315,7 +355,7 @@ async function checkedFile(path, expected) {
 
 async function buildReview(settings, saved) {
   const payload = buildRequest(selected, settings);
-  let job = saved ? await request(runPath + '/' + saved.run) :
+  let job = saved ? await pollRun(saved.run) :
     await request(runPath, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
   const run = saved ? saved.run : job.run;
   if (typeof run !== 'string' || !/^[a-f0-9]{32}$/.test(run)) throw Error('Invalid run ID.');
@@ -325,13 +365,21 @@ async function buildReview(settings, saved) {
       throw Error('The server returned a different exercise run.');
     status(job.stage);
     progress(job.progress);
-    if (job.state === 'failed') throw Error(job.stage);
+    if (job.state === 'failed') {
+      // A failed new attempt must not replace an earlier completed run.
+      // Keep completed references in case their local inputs are restored.
+      updateRuns(runs().map(item => item.saved).filter(item => item.run !== run || item.archive));
+      // Inputs can disappear between the form check and the queued worker.
+      // Keep Generate disabled until the installed files are checked again.
+      await checkSources();
+      throw Error(job.stage);
+    }
     if (job.state === 'ready') break;
     if (!['queued','building'].includes(job.state)) throw Error('Unknown run state.');
     if (first && !saved) remember(run, settings);
     first = false;
     await new Promise(resolve => setTimeout(resolve, 850));
-    job = await request(runPath + '/' + run);
+    job = await pollRun(run);
   }
   const review = job.review;
   verifyReview(review);
@@ -574,10 +622,10 @@ async function show({review, file, poster, alternate}) {
   $('result').scrollIntoView({block:'start'});
 }
 
-async function work(mode) {
+async function work(mode, previous) {
   if (busy || selected?.action !== 'generate' || (target && mode !== 'open')) return;
   if (mode === 'generate' && $('generate').disabled) return;
-  const saved = mode === 'resume' ? lastRun() : null;
+  const saved = mode === 'resume' ? previous ?? lastRun() : null;
   const settings = saved?.parameters ?? parameters();
   working(true);
   clear();
@@ -601,11 +649,28 @@ async function work(mode) {
 }
 
 $('builder').onsubmit = event => { event.preventDefault(); work('generate'); };
-$('recheck').onclick = checkSources;
+$('recheck').onclick = async () => {
+  const row = selected;
+  await checkSources();
+  if (row !== selected || busy || target) return;
+  if (!$('generate').disabled) {
+    status('Inputs available. Check your settings before generating.');
+    $('generate').focus();
+  } else $('recheck').focus();
+};
+$('use-low-arm').onclick = () => {
+  const low = $('parameters').querySelector('input[value="low-arm"]');
+  low.click();
+  low.focus();
+};
+$('use-zip').onclick = () => {
+  $('import').open = true;
+  $('file').focus();
+};
 $('resume').onclick = () => work('resume');
 $('leave-link').onclick = () => choose(selected);
 $('receiver').onsubmit = event => { event.preventDefault(); work('open'); };
-$('builder').onchange = () => { clear(); updateSettings(); status('Settings changed. Generate a new review.'); };
+$('builder').onchange = () => { clear(); updateSettings(); status('Settings changed.'); };
 $('settings-file').onchange = async event => {
   const file = event.target.files[0];
   if (!file || busy || target || selected?.action !== 'generate') return;
@@ -620,7 +685,7 @@ $('settings-file').onchange = async event => {
       headers:{'Content-Type':'application/json'}});
     const source = JSON.parse(await file.text());
     const candidate = catalog.variations.find(item => item.variation_id === checked.variation_id);
-    if (candidate?.action !== 'generate' || !supportedParameters(checked.parameters,candidate) ||
+    if (candidate?.action !== 'generate' || !supportedSettings(checked.parameters,candidate) ||
         !sameRequest(checked,buildRequest(candidate,checked.parameters)) || !sameRequest(source,checked))
       throw Error('These settings do not match the current exercise catalog.');
     row = candidate;
