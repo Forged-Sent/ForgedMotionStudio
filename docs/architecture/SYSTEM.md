@@ -165,6 +165,22 @@ it returns a review bound to the isolated delivery and verified archive. The bro
 retains only a run reference, settings and fingerprints in the tab history. Returning
 to a run rechecks the live job and delivery. Failure hides prior results.
 
+During a build, optional progress counts describe only the current stage.
+The server counts numbered camera frames and the carry builder's comparison
+poses with all three surface files in that run. Missing counters leave the
+worker's stage in place. A file count never qualifies an export.
+
+The catalog's `camera_archives` field distinguishes separate timed squat ZIPs
+from the shared carry ZIP. Generated squat reviews check every member of both
+camera packages against one receipt. Carry reviews check the two MP4 references
+against the recipe and the recorded capture. The review's `alternate` field
+identifies the second recording and its ZIP digest. Only a separate generated
+ZIP needs a second download path. A reopened squat exposes just its own camera.
+The [recording player](../../studio/exercise_recording.js) drives one 3D model
+from the presented frame. Its local frame link carries the variation, ZIP digest,
+camera and zero-based index. Reopening requires a user-selected ZIP and a
+matching camera and frame within the verified duration.
+
 `POST /api/exercise-reviews` checks stored squat and loaded carry ZIPs against a
 separately supplied SHA-256 and exact variation. It returns verified member byte
 ranges without extracting files. Carry exit 2 requires a sealed **BLOCKED**

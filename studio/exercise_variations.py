@@ -38,7 +38,7 @@ CARRY_STUDIES = {
 VARIATIONS = {
     SQUAT: dict(display_name='Air squat', family='squat', equipment={}, action='generate',
                 rig=RIG, source='Synthetic squat · Planted feet', status='Technical preview',
-                motion_license='MIT', fps=30, cameras=['side', 'front'],
+                motion_license='MIT', fps=30, cameras=['side', 'front'], camera_archives='separate',
                 source_revision_sha256=digest(encoded(ARM_PATHS)),
                 parameters=dict(arm_path=dict(label='Arm path', type='string', choices=list(ARM_PATHS)),
                                 duration_s=timing('Time per rep', DURATIONS, 'integer')),
@@ -47,7 +47,7 @@ VARIATIONS = {
                 blocker='Hip and knee surfaces intersect at depth. Movement and anatomy await review.'),
     CARRY: dict(display_name='Farmer’s carry with two dumbbells', family='carry', equipment={'dumbbell': 2},
                 action='generate', rig=RIG, source='Mesh2Motion Walk · CC0 retarget',
-                motion_license='CC0-1.0 and MIT', fps=25, cameras=['side'],
+                motion_license='CC0-1.0 and MIT', fps=25, cameras=['side', 'front'], camera_archives='shared',
                 source_revision_sha256=digest(encoded(CARRY_STUDIES)),
                 status='Engineering BLOCKED',
                 parameters=dict(duration_s=timing('Time per stride', CARRY_STUDIES, 'number')),
@@ -103,61 +103,109 @@ def validate_request(data):
     return deepcopy(data)
 
 
+def stage_progress(job):
+    """Count files in this worker's isolated stage. Counts never qualify a result."""
+    run = job['run']
+    if job['state'] != 'building' or not re.fullmatch(r'[a-f0-9]{32}', run):
+        return None
+    key = job['request']['variation_id']
+    stage = job.get('stage_code')
+    if key not in (SQUAT, CARRY):
+        return None
+    folder = ROOT/'outputs/animation-recipes'/('carry-' + run) if key == CARRY else ROOT/'outputs/squat-builds/runs'/run
+    if stage == 'geometry' and key == CARRY:
+        # carry_geometry.expected_pose writes the body and two tool surfaces
+        # for each of the same 9 + 5 probes checked by check_stride_readback.
+        probes = [(case, i) for case, count in (('carry', 9), ('control', 5)) for i in range(count)]
+        parts = ('surface', 'l-equipment', 'r-equipment')
+        present = {p.name for p in folder.glob('*.f32') if p.is_file() and p.stat().st_size}
+        count = sum(all(f'{case}-{i}-{part}.f32' in present for part in parts) for case, i in probes)
+        return dict(label='Comparison poses', count=count, total=len(probes))
+    if stage == 'render':
+        frames = round(job['request']['parameters']['duration_s'] * VARIATIONS[key]['fps'])
+        # The timed producer also renders its three-quarter poster sequence.
+        cameras = VARIATIONS[key]['cameras'] + (['three'] if key == SQUAT else [])
+        root = folder/'capture' if key == CARRY else folder
+        names = {f'{i:04}.png' for i in range(frames)}
+        count = sum(1 for camera in cameras for p in (root/('frames-' + camera)).glob('*.png')
+                    if p.name in names and p.is_file() and p.stat().st_size)
+        return dict(label='Camera frames', count=count, total=len(names) * len(cameras))
+    return None
+
+
+def squat_delivery(run, params, result):
+    key = build_id(recipe_for(params['duration_s'], params['arm_path']))
+    fields(result, id=key, cached=False, run=run, **params)
+    folder = ROOT/'outputs/squat-builds/runs'/run/key
+    receipt = (folder/'receipt.json').read_bytes()
+    fields(result, receipt_sha256=digest(receipt))
+    hashes = json_record(receipt)['files_sha256']
+    index_bytes = (folder/'review-archives.json').read_bytes()
+    require(hashes['review-archives.json'] == digest(index_bytes), 'Changed camera index')
+    index = json_record(index_bytes)
+    fields(index, schema='fms-squat-archives/1', glb_sha256=result['glb_sha256'],
+           validation_sha256=hashes['validation.json'])
+    require(index['archives'].keys() == set(VARIATIONS[SQUAT]['cameras']), 'Incomplete squat camera index')
+
+    # Both archives must contain the same sealed model, recipe and evidence.
+    # Only the recording and its manifest differ. Never derive a sibling URL
+    # from the name of a ZIP supplied by a reviewer.
+    def camera_review(camera):
+        entry = index['archives'][camera]
+        checksum = entry['sha256']
+        require(isinstance(checksum, str) and re.fullmatch('[0-9a-f]{64}', checksum), 'Invalid camera digest')
+        fields(entry, file=f'air-squat-{camera}-{checksum[:16]}.zip', preview_sha256=hashes[camera + '.mp4'])
+        require(hashes[entry['file']] == checksum, 'ZIP differs from the generated receipt')
+        path = folder/entry['file']
+        with path.open('rb') as stream:
+            review = open_package(stream.read(MAX_BYTES + 1), checksum, SQUAT, receipt_files=hashes)
+        fields(review, camera=camera, parameters=params)
+        fields(review['members']['glb'], sha256=result['glb_sha256'])
+        review['download'] = '/' + path.relative_to(ROOT).as_posix()
+        return review
+
+    side, front = camera_review('side'), camera_review('front')
+    side['alternate'] = dict(camera='front', video=front['members']['video'],
+                             archive_sha256=front['archive_sha256'], download=front['download'])
+    poster = folder/'squat-technical.png'
+    poster_hash = hashes[poster.name]
+    require(digest(poster.read_bytes()) == poster_hash, 'Changed squat poster')
+    side['poster'] = dict(url='/' + poster.relative_to(ROOT).as_posix(), sha256=poster_hash)
+    return side
+
+
 def delivery(run, request, result):
     """Resolve only server-created names, and verify actual builder receipts."""
     require(isinstance(run, str) and re.fullmatch(r'[a-f0-9]{32}', run), 'Invalid exercise run')
     validate_request(request)
     params = request['parameters']
     if request['variation_id'] == SQUAT:
-        key = build_id(recipe_for(params['duration_s'], params['arm_path']))
-        fields(result, id=key, cached=False, run=run, **params)
-        folder = ROOT/'outputs/squat-builds/runs'/run/key
-        receipt = (folder/'receipt.json').read_bytes()
-        fields(result, receipt_sha256=digest(receipt))
-        hashes = json_record(receipt)['files_sha256']
-        index_bytes = (folder/'review-archives.json').read_bytes()
-        require(hashes['review-archives.json'] == digest(index_bytes), 'Changed camera index')
-        index = json_record(index_bytes)
-        entry = index['archives']['side']
-        checksum = entry['sha256']
-        require(re.fullmatch('[0-9a-f]{64}', checksum), 'Invalid camera digest')
-        fields(entry, file=f'air-squat-side-{checksum[:16]}.zip')
-        fields(index, glb_sha256=result['glb_sha256'], validation_sha256=hashes['validation.json'])
-        require(hashes[entry['file']] == checksum, 'ZIP differs from the generated receipt')
-        path = folder/entry['file']
-        poster = folder/'squat-technical.png'
-        poster_hash = hashes[poster.name]
-        require(digest(poster.read_bytes()) == poster_hash, 'Changed squat poster')
+        review = squat_delivery(run, params, result)
     elif request['variation_id'] == CARRY:
         name = 'carry-' + run
         fields(result, run=name, variation=CARRY, engineering='BLOCKED', contact='BLOCKED', public_ready=False)
         folder = ROOT/'outputs/animation-recipes'/name
         fields(json_record((folder/'review-receipt.json').read_bytes()), **result)
         path = folder/'review.zip'
-        checksum = result['archive_sha256']
+        with path.open('rb') as stream:
+            review = open_package(stream.read(MAX_BYTES + 1), result['archive_sha256'], CARRY, run=run)
+        fields(review['members']['recipe'], sha256=result['recipe_sha256'])
+        review['download'] = '/' + path.relative_to(ROOT).as_posix()
     else:
         raise ValueError('No builder for this variation')
-    with path.open('rb') as stream:
-        review = open_package(stream.read(MAX_BYTES + 1), checksum, request['variation_id'], run=run)
     require(review['parameters'] == params, 'Generated ZIP differs from requested exercise settings')
-    if request['variation_id'] == SQUAT:
-        fields(review, camera='side')
-        fields(review['members']['glb'], sha256=result['glb_sha256'])
-        fields(review['members']['video'], sha256=entry['preview_sha256'])
-        fields(review['members']['evidence'], sha256=hashes['validation.json'])
-        review['poster'] = dict(url='/' + poster.relative_to(ROOT).as_posix(), sha256=poster_hash)
-    else:
-        fields(review['members']['recipe'], sha256=result['recipe_sha256'])
     review['run'] = run
-    review['download'] = '/' + path.relative_to(ROOT).as_posix()
     return review
 
 
-def open_package(data, expected, variation, *, run=None):
+def open_package(data, expected, variation, *, run=None, receipt_files=None):
     """Return verified byte spans without extracting an uploaded file or trusting client paths."""
     require(isinstance(expected, str) and re.fullmatch('[0-9a-f]{64}', expected), 'Supply the review SHA-256')
     if variation == SQUAT:
         manifest, files, checksum = verify_archive(data, expected)
+        if receipt_files is not None:
+            for name, member in manifest['files'].items():
+                require(receipt_files.get(name) == member['sha256'], 'Camera ZIP differs from build receipt: ' + name)
         provenance = json_record(files['provenance.json'])
         fields(provenance, equipment=None)
         fields(provenance['character'], name='MPFB 2.0.16 core MakeHuman mesh, targets, default rig and weights',
@@ -172,6 +220,8 @@ def open_package(data, expected, variation, *, run=None):
         identity = manifest['identity']
         params = dict(arm_path=identity.get('arm_path', LOW_ARM), duration_s=identity['duration_s'])
         camera = manifest['presentation']['camera']
+        previews = json_record(files['media.json'])['camera_previews']
+        require(previews['front']['sha256'] != previews['side']['sha256'], 'Squat cameras repeat the same recording')
         fps, travel = 30, 0
         names = dict(glb=MODEL, video=manifest['presentation']['preview'], evidence='validation.json',
                      recipe='recipe.json', provenance='provenance.json')
@@ -190,7 +240,8 @@ def open_package(data, expected, variation, *, run=None):
                 fields(recipe['motion']['source'], path=f'outputs/animation-recipes/carry-{run}/motion.json')
             verify_loaded_carry(archive, recipe)
             outputs = recipe['outputs']
-            names = dict(glb=outputs['glb']['path'], video=outputs['loop']['path'], poster=outputs['poster']['path'],
+            names = dict(glb=outputs['glb']['path'], video=outputs['loop']['path'], front=outputs['front_loop']['path'],
+                         poster=outputs['poster']['path'],
                          recipe='recipe.json', evidence=recipe['equipment_contact']['evidence']['geometry']['path'],
                          provenance=recipe['motion']['source']['path'])
             files = {name: archive.read(name) for name in names.values()}
@@ -204,9 +255,12 @@ def open_package(data, expected, variation, *, run=None):
         members[role] = dict(start=start, bytes=len(content), sha256=digest(content))
     row = capability(variation)
     require(camera in row['cameras'] and fps == row['fps'], 'Unsupported review camera or frame clock')
-    return dict(schema=REVIEW, variation_id=variation, capability_sha256=row['capability_sha256'],
-                parameters=params, checks=checks, status=row['status'],
-                camera=camera, fps=fps, travel_m=travel, members=members, archive_sha256=checksum, public_ready=False)
+    review = dict(schema=REVIEW, variation_id=variation, capability_sha256=row['capability_sha256'],
+                  parameters=params, checks=checks, status=row['status'],
+                  camera=camera, fps=fps, travel_m=travel, members=members, archive_sha256=checksum, public_ready=False)
+    if variation == CARRY:
+        review['alternate'] = dict(camera='front', video=members.pop('front'), archive_sha256=checksum)
+    return review
 
 
 def carry_study(archive, recipe):
@@ -246,6 +300,9 @@ def carry_study(archive, recipe):
 def archive_capture(archive, recipe):
     browser = json_record(archive.read(recipe['review']['evidence']['browser.json']['path']))
     fields(browser['poster'], sha256=recipe['outputs']['poster']['sha256'])
+    folder = recipe['motion']['source']['path'].removesuffix('motion.json')
+    for camera, role in (('side', 'loop'), ('front', 'front_loop')):
+        fields(recipe['outputs'][role], path=folder + camera + '.mp4', sha256=browser['videos'][camera]['sha256'])
     return dict(poster=browser['poster'], videos=browser['videos'])
 
 

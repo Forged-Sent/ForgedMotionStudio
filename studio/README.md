@@ -43,26 +43,38 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
 1. Select an exercise, choose its settings and press **Generate review**.
    The worker builds a new delivery in an isolated run. A carry needs the prepared
    planted stride and neutral grips described [below](#generate-or-reopen-a-farmers-carry-diagnostic).
-   Keep the server running. To reconnect after a refresh or switch, select the same
+   Keep the server running. The counter shows comparison poses or camera frames
+   for the current stage. Other checks can continue after it reaches its total.
+   To reconnect after a refresh or switch, select the same
    exercise and **Return to last run**. This rechecks the server job without submitting
    another build. A server restart expires job IDs.
-2. Use the video controls or frame slider to inspect the matching 3D pose. The
-   shared player shows the side recording of a generated review. The old dedicated
-   players remain available for their other camera and inspection controls.
+2. Choose **Side** or **Front** above the recording. Changing cameras keeps the
+   current frame, playback speed and 3D orbit. Use the slider or **Previous frame**
+   and **Next frame** to pause at a specific pose. The MP4 link follows the view.
    On a receiver without WebGL or the local Three.js module the verified recording
    and downloads remain available. Capturing new media requires Chromium and WebGL.
-3. Save **Download verified ZIP** and retain its full digest from **Checks and file
-   hashes** separately. Select the same exercise, expand **Reopen a review ZIP**,
-   choose the file and enter that SHA-256. The browser checks the ZIP and the exact
-   media and evidence slices returned by the local receiver. A squat poster is a
-   separate build download. The carry poster travels inside its ZIP.
+3. Choose **Download verified ZIP**. Each squat ZIP contains the selected recording.
+   Switch cameras and save again to keep both. The carry ZIP includes both recordings
+   and the poster. The squat poster is a separate build download.
+4. Keep the full ZIP checksum from **Checks and file hashes** separately. To open
+   a ZIP manually, select the exercise, expand **Reopen a review ZIP**, choose the
+   file and enter its expected SHA-256. The browser checks the archive and the
+   exact media and evidence bytes identified by the local receiver.
+5. To return to a specific frame, pause there before downloading. In browsers
+   that report presented frames, a **Reopen** link appears below the review title.
+   Bookmark it or copy the link address. It opens a new tab on the same local
+   server and fills in the expected checksum. Select the matching ZIP to restore
+   the camera and frame. Keep the original server port if you restart Studio.
+   When reviewing someone else's file, confirm the checksum through a trusted
+   channel. A link alone cannot establish the sender's identity.
 
 The [read-only catalog](http://127.0.0.1:8765/api/exercises) and an
 [exact lookup](http://127.0.0.1:8765/api/exercises/air-squat) describe supported
 operations. A listed capability does not certify installed dependencies, an existing
 output or a movement. The [registry](exercise_variations.py) owns parameter types,
-discrete choices, required evidence and review limits. The [cycle handoff](../docs/knowledge/handoffs/ASTRA63-EXERCISE-REGISTRY.md)
-records tests and local receipts.
+discrete choices, required evidence and review limits. See the
+[registry tests](../docs/knowledge/handoffs/ASTRA63-EXERCISE-REGISTRY.md) and
+[camera and frame checks](../docs/knowledge/handoffs/ASTRA63-EXERCISE-CAMERAS.md).
 
 ### Generate a timed air squat
 

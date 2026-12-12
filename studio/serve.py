@@ -113,7 +113,18 @@ class Builds:
 
     def status(self, key):
         with self.lock:
-            return deepcopy(self.jobs.get(key, {}))
+            job = deepcopy(self.jobs.get(key, {}))
+        if 'request' in job and job['state'] == 'building':
+            from exercise_variations import stage_progress
+            # A missing progress file cannot override the worker's actual
+            # state. Do the optional directory reads outside the job lock.
+            try:
+                progress = stage_progress(job)
+                if progress:
+                    job['progress'] = progress
+            except OSError:
+                pass
+        return job
 
     def start_animation(self, seconds):
         from athlete_carry import check_seconds
@@ -132,12 +143,17 @@ class Builds:
             env = dict(os.environ, PYTHONIOENCODING='utf-8', OPENBLAS_NUM_THREADS='1')
             with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding='utf-8', errors='replace', env=env) as child:
+                stages = {'Retargeting':'geometry', 'Recording':'render', 'Checking':'validation',
+                          'Reopening':'native', 'Verifying':'package'}
                 last = ''
                 for line in child.stdout:
                     last = line.strip() or last
-                    if last.startswith(('Retargeting', 'Checking', 'Reopening', 'Recording', 'Verifying')):
+                    stage = stages.get(last.partition(' ')[0])
+                    if stage:
                         with self.lock:
                             self.jobs[run].update(state='building', stage=last)
+                            if request:
+                                self.jobs[run]['stage_code'] = stage
                 code = child.wait()
             if code not in (0, 2):
                 raise ValueError(last or f'Carry build exited with {code}')

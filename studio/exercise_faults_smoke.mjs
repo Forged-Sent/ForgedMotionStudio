@@ -5,12 +5,75 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {studioJourney} from './capture_evidence.mjs';
 
-const [outDir, controls] = process.argv.slice(2);
+const [outDir, controls, shortSquat, carryZip] = process.argv.slice(2);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const zip = process.env.FMS_CURL_REVIEW_ZIP;
 const expected = process.env.FMS_CURL_REVIEW_SHA256;
 assert.equal(hash(await readFile(zip)), expected);
 const faults = [['stale','trusted'], ['index','index'], ['pose','authored']];
+
+async function cameraFaults(page, studio, squat, carry, report, width) {
+  const sha = hash(await readFile(shortSquat));
+  const carryHash = hash(await readFile(carryZip));
+  const address = (id,digest,camera,index) => studio + '#' + [id,'zip',digest,camera,index].join('/');
+  const submit = async path => {
+    await page.locator('#file').setInputFiles(path);
+    await page.locator('#receiver button').click();
+  };
+  const denied = async label => {
+    await page.locator('#status').filter({hasText:'NOT VERIFIED'}).waitFor();
+    assert.ok(await page.locator('#result').isHidden());
+    assert.equal(await page.locator('#archive').getAttribute('href'),null);
+    assert.equal(await page.locator('#frame-link').getAttribute('href'),null);
+    assert.equal(await page.evaluate(() => !!window.exerciseReview),false);
+    report.refused.push({width,label,error:await page.locator('#status').textContent()});
+  };
+  for (const [camera, frame, file, reason] of [['front',20,shortSquat,'missing camera'],
+    ['side',90,shortSquat,'past the three-second recording'],['side',21,carryZip,'wrong linked ZIP']]) {
+    await page.goto(address(squat.variation_id,sha,camera,frame));
+    await page.locator('#linked').filter({hasText:(frame/30).toFixed(3)}).waitFor();
+    assert.ok(await page.locator('#generate').isHidden());
+    await submit(file);
+    await denied(reason);
+  }
+  const url = address(carry.variation_id,carryHash,'front',14);
+  await page.goto(url);
+  await page.locator('#linked').filter({hasText:'0.560'}).waitFor();
+  await submit(carryZip);
+  await page.waitForFunction(() => window.exerciseReview?.snapshot().camera === 'front');
+  assert.match(await page.locator('#verdict').textContent(),/BLOCKED/);
+  // Obtain an independent copy of the real receiver response. The Chromium
+  // inspector can evict bodies of requests with a large binary upload.
+  const origin = new URL(studio).origin;
+  const response = await page.request.post(origin+'/api/exercise-reviews', {
+    data:await readFile(carryZip), headers:{Origin:origin,'Content-Type':'application/zip',
+      'X-Exercise-Variation':carry.variation_id,'X-Review-SHA256':carryHash}
+  });
+  assert.equal(response.status(),200);
+  const checked = await response.json();
+  const alt = checked.alternate;
+  for (const [label, change] of [
+    ['stale camera hash',{archive_sha256:sha}],
+    ['swapped camera',{camera:'side'}],
+    ['same MP4 twice',{video:checked.members.video}],
+    ['wrong front offset',{video:{...alt.video,start:alt.video.start+1}}],
+    ['foreign camera URL',{download:'/outputs/other.zip'}],
+  ]) {
+    await page.route('**/api/exercise-reviews', route => route.fulfill({json:{...checked, alternate:{...alt,...change}}}));
+    await submit(carryZip);
+    await denied(label);
+    await page.unroute('**/api/exercise-reviews');
+  }
+  await page.locator('#leave-link').click();
+  await page.locator('#import summary').click();
+  await page.locator('#hash').fill(carryHash);
+  await submit(carryZip);
+  await page.locator('#result').waitFor();
+  await page.locator('#hash').fill(sha);
+  assert.ok(await page.locator('#result').isHidden());
+  assert.equal(await page.locator('#video').getAttribute('href'),null);
+}
+
 await studioJourney(outDir, async ({out, origin, browser, report}) => {
   report.refused = [];
   report.receiver = [];
@@ -133,6 +196,7 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
     assert.ok(await page.locator('#result').isHidden());
     report.refused.push({width,label:'expired resume',error:await page.locator('#status').textContent()});
     await page.unroute(route);
+    if (shortSquat && carryZip) await cameraFaults(page,studio,squat,carry,report,width);
     await page.locator('#variations button[value="' + curl.variation_id + '"]').click();
     assert.ok(await page.locator('#resume').isHidden());
     await page.locator('#diagnostic').click();

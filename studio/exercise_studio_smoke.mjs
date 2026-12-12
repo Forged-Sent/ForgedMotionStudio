@@ -41,8 +41,135 @@ async function download(page, link, path) {
   const pending = page.waitForEvent('download');
   await page.locator('#' + link).click();
   const file = await pending;
+  assert.equal(file.suggestedFilename(), await page.locator('#' + link).getAttribute('download'));
   await file.saveAs(path);
   return hash(await readFile(path));
+}
+
+// Observe the compositor independently of the app's slider and media clock.
+function watchFrames() {
+  document.addEventListener('loadedmetadata', event => {
+    const movie = event.target;
+    if (!(movie instanceof HTMLVideoElement)) return;
+    window.lastPresented = null;
+    const source = movie.currentSrc;
+    function observe(_, {mediaTime}) {
+      if (movie.currentSrc !== source) return;
+      window.lastPresented = {source, mediaTime};
+      movie.requestVideoFrameCallback(observe);
+    }
+    movie.requestVideoFrameCallback(observe);
+  }, true);
+}
+
+async function atFrame(page, camera, index, fps) {
+  await page.waitForFunction(({camera,index,fps}) => {
+    const movie = document.querySelector('video'), state = window.exerciseReview?.snapshot();
+    return state?.camera === camera && !movie.seeking && movie.paused && movie.readyState >= 2 &&
+      window.lastPresented?.source === movie.currentSrc && Math.abs(lastPresented.mediaTime - index/fps) < 1e-5 &&
+      Math.abs(state.pose.time - lastPresented.mediaTime) < 1e-5 && Number(document.querySelector('#scrub').value) === index;
+  }, {camera,index,fps});
+  return page.evaluate(async () => {
+    const movie = document.querySelector('video');
+    const canvas = document.createElement('canvas');
+    const w = canvas.width = movie.videoWidth, h = canvas.height = movie.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(movie, 0, 0);
+    const pixels = new Uint8Array(await crypto.subtle.digest('SHA-256', ctx.getImageData(0,0,w,h).data));
+    const {camera,archive,video,pose} = exerciseReview.snapshot();
+    return {camera,archive,video, time:lastPresented.mediaTime, pose:pose.time, wrist:pose.joints['wrist.R'],
+      rgba:Array.from(pixels, b => b.toString(16).padStart(2,'0')).join('')};
+  });
+}
+
+async function reopenFrame(page, run, out, id, index, expected) {
+  const link = page.locator('#frame-link');
+  const fragment = await link.getAttribute('href');
+  assert.equal(fragment,'#' + [run.variation,'zip',expected.archive,'front',index].join('/'));
+  const pending = page.waitForEvent('popup');
+  await link.click();
+  const tab = await pending;
+  const errors = [];
+  tab.on('pageerror', e => errors.push(e.message));
+  tab.on('request', req => { if (req.url().includes('/api/exercise-runs')) errors.push(req.url()); });
+  await tab.locator('#linked').waitFor();
+  assert.equal(await tab.locator('#hash').inputValue(), expected.archive);
+  assert.ok(await tab.locator('#hash').evaluate(input => input.readOnly));
+  assert.ok(await tab.locator('#generate').isHidden());
+  await tab.locator('#file').setInputFiles(join(out,id+'-front.zip'));
+  await tab.locator('#receiver button').click();
+  await waitForResult(tab);
+  const frame = await atFrame(tab,'front',index,run.result.fps);
+  assert.deepEqual(frame,expected);
+  if (run.variation === carry) assert.match(await tab.locator('#verdict').innerText(),/BLOCKED/);
+  await tab.screenshot({path:join(out,id+'-linked.png'),fullPage:true});
+  await tab.locator('#leave-link').click();
+  assert.ok(await tab.locator('#generate').isVisible());
+  assert.ok(await tab.locator('#result').isHidden());
+  assert.equal(await tab.locator('#hash').inputValue(),'');
+  assert.deepEqual(errors,[]);
+  await tab.close();
+  run.bookmark = {fragment,frame};
+}
+
+async function checkCameras(page, run, out, id, frames, shot) {
+  const {fps, alternate} = run.result;
+  const separate = run.variation === squat;
+  const switchTo = name => page.locator('#cameras button[value="' + name + '"]').click();
+  const view = (name,index) => atFrame(page,name,index,fps);
+  const canvas = await page.locator('canvas').elementHandle();
+  assert.ok(await page.locator('#cameras').isVisible());
+  assert.equal(alternate.camera,'front');
+  assert.equal(alternate.archive_sha256 !== run.result.archive_sha256,separate);
+  assert.notEqual(alternate.video.sha256,run.result.members.video.sha256);
+  const comparisons = run.comparisons = [];
+  for (const index of frames) {
+    await snapshot(page,index);
+    const side = await view('side',index);
+    await switchTo('front');
+    const front = await view('front',index);
+    assert.notEqual(side.rgba,front.rgba);
+    assert.deepEqual(side.wrist,front.wrist);
+    assert.equal(side.video,run.downloads.video);
+    assert.equal(front.archive,alternate.archive_sha256);
+    assert.equal(front.video,alternate.video.sha256);
+    assert.equal(await page.locator('#hash').inputValue(),front.archive);
+    assert.equal(await page.locator('#hashes code').first().textContent(),front.archive);
+    assert.match(await page.locator('#contents').textContent(),separate ? /front/ : /both/);
+    assert.equal(await page.locator('#previous').isDisabled(),index === 0);
+    assert.equal(await page.locator('#next').isDisabled(),index === frames.at(-1));
+    if (index === frames[1]) {
+      await shot(id + '-front');
+      await page.locator('#next').click();
+      await view('front',index+1);
+      await page.locator('#previous').click();
+      assert.deepEqual(await view('front',index),front);
+      assert.match(await page.locator('#video').getAttribute('download'),/-front\.mp4$/);
+      assert.match(await page.locator('#archive').getAttribute('download'),separate ? /-front\.zip$/ : /-both\.zip$/);
+      const mp4 = await download(page,'video',join(out,id+'-front.mp4'));
+      const zip = await download(page,'archive',join(out,id+'-front.zip'));
+      assert.equal(mp4,front.video);
+      assert.equal(zip,front.archive);
+      run.front = {mp4,zip};
+      await reopenFrame(page,run,out,id,index,front);
+    }
+    await switchTo('side');
+    assert.deepEqual(await view('side',index),side);
+    assert.equal(await page.locator('#frame-link').getAttribute('href'),null);
+    comparisons.push({index,side,front});
+  }
+  assert.ok(await canvas.evaluate(c => c.isConnected && c === document.querySelector('canvas')));
+  await page.locator('video').evaluate(v => { v.playbackRate = .5; return v.play(); });
+  await switchTo('front');
+  await page.waitForFunction(() => {
+    const video = document.querySelector('video');
+    return !video.paused && video.playbackRate === .5 && exerciseReview.snapshot().camera === 'front' &&
+      lastPresented?.source === video.currentSrc && lastPresented.mediaTime > .05;
+  });
+  await page.locator('video').evaluate(v => { v.pause(); v.playbackRate = 1; });
+  run.playingSwitch = true;
+  await switchTo('side');
+  await page.locator('#cameras button[value="side"][aria-pressed="true"]').waitFor();
 }
 
 await studioJourney(directory, async ({out, browser, origin, report}) => {
@@ -50,6 +177,7 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
   for (const width of onlyWidth ? [Number(onlyWidth)] : [960,320]) {
     const page = await browser.newPage({viewport:{width,height:940},acceptDownloads:true});
     page.on('pageerror', error => report.errors.push(error.message));
+    await page.context().addInitScript(watchFrames);
     await page.goto(origin + '/studio/');
     const received = page.waitForResponse(r => r.url() === origin + '/api/exercises');
     await page.getByRole('link', {name:'Exercise Studio', exact:true}).click();
@@ -78,7 +206,7 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       const settings = isSquat ? {duration_s:width===960?3:4, arm_path:arm || (width===960?'counterbalance':'low-arm')}
         : {duration_s:width===960?1.6:2};
       const id = (isSquat ? 'squat' : 'carry') + '-' + width;
-      const run = {width, variation, settings, stages:[], poses:[]};
+      const run = {width, variation, settings, stages:[], progress:[], poses:[]};
       run.submissions = 0;
       const track = req => { if (req.method() === 'POST' && req.url() === origin + '/api/exercise-runs') run.submissions++; };
       page.on('request',track);
@@ -106,6 +234,11 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
           console.log(id, state.stage);
           run.stages.push(state.stage);
         }
+        if (state.progress) {
+          const {label, count} = state.progress;
+          if (run.progress.at(-1)?.count !== count || run.progress.at(-1)?.label !== label)
+            run.progress.push(state.progress);
+        }
         if (state.state === 'ready') run.result = state.review;
       };
       await shot(id + '-building');
@@ -117,6 +250,19 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       await page.locator('#resume').click();
       await page.locator('#progress').waitFor();
       assert.ok(await page.locator('#generate').isDisabled());
+      await page.waitForFunction(() => {
+        const bar = document.querySelector('progress');
+        return bar.value > 0 && bar.value < bar.max || document.querySelector('#status').dataset.failed === 'true';
+      }, null, {timeout:10*60_000});
+      run.progressShown = await page.locator('#progress').evaluate(p => ({
+        label:p.querySelector('progress').getAttribute('aria-label'),
+        count:p.querySelector('progress').value, total:p.querySelector('progress').max,
+        text:p.querySelector('#counts').textContent
+      }));
+      const {label,count,total,text} = run.progressShown;
+      assert.ok(count > 0 && count < total && text.includes(count+' of '+total));
+      assert.ok(run.progress.some(s => s.label===label && s.count===count && s.total===total));
+      await shot(id + '-progress');
       await waitForResult(page);
       page.off('response', progress);
       assert.ok(run.stages.length >= 2 && run.result);
@@ -156,6 +302,7 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
         assert.equal(actual, (run.result.members[name] ?? run.result.poster).sha256);
         run.downloads[name] = actual;
       }
+      await checkCameras(page,run,out,id,frames,shot);
       await page.locator('#import summary').click();
       await page.locator('#file').setInputFiles(path);
       await page.locator('#hash').fill('0'.repeat(64));
@@ -180,6 +327,25 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       await fits();
       await shot(id + '-reopened');
       run.reopened = sha;
+      assert.equal(await page.locator('#cameras').isHidden(),isSquat);
+      await page.locator('#file').setInputFiles(join(out,id+'-front.zip'));
+      await page.locator('#hash').fill(run.front.zip);
+      await page.locator('#receiver button').click();
+      await waitForResult(page);
+      if (isSquat) {
+        assert.ok(await page.locator('#cameras').isHidden());
+        assert.match(await page.locator('#camera').textContent(), /Front/);
+      } else {
+        await page.locator('#cameras button[value="front"]').click();
+        await page.locator('#cameras button[value="front"][aria-pressed="true"]').waitFor();
+      }
+      for (const {index,front} of run.comparisons) {
+        await snapshot(page,index);
+        assert.deepEqual(await atFrame(page,'front',index,row.fps),front);
+      }
+      await fits();
+      await shot(id + '-front-reopened');
+      run.front.reopened = run.front.zip;
       await choose(planned);
       assert.ok(await page.locator('#resume').isHidden());
       await choose(variation);

@@ -1,7 +1,10 @@
 from copy import deepcopy
+from io import BytesIO
 import json
+import os
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -29,6 +32,10 @@ class VariationContractTests(unittest.TestCase):
         self.assertEqual(VARIATIONS[HIGH_BAR]['formats'], [])
         self.assertEqual(VARIATIONS[CURL]['parameters'], {})
         self.assertEqual(VARIATIONS[CARRY]['equipment'], {'dumbbell':2})
+        self.assertEqual(capability(SQUAT)['camera_archives'], 'separate')
+        self.assertEqual(capability(CARRY)['camera_archives'], 'shared')
+        for key in (CARRY, SQUAT):
+            self.assertEqual(capability(key)['cameras'], ['side', 'front'])
         self.assertTrue(all(not r['public_ready'] for r in catalog()['variations']))
 
     def test_capabilities_are_independent_and_bind_exact_source_revision_and_gates(self):
@@ -100,6 +107,39 @@ class VariationContractTests(unittest.TestCase):
                 self.assertNotEqual(builds.start_exercise(request)['run'], job['run'])
         self.assertEqual(builds.status('0'*32), {})
 
+    def test_stage_counts_exclude_partial_probes_unrelated_files_and_finished_jobs(self):
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        scratch = Path(os.environ.get('FMS_EVIDENCE_ROOT', ROOT/'outputs'))
+        scratch.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=scratch) as temp, \
+                patch('exercise_variations.ROOT', Path(temp)), patch.object(builds.worker, 'submit'):
+            run = builds.start_exercise(selection(CARRY, duration_s=2))['run']
+            job = builds.jobs[run]
+            folder = Path(temp)/'outputs/animation-recipes'/('carry-' + run)
+            folder.mkdir(parents=True)
+            job.update(state='building', stage_code='geometry')
+            for suffix in ('surface', 'l-equipment', 'r-equipment'):
+                (folder/f'carry-0-{suffix}.f32').write_bytes(b'probe')
+                (folder/f'control-6-{suffix}.f32').write_bytes(b'out of range')
+            (folder/'carry-1-surface.f32').write_bytes(b'partial')
+            self.assertEqual(builds.status(run)['progress'], dict(label='Comparison poses', count=1, total=14))
+            job.update(stage_code='render')
+            camera = folder/'capture/frames-side'
+            camera.mkdir(parents=True)
+            for frame in ('0000','0049','0050','poster'):
+                (camera/(frame+'.png')).write_bytes(b'frame')
+            (camera/'0002.png').touch()
+            self.assertEqual(builds.status(run)['progress'], dict(label='Camera frames', count=2, total=100))
+            self.assertNotIn('progress', job)
+            with patch.object(Path, 'glob', side_effect=OSError('unavailable')):
+                self.assertEqual(builds.status(run), job)
+            job.update(state='failed')
+            self.assertNotIn('progress', builds.status(run))
+            squat = builds.start_exercise(selection(SQUAT, duration_s=3, arm_path='low-arm'))['run']
+            builds.jobs[squat].update(state='building', stage_code='render')
+            self.assertEqual(builds.status(squat)['progress'], dict(label='Camera frames', count=0, total=270))
+
     def test_invalid_and_overclaimed_requests_never_enqueue(self):
         squat = selection(SQUAT, duration_s=3, arm_path='low-arm')
         carry = selection(CARRY, duration_s=2)
@@ -135,6 +175,74 @@ class VariationContractTests(unittest.TestCase):
             delivery('1' * 32, selection(SQUAT, duration_s=3, arm_path='low-arm'),
                      dict(run='2' * 32, duration_s=3, arm_path='low-arm', cached=False,
                           id=build_id(recipe_for(3))))
+
+    def test_both_squat_cameras_must_match_the_same_sealed_run(self):
+        key = build_id(recipe_for(4))
+        source = ROOT/'outputs/squat-builds'/key
+        if not (source/'receipt.json').is_file():
+            self.skipTest('Prepared timed squat unavailable')
+        run = '1' * 32
+        request = selection(SQUAT, arm_path='low-arm', duration_s=4)
+        folder = ROOT/'outputs/squat-builds/runs'/run/key
+        index = json.loads((source/'review-archives.json').read_bytes())
+        entries = index['archives']
+        side, front = (entries[view]['file'] for view in ('side','front'))
+        files = {name:(source/name).read_bytes() for name in
+                 (side, front, 'squat-technical.png', 'review-archives.json', 'receipt.json')}
+        result = dict(id=key, run=run, cached=False, glb_sha256=index['glb_sha256'],
+                      receipt_sha256=digest(files['receipt.json']), **request['parameters'])
+
+        def read(path, mode):
+            self.assertEqual(path.parent, folder)
+            self.assertEqual(mode, 'rb')
+            return BytesIO(files[path.name])
+
+        # Alter only in-memory copies, including a valid archive from the wrong camera.
+        with patch.object(Path, 'open', read):
+            review = delivery(run, request, result)
+            other = review['alternate']
+            self.assertEqual(review['download'], '/' + (folder/side).relative_to(ROOT).as_posix())
+            self.assertEqual(other['download'], '/' + (folder/front).relative_to(ROOT).as_posix())
+            self.assertEqual(other['camera'], 'front')
+            self.assertEqual(other['archive_sha256'], digest(files[front]))
+            self.assertEqual(other['video']['sha256'], entries['front']['preview_sha256'])
+            self.assertNotEqual(other['video']['sha256'], review['members']['video']['sha256'])
+            for bad in (files[side], files[front][:-1]):
+                with patch.dict(files, {front:bad}), self.assertRaises(ValueError):
+                    delivery(run, request, result)
+            for field in ('front.mp4', 'recipe.json', 'media.json'):
+                receipt = json.loads(files['receipt.json'])
+                receipt['files_sha256'][field] = 'f'*64
+                data = json.dumps(receipt).encode()
+                with self.subTest(field=field), patch.dict(files, {'receipt.json':data}), self.assertRaises(ValueError):
+                    delivery(run, request, dict(result, receipt_sha256=digest(data)))
+
+    def test_carry_front_must_be_the_original_recording_at_its_declared_path(self):
+        path = ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'
+        if not path.is_file():
+            self.skipTest('Prepared loaded carry unavailable')
+        with ZipFile(path) as bundle:
+            original = {name:bundle.read(name) for name in bundle.namelist() if name != 'manifest.json'}
+        for fault in ('wrong name', 'side as front'):
+            files = original.copy()
+            recipe = json.loads(files['recipe.json'])
+            front = recipe['outputs']['front_loop']
+            if fault == 'wrong name':
+                files['wrong.mp4'] = files.pop(front['path'])
+                front['path'] = 'wrong.mp4'
+            else:
+                files[front['path']] = files[recipe['outputs']['loop']['path']]
+                front['sha256'] = digest(files[front['path']])
+                ref = recipe['review']['evidence']['browser.json']
+                browser = json.loads(files[ref['path']])
+                browser['videos']['front']['sha256'] = front['sha256']
+                files[ref['path']] = json.dumps(browser).encode()
+                ref['sha256'] = digest(files[ref['path']])
+            files['recipe.json'] = json.dumps(recipe).encode()
+            files['manifest.json'] = json.dumps(manifest(files, recipe)).encode()
+            data = archive_bytes(files)
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, 'path|reviewed stride'):
+                open_package(data, digest(data), CARRY)
 
     def test_refingerprinted_carry_needs_unmodified_scope_and_consumer_samples(self):
         path = ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'
@@ -199,7 +307,7 @@ class VariationContractTests(unittest.TestCase):
     def test_prepared_carry_and_squat_archives_match_browser_byte_spans(self):
         fixtures = [(CARRY, ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'),
                     (CARRY, ROOT/'outputs/animation-recipes/carry-394e8aba833e4ac0/review.zip')]
-        fixtures.extend((SQUAT, path) for path in (ROOT/'outputs/squat-builds').glob('*/air-squat-side-*.zip'))
+        fixtures.extend((SQUAT, path) for path in (ROOT/'outputs/squat-builds').glob('*/air-squat-*.zip'))
         if not all(path.is_file() for _, path in fixtures) or len(fixtures) <= 2:
             self.skipTest('Prepared carry and squat packages unavailable')
         for key, path in fixtures:
@@ -214,6 +322,19 @@ class VariationContractTests(unittest.TestCase):
                 self.assertEqual(opened['variation_id'], key)
                 self.assertFalse(opened['public_ready'])
                 validate_request(selection(key, **opened['parameters']))
+                if key == SQUAT:
+                    self.assertNotIn('alternate', opened)
+                    self.assertTrue(path.name.startswith('air-squat-' + opened['camera'] + '-'))
+                else:
+                    other = opened['alternate']
+                    self.assertEqual(other['archive_sha256'], known)
+                    self.assertNotIn('download', other)
+                    self.assertEqual(other['camera'], 'front')
+                    span = other['video']
+                    with ZipFile(BytesIO(data)) as archive:
+                        video = archive.read(json.loads(archive.read('recipe.json'))['outputs']['front_loop']['path'])
+                    self.assertEqual(digest(video), span['sha256'])
+                    self.assertEqual(video, data[span['start']:span['start']+span['bytes']])
                 for member in opened['members'].values():
                     start = member['start']
                     self.assertEqual(digest(data[start:start+member['bytes']]), member['sha256'])

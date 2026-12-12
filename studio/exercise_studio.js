@@ -1,17 +1,34 @@
 import {sha256} from './review/packet.js';
+import {recordingPlayer, reviewLink} from './exercise_recording.js';
 
 const $ = id => document.getElementById(id);
-const movie = document.querySelector('video');
+const player = recordingPlayer(time => preview?.seek(time), fail);
 const runPath = '/api/exercise-runs';
 const fingerprint = /^[a-f0-9]{64}$/;
 const formats = {glb:'model/gltf-binary', video:'video/mp4', poster:'image/png',
   evidence:'application/json', recipe:'application/json', provenance:'application/json'};
-let catalog, selected, current, preview, callback, busy = false;
+let catalog, selected, current, preview, target, busy = false, pendingLink = false;
 const urls = new Map();
 
 function status(text, failed = false) {
-  $('status').textContent = text;
+  if ($('status').textContent !== text) $('status').textContent = text;
   $('status').dataset.failed = String(failed);
+}
+
+function progress(step) {
+  const bar = $('progress').querySelector('progress');
+  if (step && Number.isSafeInteger(step.total) && step.total > 0 &&
+      Number.isSafeInteger(step.count) && step.count >= 0 && step.count <= step.total) {
+    bar.max = step.total;
+    bar.value = step.count;
+    const remaining = step.count === step.total ? ' · Checks still running' : '';
+    $('counts').textContent = step.label + ' · ' + step.count + ' of ' + step.total + remaining;
+    bar.setAttribute('aria-label', step.label);
+  } else {
+    bar.removeAttribute('value');
+    bar.setAttribute('aria-label', 'Current stage');
+    $('counts').textContent = '';
+  }
 }
 
 async function request(path, options = {}) {
@@ -40,6 +57,8 @@ async function verifyCatalog(data) {
         row.public_ready !== false || row.movement_approved !== false || row.appearance_approved !== false ||
         !['generate','review_only','planned'].includes(row.action) ||
         (row.action === 'generate') !== Boolean(Object.keys(row.parameters).length) ||
+        (row.action === 'generate' && (!['shared','separate'].includes(row.camera_archives) ||
+          row.cameras?.join(',') !== 'side,front')) ||
         (row.action === 'review_only') !== (row.variation_id === 'standing-single-arm-dumbbell-supinated-biceps-curl') ||
         (row.action === 'planned' && (row.formats.length || row.receipts.length)))
       throw Error('The exercise catalog changed or contains unsupported actions. Reload Studio.');
@@ -49,28 +68,39 @@ async function verifyCatalog(data) {
 
 function clear() {
   current = null;
+  clearBookmark();
   delete window.exerciseReview;
-  movie.pause();
-  if (callback != null) movie.cancelVideoFrameCallback(callback);
-  callback = null;
-  movie.removeAttribute('src');
-  movie.removeAttribute('poster');
-  movie.load();
+  player.clear();
   preview?.clear();
-  for (const [name, url] of urls) {
-    URL.revokeObjectURL(url);
-    $(name).removeAttribute('href');
-  }
+  for (const url of urls.values()) URL.revokeObjectURL(url);
   urls.clear();
+  for (const link of $('result').querySelectorAll('a[download]')) link.removeAttribute('href');
   $('result').hidden = true;
   $('proof').open = false;
 }
 
-function choose(variation) {
+function fail(error) {
+  clear();
+  status('NOT VERIFIED. ' + error.message, true);
+  $('status').scrollIntoView({block:'nearest'});
+}
+
+function working(active, switching = false) {
+  busy = active;
+  progress();
+  $('progress').hidden = !active || switching;
+  $('result').setAttribute('aria-busy', String(active));
+  for (const control of document.querySelectorAll('fieldset,form button,#receiver input,#cameras button,#leave-link'))
+    control.disabled = active;
+  if (!active && pendingLink) followLink();
+}
+
+function choose(variation, point = null) {
   if (busy) return;
   clear();
   selected = variation;
-  history.replaceState(history.state, '', '#' + selected.variation_id);
+  target = point;
+  if (!target) history.replaceState(history.state, '', '#' + selected.variation_id);
   for (const button of $('variations').querySelectorAll('button'))
     button.setAttribute('aria-pressed', String(button.value === selected.variation_id));
   $('name').textContent = selected.display_name;
@@ -82,10 +112,18 @@ function choose(variation) {
   const rig = selected.rig === 'mpfb-default-163' ? 'MPFB athlete' : selected.rig;
   $('source').textContent = [rig, selected.source].filter(Boolean).join(' · ');
   $('blocker').textContent = selected.blocker;
-  $('builder').hidden = $('import').hidden = selected.action !== 'generate';
+  $('import').hidden = selected.action !== 'generate';
+  $('builder').hidden = $('import').hidden || !!target;
   $('diagnostic').hidden = selected.action !== 'review_only';
   $('receiver').reset();
-  $('import').open = false;
+  $('import').open = !!target;
+  $('hash').readOnly = !!target;
+  $('linked').hidden = $('leave-link').hidden = !target;
+  if (target) {
+    $('hash').value = target.zip;
+    $('linked').textContent = 'Choose the ZIP for the ' + target.camera + ' recording at ' +
+      (target.index / selected.fps).toFixed(3) + ' s. The expected SHA-256 comes from this link.';
+  }
   $('parameters').replaceChildren();
   for (const [name, spec] of Object.entries(selected.parameters)) {
     const group = document.createElement('fieldset');
@@ -146,9 +184,9 @@ function updateResume() {
   $('resume').textContent = 'Return to last run · ' + values.join(' · ');
 }
 
-function remember(run, parameters, archive = null) {
+function remember(run, parameters, archive = null, alternate = null) {
   const runs = {...history.state?.runs};
-  runs[selected.variation_id] = {run, parameters, capability:selected.capability_sha256, archive};
+  runs[selected.variation_id] = {run, parameters, capability:selected.capability_sha256, archive, alternate};
   history.replaceState({runs}, '');
   updateResume();
 }
@@ -188,6 +226,7 @@ async function buildReview(settings, saved) {
         !sameSettings(job.request.parameters, settings) || !sameSettings(job.request.equipment, selected.equipment))
       throw Error('The server returned a different exercise run.');
     status(job.stage);
+    progress(job.progress);
     if (job.state === 'failed') throw Error(job.stage);
     if (job.state === 'ready') break;
     if (!['queued','building'].includes(job.state)) throw Error('Unknown run state.');
@@ -201,25 +240,32 @@ async function buildReview(settings, saved) {
   if (review.run !== run || !sameSettings(review.parameters, settings) ||
       (saved?.archive && review.archive_sha256 !== saved.archive))
     throw Error('The result belongs to a different recipe.');
-  if (selected.variation_id === 'air-squat') {
+  const other = review.alternate;
+  if (selected.camera_archives === 'separate') {
     const base = '/outputs/squat-builds/runs/' + run + '/';
     const folder = review.download.slice(0, review.download.lastIndexOf('/') + 1);
     if (!folder.startsWith(base) || !fingerprint.test(folder.slice(base.length, -1)) ||
         review.download !== folder + 'air-squat-side-' + review.archive_sha256.slice(0,16) + '.zip' ||
-        review.poster?.url !== folder + 'squat-technical.png' || review.camera !== 'side')
+        review.poster?.url !== folder + 'squat-technical.png' || review.camera !== 'side' ||
+        !fingerprint.test(other?.archive_sha256) || other.archive_sha256 === review.archive_sha256 ||
+        other.download !== folder + 'air-squat-front-' + other.archive_sha256.slice(0,16) + '.zip')
       throw Error('The squat files belong to a different run.');
   } else if (review.download !== '/outputs/animation-recipes/carry-' + run + '/review.zip' || review.poster) {
     throw Error('The carry files belong to a different run.');
   }
-  status('Checking the generated ZIP and preview files…');
+  if (saved?.alternate && other?.archive_sha256 !== saved.alternate)
+    throw Error('The second camera differs from the previous run.');
+  status('Checking the ZIP, both recordings and preview files…');
   const file = await checkedFile(review.download, review.archive_sha256);
+  const alternate = selected.camera_archives === 'separate' && await checkedFile(other.download, other.archive_sha256);
   const poster = review.poster && await checkedFile(review.poster.url, review.poster.sha256);
-  return {review, file, poster};
+  return {review, file, poster, alternate};
 }
 
 async function reopen() {
   const file = $('file').files[0];
   const expected = $('hash').value.trim().toLowerCase();
+  if (target && target.zip !== expected) throw Error('The checksum differs from the saved frame.');
   if (!file?.size || file.size > 32 * 1024 * 1024 || !fingerprint.test(expected))
     throw Error('Choose a ZIP up to 32 MiB and enter the supplied SHA-256.');
   const review = await request('/api/exercise-reviews', {method:'POST', body:file, headers:{
@@ -232,61 +278,133 @@ async function reopen() {
   return {review, file};
 }
 
-function seek(time) {
-  const frame = Math.min(Number($('scrub').max), Math.round(time * current.fps));
-  $('scrub').value = frame;
-  $('frame').textContent = 'Frame ' + (frame+1) + ' of ' + (Number($('scrub').max)+1) + ' · ' + time.toFixed(3) + ' s';
-  preview?.seek(time);
+async function checkedMember(file, name, {start, bytes, sha256:hash}) {
+  if (!Object.hasOwn(formats, name) || !Number.isSafeInteger(start) || !Number.isSafeInteger(bytes) ||
+      start < 0 || bytes < 1 || start + bytes > file.size) throw Error('Invalid packaged ' + name);
+  const blob = file.slice(start, start + bytes, formats[name]);
+  if (await sha256(await blob.arrayBuffer()) !== hash) throw Error('Changed package member ' + name);
+  return blob;
 }
 
-function presented(_, {mediaTime}) {
-  if (!current) return;
-  seek(mediaTime);
-  callback = movie.requestVideoFrameCallback(presented);
+function link(name, url, filename) {
+  $(name).href = url;
+  $(name).download = filename;
 }
 
-$('scrub').oninput = () => {
-  movie.pause();
-  const time = Number($('scrub').value) / current.fps;
-  movie.currentTime = time + .0001;
-  seek(time);
+function clearBookmark() {
+  $('bookmark').hidden = true;
+  $('frame-link').removeAttribute('href');
+}
+
+// Snapshot the presented frame at download time. A moving clock, an in-flight
+// seek or a camera change must never relabel a previously downloaded file.
+$('archive').onclick = event => {
+  clearBookmark();
+  if (busy || !current) return event.preventDefault();
+  const index = player.presentedFrame();
+  if (index == null) return;
+  const {camera, archive_sha256} = current.view;
+  $('frame-link').href = '#' + [selected.variation_id, 'zip', archive_sha256, camera, index].join('/');
+  $('frame-link').textContent = 'Reopen ' + camera + ' at ' + (index / current.review.fps).toFixed(3) + ' s from ZIP';
+  $('bookmark').hidden = false;
 };
+
+function describeCamera(view) {
+  const {review, views} = current;
+  clearBookmark();
+  current.view = view;
+  const label = view.camera === 'front' ? 'Front' : 'Side';
+  const combined = selected.camera_archives === 'shared';
+  const filename = selected.variation_id + '-' + view.archive_sha256.slice(0, 12);
+  $('camera').textContent = views.length === 1 ? label + ' recording' : 'Recording';
+  $('cameras').hidden = views.length === 1;
+  for (const button of $('cameras').children)
+    button.setAttribute('aria-pressed', String(button.value === view.camera));
+  $('contents').textContent = combined ? 'Includes both recordings' : 'Includes the ' + view.camera + ' recording';
+  link('archive', urls.get(view.archive_sha256), filename + '-' + (combined ? 'both' : view.camera) + '.zip');
+  link('video', urls.get(view.camera), filename + '-' + view.camera + '.mp4');
+  $('video').textContent = label + ' MP4';
+  $('hash').value = view.archive_sha256;
+  $('hashes').replaceChildren();
+  const hashes = [['ZIP', view.archive_sha256], [label + ' MP4', view.video.sha256]];
+  for (const [key, member] of Object.entries(review.members)) {
+    if (key !== 'video') hashes.push([key, member.sha256]);
+  }
+  if (review.poster) hashes.push(['poster',review.poster.sha256]);
+  for (const [name, hash] of hashes) {
+    const code = document.createElement('code');
+    code.textContent = hash;
+    $('hashes').append(name + ' SHA-256', code);
+  }
+}
+
+function ready() {
+  const scope = preview ? 'ZIP and preview files verified.' :
+    'ZIP and recording verified. Interactive 3D unavailable. Check WebGL and the local Three.js installation.';
+  status(scope + ' ' + current.review.status + '.');
+}
+
+for (const button of $('cameras').children) {
+  button.onclick = async () => {
+    if (busy || !current || current.view.camera === button.value) return;
+    const view = current.views.find(item => item.camera === button.value);
+    if (!view) return;
+    working(true, true);
+    try {
+      await player.switchTo(urls.get(view.camera), current.review);
+      describeCamera(view);
+      ready();
+    } catch (error) {
+      fail(error);
+    } finally {
+      working(false);
+    }
+  };
+}
 $('reset').onclick = () => preview.reset();
 
-async function show({review, file, poster}) {
-  const blobs = {archive:file};
-  if (poster) blobs.poster = poster;
-  for (const [name, {start, bytes, sha256:hash}] of Object.entries(review.members)) {
-    if (!Object.hasOwn(formats, name) || !Number.isSafeInteger(start) || !Number.isSafeInteger(bytes) ||
-        start < 0 || bytes < 1 || start + bytes > file.size) throw Error('Invalid packaged ' + name);
-    const blob = file.slice(start, start + bytes, formats[name]);
-    if (await sha256(await blob.arrayBuffer()) !== hash) throw Error('Changed package member ' + name);
-    blobs[name] = blob;
+async function show({review, file, poster, alternate}) {
+  const shared = selected.camera_archives === 'shared';
+  const other = review.alternate;
+  const views = [{camera:review.camera, archive_sha256:review.archive_sha256, video:review.members.video}];
+  if (shared || alternate) {
+    if (review.camera !== 'side' || other?.camera !== 'front' || !selected.cameras.includes(other.camera) ||
+        other.video?.sha256 === review.members.video.sha256 ||
+        (shared && ('download' in other || other.archive_sha256 !== review.archive_sha256)))
+      throw Error('The recordings do not match the selected cameras.');
+    views.push(other);
+  } else if (other) throw Error('Unexpected camera in a single-recording ZIP.');
+  const initial = target ? views.find(view => view.camera === target.camera) : views[0];
+  if (target && (!initial || target.zip !== initial.archive_sha256 ||
+      target.index >= Math.round(review.parameters.duration_s * review.fps)))
+    throw Error('The selected ZIP does not contain this camera and frame.');
+
+  const blobs = {};
+  const roles = ['glb','video','recipe','provenance','evidence'];
+  if (shared) roles.push('poster');
+  if (Object.keys(review.members).length !== roles.length) throw Error('Unexpected set of package members.');
+  for (const name of roles) {
+    if (!review.members[name]) throw Error('Missing package member ' + name);
+    blobs[name] = await checkedMember(file, name, review.members[name]);
   }
-  for (const name of ['glb','video','recipe','provenance','evidence'])
-    if (!blobs[name]) throw Error('Missing package member ' + name);
-  const filename = selected.variation_id + '-' + review.archive_sha256.slice(0, 12);
+  if (poster) blobs.poster = poster;
+  // Each distinct verified blob gets one URL for this review's lifetime.
+  // A carry ZIP supplies both recordings. A portable squat has exactly one.
+  urls.set(review.archive_sha256, URL.createObjectURL(file));
+  urls.set(review.camera, URL.createObjectURL(blobs.video));
+  if (other) {
+    if (alternate) urls.set(other.archive_sha256, URL.createObjectURL(alternate));
+    const recording = await checkedMember(alternate || file, 'video', other.video);
+    urls.set(other.camera, URL.createObjectURL(recording));
+  }
+  const filename = selected.variation_id + '-' + review.members.glb.sha256.slice(0, 12);
   for (const [name, blob] of Object.entries(blobs)) {
-    const url = URL.createObjectURL(blob);
-    urls.set(name, url);
-    $(name).href = url;
-    $(name).download = filename + '-' + name + '.' + ({archive:'zip', glb:'glb', video:'mp4', poster:'png'}[name] ?? 'json');
+    if (name === 'video') continue;
+    urls.set(name, URL.createObjectURL(blob));
+    link(name, urls.get(name), filename + '-' + name + '.' + ({glb:'glb', poster:'png'}[name] ?? 'json'));
   }
   $('poster').hidden = !blobs.poster;
-  if (blobs.poster) movie.poster = urls.get('poster');
-  await new Promise((resolve,reject) => {
-    const timer = setTimeout(() => finish(Error('Recording timed out.')), 20000);
-    function finish(error) {
-      movie.onloadeddata = movie.onerror = null;
-      clearTimeout(timer);
-      if (error) reject(error); else resolve();
-    }
-    movie.onloadeddata = () => finish();
-    movie.onerror = () => finish(Error('Recording cannot be decoded.'));
-    movie.src = urls.get('video');
-  });
-  if (Math.abs(movie.duration - review.parameters.duration_s) > .001 || !movie.videoWidth)
-    throw Error('The video clock differs from the package.');
+  if (blobs.poster) player.movie.poster = urls.get('poster');
   // A missing Three.js install or WebGL context must not prevent local ZIP
   // review. Once a renderer exists any model or clock mismatch is still fatal.
   if (!preview) {
@@ -300,50 +418,38 @@ async function show({review, file, poster}) {
   if (preview) await preview.load(await blobs.glb.arrayBuffer(), review);
   $('interactive').hidden = !preview;
   $('inspect').textContent = preview ? 'Inspect both views' : 'Inspect recording';
-  current = review;
+  await player.load(urls.get(initial.camera), review, target?.index);
+  current = {review, views};
   for (const [name, value] of Object.entries(review.parameters))
     $('builder').elements.namedItem(name).value = String(value);
-  $('scrub').max = Math.round(review.parameters.duration_s * review.fps) - 1;
   $('review-title').textContent = selected.display_name;
-  $('camera').textContent = review.camera === 'side' ? 'Side recording' : 'Front recording';
-  $('verdict').textContent = review.status + ' · ' + review.parameters.duration_s + ' s · ' + review.fps + ' fps · Human review pending';
+  const path = review.parameters.arm_path?.replaceAll('-', ' ');
+  $('verdict').textContent = [review.status, path, review.parameters.duration_s + ' s', review.fps + ' fps',
+    'Human review pending'].filter(Boolean).join(' · ');
   $('checks').replaceChildren(...review.checks.map(text => {
     const item = document.createElement('li');
     item.textContent = text;
     return item;
   }));
-  $('hashes').replaceChildren();
-  const hashes = [['ZIP', review.archive_sha256], ...Object.entries(review.members).map(([k,v]) => [k,v.sha256])];
-  if (poster) hashes.push(['poster',review.poster.sha256]);
-  for (const [name, hash] of hashes) {
-    const code = document.createElement('code');
-    code.textContent = hash;
-    $('hashes').append(name + ' SHA-256', code);
-  }
-  $('hash').value = review.archive_sha256;
+  describeCamera(initial);
   $('result').hidden = false;
-  seek(0);
-  if (movie.requestVideoFrameCallback) callback = movie.requestVideoFrameCallback(presented);
-  else movie.ontimeupdate = () => { if (current) seek(movie.currentTime); };
-  window.exerciseReview = {snapshot:() => ({variation:review.variation_id, archive:review.archive_sha256,
-    parameters:review.parameters, pose:preview?.pose() ?? null, mediaTime:movie.currentTime})};
-  const scope = preview ? 'ZIP and preview files verified.' :
-    'ZIP and recording verified. Interactive 3D unavailable. Check WebGL and the local Three.js installation.';
-  status(scope + ' ' + review.status + '.');
+  window.exerciseReview = {snapshot:() => ({variation:review.variation_id, archive:current.view.archive_sha256,
+    camera:current.view.camera, video:current.view.video.sha256, parameters:review.parameters,
+    pose:preview?.pose() ?? null, mediaTime:player.movie.currentTime})};
+  ready();
   $('review-title').focus({preventScroll:true});
   $('result').scrollIntoView({block:'start'});
 }
 
 async function work(mode) {
-  if (busy || selected?.action !== 'generate') return;
+  if (busy || selected?.action !== 'generate' || (target && mode !== 'open')) return;
   const saved = mode === 'resume' ? lastRun() : null;
   const settings = saved?.parameters ?? parameters();
-  busy = true;
+  working(true);
   clear();
-  $('progress').hidden = false;
-  for (const control of document.querySelectorAll('fieldset,form button,#receiver input')) control.disabled = true;
   status(mode === 'open' ? 'Checking the selected archive…' :
     saved ? 'Checking the previous run…' : 'Requesting a local build…');
+  $('status').scrollIntoView({block:'nearest'});
   try {
     if (mode === 'resume' && !saved) throw Error('The previous run is unavailable.');
     if (saved) {
@@ -352,23 +458,39 @@ async function work(mode) {
     }
     const delivery = mode === 'open' ? await reopen() : await buildReview(settings, saved);
     await show(delivery);
-    if (mode !== 'open') remember(delivery.review.run, settings, delivery.review.archive_sha256);
+    if (mode !== 'open') remember(delivery.review.run, settings, delivery.review.archive_sha256,
+      delivery.review.alternate.archive_sha256);
   } catch (error) {
-    clear();
-    status('NOT VERIFIED. ' + error.message, true);
+    fail(error);
   } finally {
-    $('progress').hidden = true;
-    for (const control of document.querySelectorAll('fieldset,form button,#receiver input')) control.disabled = false;
-    busy = false;
+    working(false);
   }
 }
 
 $('builder').onsubmit = event => { event.preventDefault(); work('generate'); };
 $('resume').onclick = () => work('resume');
+$('leave-link').onclick = () => choose(selected);
 $('receiver').onsubmit = event => { event.preventDefault(); work('open'); };
 $('builder').onchange = () => { clear(); status('Settings changed. Generate a new review.'); };
 $('file').onchange = () => { clear(); status('Open the selected ZIP to check its contents.'); };
+$('hash').oninput = () => {
+  if (current) { clear(); status('Checksum changed. Open the package to verify it again.'); }
+};
 window.addEventListener('pagehide', event => { if (!event.persisted) { clear(); preview?.dispose(); } });
+
+function followLink() {
+  pendingLink = busy;
+  if (pendingLink) return;
+  try {
+    const {variation, target} = reviewLink(location.hash, catalog.variations);
+    choose(variation, target);
+  } catch (error) {
+    fail(error);
+    selected = target = null;
+    $('editor').hidden = true;
+    for (const button of $('variations').querySelectorAll('button')) button.setAttribute('aria-pressed', 'false');
+  }
+}
 
 try {
   catalog = await request('/api/exercises');
@@ -384,8 +506,6 @@ try {
     button.onclick = () => choose(row);
     $('variations').append(button);
   }
-  const initial = location.hash ? catalog.variations.find(row => row.variation_id === location.hash.slice(1)) :
-    catalog.variations[0];
-  if (initial) choose(initial);
-  else status('Unknown exercise. Choose a supported variation.', true);
+  followLink();
+  window.addEventListener('hashchange', followLink);
 } catch (error) { status('NOT VERIFIED. ' + error.message, true); }

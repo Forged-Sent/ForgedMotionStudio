@@ -30,33 +30,52 @@
         <a id="diagnostic" class="primary" href="curl_review.html" hidden>Open a curl diagnostic ZIP <span aria-hidden="true">→</span></a>
         <details id="import" hidden>
           <summary>Reopen a review ZIP</summary>
+          <p id="linked" hidden></p>
           <form id="receiver">
             <label>Review ZIP<input id="file" type="file" accept=".zip,application/zip" required></label>
             <label>Expected SHA-256<input id="hash" type="text" autocomplete="off" spellcheck="false" pattern="[a-fA-F0-9]{64}" required></label>
             <button>Open package</button>
           </form>
         </details>
+        <button id="leave-link" type="button" hidden>Back to exercise settings</button>
       </section>
-      <div id="progress" hidden><progress aria-label="Working"></progress></div>
+      <div id="progress" hidden>
+        <progress aria-label="Current stage"></progress><span id="counts"></span>
+      </div>
       <p id="status" role="status" aria-live="polite">Loading supported exercises… Open this page through the local Studio server.</p>
     </div>
   </div>
   <section id="result" hidden aria-labelledby="review-title">
     <div class="heading">
       <h2 id="review-title" tabindex="-1">Review</h2>
-      <a id="archive" class="primary" download>Download verified ZIP <span aria-hidden="true">↓</span></a>
+      <div class="package">
+        <a id="archive" class="primary" download>Download verified ZIP <span aria-hidden="true">↓</span></a>
+        <small id="contents"></small>
+      </div>
     </div>
     <p id="verdict"></p>
+    <div id="bookmark" role="status" hidden>
+      <a id="frame-link" target="_blank" rel="noopener"></a>
+      <small>Keep this local link with the ZIP. It restores the camera and frame when you choose the file.</small>
+    </div>
     <div class="previews">
       <figure id="interactive"><figcaption>Interactive 3D <button id="reset">Reset view</button></figcaption>
         <div id="model-view" aria-label="Interactive model"></div>
       </figure>
-      <figure><figcaption id="camera">Recording</figcaption>
+      <figure><figcaption><span id="camera">Recording</span>
+        <span id="cameras" role="group" aria-label="Recording camera">
+          <button type="button" value="side">Side</button><button type="button" value="front">Front</button>
+        </span>
+      </figcaption>
         <video controls playsinline muted loop preload="auto" aria-label="Recorded motion"></video>
       </figure>
     </div>
     <label for="scrub"><span id="inspect">Inspect both views</span> <output id="frame"></output></label>
-    <input id="scrub" type="range" min="0" step="1" value="0">
+    <fieldset class="timeline" aria-label="Step through recording">
+      <button type="button" id="previous" aria-label="Previous frame" title="Previous frame">‹</button>
+      <input id="scrub" type="range" min="0" step="1" value="0">
+      <button type="button" id="next" aria-label="Next frame" title="Next frame">›</button>
+    </fieldset>
     <div id="links">
       <a id="glb" download>3D model</a><a id="video" download>MP4</a><a id="poster" download>Poster</a>
       <a id="recipe" download>Recipe</a><a id="evidence" download>Measurements</a><a id="provenance" download>Source record</a>

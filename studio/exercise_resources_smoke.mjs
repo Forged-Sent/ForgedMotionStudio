@@ -60,6 +60,18 @@ async function presentedFrames(page) {
   return frames;
 }
 
+// Switching a verified carry never needs another model, ZIP or network request.
+async function switchCameras(page, shots) {
+  const baseline = await page.evaluate(() => ({...live}));
+  for (const camera of ['front','side']) {
+    await page.locator('#cameras button[value="' + camera + '"]').click();
+    await page.locator('#cameras button[value="' + camera + '"][aria-pressed="true"]').waitFor();
+    assert.deepEqual(await page.evaluate(() => ({...live})),baseline);
+    if (shots) shots[camera] = await presentedFrames(page);
+  }
+  if (shots) assert.notDeepEqual(shots.front, shots.side);
+}
+
 await studioJourney(outDir, async ({origin,browser,report,out}) => {
   report.views = [];
   for (const width of [320,960]) {
@@ -79,13 +91,36 @@ await studioJourney(outDir, async ({origin,browser,report,out}) => {
         canvas ??= await page.locator('canvas').elementHandle();
         assert.ok(await canvas.evaluate(c => c.isConnected && c.width > 50));
         if (i === 0) results.frames[id] = await presentedFrames(page);
+        if (path === carryZip) {
+          await switchCameras(page, i === 0 ? (results.cameras = {}) : null);
+          assert.deepEqual(results.cameras.side,results.frames[id]);
+        } else assert.ok(await page.locator('#cameras').isHidden());
         cycle[id] = await page.evaluate(() => ({...live}));
         assert.ok(cycle[id].Buffer && cycle[id].Texture && cycle[id].VertexArray);
         assert.deepEqual(cycle[id],results.cycles[0][id]);
       }
     }
+    // A decoder failure after the GLB is already live must clear both
+    // downloads, release the model and allow recovery without reloading.
+    const carry = 'farmers-carry-two-dumbbells';
+    await page.locator('video').evaluate(video => {
+      video.addEventListener('loadstart', () => video.dispatchEvent(new Event('error')), {once:true});
+    });
+    await page.locator('#cameras button[value="front"]').click();
+    await page.locator('#status').filter({hasText:'NOT VERIFIED. Recording cannot be decoded'}).waitFor();
+    results.afterFailure = await page.evaluate(() => ({...live}));
+    assert.equal(results.afterFailure.ObjectURL,0);
+    assert.equal(await page.locator('#archive').getAttribute('href'),null);
+    assert.equal(await page.locator('#video').getAttribute('href'),null);
+    assert.ok(await page.locator('#result').isHidden());
+    await openReview(page,carry,carryZip);
+    assert.ok(await canvas.evaluate(c => c.isConnected));
+    results.recovered = await page.evaluate(() => ({...live}));
+    assert.deepEqual(results.recovered,results.cycles[0][carry]);
     await page.locator('#variations button[value="high-bar-barbell-back-squat"]').click();
-    assert.equal(await page.evaluate(() => live.ObjectURL),0);
+    results.afterClear = await page.evaluate(() => ({...live}));
+    assert.deepEqual(results.afterClear,results.afterFailure);
+    assert.equal(results.afterClear.ObjectURL,0);
     assert.ok(await page.locator('#result').isHidden());
     await page.close();
 
@@ -101,10 +136,16 @@ await studioJourney(outDir, async ({origin,browser,report,out}) => {
       assert.equal(await plain.evaluate(() => exerciseReview.snapshot().pose),null);
       results.recordingOnly[id] = await presentedFrames(plain);
       assert.deepEqual(results.recordingOnly[id],results.frames[id]);
+      if (path === carryZip) {
+        results.recordingCameras = {};
+        await switchCameras(plain,results.recordingCameras);
+        assert.deepEqual(results.recordingCameras,results.cameras);
+      }
       const event = plain.waitForEvent('download');
       await plain.locator('#archive').click();
       const file = await (await event).path();
       assert.equal(createHash('sha256').update(await readFile(file)).digest('hex'),checksums.get(id));
+      await plain.locator('#frame-link').waitFor();
       await plain.screenshot({path:join(out,id + '-recording-' + width + '.png'),fullPage:true});
     }
     await plain.close();

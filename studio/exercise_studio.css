@@ -43,26 +43,39 @@ button:hover,summary:hover {color:var(--green);border-color:var(--green)}
 .primary {background:var(--green);color:white;border-color:transparent}
 .primary:hover {background:#084e45;color:white}
 .primary span {font-size:1.2em;line-height:1}
-#resume {display:flex;margin-top:12px;font-size:.91rem;text-align:left}
+#resume,#leave-link {display:flex;margin-top:12px;font-size:.91rem;text-align:left}
 details {border-top:1px solid var(--line);padding-top:16px;margin-top:22px}
 summary {cursor:pointer;color:var(--green);font-weight:650}
 #receiver {display:grid;gap:14px;margin-top:12px;justify-items:start}
 #receiver label {display:block;min-width:0;width:100%}
 #receiver input {display:block;width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:5px}
+#receiver input:read-only:not([type=file]) {background:#f3f6f5}
+#bookmark,#linked {margin-top:14px;padding:12px 14px;background:var(--soft);border-radius:8px;font-size:.92rem}
+#bookmark small {display:block;margin-top:4px}
 #status:not(:empty),#progress {margin-top:16px}
 #status {overflow-wrap:anywhere;font-size:.93rem;color:var(--green);font-weight:600}
 #status[data-failed=true] {color:#9a3124}
-progress {width:100%;height:9px}
+progress {display:block;width:100%;height:10px}
+#counts {font-size:.84rem;color:var(--muted);font-variant-numeric:tabular-nums}
 #result {margin-top:28px}
 #result .heading {margin:0}
+#review-title {flex:1 1 50%;min-width:0}
+.package {display:grid;gap:5px;text-align:center}
+#contents {font-size:.8rem;color:var(--muted)}
+#result[aria-busy=true] :is(video,#links,.package,#bookmark,#proof) {visibility:hidden}
 .previews {display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:22px 0 12px}
 .previews:has(#interactive[hidden]) {grid-template-columns:minmax(0,512px);justify-content:center}
 figure {min-width:0}
 figcaption {min-height:40px;margin-bottom:6px}
-#reset {font-size:.8rem;padding:5px 10px}
+#reset,#cameras button {font-size:.84rem;padding:7px 11px}
+#cameras {display:inline-flex;gap:3px}
+#cameras [aria-pressed=true] {background:var(--ink);border-color:var(--ink);color:white}
 video,#model-view {display:block;width:100%;aspect-ratio:1;border-radius:9px;overflow:hidden;background:#132329;color:white}
 canvas {display:block;width:100%;height:100%}
-#scrub {width:100%;margin:6px 0 18px}
+.timeline {display:flex;align-items:center;gap:12px;margin:6px 0 18px}
+.timeline button {font-size:1.5rem;line-height:1;padding:7px;width:40px;flex:none}
+.timeline button:disabled {opacity:.45;cursor:default}
+#scrub {flex:auto;min-width:0;margin:0;cursor:pointer;height:36px}
 #frame {font-variant-numeric:tabular-nums;color:var(--muted);font-weight:500;float:right}
 #links {display:flex;flex-wrap:wrap;gap:10px 22px;font-size:.94rem}
 #hashes {font-size:.82rem;overflow-wrap:anywhere}
@@ -73,7 +86,8 @@ footer {font-size:.85rem;color:var(--muted);margin:28px 0 42px}
   .heading {margin:22px 0 16px}
   #variations button {padding:10px 12px;grid-template-columns:22px 1fr;font-size:.93rem}
   #variations button small {margin-top:3px}
-  .primary {width:100%}
+  .primary,.package {width:100%}
+  #review-title {flex-basis:100%}
   #parameters {gap:9px;margin-bottom:14px}
   #parameters span {padding:8px 10px;font-size:.87rem}
   #frame {float:none;display:block}
