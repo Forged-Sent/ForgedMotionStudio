@@ -1,7 +1,8 @@
 import {sha256} from './review/packet.js';
-import {archiveName, recordingPlayer, reviewChecksum, reviewLink} from './exercise_recording.js';
+import {archiveName, recordingPlayer, reviewChecksum, reviewLink, savedChecksum} from './exercise_recording.js';
 import {inputsMatch, recordedInputs, recoveryFor, sourceChecksFor, toolRecovery} from './exercise_sources.js';
 import {supportedSettings, tabRuns} from './exercise_runs.js';
+import {groupDownloads, matchDownloads} from './exercise_downloads.js';
 
 const $ = id => document.getElementById(id);
 const player = recordingPlayer(time => preview?.seek(time), fail);
@@ -147,6 +148,9 @@ async function checkSources() {
 
 function clear() {
   current = null;
+  $('fit').setAttribute('aria-pressed','false');
+  $('other-download').hidden = true;
+  $('other-download').onclick = null;
   $('source-match').textContent = '';
   clearBookmark();
   delete window.exerciseReview;
@@ -170,7 +174,7 @@ function working(active, switching = false) {
   progress();
   $('progress').hidden = !active || switching;
   $('result').setAttribute('aria-busy', String(active));
-  for (const control of document.querySelectorAll('fieldset,form button,#receiver input,#settings-file,#cameras button,#focus button,#leave-link'))
+  for (const control of document.querySelectorAll('fieldset,form button,#receiver input,#settings-file,#cameras button,#focus button,#leave-link,#fit,#download-files,#other-download,#forget-files'))
     control.disabled = active;
   $('save-settings').hidden = active;
   displaySources();
@@ -182,6 +186,7 @@ function choose(variation, point = null) {
   clear();
   selected = variation;
   target = point;
+  $('downloads').hidden = !!target;
   if (!target) history.replaceState(history.state, '', '#' + selected.variation_id);
   for (const button of $('variations').querySelectorAll('button'))
     button.setAttribute('aria-pressed', String(button.value === selected.variation_id));
@@ -333,13 +338,13 @@ async function pollRun(run) {
   }
 }
 
-function verifyReview(review) {
-  if (review?.schema !== catalog.review_schema || review.variation_id !== selected.variation_id ||
-      review.capability_sha256 !== selected.capability_sha256 || review.public_ready !== false ||
-      review.status !== selected.status || !fingerprint.test(review.archive_sha256) ||
-      review.fps !== selected.fps || !selected.cameras.includes(review.camera) ||
+function verifyReview(review, row = selected) {
+  if (review?.schema !== catalog.review_schema || review.variation_id !== row.variation_id ||
+      review.capability_sha256 !== row.capability_sha256 || review.public_ready !== false ||
+      review.status !== row.status || !fingerprint.test(review.archive_sha256) ||
+      review.fps !== row.fps || !row.cameras.includes(review.camera) ||
       !Number.isFinite(review.travel_m) || !Array.isArray(review.checks) || !review.checks.length ||
-      !supportedSettings(review.parameters,selected))
+      !supportedSettings(review.parameters,row))
     throw Error('The archive has a different variation, settings or review status.');
 }
 
@@ -412,16 +417,27 @@ async function reopen() {
   const file = $('file').files[0];
   const expected = $('hash').value.trim().toLowerCase();
   if (target && target.zip !== expected) throw Error('The checksum differs from the saved frame.');
+  const review = await portableReview(file,expected,selected);
+  const checksum = $('checksum-file').files[0];
+  if (checksum) {
+    const pin = savedChecksum(await checksum.text(),[selected]);
+    if (pin.sha !== expected || pin.camera !== review.camera)
+      throw Error('The recording differs from the camera on the saved checksum.');
+  }
+  return {review,file};
+}
+
+async function portableReview(file, expected, row) {
   if (!file?.size || file.size > 32 * 1024 * 1024 || !fingerprint.test(expected))
     throw Error('Choose a ZIP up to 32 MiB and enter the supplied SHA-256.');
   const review = await request('/api/exercise-reviews', {method:'POST', body:file, headers:{
-    'Content-Type':'application/zip', 'X-Exercise-Variation':selected.variation_id, 'X-Review-SHA256':expected}});
-  verifyReview(review);
+    'Content-Type':'application/zip', 'X-Exercise-Variation':row.variation_id, 'X-Review-SHA256':expected}});
+  verifyReview(review,row);
   if ('run' in review || 'download' in review || 'poster' in review)
     throw Error('Expected a portable review from the selected file.');
   if (review.archive_sha256 !== expected || await sha256(await file.arrayBuffer()) !== expected)
     throw Error('The selected ZIP differs from the expected SHA-256.');
-  return {review, file};
+  return review;
 }
 
 async function checkedMember(file, name, {start, bytes, sha256:hash}) {
@@ -497,12 +513,20 @@ function ready() {
   if (!current) return;
   const interactive = preview?.available();
   $('interactive').hidden = !interactive;
+  if (!interactive) $('fit').setAttribute('aria-pressed','false');
   $('inspect').textContent = interactive ? 'Inspect both views' : 'Inspect recording';
   const scope = interactive ? 'ZIP and preview files verified.' :
     'ZIP and recording verified. Interactive 3D unavailable. ' +
     (preview ? 'Playback continues on the recording while WebGL recovers.' : 'Check WebGL and the local Three.js installation.');
   status(scope + ' ' + current.review.status + '.');
 }
+
+$('fit').onclick = () => {
+  if (busy || !current || !preview?.available()) return;
+  const fit = $('fit').getAttribute('aria-pressed') !== 'true';
+  $('fit').setAttribute('aria-pressed',String(fit));
+  $(fit ? 'model-view' : 'interactive').scrollIntoView({block:'start'});
+};
 
 for (const button of $('cameras').children) {
   button.onclick = async () => {
@@ -537,22 +561,17 @@ for (const button of $('focus').children) {
   };
 }
 
-async function show({review, file, poster, alternate}) {
-  const shared = selected.camera_archives === 'shared';
+async function checkMedia(row, review, file, alternate) {
+  const shared = row.camera_archives === 'shared';
   const other = review.alternate;
   const views = [{camera:review.camera, archive_sha256:review.archive_sha256, video:review.members.video}];
   if (shared || alternate) {
-    if (review.camera !== 'side' || other?.camera !== 'front' || !selected.cameras.includes(other.camera) ||
+    if (review.camera !== 'side' || other?.camera !== 'front' || !row.cameras.includes(other.camera) ||
         other.video?.sha256 === review.members.video.sha256 ||
         (shared && ('download' in other || other.archive_sha256 !== review.archive_sha256)))
       throw Error('The recordings do not match the selected cameras.');
     views.push(other);
   } else if (other) throw Error('Unexpected camera in a single-recording ZIP.');
-  const initial = target ? views.find(view => view.camera === target.camera) : views[0];
-  if (target && (!initial || target.zip !== initial.archive_sha256 ||
-      target.index >= Math.round(review.parameters.duration_s * review.fps)))
-    throw Error('The selected ZIP does not contain this camera and frame.');
-
   const blobs = {};
   const roles = ['glb','video','recipe','provenance','evidence'];
   if (shared) roles.push('poster');
@@ -561,6 +580,17 @@ async function show({review, file, poster, alternate}) {
     if (!review.members[name]) throw Error('Missing package member ' + name);
     blobs[name] = await checkedMember(file, name, review.members[name]);
   }
+  const second = other && await checkedMember(alternate || file, 'video', other.video);
+  return {views,blobs,second};
+}
+
+async function show({review, file, poster, alternate}) {
+  const {views,blobs,second} = await checkMedia(selected,review,file,alternate);
+  const other = review.alternate;
+  const initial = target ? views.find(view => view.camera === target.camera) : views[0];
+  if (target && (!initial || target.zip !== initial.archive_sha256 ||
+      target.index >= Math.round(review.parameters.duration_s * review.fps)))
+    throw Error('The selected ZIP does not contain this camera and frame.');
   const inputs = await recordedInputs(review,JSON.parse(await blobs.provenance.text()));
   if (review.run) {
     const path = review.parameters.arm_path ?? null;
@@ -569,14 +599,13 @@ async function show({review, file, poster, alternate}) {
     if (!inputsMatch(check(),inputs)) throw Error('The generated ZIP differs from the local build inputs. Check again.');
   }
   if (poster) blobs.poster = poster;
-  // Each distinct verified blob gets one URL for this review's lifetime.
-  // A carry ZIP supplies both recordings. A portable squat has exactly one.
+  // A carry ZIP supplies both recordings. A second squat recording always
+  // has its own independently verified archive.
   urls.set(review.archive_sha256, URL.createObjectURL(file));
   urls.set(review.camera, URL.createObjectURL(blobs.video));
   if (other) {
     if (alternate) urls.set(other.archive_sha256, URL.createObjectURL(alternate));
-    const recording = await checkedMember(alternate || file, 'video', other.video);
-    urls.set(other.camera, URL.createObjectURL(recording));
+    urls.set(other.camera, URL.createObjectURL(second));
   }
   const filename = selected.variation_id + '-' + review.members.glb.sha256.slice(0, 12);
   for (const [name, blob] of Object.entries(blobs)) {
@@ -621,6 +650,101 @@ async function show({review, file, poster, alternate}) {
   $('review-title').focus({preventScroll:true});
   $('result').scrollIntoView({block:'start'});
 }
+
+function downloadStatus(message, failed = false) {
+  $('download-status').textContent = message;
+  $('download-status').dataset.failed = String(failed);
+}
+
+function resetDownloads() {
+  // The buttons own the only references to inactive files. No media, URLs
+  // or verification results are stored in history or browser storage.
+  $('download-list').replaceChildren();
+  $('download-list').hidden = $('forget-files').hidden = true;
+  downloadStatus('');
+}
+
+async function openDownload(group, groups) {
+  if (busy || target) return;
+  const {row,review,file,alternate} = group;
+  choose(row);
+  working(true);
+  status('Checking saved files…');
+  try {
+    // A selected disk file may no longer be readable when revisited.
+    if (await sha256(await file.arrayBuffer()) !== review.archive_sha256 ||
+        (alternate && await sha256(await alternate.arrayBuffer()) !== review.alternate.archive_sha256))
+      throw Error('The selected files changed. Choose them again.');
+    await show(group);
+    const other = groups.find(item => item !== group);
+    if (other) {
+      const button = $('other-download');
+      button.textContent = 'Switch to ' + other.row.display_name;
+      button.onclick = () => openDownload(other,groups);
+      button.hidden = false;
+    }
+  } catch (error) {
+    resetDownloads();
+    fail(error);
+  } finally {
+    working(false);
+  }
+}
+
+$('forget-files').onclick = () => {
+  $('download-form').reset();
+  resetDownloads();
+  clear();
+  status('');
+  $('download-files').focus();
+};
+$('download-files').onchange = () => {
+  resetDownloads();
+  clear();
+  status('');
+};
+$('download-form').onsubmit = async event => {
+  event.preventDefault();
+  if (busy || target) return;
+  clear();
+  resetDownloads();
+  working(true);
+  status('');
+  downloadStatus('Matching ZIPs to checksums…');
+  try {
+    const pairs = await matchDownloads([...$('download-files').files],catalog.variations);
+    const checked = [];
+    for (const pair of pairs) {
+      downloadStatus('Checking ZIP ' + (checked.length+1) + ' of ' + pairs.length + '…');
+      const review = await portableReview(pair.file,pair.sha,pair.row);
+      // Verify the receiver's ranges even for the files the user hasn't
+      // opened. A failure must withhold the entire new selection.
+      await checkMedia(pair.row,review,pair.file);
+      checked.push({...pair,review});
+    }
+    const groups = groupDownloads(checked,catalog.variations);
+    const buttons = groups.map(group => {
+      const {row,review} = group;
+      const button = document.createElement('button');
+      button.type = 'button';
+      const detail = document.createElement('small');
+      const cameras = review.alternate ? 'both cameras' : review.camera;
+      detail.textContent = settingsLabel(row,review) + ' · ' + cameras + ' · ' + row.status;
+      button.append(row.display_name,detail);
+      button.onclick = () => openDownload(group,groups);
+      return button;
+    });
+    $('download-list').replaceChildren(...buttons);
+    $('download-list').hidden = $('forget-files').hidden = false;
+    downloadStatus('Checksums and packages verified. Choose a review to open.');
+  } catch (error) {
+    downloadStatus('NOT VERIFIED. ' + error.message,true);
+  } finally {
+    const changed = pendingLink;
+    working(false);
+    if (!changed) $('download-list').firstElementChild?.focus();
+  }
+};
 
 async function work(mode, previous) {
   if (busy || selected?.action !== 'generate' || (target && mode !== 'open')) return;

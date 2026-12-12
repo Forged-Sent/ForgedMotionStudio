@@ -5,12 +5,21 @@ export function archiveName(row, sha, camera) {
   return row.variation_id + '-' + sha.slice(0, 12) + '-' + suffix + '.zip';
 }
 
-export function reviewChecksum(text, row) {
+export function savedChecksum(text, variations) {
   const match = /^([a-f0-9]{64})  ([a-z0-9-]+\.zip)\r?\n?$/.exec(text);
-  if (!match || row.action !== 'generate' ||
-      !row.cameras.some(camera => archiveName(row, match[1], camera) === match[2]))
-    throw Error('Choose one saved Studio checksum for this exercise.');
-  return match[1];
+  if (match) {
+    const [,sha,name] = match;
+    for (const row of variations) {
+      if (row.action !== 'generate') continue;
+      const camera = row.cameras.find(view => archiveName(row,sha,view) === name);
+      if (camera) return {row,sha,camera};
+    }
+  }
+  throw Error('Choose one saved Studio checksum for this exercise.');
+}
+
+export function reviewChecksum(text, row) {
+  return savedChecksum(text,[row]).sha;
 }
 
 // A local frame link carries only a selection and a digest. Never take a

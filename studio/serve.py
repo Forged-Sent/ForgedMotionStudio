@@ -229,6 +229,18 @@ class Builds:
 class Studio(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.mjs': 'text/javascript'}
 
+    def copyfile(self, source, outputfile):
+        # Entering Exercise Studio cancels the library's in-flight previews.
+        # Only handle an interrupted socket write. Keep file read errors and
+        # all verification failures visible.
+        while block := source.read(64 * 1024):
+            try:
+                outputfile.write(block)
+            except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+                self.close_connection = True
+                self.log_message('File transfer interrupted by client')
+                return
+
     def json_response(self, status, value):
         data = json.dumps(value, allow_nan=False).encode()
         self.send_response(status)

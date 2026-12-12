@@ -7,12 +7,62 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from exercise_journey_check import (CARRY, ROOT, SQUAT, browser_result, catalog, check_inputs, check_saved_request,
+from exercise_journey_check import (CARRY, ROOT, SQUAT, browser_result, catalog, check_inputs, check_replay, check_saved_request,
                                     decode, digest, matrix, request_for, verify)
 from squat_portable import encoded
 
 
 class JourneyReadbackTests(unittest.TestCase):
+    def test_fresh_replay_binds_both_widths_frames_downloads_and_installation_state(self):
+        # The build reader separately checks the underlying GLBs and recordings.
+        # Here the second capture must reproduce that exact first observation.
+        original = dict(runs=[])
+        replay = dict(status='PASS', errors=[], source='a'*64, withoutInputs=True, views=[])
+        files = {}
+        for width in (320, 960):
+            view = dict(viewport=dict(width=width, height=568 if width == 320 else 900),
+                        touch=width == 320, frames={}, sources={}, fit={})
+            replay['views'].append(view)
+            for key in (SQUAT, CARRY):
+                stem = f'{key}-{width}'
+                expected = {}
+                for ext in ('zip','zip.sha256','mp4','glb'):
+                    name = stem + '.' + ext
+                    files[name] = name.encode()
+                    expected[ext] = digest(files[name])
+                frames = [dict(index=i, front=dict(rgba=digest(f'{stem}-{i}'.encode()))) for i in range(3)]
+                original['runs'].append(dict(variation=key, width=width, comparisons=frames,
+                    reopened=expected['zip'] if key == CARRY else digest(stem.encode()),
+                    downloads=dict(glb=expected['glb']), front=dict(zip=expected['zip'],mp4=expected['mp4'],
+                                                                    checksum=expected['zip.sha256'])))
+                view['frames'][key] = deepcopy(frames)
+                view['sources'][key] = 'Local match NOT VERIFIED.'
+                view['fit'][key] = dict(after=dict(visible=568,model=dict(top=6,bottom=200),
+                    controls=dict(top=210,bottom=300),movie=dict(top=310,bottom=504),cameras=dict(top=510,bottom=552)))
+            a, b = original['runs'][-2:]
+            view['uploads'] = [a['front']['zip'],b['reopened'],a['reopened']]
+
+        def check(record):
+            files['journey.json'] = encoded(record)
+            with patch.object(Path,'read_bytes',lambda p: files[p.name]):
+                return check_replay(Path('portable'),original,'a'*64)
+
+        self.assertEqual(check(replay)['presented_frames'],24)
+        for change in (lambda r: r.update(source='b'*64), lambda r: r.update(status='NOT VERIFIED'),
+                       lambda r: r['views'].pop(), lambda r: r['views'][0].update(touch=False),
+                       lambda r: r['views'][0]['uploads'].reverse(),
+                       lambda r: r['views'][1]['sources'].update({CARRY:'All inputs checked'}),
+                       lambda r: r['views'][1]['frames'][SQUAT][1]['front'].update(rgba='0'*64),
+                       lambda r: r['views'][0]['fit'][CARRY]['after']['cameras'].update(bottom=569)):
+            edited = deepcopy(replay)
+            change(edited)
+            with self.assertRaises(ValueError):
+                check(edited)
+        for name in list(files):
+            if name != 'journey.json':
+                with patch.dict(files,{name:b'stale'}), self.assertRaises(ValueError):
+                    check(replay)
+
     def test_source_counts_cannot_substitute_for_matching_build_inputs(self):
         records = {'parent/model':'a'*64}
         before = dict(arm_path='low-arm', state='checked', input_count=1, inputs_sha256=digest(encoded(records)))

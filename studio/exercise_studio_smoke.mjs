@@ -1,6 +1,6 @@
 // Run against the real builders. Arguments: new evidence directory, optional width, variation and arm path.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {snapshot, download, saveChecksum, watchFrames, atFrame} from './exercise_playback_checks.mjs';
 import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {studioJourney} from './capture_evidence.mjs';
@@ -8,7 +8,6 @@ import {studioJourney} from './capture_evidence.mjs';
 const [directory, mode, onlyVariation, arm] = process.argv.slice(2);
 const alternate = mode === '--swap-arms';
 const onlyWidth = alternate ? null : mode;
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const squat = 'air-squat', carry = 'farmers-carry-two-dumbbells';
 const curl = 'standing-single-arm-dumbbell-supinated-biceps-curl';
 const planned = 'high-bar-barbell-back-squat';
@@ -16,44 +15,12 @@ if (!directory || alternate && onlyVariation || onlyWidth && !['320','960'].incl
     || arm && (onlyVariation !== squat || !['low-arm','counterbalance'].includes(arm)))
   throw Error('Use a new directory and optionally --swap-arms or 960 or 320 followed by the variation ID');
 
-async function snapshot(page, frame) {
-  await page.locator('#scrub').evaluate((input, value) => {
-    input.value = value;
-    input.dispatchEvent(new Event('input', {bubbles:true}));
-  }, frame);
-  await page.waitForFunction(frame => {
-    const video = document.querySelector('video');
-    const state = window.exerciseReview.snapshot();
-    const time = frame * state.parameters.duration_s / (Number(document.querySelector('#scrub').max)+1);
-    return !video.seeking && video.readyState >= 2 && Math.abs(state.mediaTime-time) < .001 &&
-      Math.abs(state.pose.time-time) < .00001 && Object.keys(state.pose.joints).length >= 163;
-  }, frame);
-  return page.evaluate(() => window.exerciseReview.snapshot());
-}
-
 async function waitForResult(page) {
   await page.waitForFunction(() => window.exerciseReview ||
     document.querySelector('#status').textContent.startsWith('NOT VERIFIED'), null, {timeout:45*60_000});
   const message = await page.locator('#status').textContent();
   assert.match(message, /ZIP and preview files verified/);
   await page.waitForFunction(() => document.querySelector('canvas')?.width > 50);
-}
-
-async function download(page, link, path) {
-  const pending = page.waitForEvent('download');
-  await page.locator('#' + link).click();
-  const file = await pending;
-  assert.equal(file.suggestedFilename(), await page.locator('#' + link).getAttribute('download'));
-  await file.saveAs(path);
-  return hash(await readFile(path));
-}
-
-async function saveChecksum(page, path, sha) {
-  const name = await page.locator('#archive').getAttribute('download');
-  assert.equal(await page.locator('#checksum').getAttribute('download'),name + '.sha256');
-  const digest = await download(page,'checksum',path);
-  assert.equal(await readFile(path,'utf8'),sha + '  ' + name + '\n');
-  return digest;
 }
 
 function handPosition(state, focus) {
@@ -84,42 +51,6 @@ async function inspectHands(page, run, out, id, frames) {
   assert.notDeepEqual(run.hands[3].target,run.hands[4].target);
   await page.locator('#reset').click();
   assert.equal(await page.evaluate(() => exerciseReview.snapshot().pose.focus),'body');
-}
-
-// Observe the compositor independently of the app's slider and media clock.
-function watchFrames() {
-  document.addEventListener('loadedmetadata', event => {
-    const movie = event.target;
-    if (!(movie instanceof HTMLVideoElement)) return;
-    window.lastPresented = null;
-    const source = movie.currentSrc;
-    function observe(_, {mediaTime}) {
-      if (movie.currentSrc !== source) return;
-      window.lastPresented = {source, mediaTime};
-      movie.requestVideoFrameCallback(observe);
-    }
-    movie.requestVideoFrameCallback(observe);
-  }, true);
-}
-
-async function atFrame(page, camera, index, fps) {
-  await page.waitForFunction(({camera,index,fps}) => {
-    const movie = document.querySelector('video'), state = window.exerciseReview?.snapshot();
-    return state?.camera === camera && !movie.seeking && movie.paused && movie.readyState >= 2 &&
-      window.lastPresented?.source === movie.currentSrc && Math.abs(lastPresented.mediaTime - index/fps) < 1e-5 &&
-      Math.abs(state.pose.time - lastPresented.mediaTime) < 1e-5 && Number(document.querySelector('#scrub').value) === index;
-  }, {camera,index,fps});
-  return page.evaluate(async () => {
-    const movie = document.querySelector('video');
-    const canvas = document.createElement('canvas');
-    const w = canvas.width = movie.videoWidth, h = canvas.height = movie.videoHeight;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(movie, 0, 0);
-    const pixels = new Uint8Array(await crypto.subtle.digest('SHA-256', ctx.getImageData(0,0,w,h).data));
-    const {camera,archive,video,pose} = exerciseReview.snapshot();
-    return {camera,archive,video, time:lastPresented.mediaTime, pose:pose.time, wrist:pose.joints['wrist.R'],
-      rgba:Array.from(pixels, b => b.toString(16).padStart(2,'0')).join('')};
-  });
 }
 
 async function reopenFrame(page, run, out, id, index, expected) {

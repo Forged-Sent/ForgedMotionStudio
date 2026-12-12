@@ -15,7 +15,7 @@ from carry_review import browser_review as carry_receiver
 from exercise_variations import (CARRY, CARRY_INPUTS_SHA256, CURL, HIGH_BAR, REQUEST, REVIEW, ROOT, SQUAT, VARIATIONS,
                                  capability, catalog, check_local_sources, delivery, digest, legacy_request,
                                  local_sources, missing_tools, open_package, request_for, request_record, validate_request)
-from serve import Builds
+from serve import Builds, Studio
 from squat_portable import REVIEW_POSES, browser_review as timed_review, encoded, load_review as load_timed_review
 from squat_review_archive import archive_bytes
 from squat_timing import ARM_PATHS, DURATIONS, MODEL, build_id, recipe_for, review_poses
@@ -28,6 +28,25 @@ def selection(key, **parameters):
 
 
 class VariationContractTests(unittest.TestCase):
+    def test_library_navigation_only_handles_a_disconnected_file_recipient(self):
+        studio = Studio.__new__(Studio)
+        data = bytes(range(256)) * 1025
+        output = BytesIO()
+        studio.copyfile(BytesIO(data), output)
+        self.assertEqual(output.getvalue(), data)
+        for error in (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            source = BytesIO(data)
+            studio.close_connection = False
+            with patch.object(studio, 'log_message') as log, patch.object(output, 'write', side_effect=error):
+                studio.copyfile(source, output)
+                self.assertTrue(studio.close_connection)
+                self.assertLess(source.tell(), len(data))
+                log.assert_called_once()
+        with patch.object(output, 'write', side_effect=OSError), self.assertRaises(OSError):
+            studio.copyfile(BytesIO(data), output)
+        with patch.object(source, 'read', side_effect=ConnectionResetError), self.assertRaises(ConnectionResetError):
+            studio.copyfile(source, output)
+
     def test_json_clock_cannot_round_an_unsupported_stride_into_a_valid_request(self):
         for request in [selection(CARRY, duration_s=1.6), dict(variation=CARRY, duration_s=1.6)]:
             def parse(token):
@@ -448,6 +467,19 @@ class VariationContractTests(unittest.TestCase):
                  (side, front, 'squat-technical.png', 'review-archives.json', 'receipt.json')}
         result = dict(id=key, run=run, cached=False, glb_sha256=index['glb_sha256'],
                       receipt_sha256=digest(files['receipt.json']), **request['parameters'])
+
+        # Portable pairing is based on the complete common file table, even
+        # for members not exposed as downloads by the browser.
+        with ZipFile(BytesIO(files[side])) as archive:
+            common = {name:dict(sha256=digest(archive.read(name)), bytes=archive.getinfo(name).file_size)
+                      for name in archive.namelist() if name not in {'manifest.json', 'side.mp4'}}
+        for name in (side, front):
+            data = files[name]
+            checked = open_package(data, digest(data), SQUAT)
+            self.assertEqual(checked['shared_files_sha256'], digest(encoded(common)))
+            self.assertNotIn('alternate', checked)
+        self.assertIn('media.json', common)
+        self.assertIn('ATTRIBUTION.md', common)
 
         def read(path, mode):
             self.assertEqual(path.parent, folder)

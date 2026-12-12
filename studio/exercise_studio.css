@@ -30,13 +30,18 @@ button:hover,summary:hover {color:var(--green);border-color:var(--green)}
 #variations button small {grid-column:2;font-size:.79rem;font-weight:500;margin-top:5px;color:var(--muted)}
 #variations [aria-pressed=true] {border-color:var(--green);background:var(--soft);box-shadow:inset 3px 0 var(--green);color:#074e43}
 .choices {min-width:0}
-#recent {margin-top:18px}
+#recent,#downloads {margin-top:18px}
+#download-files {display:block;width:100%;font-size:.85rem;margin:6px 0}
+#downloads label {display:block;font-size:.86rem}
+#downloads button,#other-download {font-size:.86rem;padding:8px 12px}
+#download-status[data-failed=true] {color:#9a3124}
+#other-download,#forget-files {margin-top:10px}
 #recent-count {margin-left:4px;border-radius:4px;background:#dbe8e6;padding:1px 6px;font-size:.84rem}
-#recent p {margin:10px 0;color:var(--muted);font-size:.85rem}
-#recent-list {display:grid;gap:8px}
-#recent-list button {display:block;text-align:left;width:100%;font-size:.9rem;line-height:1.35}
-#recent-list small {display:block;margin-top:4px;font-weight:500;color:var(--muted);font-size:.82rem}
-#recent-list button:hover {background:var(--soft)}
+:is(#recent,#downloads) p {margin:10px 0;color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+:is(#recent-list,#download-list) {display:grid;gap:8px}
+:is(#recent-list,#download-list) button {display:block;text-align:left;width:100%;font-size:.9rem;line-height:1.35}
+:is(#recent-list,#download-list) small {display:block;margin-top:4px;font-weight:500;color:var(--muted);font-size:.82rem}
+:is(#recent-list,#download-list) button:hover {background:var(--soft)}
 .panel,#result {min-width:0;background:white;border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,32px);box-shadow:0 4px 12px #12282f06}
 .meta {margin-bottom:16px}
 #gate {font-size:.72rem;letter-spacing:.02em;padding:4px 9px;border-radius:5px;background:var(--soft);color:#13584e}
@@ -86,6 +91,7 @@ progress {display:block;width:100%;height:10px}
 .previews {display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin:22px 0 16px}
 .previews:has(#interactive[hidden]) {grid-template-columns:minmax(0,512px);justify-content:center}
 #transport {grid-column:1/-1}
+#fit {display:none}
 figure {min-width:0}
 figcaption {min-height:40px;margin-bottom:6px}
 #focus button,#cameras button {font-size:.84rem;padding:7px 10px}
@@ -115,6 +121,25 @@ footer {font-size:.85rem;color:var(--muted);margin:28px 0 42px}
   #parameters span {padding:8px 10px;font-size:.87rem}
   #focus button {font-size:.8rem;padding:9px 6px}
   .previews:has(#interactive:not([hidden])) #transport {grid-row:2}
+  @media(min-height:460px) {
+    .previews:has(#interactive:not([hidden])) #transport {
+      display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:6px
+    }
+    .previews:has(#interactive:not([hidden])) #fit {display:block;font-size:.86rem;padding:9px}
+    #fit[aria-pressed=true] {background:var(--ink);color:white}
+    .timeline {grid-column:1/-1}
+    /* Keep the two square views adjacent to the clock. The hand and camera
+       controls remain available just outside the comparison. */
+    .previews:has(#fit[aria-pressed=true]) #interactive {display:flex;flex-direction:column}
+    .previews:has(#fit[aria-pressed=true]) #focus-note {order:-1;margin:0 0 6px}
+    .previews:has(#fit[aria-pressed=true]) #interactive figcaption {order:-2}
+    .previews:has(#fit[aria-pressed=true]) #recording {display:flex;flex-direction:column-reverse}
+    .previews:has(#fit[aria-pressed=true]) #recording figcaption {margin:6px 0 0}
+    .previews:has(#fit[aria-pressed=true]) :is(#model-view,video) {
+      width:clamp(140px,calc(50vh - 90px),100%);
+      width:clamp(140px,calc(50svh - 90px),100%);align-self:center;scroll-margin-top:6px
+    }
+  }
   .timeline {gap:6px}
   #frame {float:none;display:block}
   #result {margin-top:16px}

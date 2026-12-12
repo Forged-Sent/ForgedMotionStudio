@@ -244,7 +244,55 @@ def check_run(source, out, task):
                 reopen_m=max(p['maximum_m'] for p in task['poses']))
 
 
-def verify(source, out):
+def check_replay(folder, original, journey_sha256):
+    """Bind a fresh receiver to the original browser samples and re-downloaded bytes."""
+    raw = (folder/'journey.json').read_bytes()
+    replay = json_record(raw)
+    fields(replay, status='PASS', errors=[], source=journey_sha256)
+    require(type(replay.get('withoutInputs')) is bool, 'Missing installation state')
+    views = replay['views']
+    require(len(views) == 2 and {v['viewport']['width'] for v in views} == {320, 960},
+            'Missing portable review width')
+    samples, downloads = 0, []
+    for view in views:
+        width = view['viewport']['width']
+        fields(view, touch=width == 320)
+        require(set(view['frames']) == {SQUAT, CARRY}, 'Expected both recordings for both exercises')
+        tasks = {r['variation']:r for r in original['runs'] if r['width'] == width}
+        require(view['uploads'][:3] == [tasks[SQUAT]['front']['zip'], tasks[CARRY]['reopened'],
+                                        tasks[SQUAT]['reopened']], 'Different portable archives')
+        for variation in (SQUAT, CARRY):
+            task = tasks[variation]
+            fields(view['frames'], **{variation:task['comparisons']})
+            samples += 2 * len(task['comparisons'])
+            source = view['sources'][variation]
+            if replay['withoutInputs']:
+                require(source.startswith('Local match NOT VERIFIED.'), 'False local match with absent inputs')
+            else:
+                count = task['inputs']['input_count']
+                require(source == f'All {count} input records in this ZIP match this computer.',
+                        'Different portable input comparison')
+            if width == 320:
+                fit = view['fit'][variation]['after']
+                require(fit['visible'] == view['viewport']['height'] == 568 and
+                        0 <= fit['model']['top'] < fit['model']['bottom'] <= fit['controls']['top'] <
+                        fit['controls']['bottom'] <= fit['movie']['top'] < fit['movie']['bottom'] <=
+                        fit['cameras']['top'] < fit['cameras']['bottom'] <= fit['visible'],
+                        'The paired views or camera controls do not fit')
+            # Filenames are fixed by the browser harness, never read from a ZIP.
+            stem = f'{variation}-{width}'
+            front = task['front']
+            hashes = {'zip':front['zip'], 'zip.sha256':front['checksum'], 'mp4':front['mp4'],
+                      'glb':task['downloads']['glb']}
+            for extension, expected in hashes.items():
+                require(digest((folder/f'{stem}.{extension}').read_bytes()) == expected,
+                        'Different portable download: ' + stem + '.' + extension)
+            downloads.append(dict(variation=variation, width=width, hashes=hashes))
+    return dict(journey_sha256=digest(raw), without_inputs=replay['withoutInputs'],
+                presented_frames=samples, downloads=downloads)
+
+
+def verify(source, out, replay=None):
     out.mkdir()
     raw = (source/'journey.json').read_bytes()
     report = json_record(raw)
@@ -254,6 +302,8 @@ def verify(source, out):
                   recent_rechecks=len(report.get('tabRechecks', [r for r in report['runs'] if 'recent' in r])),
                   frames=sum(c['decoded'] for r in runs for c in r['cameras'].values()),
                   hand_max_m=max(p['maximum_m'] for r in runs for p in r['hands']))
+    if replay is not None:
+        result['replay'] = check_replay(replay, report, result['journey_sha256'])
     publish_readback(out, result)
     return result
 
@@ -273,6 +323,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path, help='Full browser capture folder containing journey.json')
     parser.add_argument('out', type=Path, help='New folder for readback and Khronos reports')
+    parser.add_argument('--replay', type=Path, help='Fresh exercise_downloads_smoke capture of this journey')
     args = parser.parse_args()
-    result = verify(args.source.resolve(), args.out.resolve())
+    result = verify(args.source.resolve(), args.out.resolve(), args.replay)
     print(json.dumps({k: v for k, v in result.items() if k != 'runs'}))

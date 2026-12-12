@@ -61,6 +61,8 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
    follow the athlete's hand. Drag to orbit or choose **Full body** to reset.
    Use **Play**, the slider or **Previous frame** and **Next frame** to inspect a pose.
    On narrow screens these controls sit between the model and the MP4.
+   In portrait view, tap **Fit both** to see the model, frame controls,
+   recording and camera choices together. Tap again to return to full width.
    The MP4 link follows the recording camera. Hand close-ups affect only the 3D view.
    On a receiver without WebGL or the local Three.js module the verified recording
    and downloads remain available. Capturing new media requires Chromium and WebGL.
@@ -83,6 +85,31 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
    server and fills in the expected checksum. Select the matching ZIP to restore
    the recording, frame and hand preset. A custom orbit is not saved.
    Keep the original server port if you restart Studio.
+
+### Open a saved squat and carry together
+
+After restarting Studio, open **Open saved reviews** under the exercise list.
+Select the ZIPs and their separate `.sha256` files together. You can select
+them in any order. Use checksums you saved or verified independently.
+
+| What to reopen | Files to select |
+| --- | --- |
+| One squat recording | One ZIP and its checksum |
+| Both squat cameras | Side and front ZIPs from one build and both checksums |
+| Carry, both cameras | One carry ZIP and its checksum |
+| Both exercises and all cameras | All three ZIPs and all three checksums |
+
+Press **Check files**. Select a checked exercise to open it. **Switch to**
+moves between the two reviews without a new build. If both squat cameras are
+present, **Side** and **Front** keep the same frame and hand focus. Each
+download still uses the original camera ZIP. If the squat reports differ,
+open one camera at a time or choose a pair from the same build.
+
+**Clear files** releases the selection. Refreshing also clears it. A missing
+local source can disable generation while a verified package remains playable.
+For a single ZIP and a pasted digest use the exercise's **Reopen a review ZIP**.
+Curl still requires its own diagnostic receiver.
+[Browser evidence and recovery limits](../docs/knowledge/handoffs/ASTRA63-EXERCISE-RECOVERY.md)
 
 To repeat a build after restarting Studio, expand **Save or load build settings**
 on either generation form. **Save settings** downloads a small JSON file. Load

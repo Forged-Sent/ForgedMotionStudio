@@ -227,7 +227,17 @@ from the shared carry ZIP. Generated squat reviews check every member of both
 camera packages against one receipt. Carry reviews check the two MP4 references
 against the recipe and the recorded capture. The review's `alternate` field
 identifies the second recording and its ZIP digest. Only a separate generated
-ZIP needs a second download path. A reopened squat exposes just its own camera.
+ZIP needs a second download path. A single reopened squat exposes its own camera.
+The [saved file picker](../../studio/exercise_downloads.js) accepts one carry
+and one or both squat recordings. It matches actual ZIP bytes to separately
+selected checksums before any upload. Each goes through the existing portable
+receiver. For a squat the receiver returns `shared_files_sha256` over the
+sorted compact JSON table of all validated members except the camera MP4.
+The table includes the model, motion, notices, measurements and the media report
+for both cameras. It excludes the manifest itself. Only matching evidence can
+share a player. The browser checks the returned member ranges before offering
+the selection and checks file hashes again when opening a review. The selection
+lives only in the page. Neither history nor the server stores a collection.
 The [recording player](../../studio/exercise_recording.js) drives one 3D model
 from the presented frame. Its local frame link carries the variation, ZIP digest,
 camera, zero-based index and optionally the athlete's left or right hand. The
@@ -240,7 +250,9 @@ It never resolves a path or replaces a frame link's expected digest.
 
 `POST /api/exercise-reviews` checks stored squat and loaded carry ZIPs against a
 separately supplied SHA-256 and exact variation. It returns verified member byte
-ranges without extracting files. Exercise Studio, the timed viewer and the
+ranges without extracting files. The optional [fresh receiver check](../../studio/exercise_downloads_smoke.mjs)
+compares the two-camera frame samples, joint positions and re-downloaded files with
+the original authoring journey. Exercise Studio, the timed viewer and the
 standalone CLI use the same [portable squat checks](../../studio/squat_portable.py)
 for attribution, marked poses, eight native samples, measured errors, browser
 coverage, camera pixel gates and reviewed study hashes. Only recognized legacy

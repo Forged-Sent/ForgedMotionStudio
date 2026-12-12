@@ -464,4 +464,12 @@ def open_package(data, expected, variation, *, run=None, receipt_files=None):
                   camera=camera, fps=fps, travel_m=travel, members=members, archive_sha256=checksum, public_ready=False)
     if variation == CARRY:
         review['alternate'] = dict(camera='front', video=members.pop('front'), archive_sha256=checksum)
+    elif receipt_files is None:
+        # Portable squat cameras arrive independently, without a live job
+        # receipt. Bind every verified shared member, including both cameras'
+        # media report, all measurements and notices. Equal settings or GLBs
+        # alone cannot pair two different sets of evidence.
+        common = {name: record for name, record in manifest['files'].items()
+                  if name != manifest['presentation']['preview']}
+        review['shared_files_sha256'] = digest(encoded(common))
     return review

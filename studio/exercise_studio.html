@@ -17,6 +17,20 @@
   <div class="workspace">
     <div class="choices">
       <fieldset id="variations"><legend>Choose an exercise</legend></fieldset>
+      <details id="downloads" hidden>
+        <summary>Open saved reviews</summary>
+        <form id="download-form">
+          <p>Choose a squat, a carry or both. Include both squat ZIPs from one build to switch cameras.</p>
+          <label>ZIPs and matching .sha256 files
+            <input id="download-files" type="file" accept=".zip,.sha256" multiple required>
+          </label>
+          <p>Use your own saved checksums or ones you trust. Studio checks the files locally.</p>
+          <button type="submit">Check files</button>
+        </form>
+        <p id="download-status" role="status"></p>
+        <fieldset id="download-list" aria-label="Open a checked review" hidden></fieldset>
+        <button type="button" id="forget-files" hidden>Clear files</button>
+      </details>
       <details id="recent" hidden>
         <summary>Recent builds <span id="recent-count"></span></summary>
         <p>Last completed build for each setting in this tab. Select one to recheck its files and open it.</p>
@@ -88,6 +102,7 @@
     <p id="verdict"></p>
     <p id="rights"></p>
     <p id="source-match" role="status"></p>
+    <button type="button" id="other-download" hidden></button>
     <div id="bookmark" role="status" hidden>
       <a id="frame-link" target="_blank" rel="noopener"></a>
       <small>Keep this link with the ZIP to restore the recording, frame and 3D preset.</small>
@@ -103,7 +118,7 @@
         <div id="model-view" aria-label="Interactive model"></div>
         <p id="focus-note"></p>
       </figure>
-      <figure><figcaption><span id="camera">Recording</span>
+      <figure id="recording"><figcaption><span id="camera">Recording</span>
         <span id="cameras" role="group" aria-label="Recording camera">
           <button type="button" value="side">Side</button><button type="button" value="front">Front</button>
         </span>
@@ -112,6 +127,7 @@
       </figure>
       <div id="transport">
         <label for="scrub"><span id="inspect">Inspect both views</span> <output id="frame"></output></label>
+        <button type="button" id="fit" aria-controls="model-view recording" aria-pressed="false">Fit both</button>
         <fieldset class="timeline" aria-label="Step through recording">
           <button type="button" id="play">Play</button>
           <button type="button" id="previous" aria-label="Previous frame" title="Previous frame">‹</button>
