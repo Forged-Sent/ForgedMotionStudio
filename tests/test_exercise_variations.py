@@ -397,6 +397,12 @@ class VariationContractTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'capability_sha256'):
                 validate_request(original)
 
+    def test_review_refusal_identifies_the_selected_variation(self):
+        for key, reason in ((HIGH_BAR, 'High-bar.*no review ZIP reader'), (CURL, 'sealed curl'),
+                            ('unknown', 'Unknown exercise variation')):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, reason):
+                open_package(b'', '0' * 64, key)
+
     def test_accidental_catalog_promotion_never_selects_an_adapter(self):
         builds = Builds()
         self.addCleanup(builds.worker.shutdown)

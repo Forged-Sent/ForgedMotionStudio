@@ -277,7 +277,10 @@ class SealedCurlArchiveTests(unittest.TestCase):
             return (json.dumps(value, indent=2, allow_nan=False) + '\n').encode()
 
         def update(name, value):
-            write(evidence[name], encode(value))
+            # Preserve the original bytes of unaffected reports, including
+            # Blender's line endings. A stray re-encoding also breaks the seal.
+            if encode(read(name)) != encode(value):
+                write(evidence[name], encode(value))
 
         geometry, view = read('geometry.json'), read('viewer_manifest')
         capture, native = read('capture/browser.json'), read('blender-parity.json')
@@ -312,6 +315,12 @@ class SealedCurlArchiveTests(unittest.TestCase):
         files['recipe.json'] = encode(recipe)
         files['manifest.json'] = encode(manifest(files, recipe))
         return archive_bytes(files)
+
+    def test_reissuing_without_a_change_preserves_the_trusted_study(self):
+        if FOLD_RECORDING not in self.recipe['review']['evidence']:
+            self.skipTest('Requires the fold recording')
+        data = self.reissue()
+        self.assertEqual(browser_review(data, digest(data))['engineering'], 'BLOCKED')
 
     def test_reissued_claims_cannot_override_the_measured_study(self):
         for section, field, value in [('source_rights', 'redistribution', 'approved'),

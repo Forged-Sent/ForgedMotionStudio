@@ -300,8 +300,13 @@ The [curl receiver](../../studio/curl_review.py) reopens the measured right-arm
 diagnostic using the existing recipe ZIP verifier and a separately supplied
 archive SHA-256. It cross-checks the archived rig, implement, component notices,
 geometry, consumer reports and media. The [review page](../../studio/curl_review.html)
-checks the ZIP digest and the member byte ranges for the model, recording,
-measurements and manifest. Reviewers can upload from the evidence library or
+checks the ZIP digest and member byte ranges. Before playback, the
+[browser](../../studio/curl_review.js) checks the study table against its own
+pinned digest, selects the study by model SHA and compares the local recipe,
+media, motion, camera and capture with that study. Older replies without
+`fms-curl-playback/1` fail closed. Qualifying another study requires updating
+the browser pin as well as the Python table and testing both receivers.
+Reviewers can upload from the evidence library or
 launch a loopback read-only session that verifies the ZIP before listening and
 serves that snapshot. Both paths use the same receiver and
 playback code. The material-elbow archive links the measured fold to its motion

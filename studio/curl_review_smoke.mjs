@@ -265,9 +265,16 @@ try {
         assert.match(await verdict(reopen), /NOT VERIFIED.*different ZIP revision/);
         report.refused.push({width, case:'different review address fingerprint'});
         const receipt = await (await reopen.request.get(origin + '/portable-review/curl.json')).json();
+        const staleStudy = {...receipt.proof, study:receipt.proof.study + ' '};
         for (const [path, replacement, message] of [
           ['/portable-review/curl.json', {status:404}, /no open curl review ZIP/],
           ['/portable-review/curl.json', {json:{...receipt, engineering:'PASS'}}, /lacks its diagnostic verdict/],
+          ['/portable-review/curl.json', {json:{...receipt, proof:undefined}}, /Missing curl playback evidence/],
+          ['/portable-review/curl.json', {json:{...receipt, proof:staleStudy}}, /different trusted curl study/],
+          ['/portable-review/curl.json', {json:{...receipt, variation:'air-squat'}}, /different trusted curl study/],
+          ['/portable-review/curl.json', {json:{...receipt, fps:30}}, /playback differs from the trusted study/],
+          ['/portable-review/curl.json', {json:{...receipt, members:{...receipt.members,
+            geometry:receipt.members.recipe}}}, /evidence or playback differs/],
           ['/portable-review/review.zip', {body:'Changed archive bytes'}, /differs from the selected revision/],
         ]) {
           await reopen.route(origin + path, route => route.fulfill(replacement));

@@ -141,6 +141,50 @@ async function portableReview(expected) {
   return {file:await response.blob(), review};
 }
 
+// Also available in the isolated reader. Update only after independently
+// qualifying a new model in curl_review.TRUSTED_CURL_STUDIES.
+const studiesSha = 'fdb7b464db2081112d3335a1b14e713cf73c77dea012a3035332bac6315b8a78';
+const curlId = 'standing-single-arm-dumbbell-supinated-biceps-curl';
+
+async function checkStudy(review, blobs) {
+  const {proof, members} = review;
+  const hashText = text => sha256(new TextEncoder().encode(text));
+  if (review.variation !== curlId || proof?.schema !== 'fms-curl-playback/1' ||
+      await hashText(proof.studies) !== studiesSha ||
+      await hashText(proof.study) !== JSON.parse(proof.studies)[members.glb.sha256]) {
+    throw Error('Missing or different trusted curl study. Restart the current Studio server.');
+  }
+  const study = JSON.parse(proof.study);
+  const read = async blob => JSON.parse(await blob.text());
+  const [recipe, motion, capture, geometry] = await Promise.all(
+    [blobs.recipe, blobs.motion, blobs.capture, blobs.geometry].map(read));
+  const evidence = recipe.review.evidence;
+  const reports = ['viewer_receipt', ...Object.keys(study.schemas).map(id => id + '.glb.gltf.json')];
+  if (geometry.deformation_pass) reports.push('capture/fold-recording.json');
+  if (reports.some(name => !/^[a-f0-9]{64}$/.test(evidence[name]?.sha256))) {
+    throw Error('Missing a required curl review report.');
+  }
+  const matches = (pins, refs) => Object.entries(pins).every(([key, hash]) => refs[key]?.sha256 === hash);
+  if (recipe.variation_id !== curlId || motion.variation !== curlId ||
+      recipe.review.engineering !== 'BLOCKED' || recipe.review.public_ready !== false ||
+      recipe.review.movement !== 'pending' || recipe.review.appearance !== 'pending' ||
+      recipe.source_rights.status !== 'pending' ||
+      !matches(study.outputs, recipe.outputs) || !matches(study.rights, recipe.source_rights.evidence) ||
+      !matches(study.measurements, evidence) || !matches(study.outputs, {
+        glb:members.glb, loop:members.context, poster:members.poster
+      }) || members.geometry.sha256 !== study.measurements['geometry.json'] ||
+      proof.motion.sha256 !== study.measurements['motion.json'] ||
+      proof.camera.sha256 !== study.measurements.viewer_manifest ||
+      proof.capture.sha256 !== evidence['capture/browser.json']?.sha256 ||
+      capture.manifest_sha256 !== proof.camera.sha256 || capture.video.sha256 !== members.context.sha256 ||
+      capture.video.duration !== review.duration_s || capture.video.fps !== review.fps ||
+      review.duration_s !== study.capture.video.duration || review.fps !== study.capture.video.fps ||
+      JSON.stringify(capture.video.frames_sha256) !== JSON.stringify(study.capture.video.frames_sha256) ||
+      JSON.stringify(motion.wrist_from_palm) !== JSON.stringify(review.wrist_from_palm)) {
+    throw Error('The curl evidence or playback differs from the trusted study.');
+  }
+}
+
 async function verifiedBlobs(file, expected, review) {
   checkZipSize(file);
   if (review.archive_sha256 !== expected || await sha256(await file.arrayBuffer()) !== expected) {
@@ -149,15 +193,19 @@ async function verifiedBlobs(file, expected, review) {
   if (review.engineering !== 'BLOCKED' || review.public_ready !== false) {
     throw Error('The curl review lacks its diagnostic verdict');
   }
-  const blobs = await Promise.all(Object.entries(types).map(async ([key, type]) => {
-    const {start, bytes, sha256:checksum} = review.members[key];
+  const records = {motion:'application/json', camera:'application/json', capture:'application/json'};
+  const blobs = await Promise.all(Object.entries({...types, ...records}).map(async ([key, type]) => {
+    const span = key in records ? review.proof?.[key] : review.members[key];
+    if (!span) throw Error('Missing curl playback evidence. Restart the current Studio server.');
+    const {start, bytes, sha256:checksum} = span;
     if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(bytes) ||
         bytes <= 0 || start + bytes > file.size) throw Error('Invalid stored review member ' + key);
     const blob = file.slice(start, start + bytes, type);
     if (await sha256(await blob.arrayBuffer()) !== checksum) throw Error('Changed review member ' + key);
     return [key, blob];
   }));
-  return Object.fromEntries(blobs);
+  await checkStudy(review, Object.fromEntries(blobs));
+  return Object.fromEntries(blobs.filter(([key]) => key in types));
 }
 
 function firstFrame(video, source, duration) {

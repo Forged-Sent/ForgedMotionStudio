@@ -482,8 +482,11 @@ def open_package(data, expected, variation, *, run=None, receipt_files=None, inp
                          recipe='recipe.json', evidence=recipe['equipment_contact']['evidence']['geometry']['path'],
                          provenance=recipe['motion']['source']['path'])
             files = {name: archive.read(name) for name in names.values()}
-    else:
+    elif variation == CURL:
         raise ValueError('Use the dedicated receiver for a sealed curl. This variation cannot generate a review.')
+    else:
+        row = capability(variation)
+        raise ValueError(f'{row["display_name"]} has no review ZIP reader. {row["blocker"]}')
     members = {}
     for role, name in names.items():
         content = files[name]
