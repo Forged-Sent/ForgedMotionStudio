@@ -1,17 +1,16 @@
 """Open a sealed full-range MPFB curl for internal Studio playback."""
 
-from io import BytesIO
 import math
 from pathlib import PurePosixPath
 import re
 from struct import error as StructError, unpack_from
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 
-from animation_recipe_archive import MAX_BYTES, digest, reopen
+from animation_recipe import verify_file
+from animation_recipe_archive import CURL as VARIATION, MAX_BYTES, digest, read_members
 from squat_portable import COMPONENT_NOTICES, encoded, fields, json_record, require
 
 
-VARIATION = 'standing-single-arm-dumbbell-supinated-biceps-curl'
 WATERMARK = 'wrist-mounted · REJECTED ARM GEOMETRY · DIAGNOSTIC'
 STUDY_WATERMARK = 'wrist-mounted · HAND MOTION STUDY · NOT APPROVED EXERCISE'
 FOLD_RECORDER = 'studio/hand_grip_motion_capture.mjs'
@@ -143,11 +142,22 @@ def study_digest(recipe, report):
     """Bind stable measurements across run directories and capture wall times."""
     evidence = recipe['review']['evidence']
     capture = report('capture/browser.json')
-    capture.pop('seconds', None)
+    elapsed = capture.pop('seconds')
+    require(finite(elapsed) and elapsed > 0, 'Invalid curl capture time')
     schemas = {}
+    folder = PurePosixPath(recipe['motion']['source']['path']).parent
     for case in CASES:
         schema = report(case + '.glb.gltf.json')
-        schemas[case] = {k: v for k, v in schema.items() if k not in ('uri', 'validatedAt')}
+        # Earlier Khronos jobs recorded the absolute Windows path. It is
+        # descriptive only. Never open a URI supplied by the archive.
+        uri = schema.pop('uri')
+        expected = (folder / (case + '.glb')).as_posix()
+        require(uri == expected or (re.fullmatch(r'[a-zA-Z]:/[^:]+', uri) and uri.endswith('/' + expected)
+                                   and '..' not in PurePosixPath(uri).parts),
+                'The curl validator describes a different model path')
+        require(re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z', schema.pop('validatedAt')),
+                'Invalid curl validation timestamp')
+        schemas[case] = schema
     return digest(encoded(dict(
         outputs={k: v['sha256'] for k, v in recipe['outputs'].items()},
         rights={k: v['sha256'] for k, v in recipe['source_rights']['evidence'].items()},
@@ -177,6 +187,28 @@ def check_model(data, motion_sha256, shoulder_degrees=None):
     wrist, = [node for node in model['nodes'] if node.get('name') == 'wrist.R']
     tool, = [index for index, node in enumerate(model['nodes']) if node.get('name') == 'Dumbbell']
     require(tool in wrist['children'], 'The curl GLB lost its right wrist attachment')
+    return model, end + 8
+
+
+def check_clip(data, model, binary):
+    """Read the common float clock from this specific exported GLB profile."""
+    clip, = model['animations']
+    fields(clip, name='Right-arm curl range and seated grip study')
+    samplers = clip['samplers']
+    require(len(samplers) == len(clip['channels']) == 19 and
+            all(s['interpolation'] == 'LINEAR' for s in samplers) and
+            {c['sampler'] for c in clip['channels']} == set(range(19)), 'Invalid curl animation tracks')
+    clock, = {s['input'] for s in samplers}
+    accessor = model['accessors'][clock]
+    fields(accessor, componentType=5126, count=len(KEYS), type='SCALAR', min=[0.], max=[2.])
+    view = model['bufferViews'][accessor['bufferView']]
+    fields(view, buffer=0, byteLength=4 * len(KEYS))
+    offset = view.get('byteOffset', 0)
+    require('sparse' not in accessor and accessor.get('byteOffset', 0) == 0 and
+            view.get('byteStride', 4) == 4 and type(offset) is int and offset >= 0 and
+            offset + view['byteLength'] <= model['buffers'][0]['byteLength'] and
+            unpack_from(f'<{len(KEYS)}f', data, binary + offset) == tuple(KEYS),
+            'The exported curl clip differs from the authored time grid')
 
 
 def check_consumers(report, models, manifest_hash):
@@ -362,6 +394,40 @@ def displayed_fold_witness(geometry):
                 samples=geometry['samples'] + len(extra), limit_deg=limit)
 
 
+def check_layout(recipe, deformation):
+    """Constrain roles as well as bytes, including claims outside the study digest."""
+    contact, review, rights = recipe['equipment_contact'], recipe['review'], recipe['source_rights']
+    require(recipe.keys() == {'schema', 'variation_id', 'rig', 'motion', 'equipment_contact',
+                              'source_rights', 'outputs', 'review'} and
+            recipe['rig'].keys() == {'id', 'source'} and
+            recipe['motion'].keys() == {'kind', 'source', 'duration_s'} and
+            contact.keys() == {'implements', 'status', 'coverage', 'surfaces', 'evidence'} and
+            contact['evidence'].keys() == {'geometry', 'implement'} and
+            review.keys() == {'engineering', 'scope', 'appearance', 'movement', 'public_ready', 'evidence'} and
+            rights.keys() == {'status', 'motion_license', 'evidence'}, 'Unexpected curl recipe fields')
+    folder = recipe['motion']['source']['path'].removesuffix('motion.json')
+    require(re.fullmatch(r'outputs/hand-capabilities/curl-[a-z0-9]+(?:-[a-z0-9]+)*/', folder),
+            'Invalid curl study directory')
+    reports = {name: name for name in REPORTS}
+    reports.update(viewer_receipt='validation.json', viewer_manifest='manifest.json')
+    if deformation:
+        reports[FOLD_RECORDING] = FOLD_RECORDING
+    notices = {PurePosixPath(name).stem: 'licenses/' + name for name in NOTICES}
+    notices['ATTRIBUTION'] = 'ATTRIBUTION.md'
+    outputs = dict(glb='wrist-mounted.glb', loop='quick-peek.mp4', poster='capture/wrist-mounted-1000ms-front-960.png')
+    # The rig, implement and packet already have exact references in the
+    # independently pinned motion. Everything else belongs to one study.
+    for refs, expected in ((review['evidence'], reports), (recipe['outputs'], outputs),
+                           ({k: v for k, v in rights['evidence'].items() if k != 'packet'}, notices)):
+        require({k: v['path'] for k, v in refs.items()} == {k: folder + path for k, path in expected.items()},
+                'The curl evidence roles or paths differ from the measured study')
+
+
+def exact_receipt(record, **expected):
+    fields(record, **expected)
+    require(record.keys() == expected.keys(), 'Unexpected curl receipt fields')
+
+
 def verify_curl(recipe, files):
     """Check the archived measurement and diagnostic provenance before opening media."""
     review, rights = recipe['review'], recipe['source_rights']
@@ -419,13 +485,15 @@ def verify_curl(recipe, files):
     require(candidate['animation']['duration'] == motion['duration_s'], 'The curl viewer clock differs')
     models = {case['id']: case['sha256'] for case in manifest['cases']}
     manifest_hash = evidence['viewer_manifest']['sha256']
-    fields(report('viewer_receipt'), schema='hand-capabilities-validation/1', status='BLOCKED', public_ready=False,
-           manifest_sha256=manifest_hash, evidence={name: evidence[name]['sha256'] for name in REPORTS},
-           cases=[dict(id=case, glb_sha256=models[case], technical_pass=deformation and case == 'wrist-mounted',
-                       status='PASS' if deformation and case == 'wrist-mounted' else 'BLOCKED') for case in CASES])
+    exact_receipt(report('viewer_receipt'), schema='hand-capabilities-validation/1', status='BLOCKED',
+                  public_ready=False, manifest_sha256=manifest_hash,
+                  evidence={name: evidence[name]['sha256'] for name in REPORTS},
+                  cases=[dict(id=case, glb_sha256=models[case], technical_pass=deformation and case == 'wrist-mounted',
+                              status='PASS' if deformation and case == 'wrist-mounted' else 'BLOCKED') for case in CASES])
     check_consumers(report, models, manifest_hash)
-    check_model(files[outputs['glb']['path']], motion_ref['sha256'],
-                motion.get('shoulder_transport', {}).get('degrees'))
+    model_bytes = files[outputs['glb']['path']]
+    model, binary = check_model(model_bytes, motion_ref['sha256'], motion.get('shoulder_transport', {}).get('degrees'))
+    check_clip(model_bytes, model, binary)
 
     fields(geometry, schema='fms-wrist-mounted-dumbbell-geometry/1', variation=VARIATION, status='BLOCKED',
            glb_sha256=outputs['glb']['sha256'], motion_sha256=motion_ref['sha256'],
@@ -449,7 +517,7 @@ def verify_curl(recipe, files):
     check_fold_recording(recording, motion['duration_s'])
     if deformation:
         require(FOLD_RECORDING in evidence, 'Missing curl fold recording provenance')
-        fields(report(FOLD_RECORDING), **fold_recording_binding(
+        exact_receipt(report(FOLD_RECORDING), **fold_recording_binding(
             recording, motion, evidence['geometry.json']['sha256'], manifest_hash,
             models['wrist-mounted'], evidence['capture/browser.json']['sha256']))
     else:
@@ -460,20 +528,33 @@ def verify_curl(recipe, files):
                 row['view'] == 'front' and row['time'] == 1 and row['pixels'] == 960 and
                 row['sha256'] == poster['sha256'] for row in report('capture/browser.json')['screenshots']),
             'The curl poster differs from the archived capture')
+    check_layout(recipe, deformation)
     require(TRUSTED_CURL_STUDIES.get(models['wrist-mounted']) == study_digest(recipe, report),
             'The model, evidence or recording differs from the trusted curl study')
     return geometry, palm, recording
 
 
-def browser_review(data, expected=None):
+def source_check(motion, root):
+    """Only called after the complete motion and study have matched their pins."""
+    if root is None:
+        return 'Local source match · NOT VERIFIED in portable review'
+    inputs = {(item['path'], item['sha256']) for item in motion['inputs']}
+    try:
+        for path, sha in sorted(inputs):
+            verify_file(dict(path=path, sha256=sha), root)
+    except (ValueError, OSError):
+        return 'Local source match · NOT VERIFIED. A recorded input is missing or changed.'
+    return f'Local source match · Verified {len(inputs)} of {len(inputs)}'
+
+
+def browser_review(data, expected=None, *, source_root=None):
     """Return verified member spans in the reviewer's selected ZIP."""
     require(expected and re.fullmatch(r'[a-f0-9]{64}', expected), 'Enter the SHA-256 supplied with the curl review ZIP')
     require(0 < len(data) <= MAX_BYTES, 'Choose a nonempty review ZIP up to 32 MiB.')
     try:
-        recipe = reopen(data, VARIATION, expected)
-        with ZipFile(BytesIO(data)) as archive:
-            files = {name: archive.read(name) for name in archive.namelist()}
+        recipe, files = read_members(data, VARIATION, expected)
         geometry, palm, recording = verify_curl(recipe, files)
+        sources = source_check(json_record(files[recipe['motion']['source']['path']]), source_root)
         witness = displayed_fold_witness(geometry)
         outputs = recipe['outputs']
         paths = dict(glb=outputs['glb']['path'], context=outputs['loop']['path'], poster=outputs['poster']['path'],
@@ -507,6 +588,7 @@ def browser_review(data, expected=None):
                     f'Sampled lift and return · {geometry["samples"]} poses',
                     *additional,
                     'Arm skin deformation · ' + ('PASS at sampled poses' if geometry['deformation_pass'] else 'BLOCKED'),
+                    sources,
                     'Movement and anatomy · NOT VERIFIED',
                     'Source rights · Pending review',
                 ])

@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from animation_recipe import SCHEMA, fingerprint
-from animation_recipe_archive import digest, package, reopen
+from animation_recipe_archive import CURL, digest, package, reopen
 from squat_review_archive import archive_bytes
 
 
@@ -17,7 +17,7 @@ class AnimationRecipeArchiveTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.variation = 'standing-single-arm-dumbbell-supinated-biceps-curl'
+        self.variation = 'archive-binding-fixture'
         files = {}
         for name in ('rig.glb', 'motion.json', 'contact.json', 'model.glb', 'loop.mp4', 'notice.txt'):
             asset = self.root/name
@@ -39,6 +39,14 @@ class AnimationRecipeArchiveTests(unittest.TestCase):
         source.write_text(json.dumps(recipe), encoding='utf-8')
         self.data = package(source, self.variation, self.root)
         self.assertEqual(self.data, package(source, self.variation, self.root))
+
+    def test_envelope_fixture_cannot_be_sealed_as_a_real_curl(self):
+        source = self.root/'source-recipe.json'
+        recipe = json.loads(source.read_bytes())
+        recipe['variation_id'] = CURL
+        source.write_text(json.dumps(recipe), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'coverage'):
+            package(source, CURL, self.root)
 
     def test_reopen_reads_only_packaged_bytes_and_keeps_the_measured_verdict(self):
         for member in self.root.iterdir():

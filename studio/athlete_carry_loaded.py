@@ -18,6 +18,7 @@ from athlete_curl_ring import FADE_M, FLEXION_DEG, HALF_WIDTH_M, fit_shape, orie
 from carry_geometry import inspect
 from carry_grip import CarryMount
 from carry_loaded_geometry import inspect_transport
+from carry_review import ARCHIVER, ARCHIVER_SHA, PARENT_ARCHIVER_SHA, browser_review
 from hand_capabilities_validate import Clip, body, preservation, sha
 from hand_grip_rig import HandRig
 from hand_grip_study import EQUIPMENT, HANDHOLD, SkinRegions, run_path, verify as verify_grip, write_json
@@ -63,6 +64,11 @@ def source_records():
              *(GRIP/f'{side.lower()}-neutral-candidate.glb' for side in ('L', 'R')),
              *(ROOT/path for path in SOURCES))
     records = {row['path']: row for row in motion['inputs'] + manifest['inputs']}
+    # The planted parent predates semantic curl verification in the shared
+    # packer. Bind both revisions explicitly. Only the new one runs here.
+    if records.get(ARCHIVER) != dict(path=ARCHIVER, sha256=PARENT_ARCHIVER_SHA):
+        raise ValueError('Unexpected archive tool in the planted stride')
+    records[ARCHIVER] = dict(path=ARCHIVER, sha256=ARCHIVER_SHA)
     for item in records.values():
         verify_file(item, ROOT)
     records.update((row['path'], row) for row in map(fingerprint, files))
@@ -280,8 +286,6 @@ def seal(run):
     path = folder/'recipe.json'
     write_json(path, recipe)
     archive = package(path, VARIATION)
-    from carry_review import browser_review
-
     browser_review(archive, digest(archive))
     with (folder/'review.zip').open('xb') as output:
         output.write(archive)

@@ -4,17 +4,33 @@ import os
 from pathlib import Path
 from struct import pack
 import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from animation_recipe_archive import digest, manifest
-from curl_review import (FOLD_RECORDING, MAX_BYTES, VARIATION, browser_review, check_model, elbow_fold_witness,
-                         fold_recording_binding, load_review, sampled_deformation, sampled_shoulder_transport)
+from animation_recipe_archive import digest, manifest, reopen
+from curl_review import (FOLD_RECORDING, MAX_BYTES, VARIATION, browser_review, check_clip, check_model,
+                         elbow_fold_witness, fold_recording_binding, load_review, sampled_deformation,
+                         sampled_shoulder_transport, source_check)
 from squat_review_archive import archive_bytes
 
 
 class CurlReviewInputTests(unittest.TestCase):
+    def test_installed_inputs_are_distinct_from_the_reviewed_archive(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'motion.json'
+            record = dict(path=source.name, sha256=digest(b'original'))
+            motion = dict(inputs=[record, record])
+            self.assertIn('NOT VERIFIED', source_check(motion, None))
+            self.assertIn('NOT VERIFIED', source_check(motion, root))
+            source.write_bytes(b'original')
+            self.assertIn('Verified 1 of 1', source_check(motion, root))
+            source.write_bytes(b'changed')
+            self.assertIn('NOT VERIFIED', source_check(motion, root))
+
     def test_external_fingerprint_is_required(self):
         for missing in (None, '', '0' * 63):
             with self.subTest(expected=missing), self.assertRaisesRegex(ValueError, 'SHA-256 supplied'):
@@ -163,6 +179,8 @@ class SealedCurlArchiveTests(unittest.TestCase):
 
     def test_exact_seal_preserves_the_veto_and_returns_verified_member_spans(self):
         reply = browser_review(self.data, self.expected)
+        self.assertEqual(reopen(self.data, VARIATION, self.expected), self.recipe)
+        self.assertTrue(any('Local source match · NOT VERIFIED' in s for s in reply['checks']))
         self.assertEqual(reply['engineering'], 'BLOCKED')
         self.assertIs(reply['public_ready'], False)
         self.assertEqual(reply['archive_sha256'], self.expected)
@@ -174,6 +192,33 @@ class SealedCurlArchiveTests(unittest.TestCase):
         self.assertEqual(set(reply['members']), paths.keys())
         for key, row in reply['members'].items():
             self.assertEqual(self.data[row['start']:row['start'] + row['bytes']], self.files[paths[key]])
+
+    def test_clock_is_read_from_the_exported_binary(self):
+        raw = self.files[self.recipe['outputs']['glb']['path']]
+        motion = json.loads(self.files[self.recipe['motion']['source']['path']])
+        model, start = check_model(raw, self.recipe['motion']['source']['sha256'],
+                                   motion.get('shoulder_transport', {}).get('degrees'))
+        check_clip(raw, model, start)
+        first = model['animations'][0]['samplers'][0]
+        clock = model['accessors'][first['input']]
+        middle = start + model['bufferViews'][clock['bufferView']]['byteOffset'] + 32 * 4
+        changed = raw[:middle] + pack('<f', .999) + raw[middle+4:]
+        with self.assertRaisesRegex(ValueError, 'time grid'):
+            check_clip(changed, model, start)
+        first['interpolation'] = 'STEP'
+        with self.assertRaisesRegex(ValueError, 'animation tracks'):
+            check_clip(raw, model, start)
+
+    def assert_denied(self, data, message):
+        sha = digest(data)
+        self.assertNotEqual(sha, self.expected)
+        with self.assertRaisesRegex(ValueError, message):
+            reopen(data, VARIATION, sha)
+        # Unverified archives cannot schedule even a single local input read.
+        with patch('curl_review.verify_file') as verify:
+            with self.assertRaisesRegex(ValueError, message):
+                browser_review(data, sha, source_root=Path.cwd())
+            verify.assert_not_called()
 
     def test_read_only_session_snapshots_the_same_verified_archive(self):
         archive = Path(os.environ['FMS_CURL_REVIEW_ZIP'])
@@ -214,7 +259,8 @@ class SealedCurlArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'engineering'):
             browser_review(changed, digest(changed))
 
-    def reissue(self, *, edit_geometry=None, edit_capture=None, video=None, edit_camera=None):
+    def reissue(self, *, edit_geometry=None, edit_capture=None, video=None, edit_camera=None,
+                edit_report=None, edit_recipe=None):
         """Issue a new external fingerprint *and* refresh all dependent receipts."""
         recipe = self.recipe
         files = {k: v for k, v in self.files.items() if k != 'manifest.json'}
@@ -249,6 +295,8 @@ class SealedCurlArchiveTests(unittest.TestCase):
             capture['video'].update(sha256=digest(video), bytes=len(video))
         if edit_capture:
             edit_capture(capture['video'])
+        if edit_report:
+            edit_report(capture)
         update('capture/browser.json', capture)
         update('blender-parity.json', native)
         update(FOLD_RECORDING, fold_recording_binding(
@@ -259,9 +307,52 @@ class SealedCurlArchiveTests(unittest.TestCase):
         receipt['manifest_sha256'] = evidence['viewer_manifest']['sha256']
         receipt['evidence'] = {name: evidence[name]['sha256'] for name in receipt['evidence']}
         update('viewer_receipt', receipt)
+        if edit_recipe:
+            edit_recipe(recipe, files)
         files['recipe.json'] = encode(recipe)
         files['manifest.json'] = encode(manifest(files, recipe))
         return archive_bytes(files)
+
+    def test_reissued_claims_cannot_override_the_measured_study(self):
+        for section, field, value in [('source_rights', 'redistribution', 'approved'),
+                                      ('review', 'movement_approved', True),
+                                      ('equipment_contact', 'anatomy', 'PASS')]:
+            with self.subTest(field=field):
+                recipe = json.loads(self.files['recipe.json'])
+                recipe[section][field] = value
+                self.assert_denied(self.reseal(None, None, recipe), 'recipe fields')
+        for name, changes in [('viewer_receipt', dict(human_approval='PASS')), (FOLD_RECORDING, dict(frames=49))]:
+            if name not in self.recipe['review']['evidence']:
+                continue
+            path = self.recipe['review']['evidence'][name]['path']
+            row = dict(json.loads(self.files[path]), **changes)
+            self.assert_denied(self.reseal(path, json.dumps(row).encode()), 'receipt fields')
+
+    def test_reissued_roles_and_run_dependent_fields_are_constrained(self):
+        if FOLD_RECORDING not in self.recipe['review']['evidence']:
+            self.skipTest('Requires the fold recording')
+
+        def move(recipe, files):
+            ref = recipe['review']['evidence']['rig-calibration.json']
+            files['elsewhere.json'] = files.pop(ref['path'])
+            ref['path'] = 'elsewhere.json'
+
+        def append(recipe, files):
+            files['alternate.json'] = b'{"status":"PASS"}'
+            recipe['review']['evidence']['alternate'] = dict(path='alternate.json', sha256=digest(files['alternate.json']))
+
+        for edit in (move, append):
+            self.recipe = json.loads(self.files['recipe.json'])
+            self.assert_denied(self.reissue(edit_recipe=edit), 'roles or paths')
+        self.recipe = json.loads(self.files['recipe.json'])
+        self.assert_denied(self.reissue(edit_report=lambda c: c.update(seconds={'status': 'PASS'})), 'capture time')
+        self.recipe = json.loads(self.files['recipe.json'])
+        ref = self.recipe['review']['evidence']['wrist-mounted.glb.gltf.json']
+        report = dict(json.loads(self.files[ref['path']]), uri='outputs/wrong.glb')
+        self.files = dict(self.files)
+        self.files[ref['path']] = json.dumps(report).encode()
+        ref['sha256'] = digest(self.files[ref['path']])
+        self.assert_denied(self.reissue(), 'different model path')
 
     def test_reissued_path_study_needs_authored_samples_and_actual_pad_witnesses(self):
         if self.expected != '5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf':
@@ -278,7 +369,10 @@ class SealedCurlArchiveTests(unittest.TestCase):
 
         cases = (
             ('off-grid pose', remove_pose, 'authored'),
+            ('duplicate time', lambda g: g['measurements'][1].update(time_s=0.), 'authored'),
+            ('false timestamp', lambda g: g['measurements'][2].update(time_s=False), 'authored'),
             ('failed pad', lambda g: index(g).update(passed=False, patch_faces=[]), 'index'),
+            ('failed pad with faces', lambda g: index(g).update(passed=False), 'index'),
             ('changed area within limits', lambda g: index(g).update(patch_area_m2=.00004), 'trusted'),
             ('witness', lambda g: index(g)['nearest_sample'].update(gap_m=.001), 'witness'),
             ('shared patch', lambda g: g['shared_patch_faces']['middle'].pop(), 'shared'),
@@ -288,8 +382,7 @@ class SealedCurlArchiveTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.recipe = json.loads(self.files['recipe.json'])
                 changed = self.reissue(edit_geometry=mutate)
-                with self.assertRaisesRegex(ValueError, message):
-                    browser_review(changed, digest(changed))
+                self.assert_denied(changed, message)
 
     def test_reissued_camera_or_frame_hash_cannot_replace_a_trusted_capture(self):
         if FOLD_RECORDING not in self.recipe['review']['evidence']:
@@ -298,8 +391,7 @@ class SealedCurlArchiveTests(unittest.TestCase):
                      dict(edit_capture=lambda video: video['frames_sha256'].reverse())):
             self.recipe = json.loads(self.files['recipe.json'])
             changed = self.reissue(**edit)
-            with self.assertRaisesRegex(ValueError, 'trusted'):
-                browser_review(changed, digest(changed))
+            self.assert_denied(changed, 'trusted')
 
     def test_reissued_path_study_with_real_previous_recording(self):
         prior = Path(os.environ['FMS_CURL_REVIEW_ZIP']).resolve().parents[1] / 'curl-profile-evening-012-first/review.zip'
@@ -311,8 +403,7 @@ class SealedCurlArchiveTests(unittest.TestCase):
         with ZipFile(io.BytesIO(previous)) as bundle:
             old = bundle.read(json.loads(bundle.read('recipe.json'))['outputs']['loop']['path'])
         changed = self.reissue(video=old)
-        with self.assertRaisesRegex(ValueError, 'trusted'):
-            browser_review(changed, digest(changed))
+        self.assert_denied(changed, 'trusted')
 
 
 if __name__ == '__main__':

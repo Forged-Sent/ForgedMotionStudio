@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {lightAthleteScene, parseAthleteModel, releaseModel} from './athlete_appearance.js';
+import {lightAthleteScene, parseAthleteModel, releaseModel, watchPreviewContext} from './athlete_appearance.js';
 import {sha256} from './review/packet.js';
 
 const $ = id => document.getElementById(id);
@@ -44,7 +44,8 @@ async function preview(bytes, review, host) {
   host.append(renderer.domElement);
   lightAthleteScene(THREE, renderer, scene);
   scene.add(model);
-  function draw() { renderer.render(scene, camera); }
+  const context = watchPreviewContext(renderer, () => renderer.render(scene, camera), displayAvailability);
+  const {draw, available} = context;
   controls.addEventListener('change', draw);
   function resize() {
     if (!host.clientWidth || !host.clientHeight) return;
@@ -89,6 +90,7 @@ async function preview(bytes, review, host) {
     else draw();
   }
   function dispose() {
+    context.dispose();
     observer.disconnect();
     controls.dispose();
     mixer.stopAllAction();
@@ -103,7 +105,8 @@ async function preview(bytes, review, host) {
     dispose();
     throw error;
   }
-  return {view, seek, dispose, pose:() => ({time:action.time, dumbbell:tool.getWorldPosition(new THREE.Vector3()).toArray()})};
+  return {view, seek, dispose, available, pose:() => available() ?
+    {time:action.time, dumbbell:tool.getWorldPosition(new THREE.Vector3()).toArray()} : null};
 }
 
 function checkZipSize(file) {
@@ -186,6 +189,14 @@ const receiver = $('receiver');
 const submit = receiver.querySelector('button');
 let review, viewer, presentedTime, urls = {};
 
+function displayAvailability() {
+  if (!review) return;
+  const interactive = viewer?.available();
+  $('preview-panel').hidden = $('interactive-view').hidden = !interactive;
+  status.textContent = 'Package integrity PASS · Engineering ' + review.engineering + ' · Human review pending' +
+    (interactive ? '' : ' · 3D preview unavailable. Use the recording.');
+}
+
 function showTime(time) {
   viewer?.seek(Math.min(time, review.duration_s), camera.value);
   frames.value = Math.min(Number(frames.max), Math.round(time * review.fps));
@@ -235,7 +246,7 @@ window.addEventListener('pagehide', event => {
 
 async function openArchive(expected, select) {
   if (submit.disabled) return;
-  submit.disabled = true;
+  submit.disabled = $('review-file').disabled = $('review-sha').disabled = true;
   clear();
   status.textContent = 'Checking ZIP and its evidence…';
   try {
@@ -245,7 +256,7 @@ async function openArchive(expected, select) {
     viewer = await preview(await blobs.glb.arrayBuffer(), selection, $('canvas-box'));
     await firstFrame(video, urls.context, selection.duration_s);
     review = selection;
-    $('preview-panel').hidden = $('interactive-view').hidden = !viewer;
+    displayAvailability();
     $('preview-warning').textContent = review.watermark.replace(/^wrist-mounted · /, '');
     $('archive-fingerprint').textContent = 'SHA-256 ' + expected;
     for (const [id, key] of Object.entries(download)) $(id).href = urls[key];
@@ -266,17 +277,21 @@ async function openArchive(expected, select) {
     camera.value = 'front';
     showTime(0);
     $('result').hidden = false;
-    status.textContent = 'Package integrity PASS · Engineering ' + review.engineering + ' · Human review pending' +
-      (viewer ? '' : ' · 3D preview unavailable');
     window.curlReview = {snapshot:() => ({camera:camera.value, presentedTime, pose:viewer?.pose(),
       archiveSha256:review.archive_sha256, engineering:review.engineering})};
   } catch (error) {
     clear();
     status.textContent = 'NOT VERIFIED. ' + error.message;
   } finally {
-    submit.disabled = false;
+    submit.disabled = $('review-file').disabled = $('review-sha').disabled = false;
   }
 }
+
+$('review-file').onchange = $('review-sha').oninput = () => {
+  if (!review) return;
+  clear();
+  status.textContent = 'NOT VERIFIED. Open the package to check this ZIP and checksum.';
+};
 
 receiver.onsubmit = event => {
   event.preventDefault();

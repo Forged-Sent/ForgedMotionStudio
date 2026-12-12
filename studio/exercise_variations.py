@@ -136,6 +136,8 @@ def check_local_sources(key):
     elif key == CARRY:
         # Keep the scientific builder dependencies out of catalog and ZIP reads.
         from athlete_carry import PINS
+        verify_file(dict(path=carry_review.ARCHIVER, sha256=carry_review.ARCHIVER_SHA), ROOT)
+        verify_file(dict(path=carry_review.GENERATOR, sha256=carry_review.GENERATOR_SHA), ROOT)
         for path, expected in PINS.items():
             verify_file(dict(path=path.relative_to(ROOT).as_posix(), sha256=expected), ROOT)
     else:

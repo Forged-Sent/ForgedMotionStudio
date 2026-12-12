@@ -15,16 +15,29 @@ from squat_portable import encoded, fields, json_record, require
 VARIATION = 'farmers-carry-two-dumbbells'
 RUN = re.compile(r'carry-[a-z0-9]+(?:-[a-z0-9]+)*')
 SOURCE_RECORDS = {'walk_clip_pack', 'attribution', 'equipment', 'handhold', 'mpfb', 'project', 'three', 'walk_cc0'}
-GENERATOR_V4 = '98f8f78721216d19154d7e47d1bb7b13b0e730965d4e4482b79a6f1c2c2e69ee'
+ARCHIVER = 'studio/animation_recipe_archive.py'
+PARENT_ARCHIVER_SHA = '0f2a0c72a9aa775c9676d0f0f4b6437ab8a9f22e5122c8e3ec2a61dd0b589cdd'
+ARCHIVER_SHA = '18c9cb7b1d8985baa90d7242ec095cff0417ccb67f3aac7673a793cc52be4dd1'
+GENERATOR = 'studio/athlete_carry_loaded.py'
+GENERATOR_SHA = '7df020d66df0693a2ebcd543641eed2f43a8b48a03d469545c9e0e601caa633e'
+HISTORICAL_GENERATORS = {
+    'fms-carry-stride/3': 'f644fc838644a197f4d4689afb6dc7f2b29e3ce3d06fecd3c922ad82acff757e',
+    'fms-carry-stride/4': '98f8f78721216d19154d7e47d1bb7b13b0e730965d4e4482b79a6f1c2c2e69ee',
+}
 
 PREVIOUS_STUDIES = {
     1.6: '032c779bda72c785b0b6b3cd3f6cce5ac738d09db1741b7bbd6ed1c43d38d8df',
     2: '47f11fcf75b75a1d5e3f043dcc8b8e33f93950bd7ede1a5f2b4fb36428a1b5a0',
 }
 
-CARRY_STUDIES = {
+EARLIER_V4_STUDIES = {
     1.6: '2245532aaefda6101c2f62fc5250b461ce3c82ccf2d541afa83191777c8da8ee',
     2: '681c425138580a9ba0d49e02902b99a482ef212d96b6b11e6b8388130b048ec0',
+}
+
+CARRY_STUDIES = {
+    1.6: '07de1e5af97c9aae98777d112bb0f55f7b1c62c7b007767cdb6529425a550bc5',
+    2: '63384c0163d4cb80c859846c96c7074496e0ce0c2992b3c46fc46a878e157beb',
 }
 
 # The same external inputs, named evidence, notices and review limits apply
@@ -256,7 +269,12 @@ def browser_review(data, expected=None, *, include_assets=True, loaded_only=Fals
             elif motion['schema'] != 'fms-carry-stride/1' or 'grip_transport' in geom:
                 raise ValueError('Unknown carry motion or geometry profile')
             if profile in ('fms-carry-stride/3', 'fms-carry-stride/4'):
-                studies = CARRY_STUDIES if profile == 'fms-carry-stride/4' else PREVIOUS_STUDIES
+                studies = PREVIOUS_STUDIES
+                if profile == 'fms-carry-stride/4':
+                    # Both tool revisions bind the complete model, motion,
+                    # geometry and media. Never normalize a changed source.
+                    old = dict(path=ARCHIVER, sha256=PARENT_ARCHIVER_SHA) in motion['inputs']
+                    studies = EARLIER_V4_STUDIES if old else CARRY_STUDIES
                 require(carry_study(archive, recipe) == studies[plan['duration_s']],
                         'The loaded carry differs from the reviewed stride, equipment or capture')
             names = dict(glb=outputs['glb'], side=outputs['loop'], front=outputs['front_loop'],
@@ -300,10 +318,13 @@ def open_run(run):
     verify_recipe(recipe, VARIATION)
     motion = json_record((folder/'motion.json').read_bytes())
     for item in motion['inputs']:
-        # A pinned v3 review can still play after the v4 generator update.
-        # Do not certify the historical generator as the installed revision.
-        if motion['schema'] == 'fms-carry-stride/3' and item['path'] == 'studio/athlete_carry_loaded.py':
-            verify_file(dict(item, sha256=GENERATOR_V4), ROOT)
+        # Only allow the specific tool transition represented by a sealed
+        # historical study, and still require the installed tool to match.
+        if item == dict(path=ARCHIVER, sha256=PARENT_ARCHIVER_SHA):
+            verify_file(dict(item, sha256=ARCHIVER_SHA), ROOT)
+            selection['checks'].append('Historical stride · Current archive tool match NOT VERIFIED')
+        elif item == dict(path=GENERATOR, sha256=HISTORICAL_GENERATORS.get(motion['schema'])):
+            verify_file(dict(item, sha256=GENERATOR_SHA), ROOT)
             selection['checks'].append('Historical stride · Current generator match NOT VERIFIED')
         else:
             verify_file(item, ROOT)

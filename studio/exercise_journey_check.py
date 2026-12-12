@@ -218,6 +218,12 @@ def verify(source, out):
                   chromium=report['chromium'], runs=runs,
                   frames=sum(c['decoded'] for r in runs for c in r['cameras'].values()),
                   hand_max_m=max(p['maximum_m'] for r in runs for p in r['hands']))
+    publish_readback(out, result)
+    return result
+
+
+def publish_readback(out, result):
+    """Publish one complete receipt without replacing an earlier one."""
     temporary = out/'readback.tmp'
     with temporary.open('x', encoding='utf8') as stream:
         json.dump(result, stream, indent=2, allow_nan=False)
@@ -225,7 +231,6 @@ def verify(source, out):
         os.fsync(stream.fileno())
     os.link(temporary, out/'readback.json')
     temporary.unlink()
-    return result
 
 
 if __name__ == '__main__':

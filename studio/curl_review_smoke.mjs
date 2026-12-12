@@ -186,6 +186,9 @@ try {
     }
     assert.match(await page.locator('#result h2').innerText(), /right-arm dumbbell curl/);
     assert.match(await page.locator('#checks').innerText(), /Six right-hand shaft patches · PASS/);
+    const sources = await page.locator('#checks li').filter({hasText:'Local source match'}).innerText();
+    assert.match(sources, portable ? /NOT VERIFIED in portable review/ : /Verified \d+ of \d+|NOT VERIFIED/);
+    (report.inputs ??= []).push({width, sources});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     assert.equal(await page.locator('video').getAttribute('poster'), null);
     const media = await page.evaluate(async () => {

@@ -50,21 +50,43 @@ export async function finishCapture(out, report, browser, server, filename) {
 
 // Installed in Chromium before loading the page, without retaining GL objects.
 export function trackResources() {
-  const live = {}, created = {}, released = {};
+  const live = {}, created = {}, released = {}, invalidated = {};
+  // A lost context invalidates its own GL handles without issuing deletes.
+  // Count these separately. URLs, bitmaps and other canvases remain live.
+  const contexts = new WeakMap();
+  function generation(gl) {
+    if (!contexts.has(gl)) {
+      const group = {counts:{}, lost:false};
+      contexts.set(gl, group);
+      gl.canvas.addEventListener('webglcontextlost', () => {
+        if (!gl.isContextLost()) return;
+        group.lost = true;
+        for (const [kind, count] of Object.entries(group.counts)) {
+          live[kind] -= count;
+          invalidated[kind] += count;
+        }
+        contexts.delete(gl);
+      }, {once:true});
+    }
+    return contexts.get(gl);
+  }
   for (const kind of ['Buffer', 'Texture', 'VertexArray', 'Program', 'Framebuffer', 'Renderbuffer', 'ObjectURL', 'ImageBitmap']) {
-    live[kind] = created[kind] = released[kind] = 0;
+    live[kind] = created[kind] = released[kind] = invalidated[kind] = 0;
     const target = kind === 'ObjectURL' ? URL : WebGL2RenderingContext.prototype;
-    const owned = kind === 'ObjectURL' ? new Set() : new WeakSet();
-    function add(value) {
+    const owned = kind === 'ObjectURL' ? new Map() : new WeakMap();
+    function add(value, group) {
       if (value && !owned.has(value)) {
-        owned.add(value);
+        owned.set(value, group);
+        if (group) group.counts[kind] = (group.counts[kind] ?? 0) + 1;
         live[kind]++;
         created[kind]++;
       }
       return value;
     }
     function drop(value) {
-      if (owned.delete(value)) {
+      const group = owned.get(value);
+      if (owned.delete(value) && !group?.lost) {
+        if (group) group.counts[kind]--;
         live[kind]--;
         released[kind]++;
       }
@@ -83,14 +105,14 @@ export function trackResources() {
       const original = target[name];
       target[name] = function(...args) {
         const result = original.apply(this, args);
-        if (create) add(result);
+        if (create) add(result, target === URL || !result ? null : generation(this));
         else drop(args[0]);
         return result;
       };
     }
   }
   window.live = live;
-  window.resourceTotals = {created, released};
+  window.resourceTotals = {created, released, invalidated};
 }
 
 export async function studioJourney(directory, run) {

@@ -377,8 +377,13 @@ function describeCamera(view) {
 }
 
 function ready() {
-  const scope = preview ? 'ZIP and preview files verified.' :
-    'ZIP and recording verified. Interactive 3D unavailable. Check WebGL and the local Three.js installation.';
+  if (!current) return;
+  const interactive = preview?.available();
+  $('interactive').hidden = !interactive;
+  $('inspect').textContent = interactive ? 'Inspect both views' : 'Inspect recording';
+  const scope = interactive ? 'ZIP and preview files verified.' :
+    'ZIP and recording verified. Interactive 3D unavailable. ' +
+    (preview ? 'Playback continues on the recording while WebGL recovers.' : 'Check WebGL and the local Three.js installation.');
   status(scope + ' ' + current.review.status + '.');
 }
 
@@ -462,14 +467,12 @@ async function show({review, file, poster, alternate}) {
   if (!preview) {
     try {
       const {createPreview} = await import('./exercise_preview.js');
-      preview = createPreview($('model-view'));
+      preview = createPreview($('model-view'), ready);
     } catch (error) {
       console.warn('3D preview unavailable', error);
     }
   }
   if (preview) await preview.load(await blobs.glb.arrayBuffer(), review);
-  $('interactive').hidden = !preview;
-  $('inspect').textContent = preview ? 'Inspect both views' : 'Inspect recording';
   await player.load(urls.get(initial.camera), review, target?.index);
   current = {review, views};
   focusView(preview ? target?.focus ?? 'body' : 'body');

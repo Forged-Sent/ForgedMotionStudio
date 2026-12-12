@@ -266,7 +266,8 @@ class Studio(SimpleHTTPRequestHandler):
     def open_animation_review(self):
         from animation_recipe_archive import MAX_BYTES
         if self.path == CURL_REVIEW:
-            from curl_review import browser_review
+            from curl_review import browser_review as curl_review
+            browser_review = partial(curl_review, source_root=ROOT)
         elif self.path == EXERCISE_REVIEWS:
             from exercise_variations import open_package
             browser_review = partial(open_package, variation=self.headers.get('X-Exercise-Variation'))

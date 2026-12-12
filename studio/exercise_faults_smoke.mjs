@@ -282,12 +282,25 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
     }
     const opened = await select(zip,expected,true);
     assert.match(opened,/Engineering BLOCKED/);
+    async function cleared(field) {
+      assert.match(await page.locator('#status').innerText(),/^NOT VERIFIED/);
+      assert.ok(await page.locator('#result').isHidden());
+      assert.equal(await page.locator('#result a[download][href],canvas').count(),0);
+      assert.equal(await page.evaluate(() => typeof window.curlReview),'undefined');
+      (report.cleared ??= []).push({width,field});
+    }
+    await page.locator('#review-sha').fill('0'.repeat(64));
+    await cleared('checksum');
+    assert.match(await select(zip,expected,true),/Engineering BLOCKED/);
+    await page.locator('#review-file').setInputFiles(join(controls,'stale.zip'));
+    await cleared('ZIP');
     for (const [name,reason] of faults) {
       const path = join(controls,name+'.zip');
       const sha = hash(await readFile(path));
       const status = await select(path,sha,false);
       assert.match(status,new RegExp('NOT VERIFIED.*' + reason));
       assert.equal(await page.locator('canvas').count(),0);
+      assert.equal(await page.locator('#result a[download][href]').count(),0);
       report.receiver.push({width,name,sha,status});
       await page.screenshot({path:join(out, name+'-'+width+'.png'),fullPage:true});
     }

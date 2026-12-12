@@ -51,6 +51,38 @@ export function lightAthleteScene(THREE, renderer, scene) {
   scene.add(floor);
 }
 
+// The MP4 clock and CPU pose keep advancing during an interruption. Three
+// restores the renderer first. Redraw even a paused pose before showing it.
+export function watchPreviewContext(renderer, render, changed) {
+  const canvas = renderer.domElement;
+  let available = !renderer.getContext().isContextLost();
+  function lost(event) {
+    event.preventDefault();
+    available = false;
+    changed();
+  }
+  function restored() {
+    try {
+      render();
+      available = !renderer.getContext().isContextLost();
+    } catch (error) {
+      available = false;
+      console.warn('Could not redraw the 3D preview', error);
+    }
+    changed();
+  }
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', restored);
+  return {
+    draw() { if (available) render(); },
+    available:() => available,
+    dispose() {
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', restored);
+    },
+  };
+}
+
 async function fetchFile(url) {
   const response = await fetch(url, {cache: 'no-store'});
   if (!response.ok) throw Error(`Missing ${new URL(url, location.href).pathname.split('/').at(-1)} (HTTP ${response.status}).`);

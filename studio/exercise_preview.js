@@ -1,16 +1,17 @@
 // The recording owns the presentation clock. Reuse one renderer across packages.
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {lightAthleteScene, parseAthleteModel, releaseModel} from './athlete_appearance.js';
+import {lightAthleteScene, parseAthleteModel, releaseModel, watchPreviewContext} from './athlete_appearance.js';
 
-export function createPreview(host) {
+export function createPreview(host, onAvailability) {
   const renderer = new THREE.WebGLRenderer({antialias:true});
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, .006, 30);
   const controls = new OrbitControls(camera, renderer.domElement);
   lightAthleteScene(THREE, renderer, scene);
   host.append(renderer.domElement);
-  const draw = () => renderer.render(scene, camera);
+  const context = watchPreviewContext(renderer, () => renderer.render(scene, camera), onAvailability);
+  const {draw, available} = context;
   controls.addEventListener('change', draw);
   let model, mixer, action, center, depth;
   // MPFB faces +Z. Aim from the outside at the base of the middle
@@ -101,7 +102,7 @@ export function createPreview(host) {
     }
   }
   function pose() {
-    if (!model) return null;
+    if (!model || !available()) return null;
     const joints = {};
     model.traverse(node => {
       const name = node.userData.name || node.name;
@@ -109,7 +110,8 @@ export function createPreview(host) {
     });
     return {time:action.time, joints, focus, target:controls.target.toArray(), camera:camera.position.toArray()};
   }
-  return {clear, view, seek, load, pose, dispose() {
+  return {clear, view, seek, load, pose, available, dispose() {
+    context.dispose();
     clear();
     observer.disconnect();
     controls.dispose();

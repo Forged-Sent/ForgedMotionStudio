@@ -13,6 +13,7 @@ from squat_portable import MAX_BYTES, encoded, json_record
 
 SCHEMA = 'fms-animation-review/1'
 RECORDS = {'manifest.json', 'recipe.json'}
+CURL = 'standing-single-arm-dumbbell-supinated-biceps-curl'
 
 
 def digest(data):
@@ -39,8 +40,8 @@ def review_references(recipe, variation):
     return files
 
 
-def reopen(data, variation, expected_sha256=None):
-    """Check an entire ZIP in memory, without reading repo files or extracting members."""
+def read_members(data, variation, expected_sha256=None):
+    """Check the envelope and return its exact bytes. No exercise verdict yet."""
     if len(data) > MAX_BYTES or (expected_sha256 is not None and digest(data) != expected_sha256):
         raise ValueError('Review ZIP size or fingerprint differs')
     with ZipFile(BytesIO(data)) as archive:
@@ -58,9 +59,20 @@ def reopen(data, variation, expected_sha256=None):
         files = {name: archive.read(name) for name in names - {'manifest.json'}}
         if any(digest(files[name]) != expected['sha256'] for name, expected in references.items()):
             raise ValueError('A review ZIP member differs from its recipe')
-        stored = json_record(archive.read('manifest.json'))
+        raw_manifest = archive.read('manifest.json')
+        stored = json_record(raw_manifest)
         if encoded(stored) != encoded(manifest(files, recipe)):
             raise ValueError('Review ZIP manifest differs from the recipe or file bytes')
+        files['manifest.json'] = raw_manifest
+    return recipe, files
+
+
+def reopen(data, variation, expected_sha256=None):
+    """Recheck a curl's evidence before returning any of its declared verdicts."""
+    recipe, files = read_members(data, variation, expected_sha256)
+    if variation == CURL:
+        from curl_review import verify_curl
+        verify_curl(recipe, files)
     return recipe
 
 
@@ -98,15 +110,17 @@ def main():
             with args.zip.open('xb') as stream:
                 stream.write(data)
         else:
-            if args.zip.stat().st_size > MAX_BYTES:
-                raise ValueError('Review ZIP exceeds the supported size')
-            data = args.zip.read_bytes()
+            if args.variation == CURL and not args.sha256:
+                raise ValueError('Supply the expected curl ZIP fingerprint with --sha256')
+            with args.zip.open('rb') as stream:
+                data = stream.read(MAX_BYTES + 1)
         recipe = reopen(data, args.variation, getattr(args, 'sha256', None))
         print(json.dumps(dict(integrity='PASS', variation=args.variation, sha256=digest(data),
                               engineering=recipe['review']['engineering'],
                               contact=recipe['equipment_contact']['status'], public_ready=False)))
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, BadZipFile) as error:
-        parser.exit(1, f'Review ZIP not verified. {error}\n')
+    except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, AttributeError,
+            RuntimeError, BadZipFile) as error:
+        parser.exit(1, f'Review ZIP NOT VERIFIED. {error}\n')
 
 
 if __name__ == '__main__':
