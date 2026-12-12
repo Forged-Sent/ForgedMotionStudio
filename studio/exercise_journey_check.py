@@ -1,0 +1,224 @@
+"""Recheck a complete exercise_studio_smoke journey against its actual local exports."""
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from exercise_variations import CARRY, REQUEST, ROOT, SQUAT, capability, catalog, delivery, digest, open_package
+from squat_contact import Clip, load
+from squat_portable import fields, json_record, require
+from squat_timing import MODEL, build_id, recipe_for
+
+LIMIT_M = 1e-5
+
+
+def browser_result(review):
+    # The carry producer writes 2.0 seconds. JSON.stringify emits 2. Keep
+    # the original numeric types for all Python-to-archive comparisons.
+    if review['variation_id'] == CARRY and review['parameters'] == {'duration_s': 2.0}:
+        return dict(review, parameters={'duration_s': 2})
+    return review
+
+
+def matrix(report):
+    fields(report, status='PASS', errors=[], catalog=catalog())
+    runs = report['runs']
+    expected = {(variation, width) for variation in (CARRY, SQUAT) for width in (320, 960)}
+    require(len(runs) == len(expected) and {(r['variation'], r['width']) for r in runs} == expected,
+            'Expected one squat and one carry at each width')
+    require(all(re.fullmatch('[a-f0-9]{32}', r['id']) for r in runs)
+            and len({r['id'] for r in runs}) == len(runs), 'Invalid or repeated build ID')
+    for run in runs:
+        fields(run, submissions=1, playingSwitch=True, returned=run['reopened'])
+        progress = run['progressShown']
+        observed = {k: progress[k] for k in ('count', 'total', 'label')}
+        require(0 < progress['count'] < progress['total'] and observed in run['progress']
+                and run['denied'].startswith('NOT VERIFIED'),
+                'Missing progress or checksum rejection')
+    return runs
+
+
+def decode(video, fps, count):
+    # Keep the real presentation times. Never resample to the expected rate.
+    raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-xerror', '-i', str(video), '-map', '0:v:0',
+                                   '-fps_mode', 'passthrough', '-f', 'framehash', '-hash', 'sha256', '-'])
+    lines = raw.decode('ascii').splitlines()
+    require(f'#tb 0: 1/{fps}' in lines, 'Unexpected decoded time base')
+    frames = []
+    for row in lines:
+        if row.startswith('#'):
+            continue
+        stream, _, pts, duration, size, sha = map(str.strip, row.split(','))
+        require(stream == '0' and int(pts) == len(frames) and duration == '1' and int(size) > 0
+                and re.fullmatch('[0-9a-f]{64}', sha), 'Missing or invalid decoded frame')
+        frames.append(sha)
+    require(len(frames) == count and len(set(frames)) > 1, 'Missing motion or wrong recording length')
+    return frames
+
+
+def check_hands(clip, task, fps, count):
+    """Read both camera anchors and wrists independently from the downloaded GLB."""
+    indices = [0, count // 2, count - 1]
+    require(len(task['hands']) == 2 * len(indices), 'Missing or excess hand observations')
+    samples = []
+    for index, poses, views in zip(indices, task['poses'], task['comparisons'], strict=True):
+        time = index / fps
+        fields(poses, frame=index, joints=163 if task['variation'] == SQUAT else 165)
+        fields(views, index=index)
+        require(0 <= poses['maximum_m'] < LIMIT_M and abs(poses['time'] - time) < 1e-5
+                and abs(poses['media'] - time) < .001, 'Reopened pose or clock differs')
+        world = clip.world(time)
+        for side, focus in (('L', 'left'), ('R', 'right')):
+            hand, = [h for h in task['hands'] if h['focus'] == focus and h['frame'] == index]
+            require(abs(hand['time'] - time) < 1e-5, 'Hand on a different frame')
+            wrist = [row[3] for row in world[clip.by_name['wrist.' + side]][:3]]
+            knuckle = [row[3] for row in world[clip.by_name['finger3-1.' + side]][:3]]
+            errors = [math.dist(wrist, hand['wrist']), math.dist(knuckle, hand['knuckle']),
+                      math.dist(knuckle, hand['target'])]
+            if side == 'R':
+                errors += [math.dist(wrist, p['wrist']) for p in (poses, views['side'], views['front'])]
+            require(all(e < LIMIT_M for e in errors), '3D hand or wrist differs from the exported pose')
+            samples.append(dict(frame=index, focus=focus, wrist=wrist, knuckle=knuckle, maximum_m=max(errors)))
+        require(views['side']['rgba'] != views['front']['rgba'], 'The camera images are identical')
+        for camera in ('side', 'front'):
+            view = views[camera]
+            fields(view, camera=camera)
+            require(abs(view['pose'] - time) < 1e-5 and abs(view['time'] - time) < 1e-5
+                    and re.fullmatch('[a-f0-9]{64}', view['rgba']), 'Unmatched presented frame')
+    bookmark = task['bookmark']
+    fields(bookmark, frame=task['comparisons'][1]['front'])
+    saved = bookmark['hand']
+    fragment = '#{}/zip/{}/front/{}/{}'.format(task['variation'], bookmark['frame']['archive'],
+                                                indices[1], saved['focus'])
+    fields(bookmark, fragment=fragment)
+    restored, = [s for s in samples if s['focus'] == saved['focus'] and s['frame'] == indices[1]]
+    require(abs(saved['time'] - indices[1] / fps) < 1e-5 and
+            math.dist(restored['knuckle'], saved['target']) < LIMIT_M and
+            math.dist(restored['wrist'], saved['wrist']) < LIMIT_M, 'The saved hand view differs')
+    return samples
+
+
+def check_recordings(source, stem, task, review, count):
+    recordings = {}
+    variation = task['variation']
+    for camera, suffix in (('side', ''), ('front', '-front')):
+        base = stem + suffix
+        data = (source/(base + '.zip')).read_bytes()
+        checksum = digest(data)
+        downloaded = task['front'] if suffix else task['downloads']
+        fields(downloaded, **({'zip': checksum, 'reopened': checksum} if suffix else {'archive': checksum}))
+        if not suffix:
+            fields(task, reopened=checksum)
+        # Use only the local delivery adapter's reconstructed path.
+        entry = review['alternate'] if suffix and variation == SQUAT else review
+        fields(entry, archive_sha256=checksum)
+        require(data == (ROOT/entry['download'][1:]).read_bytes(), 'Downloaded ZIP differs from the isolated build')
+        pin = (source/(base + '.zip.sha256')).read_bytes()
+        label = camera if variation == SQUAT else 'both'
+        expected = f'{checksum}  {variation}-{checksum[:12]}-{label}.zip\n'
+        require(pin == expected.encode() and digest(pin) == downloaded['checksum'], 'Wrong saved checksum')
+        opened = open_package(data, checksum, variation)
+        fields(opened, status=review['status'], parameters=review['parameters'], checks=review['checks'], public_ready=False)
+        span = opened['members']['video'] if camera == opened['camera'] else opened['alternate']['video']
+        movie = source/(base + '.mp4')
+        video = movie.read_bytes()
+        sha = digest(video)
+        require(data[span['start']:span['start'] + span['bytes']] == video and
+                span['sha256'] == sha == downloaded['mp4' if suffix else 'video'], 'Changed MP4 bytes')
+        for pair in task['comparisons']:
+            fields(pair[camera], video=sha, archive=checksum)
+        frames = decode(movie, review['fps'], count)
+        recordings[camera] = dict(archive=checksum, video=sha, decoded=len(frames), distinct=len(set(frames)),
+                                  decoded_sha256=frames)
+    require(recordings['side']['decoded_sha256'] != recordings['front']['decoded_sha256'],
+            'Expected different camera recordings')
+    return recordings
+
+
+def check_run(source, out, task):
+    variation, settings, run = task['variation'], task['settings'], task['id']
+    row = capability(variation)
+    request = dict(schema=REQUEST, variation_id=variation, equipment=row['equipment'], parameters=settings,
+                   capability_sha256=row['capability_sha256'])
+    squat = variation == SQUAT
+    stem = ('squat-' if squat else 'carry-') + str(task['width'])
+    model = (source/(stem + '.glb')).read_bytes()
+    model_hash = digest(model)
+    if squat:
+        key = build_id(recipe_for(settings['duration_s'], settings['arm_path']))
+        folder = ROOT/'outputs/squat-builds/runs'/run/key
+        seal = dict(id=key, run=run, cached=False, glb_sha256=model_hash, **settings,
+                    receipt_sha256=digest((folder/'receipt.json').read_bytes()))
+    else:
+        folder = ROOT/'outputs/animation-recipes'/('carry-' + run)
+        seal = json_record((folder/'review-receipt.json').read_bytes())
+    review = delivery(run, request, seal)
+    fields(task, result=browser_result(review))
+    poster = digest((source/(stem + '.png')).read_bytes())
+    fields(task['downloads'], glb=model_hash, poster=poster)
+    fields(review['members']['glb'], sha256=model_hash)
+    fields(review['poster'] if squat else review['members']['poster'], sha256=poster)
+    require(model == (folder/(MODEL if squat else 'carry.glb')).read_bytes(), 'Changed exported GLB')
+    # The existing Khronos wrapper writes beside its input. Give it an
+    # exclusive copy so reruns cannot replace original validation records.
+    copy = out/(stem + '.glb')
+    with copy.open('xb') as stream:
+        stream.write(model)
+    subprocess.run(['node', 'studio/validate_gltf.mjs', str(copy)], cwd=ROOT, check=True)
+    gltf = json_record(Path(str(copy) + '.gltf.json').read_bytes())
+    fields(gltf, glb_sha256=model_hash, status='PASS')
+    fields(gltf['issues'], numErrors=0)
+    clip = Clip(*load(copy))
+    seconds, fps = settings['duration_s'], row['fps']
+    require(len(clip.gltf['skins'][0]['joints']) == 163 and abs(clip.duration - seconds) < 1e-5,
+            'Different rig or GLB duration')
+    count = round(seconds * fps)
+    hands = check_hands(clip, task, fps, count)
+    videos = check_recordings(source, stem, task, review, count)
+    native = json_record((folder/'blender-parity.json').read_bytes())
+    browser = json_record((folder/('viewer-parity.json' if squat else 'browser.json')).read_bytes())
+    fields(native, status='PASS')
+    fields(browser, status='PASS')
+    if squat:
+        fields(native, glb_sha256=model_hash)
+        fields(browser, glb_sha256=model_hash)
+        errors = [native['maximum_m'], browser['max_joint_error_m']]
+    else:
+        errors = [max(max(p['joint_m'], p['skin_m'], *p['equipment'].values())
+                      for case in report['cases'] for p in case['samples']) for report in (native, browser)]
+    require(all(0 <= e < LIMIT_M for e in errors), 'Consumer parity exceeds the 10 µm limit')
+    return dict(id=run, width=task['width'], request=request, status=review['status'], public_ready=False,
+                model=model_hash, poster=poster, hands=hands, cameras=videos, blender=native['blender'],
+                blender_m=errors[0], browser_m=errors[1], warnings=gltf['issues']['numWarnings'],
+                reopen_m=max(p['maximum_m'] for p in task['poses']))
+
+
+def verify(source, out):
+    out.mkdir()
+    raw = (source/'journey.json').read_bytes()
+    report = json_record(raw)
+    runs = [check_run(source, out, task) for task in matrix(report)]
+    result = dict(status='PASS', scope='Local exercise journey readback', journey_sha256=digest(raw),
+                  chromium=report['chromium'], runs=runs,
+                  frames=sum(c['decoded'] for r in runs for c in r['cameras'].values()),
+                  hand_max_m=max(p['maximum_m'] for r in runs for p in r['hands']))
+    temporary = out/'readback.tmp'
+    with temporary.open('x', encoding='utf8') as stream:
+        json.dump(result, stream, indent=2, allow_nan=False)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.link(temporary, out/'readback.json')
+    temporary.unlink()
+    return result
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', type=Path, help='Full browser capture folder containing journey.json')
+    parser.add_argument('out', type=Path, help='New folder for readback and Khronos reports')
+    args = parser.parse_args()
+    result = verify(args.source.resolve(), args.out.resolve())
+    print(json.dumps({k: v for k, v in result.items() if k != 'runs'}))

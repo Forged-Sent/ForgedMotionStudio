@@ -5,7 +5,8 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {studioJourney, trackResources} from './capture_evidence.mjs';
 
-const [outDir, squatZip, carryZip] = process.argv.slice(2);
+const [outDir, squatZip, carryZip, option] = process.argv.slice(2);
+if (option && option !== '--saved-checksums') throw Error('Unknown option');
 const packages = new Map([['air-squat',squatZip],['farmers-carry-two-dumbbells',carryZip]]);
 const checksums = new Map();
 for (const [id,path] of packages) checksums.set(id,createHash('sha256').update(await readFile(path)).digest('hex'));
@@ -16,12 +17,62 @@ async function openReview(page, id, path) {
   assert.equal(await page.evaluate(() => live.ObjectURL), 0);
   await page.locator('#import summary').click();
   await page.locator('#file').setInputFiles(path);
-  await page.locator('#hash').fill(checksums.get(id));
+  if (option) {
+    await page.locator('#checksum-file').setInputFiles(path+'.sha256');
+    await page.locator('#status').filter({hasText:'Expected checksum loaded'}).waitFor();
+    assert.equal(await page.locator('#hash').inputValue(),checksums.get(id));
+  } else await page.locator('#hash').fill(checksums.get(id));
   await page.locator('#receiver button').click();
   await page.waitForFunction(() => window.exerciseReview || document.querySelector('#status').textContent.startsWith('NOT VERIFIED'));
   const state = await page.evaluate(() => window.exerciseReview?.snapshot());
   assert.equal(state?.variation,id,await page.locator('#status').textContent());
   assert.equal(state.archive,checksums.get(id));
+}
+
+// Exercise real OrbitControls and the presented frame clock across loop wrap.
+// The hand moves through world space while the user's offset stays constant.
+async function trackHand(page, focus) {
+  const canvas = page.locator('canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const box = await canvas.boundingBox();
+  const x = box.x + box.width/2, y = box.y + box.height/2;
+  const before = await page.evaluate(() => exerciseReview.snapshot().pose.camera);
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x+32,y+12,{steps:6});
+  await page.mouse.up();
+  const loop = await page.evaluate(async focus => {
+    const video = document.querySelector('video');
+    const start = exerciseReview.snapshot().pose;
+    const offset = start.camera.map((v,k) => v - start.target[k]);
+    const joint = 'finger3-1.' + (focus === 'left' ? 'L' : 'R');
+    const times = [];
+    let anchor = 0, drift = 0, clock = 0;
+    video.playbackRate = .5;
+    return await new Promise((resolve,reject) => {
+      const deadline = setTimeout(() => reject(Error('Playback did not loop')),20000);
+      function observe(_, {mediaTime}) {
+        const pose = exerciseReview.snapshot().pose;
+        if (pose.focus !== focus) return reject(Error('Lost hand focus during playback'));
+        anchor = Math.max(anchor,Math.hypot(...pose.target.map((v,i) => v-pose.joints[joint][i])));
+        drift = Math.max(drift,Math.hypot(...pose.camera.map((v,i) => v-pose.target[i]-offset[i])));
+        clock = Math.max(clock,Math.abs(pose.time-mediaTime));
+        const wrapped = times.length && mediaTime < times.at(-1);
+        times.push(mediaTime);
+        if (!wrapped) return video.requestVideoFrameCallback(observe);
+        clearTimeout(deadline);
+        video.pause();
+        video.playbackRate = 1;
+        resolve({focus,times,anchor,drift,clock,orbit:start.camera});
+      }
+      video.requestVideoFrameCallback(observe);
+      video.play().catch(reject);
+    });
+  },focus);
+  assert.notDeepEqual(loop.orbit,before);
+  assert.ok(loop.times.length > 2 && loop.clock < 1e-5 && loop.anchor < 1e-8 && loop.drift < 1e-8,
+    JSON.stringify(loop));
+  return loop;
 }
 
 // Seek away from the first frame, then compare the decoded pixels and the
@@ -74,13 +125,20 @@ async function switchCameras(page, shots) {
 
 await studioJourney(outDir, async ({origin,browser,report,out}) => {
   report.views = [];
+  report.checksums = Object.fromEntries(checksums);
+  report.savedChecksums = !!option;
+  const noBuild = req => {
+    if (/^\/(outputs\/|api\/exercise-runs)/.test(new URL(req.url()).pathname))
+      report.errors.push('Portable replay requested a local build or output ' + req.url());
+  };
   for (const width of [320,960]) {
     const page = await browser.newPage({viewport:{width,height:920}});
+    page.on('request',noBuild);
     page.on('pageerror', error => report.errors.push(error.message));
     await page.addInitScript(trackResources);
     await page.goto(origin + '/studio/exercise_studio.html');
     let canvas;
-    const results = {width, cycles:[], frames:{}, recordingOnly:{}};
+    const results = {width, cycles:[], frames:{}, recordingOnly:{}, loops:{}};
     report.views.push(results);
     for (let i=0; i<4; ++i) {
       const cycle = {};
@@ -90,7 +148,20 @@ await studioJourney(outDir, async ({origin,browser,report,out}) => {
         assert.match(await page.locator('#status').textContent(), /files verified/);
         canvas ??= await page.locator('canvas').elementHandle();
         assert.ok(await canvas.evaluate(c => c.isConnected && c.width > 50));
-        if (i === 0) results.frames[id] = await presentedFrames(page);
+        const baseline = await page.evaluate(() => ({...live}));
+        assert.equal(await page.evaluate(() => exerciseReview.snapshot().pose.focus),'body');
+        for (const focus of ['left','right']) {
+          await page.locator('#focus [value="'+focus+'"]').click();
+          assert.equal(await page.evaluate(() => exerciseReview.snapshot().pose.focus),focus);
+        }
+        if (i === 0) {
+          results.frames[id] = await presentedFrames(page);
+          const focus = width===320 ? 'left' : 'right';
+          await page.locator('#focus [value="'+focus+'"]').click();
+          results.loops[id] = await trackHand(page,focus);
+          await page.locator('canvas').screenshot({path:join(out,id+'-orbit-'+width+'.png')});
+        }
+        assert.deepEqual(await page.evaluate(() => ({...live})),baseline);
         if (path === carryZip) {
           await switchCameras(page, i === 0 ? (results.cameras = {}) : null);
           assert.deepEqual(results.cameras.side,results.frames[id]);
@@ -125,6 +196,7 @@ await studioJourney(outDir, async ({origin,browser,report,out}) => {
     await page.close();
 
     const plain = await browser.newPage({viewport:{width,height:920}});
+    plain.on('request',noBuild);
     plain.on('pageerror', error => report.errors.push(error.message));
     await plain.addInitScript(trackResources);
     await plain.route('**/node_modules/three/build/three.module.js', route => route.fulfill({status:404}));

@@ -46,6 +46,44 @@ async function download(page, link, path) {
   return hash(await readFile(path));
 }
 
+async function saveChecksum(page, path, sha) {
+  const name = await page.locator('#archive').getAttribute('download');
+  assert.equal(await page.locator('#checksum').getAttribute('download'),name + '.sha256');
+  const digest = await download(page,'checksum',path);
+  assert.equal(await readFile(path,'utf8'),sha + '  ' + name + '\n');
+  return digest;
+}
+
+function handPosition(state, focus) {
+  const {pose} = state;
+  const side = focus === 'right' ? 'R' : 'L';
+  const knuckle = pose.joints['finger3-1.' + side];
+  assert.equal(pose.focus,focus);
+  assert.ok(Math.hypot(...pose.target.map((v,i) => v-knuckle[i])) < 1e-8);
+  assert.ok((pose.camera[0] - pose.target[0]) * (side === 'L' ? 1 : -1) > .4);
+  return {focus,time:pose.time,knuckle,wrist:pose.joints['wrist.' + side],target:pose.target,camera:pose.camera};
+}
+
+async function inspectHands(page, run, out, id, frames) {
+  run.hands = [];
+  const canvas = page.locator('canvas');
+  for (const focus of ['left','right']) {
+    await page.locator('#focus button[value="' + focus + '"]').click();
+    for (const frame of frames) {
+      const state = await snapshot(page,frame);
+      run.hands.push({frame,...handPosition(state,focus)});
+      if (frame === frames[1]) {
+        await canvas.screenshot({path:join(out,id+'-'+focus+'.png')});
+        if (run.variation === carry) assert.match(await page.locator('#focus-note').innerText(),/miss the handle/);
+      }
+    }
+  }
+  assert.notDeepEqual(run.hands[0].target,run.hands[1].target);
+  assert.notDeepEqual(run.hands[3].target,run.hands[4].target);
+  await page.locator('#reset').click();
+  assert.equal(await page.evaluate(() => exerciseReview.snapshot().pose.focus),'body');
+}
+
 // Observe the compositor independently of the app's slider and media clock.
 function watchFrames() {
   document.addEventListener('loadedmetadata', event => {
@@ -85,7 +123,8 @@ async function atFrame(page, camera, index, fps) {
 async function reopenFrame(page, run, out, id, index, expected) {
   const link = page.locator('#frame-link');
   const fragment = await link.getAttribute('href');
-  assert.equal(fragment,'#' + [run.variation,'zip',expected.archive,'front',index].join('/'));
+  const focus = run.width === 960 ? 'right' : 'left';
+  assert.equal(fragment,'#' + [run.variation,'zip',expected.archive,'front',index,focus].join('/'));
   const pending = page.waitForEvent('popup');
   await link.click();
   const tab = await pending;
@@ -95,12 +134,15 @@ async function reopenFrame(page, run, out, id, index, expected) {
   await tab.locator('#linked').waitFor();
   assert.equal(await tab.locator('#hash').inputValue(), expected.archive);
   assert.ok(await tab.locator('#hash').evaluate(input => input.readOnly));
+  assert.ok(await tab.locator('#checksum-file').isHidden());
   assert.ok(await tab.locator('#generate').isHidden());
   await tab.locator('#file').setInputFiles(join(out,id+'-front.zip'));
   await tab.locator('#receiver button').click();
   await waitForResult(tab);
   const frame = await atFrame(tab,'front',index,run.result.fps);
   assert.deepEqual(frame,expected);
+  const hand = handPosition(await tab.evaluate(() => exerciseReview.snapshot()),focus);
+  assert.deepEqual(hand.knuckle,run.hands.find(h => h.focus===focus && h.frame===index).knuckle);
   if (run.variation === carry) assert.match(await tab.locator('#verdict').innerText(),/BLOCKED/);
   await tab.screenshot({path:join(out,id+'-linked.png'),fullPage:true});
   await tab.locator('#leave-link').click();
@@ -109,7 +151,7 @@ async function reopenFrame(page, run, out, id, index, expected) {
   assert.equal(await tab.locator('#hash').inputValue(),'');
   assert.deepEqual(errors,[]);
   await tab.close();
-  run.bookmark = {fragment,frame};
+  run.bookmark = {fragment,frame,hand};
 }
 
 async function checkCameras(page, run, out, id, frames, shot) {
@@ -146,15 +188,21 @@ async function checkCameras(page, run, out, id, frames, shot) {
       assert.deepEqual(await view('front',index),front);
       assert.match(await page.locator('#video').getAttribute('download'),/-front\.mp4$/);
       assert.match(await page.locator('#archive').getAttribute('download'),separate ? /-front\.zip$/ : /-both\.zip$/);
+      const focus = run.width === 960 ? 'right' : 'left';
+      await page.locator('#focus button[value="' + focus + '"]').click();
       const mp4 = await download(page,'video',join(out,id+'-front.mp4'));
       const zip = await download(page,'archive',join(out,id+'-front.zip'));
       assert.equal(mp4,front.video);
       assert.equal(zip,front.archive);
-      run.front = {mp4,zip};
+      run.front = {mp4,zip,checksum:await saveChecksum(page,join(out,id+'-front.zip.sha256'),zip)};
       await reopenFrame(page,run,out,id,index,front);
     }
     await switchTo('side');
     assert.deepEqual(await view('side',index),side);
+    if (index === frames[1]) {
+      handPosition(await page.evaluate(() => exerciseReview.snapshot()),run.bookmark.hand.focus);
+      await page.locator('#reset').click();
+    }
     assert.equal(await page.locator('#frame-link').getAttribute('href'),null);
     comparisons.push({index,side,front});
   }
@@ -290,13 +338,16 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
         }
       }
       assert.notDeepEqual(poses[0].pose.joints, poses[1].pose.joints);
-      await page.locator('video').evaluate(v => v.play());
+      await inspectHands(page,run,out,id,frames);
+      await snapshot(page,0);
+      await page.locator('#play').click();
       await page.waitForFunction(() => {const s=exerciseReview.snapshot();return s.mediaTime>.15 && s.mediaTime<.7 && Math.abs(s.pose.time-s.mediaTime)<.08;});
-      await page.locator('video').evaluate(v => v.pause());
+      await page.locator('#play').filter({hasText:'Pause'}).click();
+      await page.waitForFunction(() => document.querySelector('video').paused);
       const path = join(out, id + '.zip');
       const sha = await download(page, 'archive', path);
       assert.equal(sha, run.result.archive_sha256);
-      run.downloads = {archive:sha};
+      run.downloads = {archive:sha,checksum:await saveChecksum(page,path+'.sha256',sha)};
       for (const [name, ext] of [['glb','glb'],['video','mp4'],['poster','png']]) {
         const actual = await download(page, name, join(out,id+'.'+ext));
         assert.equal(actual, (run.result.members[name] ?? run.result.poster).sha256);
@@ -311,7 +362,9 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       assert.ok(await page.locator('#result').isHidden());
       assert.equal(await page.evaluate(() => typeof window.exerciseReview), 'undefined');
       run.denied = await page.locator('#status').textContent();
-      await page.locator('#hash').fill(sha);
+      await page.locator('#checksum-file').setInputFiles(path+'.sha256');
+      await page.locator('#status').filter({hasText:'Expected checksum loaded'}).waitFor();
+      assert.equal(await page.locator('#hash').inputValue(),sha);
       await page.locator('#receiver button').click();
       await waitForResult(page);
       for (const [i, frame] of frames.entries()) {

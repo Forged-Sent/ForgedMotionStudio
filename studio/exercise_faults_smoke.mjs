@@ -25,6 +25,7 @@ async function cameraFaults(page, studio, squat, carry, report, width) {
     assert.ok(await page.locator('#result').isHidden());
     assert.equal(await page.locator('#archive').getAttribute('href'),null);
     assert.equal(await page.locator('#frame-link').getAttribute('href'),null);
+    assert.equal(await page.locator('#checksum').getAttribute('href'),null);
     assert.equal(await page.evaluate(() => !!window.exerciseReview),false);
     report.refused.push({width,label,error:await page.locator('#status').textContent()});
   };
@@ -72,6 +73,39 @@ async function cameraFaults(page, studio, squat, carry, report, width) {
   await page.locator('#hash').fill(sha);
   assert.ok(await page.locator('#result').isHidden());
   assert.equal(await page.locator('#video').getAttribute('href'),null);
+  // A different exercise, a list or a path cannot supply an expected
+  // checksum. These controls must fail locally before any upload.
+  const line = carryHash + '  ' + carry.variation_id + '-' + carryHash.slice(0,12) + '-both.zip';
+  const pin = text => page.locator('#checksum-file').setInputFiles({
+    name:'saved.sha256',mimeType:'text/plain',buffer:Buffer.from(text)
+  });
+  const unexpected = request => {
+    if (request.url().endsWith('/api/exercise-reviews')) report.errors.push('Unrequested ZIP verification');
+  };
+  page.on('request',unexpected);
+  for (const [label,bad] of [['wrong exercise checksum',line.replace(carry.variation_id,squat.variation_id)],
+    ['two checksums',line+'\n'+line],['path in checksum',line.replace('  ','  ../')],
+    ['oversized checksum',line.padEnd(257)]]) {
+    await page.locator('#hash').fill(sha);
+    await pin(bad);
+    await denied(label);
+    assert.equal(await page.locator('#hash').inputValue(),'');
+  }
+  await pin(line);
+  await page.locator('#status').filter({hasText:'Expected checksum loaded'}).waitFor();
+  assert.equal(await page.locator('#hash').inputValue(),carryHash);
+  page.off('request',unexpected);
+  // Change a byte in the verified recording in memory. A newly supplied
+  // outer checksum must not repair the broken member either.
+  const changed = await readFile(carryZip);
+  changed[alt.video.start + Math.floor(alt.video.bytes/2)] ^= 1;
+  for (const [label,expected] of [['changed ZIP',carryHash],['changed ZIP with new checksum',hash(changed)]]) {
+    await page.locator('#hash').fill(expected);
+    const response = page.waitForResponse(r => r.url().endsWith('/api/exercise-reviews'));
+    await submit({name:'changed.zip',mimeType:'application/zip',buffer:changed});
+    assert.equal((await response).status(),400);
+    await denied(label);
+  }
 }
 
 await studioJourney(outDir, async ({out, origin, browser, report}) => {

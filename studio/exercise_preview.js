@@ -14,6 +14,11 @@ export function createPreview(host) {
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener('change', draw);
   let model, mixer, action, center, depth;
+  // MPFB faces +Z. Aim from the outside at the base of the middle
+  // finger, between the wrist and fingertips, on the exported skeleton.
+  const hands = new Map();
+  const anchor = new THREE.Vector3(), delta = new THREE.Vector3();
+  let focus;
   const resize = () => {
     if (!host.clientWidth || !host.clientHeight) return;
     renderer.setSize(host.clientWidth, host.clientHeight, false);
@@ -23,9 +28,16 @@ export function createPreview(host) {
   };
   const observer = new ResizeObserver(resize);
   observer.observe(host);
-  function reset() {
-    controls.target.set(0, .85, center);
-    camera.position.set(2.8, 1.15, center + 2.1);
+  function view(name = 'body') {
+    if (name === 'body') {
+      controls.target.set(0, .85, center);
+      camera.position.set(2.8, 1.15, center + 2.1);
+    } else {
+      hands.get(name).getWorldPosition(anchor);
+      controls.target.copy(anchor);
+      camera.position.set(name === 'left' ? .46 : -.46, -.055, .085).add(anchor);
+    }
+    focus = name;
     controls.update();
     draw();
   }
@@ -34,6 +46,8 @@ export function createPreview(host) {
     mixer?.stopAllAction();
     mixer?.uncacheRoot(model);
     scene.remove(model);
+    hands.clear();
+    focus = null;
     releaseModel(model);
     depth?.dispose();
     model = mixer = action = depth = null;
@@ -42,6 +56,15 @@ export function createPreview(host) {
   function seek(seconds) {
     action.reset().play();
     mixer.setTime(seconds);
+    const hand = hands.get(focus);
+    if (hand) {
+      // Translate the orbit by the bone's displacement. Keep the user's
+      // pan, zoom and viewing angle, even through seeks and loop wrap.
+      hand.getWorldPosition(delta).sub(anchor);
+      anchor.add(delta);
+      controls.target.add(delta);
+      camera.position.add(delta);
+    }
     draw();
   }
   async function load(bytes, review) {
@@ -56,17 +79,21 @@ export function createPreview(host) {
       // material so releasing the two implements also releases their shaders.
       depth = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
       model.traverse(node => {
+        const name = node.userData.name || node.name;
+        if (node.isBone && name === 'finger3-1.L') hands.set('left', node);
+        if (node.isBone && name === 'finger3-1.R') hands.set('right', node);
         if (node.isMesh) {
           node.customDepthMaterial = depth;
           node.castShadow = node.receiveShadow = true;
         }
         if (node.isSkinnedMesh) node.frustumCulled = false;
       });
+      if (hands.size !== 2) throw Error('The model is missing the MPFB hand joints.');
       mixer = new THREE.AnimationMixer(model);
       action = mixer.clipAction(asset.animations[0]).setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
       scene.add(model);
-      reset();
+      view();
       seek(0);
       resize();
     } catch (error) {
@@ -81,9 +108,9 @@ export function createPreview(host) {
       const name = node.userData.name || node.name;
       if (node.isBone || name.startsWith('Dumbbell')) joints[name] = node.getWorldPosition(new THREE.Vector3()).toArray();
     });
-    return {time:action.time, joints};
+    return {time:action.time, joints, focus, target:controls.target.toArray(), camera:camera.position.toArray()};
   }
-  return {clear, reset, seek, load, pose, dispose() {
+  return {clear, view, seek, load, pose, dispose() {
     clear();
     observer.disconnect();
     controls.dispose();

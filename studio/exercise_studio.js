@@ -1,5 +1,5 @@
 import {sha256} from './review/packet.js';
-import {recordingPlayer, reviewLink} from './exercise_recording.js';
+import {archiveName, recordingPlayer, reviewChecksum, reviewLink} from './exercise_recording.js';
 
 const $ = id => document.getElementById(id);
 const player = recordingPlayer(time => preview?.seek(time), fail);
@@ -90,7 +90,7 @@ function working(active, switching = false) {
   progress();
   $('progress').hidden = !active || switching;
   $('result').setAttribute('aria-busy', String(active));
-  for (const control of document.querySelectorAll('fieldset,form button,#receiver input,#cameras button,#leave-link'))
+  for (const control of document.querySelectorAll('fieldset,form button,#receiver input,#cameras button,#focus button,#leave-link'))
     control.disabled = active;
   if (!active && pendingLink) followLink();
 }
@@ -118,11 +118,13 @@ function choose(variation, point = null) {
   $('receiver').reset();
   $('import').open = !!target;
   $('hash').readOnly = !!target;
+  $('saved-checksum').hidden = !!target;
   $('linked').hidden = $('leave-link').hidden = !target;
   if (target) {
     $('hash').value = target.zip;
+    const focus = target.focus ? ' with the ' + target.focus + ' hand in 3D' : '';
     $('linked').textContent = 'Choose the ZIP for the ' + target.camera + ' recording at ' +
-      (target.index / selected.fps).toFixed(3) + ' s. The expected SHA-256 comes from this link.';
+      (target.index / selected.fps).toFixed(3) + ' s' + focus + '. The expected SHA-256 comes from this link.';
   }
   $('parameters').replaceChildren();
   for (const [name, spec] of Object.entries(selected.parameters)) {
@@ -304,8 +306,12 @@ $('archive').onclick = event => {
   const index = player.presentedFrame();
   if (index == null) return;
   const {camera, archive_sha256} = current.view;
-  $('frame-link').href = '#' + [selected.variation_id, 'zip', archive_sha256, camera, index].join('/');
-  $('frame-link').textContent = 'Reopen ' + camera + ' at ' + (index / current.review.fps).toFixed(3) + ' s from ZIP';
+  const parts = [selected.variation_id, 'zip', archive_sha256, camera, index];
+  const hand = current.focus !== 'body' ? current.focus : null;
+  if (hand) parts.push(hand);
+  $('frame-link').href = '#' + parts.join('/');
+  $('frame-link').textContent = 'Reopen ' + camera + ' at ' + (index / current.review.fps).toFixed(3) +
+    ' s from ZIP' + (hand ? ' · ' + hand + ' hand in 3D' : '');
   $('bookmark').hidden = false;
 };
 
@@ -321,7 +327,11 @@ function describeCamera(view) {
   for (const button of $('cameras').children)
     button.setAttribute('aria-pressed', String(button.value === view.camera));
   $('contents').textContent = combined ? 'Includes both recordings' : 'Includes the ' + view.camera + ' recording';
-  link('archive', urls.get(view.archive_sha256), filename + '-' + (combined ? 'both' : view.camera) + '.zip');
+  link('archive', urls.get(view.archive_sha256), archiveName(selected, view.archive_sha256, view.camera));
+  // A plain SHA256SUMS line for this exact download, independent of the
+  // current server address. Never use an archive's own claims as its pin.
+  const entry = view.archive_sha256 + '  ' + $('archive').download + '\n';
+  link('checksum', 'data:text/plain;charset=utf-8,' + encodeURIComponent(entry), $('archive').download + '.sha256');
   link('video', urls.get(view.camera), filename + '-' + view.camera + '.mp4');
   $('video').textContent = label + ' MP4';
   $('hash').value = view.archive_sha256;
@@ -361,7 +371,21 @@ for (const button of $('cameras').children) {
     }
   };
 }
-$('reset').onclick = () => preview.reset();
+function focusView(name) {
+  current.focus = name;
+  if (!preview) return;
+  preview.view(name);
+  for (const button of $('focus').children)
+    button.setAttribute('aria-pressed', String(button.value === name));
+  $('focus-note').textContent = name === 'body' ? 'Drag to orbit. Select a hand to follow it.' :
+    'Following the athlete’s ' + name + ' hand.' + (selected.equipment.dumbbell ?
+      ' Index and middle fingers miss the handle.' : ' Drag to inspect the wrist.');
+}
+for (const button of $('focus').children) {
+  button.onclick = () => {
+    if (!busy && current && preview) focusView(button.value);
+  };
+}
 
 async function show({review, file, poster, alternate}) {
   const shared = selected.camera_archives === 'shared';
@@ -420,6 +444,7 @@ async function show({review, file, poster, alternate}) {
   $('inspect').textContent = preview ? 'Inspect both views' : 'Inspect recording';
   await player.load(urls.get(initial.camera), review, target?.index);
   current = {review, views};
+  focusView(preview ? target?.focus ?? 'body' : 'body');
   for (const [name, value] of Object.entries(review.parameters))
     $('builder').elements.namedItem(name).value = String(value);
   $('review-title').textContent = selected.display_name;
@@ -447,6 +472,7 @@ async function work(mode) {
   const settings = saved?.parameters ?? parameters();
   working(true);
   clear();
+  if (mode !== 'open') $('receiver').reset();
   status(mode === 'open' ? 'Checking the selected archive…' :
     saved ? 'Checking the previous run…' : 'Requesting a local build…');
   $('status').scrollIntoView({block:'nearest'});
@@ -473,8 +499,27 @@ $('leave-link').onclick = () => choose(selected);
 $('receiver').onsubmit = event => { event.preventDefault(); work('open'); };
 $('builder').onchange = () => { clear(); status('Settings changed. Generate a new review.'); };
 $('file').onchange = () => { clear(); status('Open the selected ZIP to check its contents.'); };
+$('checksum-file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file || busy || target || selected?.action !== 'generate') return;
+  clear();
+  $('hash').value = '';
+  working(true);
+  try {
+    if (!file.size || file.size > 256) throw Error('Choose a saved Studio checksum file.');
+    $('hash').value = reviewChecksum(await file.text(), selected);
+    status('Expected checksum loaded. Open the ZIP to verify it.');
+  } catch (error) {
+    event.target.value = '';
+    fail(error);
+  } finally {
+    working(false);
+  }
+};
 $('hash').oninput = () => {
-  if (current) { clear(); status('Checksum changed. Open the package to verify it again.'); }
+  $('checksum-file').value = '';
+  if (current) clear();
+  status('Open the package to verify this checksum.');
 };
 window.addEventListener('pagehide', event => { if (!event.persisted) { clear(); preview?.dispose(); } });
 

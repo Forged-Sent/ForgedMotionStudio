@@ -178,12 +178,22 @@ identifies the second recording and its ZIP digest. Only a separate generated
 ZIP needs a second download path. A reopened squat exposes just its own camera.
 The [recording player](../../studio/exercise_recording.js) drives one 3D model
 from the presented frame. Its local frame link carries the variation, ZIP digest,
-camera and zero-based index. Reopening requires a user-selected ZIP and a
-matching camera and frame within the verified duration.
+camera, zero-based index and optionally the athlete's left or right hand. The
+[3D viewer](../../studio/exercise_preview.js) translates the camera and orbit
+target by the displacement of the selected MPFB middle-finger base joint. It
+uses the existing renderer, mixer and model. A fresh view resets the orbit.
+Reopening requires a user-selected ZIP and a matching camera and frame within
+the verified duration. A saved checksum supplies one digest and a display name.
+It never resolves a path or replaces a frame link's expected digest.
 
 `POST /api/exercise-reviews` checks stored squat and loaded carry ZIPs against a
 separately supplied SHA-256 and exact variation. It returns verified member byte
-ranges without extracting files. Carry exit 2 requires a sealed **BLOCKED**
+ranges without extracting files. The shared receiver also checks the squat's
+eight native poses, measured errors, browser coverage, camera pixel gates and
+reviewed study hashes. Earlier ZIPs without a frame report retain their common
+evidence checks. [Journey readback](../../studio/exercise_journey_check.py)
+reopens the actual downloads, decodes both MP4s and compares browser samples
+with the exported skeleton. Carry exit 2 requires a sealed **BLOCKED**
 diagnostic. Curl uses its own read-only receiver. High-bar has no build or media
 path. [Operations and limits](../../studio/README.md#exercise-studio)
 

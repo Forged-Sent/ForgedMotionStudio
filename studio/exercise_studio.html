@@ -34,6 +34,10 @@
           <form id="receiver">
             <label>Review ZIP<input id="file" type="file" accept=".zip,application/zip" required></label>
             <label>Expected SHA-256<input id="hash" type="text" autocomplete="off" spellcheck="false" pattern="[a-fA-F0-9]{64}" required></label>
+            <label id="saved-checksum">Or load a saved checksum
+              <input id="checksum-file" type="file" accept=".sha256">
+              <small>Use your own saved file or a checksum from a trusted source.</small>
+            </label>
             <button>Open package</button>
           </form>
         </details>
@@ -51,16 +55,24 @@
       <div class="package">
         <a id="archive" class="primary" download>Download verified ZIP <span aria-hidden="true">↓</span></a>
         <small id="contents"></small>
+        <a id="checksum" download>Save ZIP checksum</a>
       </div>
     </div>
     <p id="verdict"></p>
     <div id="bookmark" role="status" hidden>
       <a id="frame-link" target="_blank" rel="noopener"></a>
-      <small>Keep this local link with the ZIP. It restores the camera and frame when you choose the file.</small>
+      <small>Keep this link with the ZIP to restore the recording, frame and 3D preset.</small>
     </div>
     <div class="previews">
-      <figure id="interactive"><figcaption>Interactive 3D <button id="reset">Reset view</button></figcaption>
+      <figure id="interactive"><figcaption>Interactive 3D
+        <span id="focus" role="group" aria-label="Focus on the athlete">
+          <button type="button" id="reset" value="body" title="Reset view">Full body</button>
+          <button type="button" value="left">Left hand</button>
+          <button type="button" value="right">Right hand</button>
+        </span>
+      </figcaption>
         <div id="model-view" aria-label="Interactive model"></div>
+        <p id="focus-note"></p>
       </figure>
       <figure><figcaption><span id="camera">Recording</span>
         <span id="cameras" role="group" aria-label="Recording camera">
@@ -69,13 +81,16 @@
       </figcaption>
         <video controls playsinline muted loop preload="auto" aria-label="Recorded motion"></video>
       </figure>
+      <div id="transport">
+        <label for="scrub"><span id="inspect">Inspect both views</span> <output id="frame"></output></label>
+        <fieldset class="timeline" aria-label="Step through recording">
+          <button type="button" id="play">Play</button>
+          <button type="button" id="previous" aria-label="Previous frame" title="Previous frame">‹</button>
+          <input id="scrub" type="range" min="0" step="1" value="0">
+          <button type="button" id="next" aria-label="Next frame" title="Next frame">›</button>
+        </fieldset>
+      </div>
     </div>
-    <label for="scrub"><span id="inspect">Inspect both views</span> <output id="frame"></output></label>
-    <fieldset class="timeline" aria-label="Step through recording">
-      <button type="button" id="previous" aria-label="Previous frame" title="Previous frame">‹</button>
-      <input id="scrub" type="range" min="0" step="1" value="0">
-      <button type="button" id="next" aria-label="Next frame" title="Next frame">›</button>
-    </fieldset>
     <div id="links">
       <a id="glb" download>3D model</a><a id="video" download>MP4</a><a id="poster" download>Poster</a>
       <a id="recipe" download>Recipe</a><a id="evidence" download>Measurements</a><a id="provenance" download>Source record</a>

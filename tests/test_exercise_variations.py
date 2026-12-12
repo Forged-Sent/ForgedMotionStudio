@@ -304,6 +304,61 @@ class VariationContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'equipment|asset_license|component notice'):
                     open_package(data, digest(data), SQUAT)
 
+    def test_reissued_squat_cannot_substitute_a_same_duration_arm_path_or_rewrite_readback(self):
+        root = ROOT/'outputs/squat-builds'
+        parent = root/build_id(recipe_for(3, 'counterbalance'))
+        other = root/build_id(recipe_for(3, 'low-arm'))/'side.mp4'
+        path = next(parent.glob('air-squat-side-*.zip'), None)
+        if not path or not other.is_file():
+            self.skipTest('Both three-second squat fixtures are required')
+        data = path.read_bytes()
+        self.assertEqual(open_package(data, digest(data), SQUAT)['parameters']['arm_path'], 'counterbalance')
+        with ZipFile(BytesIO(data)) as bundle:
+            original = {name: bundle.read(name) for name in bundle.namelist()}
+        self.assertNotEqual(original['side.mp4'], other.read_bytes())
+        for case, reason in [('missing sample', 'sample time'), ('underreported maximum', 'Native squat parity'),
+                             ('empty browser', 'comparisons'), ('pixel gate', 'pixel comparison'),
+                             ('changed measurement', 'reviewed study'), ('wrong arm path', 'reviewed study'),
+                             ('replaced capture', 'frame measurements')]:
+            with self.subTest(case=case):
+                files = original.copy()
+                native, browser, media = (json.loads(files[name]) for name in
+                                          ('blender-parity.json', 'viewer-parity.json', 'media.json'))
+                if case == 'missing sample':
+                    native['samples'].pop(1)
+                elif case == 'underreported maximum':
+                    native['samples'][2]['symmetric_vertex_set_m'] = .001
+                elif case == 'empty browser':
+                    browser.update(comparisons=0, max_joint_error_m=.001)
+                elif case == 'changed measurement':
+                    browser['max_joint_error_m'] /= 2
+                elif case == 'pixel gate':
+                    media['camera_previews']['side']['psnr_db'] = 35
+                elif case == 'wrong arm path':
+                    files['side.mp4'] = other.read_bytes()
+                    sha = digest(files['side.mp4'])
+                    media['camera_previews']['side']['sha256'] = sha
+                    proof = media['recorded_body']['cameras']['side']
+                    proof['video_sha256'] = proof['encode_replay']['mp4_sha256'] = sha
+                else:
+                    proof = media['recorded_body']['cameras']['side']
+                    for key in ('capture_holds', 'encode_replay'):
+                        proof[key]['png_sequence_sha256'] = 'd'*64
+                if case in ('missing sample', 'underreported maximum'):
+                    files['blender-parity.json'] = json.dumps(native).encode()
+                    validation = json.loads(files['validation.json'])
+                    validation['geometry_sha256']['blender-parity.json'] = digest(files['blender-parity.json'])
+                    files['validation.json'] = json.dumps(validation).encode()
+                files['viewer-parity.json'] = json.dumps(browser).encode()
+                files['media.json'] = json.dumps(media).encode()
+                record = json.loads(files['manifest.json'])
+                for name in record['files']:
+                    record['files'][name] = dict(sha256=digest(files[name]), bytes=len(files[name]))
+                files['manifest.json'] = json.dumps(record).encode()
+                changed = archive_bytes(files)
+                with self.assertRaisesRegex(ValueError, reason):
+                    open_package(changed, digest(changed), SQUAT)
+
     def test_prepared_carry_and_squat_archives_match_browser_byte_spans(self):
         fixtures = [(CARRY, ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'),
                     (CARRY, ROOT/'outputs/animation-recipes/carry-394e8aba833e4ac0/review.zip')]

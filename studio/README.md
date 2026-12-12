@@ -49,24 +49,34 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
    exercise and **Return to last run**. This rechecks the server job without submitting
    another build. A server restart expires job IDs.
 2. Choose **Side** or **Front** above the recording. Changing cameras keeps the
-   current frame, playback speed and 3D orbit. Use the slider or **Previous frame**
-   and **Next frame** to pause at a specific pose. The MP4 link follows the view.
+   current frame, playback speed and 3D orbit. **Left hand** and **Right hand**
+   follow the athlete's hand. Drag to orbit or choose **Full body** to reset.
+   Use **Play**, the slider or **Previous frame** and **Next frame** to inspect a pose.
+   On narrow screens these controls sit between the model and the MP4.
+   The MP4 link follows the recording camera. Hand close-ups affect only the 3D view.
    On a receiver without WebGL or the local Three.js module the verified recording
    and downloads remain available. Capturing new media requires Chromium and WebGL.
 3. Choose **Download verified ZIP**. Each squat ZIP contains the selected recording.
    Switch cameras and save again to keep both. The carry ZIP includes both recordings
    and the poster. The squat poster is a separate build download.
-4. Keep the full ZIP checksum from **Checks and file hashes** separately. To open
-   a ZIP manually, select the exercise, expand **Reopen a review ZIP**, choose the
-   file and enter its expected SHA-256. The browser checks the archive and the
-   exact media and evidence bytes identified by the local receiver.
+4. Choose **Save ZIP checksum** to save the matching `.sha256` file separately.
+   To reopen, select the exercise, expand **Reopen a review ZIP**, choose the ZIP
+   and load your saved checksum or paste the expected SHA-256. Press **Open package**.
+   A checksum supplied alongside an unfamiliar ZIP does not identify its sender.
+   Confirm the digest through a trusted channel. The browser checks the archive
+   and the exact media and evidence bytes identified by the local receiver.
 5. To return to a specific frame, pause there before downloading. In browsers
    that report presented frames, a **Reopen** link appears below the review title.
    Bookmark it or copy the link address. It opens a new tab on the same local
    server and fills in the expected checksum. Select the matching ZIP to restore
-   the camera and frame. Keep the original server port if you restart Studio.
-   When reviewing someone else's file, confirm the checksum through a trusted
-   channel. A link alone cannot establish the sender's identity.
+   the recording, frame and hand preset. A custom orbit is not saved.
+   Keep the original server port if you restart Studio.
+
+The shared receiver checks timed squat recordings, geometry and consumer measurements
+against the four reviewed exports. A new renderer or toolchain can produce different
+bytes. An unknown study is **NOT VERIFIED** until its outputs are independently
+qualified. The original timed squat viewer and archive reader retain their existing
+verification scope. No download implies technique, anatomical or public-use approval.
 
 The [read-only catalog](http://127.0.0.1:8765/api/exercises) and an
 [exact lookup](http://127.0.0.1:8765/api/exercises/air-squat) describe supported

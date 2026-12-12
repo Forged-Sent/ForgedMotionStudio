@@ -1,17 +1,34 @@
+// A checksum file is only a convenient way to enter an expected digest.
+// Compare its label as text. It must never resolve to a path or an action.
+export function archiveName(row, sha, camera) {
+  const suffix = row.camera_archives === 'shared' ? 'both' : camera;
+  return row.variation_id + '-' + sha.slice(0, 12) + '-' + suffix + '.zip';
+}
+
+export function reviewChecksum(text, row) {
+  const match = /^([a-f0-9]{64})  ([a-z0-9-]+\.zip)\r?\n?$/.exec(text);
+  if (!match || row.action !== 'generate' ||
+      !row.cameras.some(camera => archiveName(row, match[1], camera) === match[2]))
+    throw Error('Choose one saved Studio checksum for this exercise.');
+  return match[1];
+}
+
 // A local frame link carries only a selection and a digest. Never take a
 // filename, download address, job, settings or verdict from the fragment.
 export function reviewLink(fragment, variations) {
   if (!fragment) return {variation:variations[0]};
   const selected = variations.find(row => '#' + row.variation_id === fragment);
   if (selected) return {variation:selected};
-  const match = /^#([a-z0-9-]+)\/zip\/([a-f0-9]{64})\/(front|side)\/(0|[1-9]\d{0,2})$/.exec(fragment);
+  const match = /^#([a-z0-9-]+)\/zip\/([a-f0-9]{64})\/(front|side)\/(0|[1-9]\d{0,2})(?:\/(left|right))?$/.exec(fragment);
   if (!match) throw Error('Unknown exercise or invalid frame link. Choose a supported variation.');
-  const [,id,zip,camera,frame] = match;
+  const [,id,zip,camera,frame,focus] = match;
   const variation = variations.find(row => row.variation_id === id);
   if (variation?.action !== 'generate' || !variation.cameras.includes(camera) ||
       Number(frame) >= variation.parameters.duration_s.maximum * variation.fps)
     throw Error('This exercise or frame is unavailable for ZIP review.');
-  return {variation, target:{zip,camera,index:Number(frame)}};
+  const target = {zip,camera,index:Number(frame)};
+  if (focus) target.focus = focus;
+  return {variation, target};
 }
 
 // One video owns the frame clock for both the recording and the GLB.
@@ -21,6 +38,7 @@ export function recordingPlayer(drawPose, onError) {
   const scrub = document.getElementById('scrub');
   const previous = document.getElementById('previous');
   const next = document.getElementById('next');
+  const play = document.getElementById('play');
   const label = document.getElementById('frame');
   let fps, last, callback, pending, observed;
 
@@ -43,6 +61,18 @@ export function recordingPlayer(drawPose, onError) {
   scrub.oninput = () => inspect(Number(scrub.value));
   previous.onclick = () => inspect(Math.max(0, Number(scrub.value) - 1));
   next.onclick = () => inspect(Math.min(last, Number(scrub.value) + 1));
+  movie.addEventListener('play', () => { play.textContent = 'Pause'; });
+  movie.addEventListener('pause', () => { play.textContent = 'Play'; });
+  play.onclick = async () => {
+    if (!movie.paused) return movie.pause();
+    const url = movie.currentSrc;
+    try {
+      await movie.play();
+    } catch (error) {
+      if (error.name !== 'AbortError' && url === movie.currentSrc)
+        onError(Error('Recording could not play.'));
+    }
+  };
 
   function clockFrame() {
     return Math.min(last, Math.floor(movie.currentTime * fps + 1e-6));
@@ -61,6 +91,7 @@ export function recordingPlayer(drawPose, onError) {
 
   function detach() {
     movie.pause();
+    play.textContent = 'Play';
     if (callback != null) movie.cancelVideoFrameCallback(callback);
     movie.ontimeupdate = movie.onseeking = movie.onplay = movie.onerror = null;
     pending = callback = observed = null;
