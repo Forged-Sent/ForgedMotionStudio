@@ -12,9 +12,9 @@ from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from animation_recipe_archive import manifest
 from carry_review import browser_review as carry_receiver
-from exercise_variations import (CARRY, CURL, HIGH_BAR, REQUEST, REVIEW, ROOT, SQUAT, VARIATIONS,
+from exercise_variations import (CARRY, CARRY_INPUTS_SHA256, CURL, HIGH_BAR, REQUEST, REVIEW, ROOT, SQUAT, VARIATIONS,
                                  capability, catalog, check_local_sources, delivery, digest, legacy_request,
-                                 open_package, request_for, validate_request)
+                                 local_sources, open_package, request_for, request_record, validate_request)
 from serve import Builds
 from squat_portable import REVIEW_POSES, browser_review as timed_review, encoded, load_review as load_timed_review
 from squat_review_archive import archive_bytes
@@ -28,6 +28,19 @@ def selection(key, **parameters):
 
 
 class VariationContractTests(unittest.TestCase):
+    def test_json_clock_cannot_round_an_unsupported_stride_into_a_valid_request(self):
+        for request in [selection(CARRY, duration_s=1.6), dict(variation=CARRY, duration_s=1.6)]:
+            def parse(token):
+                data = request_record(encoded(request).replace(b'1.6',token))
+                return validate_request(data) if 'schema' in data else legacy_request(CARRY,data)
+
+            for token in [b'1.6000000000000001', b'1.59999999999999999', b'2.00000000000000001',
+                          b'1.9999999999999999', b'2e999999999999999999999999', b'NaN', b'1.6,"duration_s":2']:
+                with self.subTest(token=token), self.assertRaises(ValueError):
+                    parse(token)
+            for token, expected in [(b'1.60000',1.6), (b'16e-1',1.6), (b'2.0',2), (b'2e0',2)]:
+                self.assertEqual(parse(token), selection(CARRY, duration_s=expected))
+
     def test_legacy_and_versioned_requests_share_settings_and_keep_old_storage_ids(self):
         builds = Builds()
         self.addCleanup(builds.worker.shutdown)
@@ -123,6 +136,70 @@ class VariationContractTests(unittest.TestCase):
         for key in (CARRY, SQUAT):
             self.assertEqual(capability(key)['cameras'], ['side', 'front'])
         self.assertTrue(all(not r['public_ready'] for r in catalog()['variations']))
+
+    def test_read_only_checks_cannot_select_an_unsupported_adapter(self):
+        with patch('exercise_variations.check_local_sources') as check:
+            for key in (HIGH_BAR, CURL, 'air-squat/', 'unknown', '../air-squat', None):
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    local_sources(key)
+            for key in (HIGH_BAR, CURL):
+                with patch.dict(VARIATIONS[key], action='generate'), self.assertRaises(ValueError):
+                    local_sources(key)
+            check.assert_not_called()
+
+    def test_read_only_checks_isolate_arm_paths_and_never_prepare_a_parent(self):
+        import squat_timed_build as timed
+        with patch('squat_timed_build.prepare_variant') as build, \
+                patch('squat_timed_build.recover_contact') as restore, \
+                patch('squat_timed_build.sha', return_value=timed.CONTROL_SHA), \
+                patch.object(Path, 'is_file', return_value=True), patch.object(Path, 'exists', return_value=True), \
+                patch('squat_timed_build.inputs', return_value=({}, {'parent':'original'})) as read, \
+                patch('squat_timed_build.counterbalance_inputs', side_effect=ValueError('damaged')):
+            row = local_sources(SQUAT)
+            self.assertEqual(row['schema'], 'fms-exercise-sources/1')
+            self.assertEqual(row['capability_sha256'], capability(SQUAT)['capability_sha256'])
+            low, counter = row['checks']
+            self.assertEqual(low, dict(arm_path='low-arm', state='checked', input_count=1,
+                                       inputs_sha256=digest(encoded({'parent':'original'}))))
+            self.assertEqual(counter, dict(arm_path='counterbalance', state='unavailable',
+                                           input_count=0, inputs_sha256=None))
+            read.side_effect = FileNotFoundError('missing evidence')
+            self.assertEqual([c['state'] for c in local_sources(SQUAT)['checks']], ['unavailable']*2)
+            with patch.object(Path, 'exists', return_value=False):
+                self.assertEqual([c['state'] for c in local_sources(SQUAT)['checks']], ['prepare']*2)
+            build.assert_not_called()
+            restore.assert_not_called()
+
+    def test_unavailable_inputs_do_not_change_the_catalog_or_expose_local_paths(self):
+        before = catalog()
+        for key in (CARRY, SQUAT):
+            for error in [ImportError('private'), FileNotFoundError('private'), ValueError('private')]:
+                with patch('exercise_variations.check_local_sources', side_effect=error):
+                    row = local_sources(key)
+                    self.assertNotIn('private', str(row))
+                    self.assertTrue(all(check['state'] == 'unavailable' and check['inputs_sha256'] is None
+                                        for check in row['checks']))
+        self.assertEqual(catalog(), before)
+
+    def test_changed_carry_tool_cannot_reissue_its_own_input_hash(self):
+        from athlete_carry_loaded import PARENT, GRIP
+        if not (PARENT/'recipe.json').is_file() or not (GRIP/'manifest.json').is_file():
+            self.skipTest('Prepared carry parents unavailable')
+        row = local_sources(CARRY)
+        self.assertEqual(row['checks'], [dict(arm_path=None, state='checked', input_count=102,
+                                              inputs_sha256=CARRY_INPUTS_SHA256)])
+        original = Path.read_bytes
+        def changed(path):
+            return original(path) + (b' ' if path == ROOT/'studio/carry_loaded_geometry.py' else b'')
+        with patch.object(Path, 'read_bytes', changed), patch('serve.subprocess.Popen') as launch:
+            self.assertEqual(local_sources(CARRY)['checks'][0]['state'], 'unavailable')
+            builds = Builds()
+            self.addCleanup(builds.worker.shutdown)
+            with patch.object(builds.worker, 'submit'):
+                job = builds.start_exercise(selection(CARRY, duration_s=2))
+            builds.execute_animation(job['run'], 2, job['request'])
+            self.assertEqual(builds.status(job['run'])['state'], 'failed')
+            launch.assert_not_called()
 
     def test_capabilities_are_independent_and_bind_exact_source_revision_and_gates(self):
         first = catalog()
@@ -284,8 +361,13 @@ class VariationContractTests(unittest.TestCase):
             return BytesIO(files[path.name])
 
         # Alter only in-memory copies, including a valid archive from the wrong camera.
-        with patch.object(Path, 'open', read):
+        with patch('squat_timed_build.confirm_inputs') as confirm, patch.object(Path, 'open', read):
             review = delivery(run, request, result)
+            confirm.assert_called_once_with('low-arm', json.loads(files['receipt.json'])['inputs_sha256'])
+            confirm.side_effect = RuntimeError('Changed parent')
+            with self.assertRaisesRegex(ValueError, 'inputs changed'):
+                delivery(run, request, result)
+            confirm.side_effect = None
             other = review['alternate']
             self.assertEqual(review['download'], '/' + (folder/side).relative_to(ROOT).as_posix())
             self.assertEqual(other['download'], '/' + (folder/front).relative_to(ROOT).as_posix())

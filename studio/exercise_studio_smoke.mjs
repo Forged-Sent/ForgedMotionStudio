@@ -5,14 +5,16 @@ import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {studioJourney} from './capture_evidence.mjs';
 
-const [directory, onlyWidth, onlyVariation, arm] = process.argv.slice(2);
+const [directory, mode, onlyVariation, arm] = process.argv.slice(2);
+const alternate = mode === '--swap-arms';
+const onlyWidth = alternate ? null : mode;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const squat = 'air-squat', carry = 'farmers-carry-two-dumbbells';
 const curl = 'standing-single-arm-dumbbell-supinated-biceps-curl';
 const planned = 'high-bar-barbell-back-squat';
-if (!directory || onlyWidth && !['320','960'].includes(onlyWidth) || onlyVariation && ![squat,carry].includes(onlyVariation)
+if (!directory || alternate && onlyVariation || onlyWidth && !['320','960'].includes(onlyWidth) || onlyVariation && ![squat,carry].includes(onlyVariation)
     || arm && (onlyVariation !== squat || !['low-arm','counterbalance'].includes(arm)))
-  throw Error('Use a new directory and optionally 960 or 320 followed by the variation ID');
+  throw Error('Use a new directory and optionally --swap-arms or 960 or 320 followed by the variation ID');
 
 async function snapshot(page, frame) {
   await page.locator('#scrub').evaluate((input, value) => {
@@ -252,7 +254,7 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
     for (const variation of onlyVariation ? [onlyVariation] : [squat,carry]) {
       await choose(variation);
       const isSquat = variation === squat;
-      const settings = isSquat ? {duration_s:width===960?3:4, arm_path:arm || (width===960?'counterbalance':'low-arm')}
+      const settings = isSquat ? {duration_s:width===960?3:4, arm_path:arm || ((width===960)!==alternate?'counterbalance':'low-arm')}
         : {duration_s:width===960?1.6:2};
       const id = (isSquat ? 'squat' : 'carry') + '-' + width;
       const run = {width, variation, settings, stages:[], progress:[], poses:[]};
@@ -272,6 +274,7 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       await page.locator('#settings summary').click();
       const checking = page.waitForResponse(r => r.url() === origin + '/api/exercise-requests' &&
         r.request().method() === 'POST');
+      const sources = page.waitForResponse(r => r.url() === origin + '/api/exercises/' + variation + '/sources');
       await page.locator('#settings-file').setInputFiles(saved);
       const checked = await checking;
       assert.equal(checked.status(), 200);
@@ -281,6 +284,16 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       assert.equal(run.submissions, 0);
       assert.equal(new URL(page.url()).hash, '#' + variation);
       assert.ok(await page.locator('#result').isHidden());
+      const inspected = await (await sources).json();
+      assert.equal(inspected.schema,'fms-exercise-sources/1');
+      assert.equal(inspected.variation_id,variation);
+      assert.equal(inspected.capability_sha256,input.capability_sha256);
+      run.inputs = inspected.checks.find(check => check.arm_path === (settings.arm_path ?? null));
+      assert.ok(['checked','prepare'].includes(run.inputs.state));
+      await page.locator('#source-state[data-state="' + run.inputs.state + '"]').waitFor();
+      if (run.inputs.state === 'checked')
+        assert.match(await page.locator('#source-state').innerText(),new RegExp(run.inputs.input_count + ' records'));
+      assert.ok(await page.locator('#generate').isEnabled());
       await fits();
       await shot(id + '-settings');
       const response = page.waitForResponse(r => r.url() === origin + '/api/exercise-runs');
@@ -338,6 +351,10 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       page.off('response', progress);
       run.sources = await page.locator('#rights').textContent();
       assert.match(run.sources,/Local sources and packaged notices checked.*CC0-1.0.*Redistribution unreviewed/);
+      const match = page.locator('#source-match[data-state="checked"]');
+      await match.waitFor();
+      run.generatedMatch = await match.innerText();
+      if (run.inputs.state === 'checked') assert.ok(run.generatedMatch.includes(run.inputs.input_count + ' input records'));
       assert.ok(run.stages.length >= 2 && run.result);
       assert.equal(run.result.schema, catalog.review_schema);
       assert.equal(run.result.capability_sha256, row.capability_sha256);
@@ -404,6 +421,9 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       await page.locator('#proof summary').click();
       run.portableSources = await page.locator('#rights').textContent();
       assert.match(run.portableSources,/^Packaged notices checked.*Redistribution unreviewed/);
+      await match.waitFor();
+      run.portableMatch = await match.innerText();
+      assert.equal(run.portableMatch,run.generatedMatch);
       await fits();
       await shot(id + '-reopened');
       run.reopened = sha;

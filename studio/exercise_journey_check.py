@@ -8,9 +8,9 @@ import re
 import subprocess
 
 from exercise_variations import (CARRY, ROOT, SQUAT, capability, catalog, check_local_sources, delivery,
-                                 digest, open_package, request_for, validate_request)
+                                 digest, open_package, request_for, request_record, validate_request)
 from squat_contact import Clip, load
-from squat_portable import fields, json_record, require
+from squat_portable import encoded, fields, json_record, require
 from squat_timing import MODEL, build_id, recipe_for
 
 LIMIT_M = 1e-5
@@ -142,9 +142,23 @@ def check_recordings(source, stem, task, review, count):
 def check_saved_request(raw, task):
     """Bind the actual downloaded file to the inputs used for this export."""
     require(0 < len(raw) <= 1024 and digest(raw) == task['requestSha256'], 'Wrong saved settings file')
-    request = validate_request(json_record(raw))
+    request = validate_request(request_record(raw))
     require(request == request_for(task['variation'], task['settings']), 'Different exercise settings')
     return request
+
+
+def check_inputs(task, inputs):
+    """Compare the selection-time snapshot with the independent builder record."""
+    before = task['inputs']
+    path = task['settings'].get('arm_path')
+    require(bool(inputs), 'The builder did not identify its inputs')
+    actual = dict(arm_path=path, state='checked', input_count=len(inputs), inputs_sha256=digest(encoded(inputs)))
+    if before.get('state') == 'prepare':
+        require(task['variation'] == SQUAT and before == dict(arm_path=path, state='prepare',
+                input_count=0, inputs_sha256=None), 'Unexpected cold start')
+    else:
+        require(encoded(before) == encoded(actual), 'Build inputs differ from those shown before generation')
+    return dict(before=before, built=actual)
 
 
 def check_run(source, out, task):
@@ -164,9 +178,12 @@ def check_run(source, out, task):
         folder = ROOT/'outputs/squat-builds/runs'/run/key
         seal = dict(id=key, run=run, cached=False, glb_sha256=model_hash, **settings,
                     receipt_sha256=digest((folder/'receipt.json').read_bytes()))
+        inputs = json_record((folder/'receipt.json').read_bytes())['inputs_sha256']
     else:
         folder = ROOT/'outputs/animation-recipes'/('carry-' + run)
         seal = json_record((folder/'review-receipt.json').read_bytes())
+        inputs = json_record((folder/'motion.json').read_bytes())['inputs']
+    verified_inputs = check_inputs(task, inputs)
     review = delivery(run, request, seal)
     fields(task, result=browser_result(review))
     poster = digest((source/(stem + '.png')).read_bytes())
@@ -203,7 +220,7 @@ def check_run(source, out, task):
                       for case in report['cases'] for p in case['samples']) for report in (native, browser)]
     require(all(0 <= e < LIMIT_M for e in errors), 'Consumer parity exceeds the 10 µm limit')
     return dict(id=run, width=task['width'], request=request, request_sha256=task['requestSha256'],
-                status=review['status'], public_ready=False,
+                status=review['status'], public_ready=False, inputs=verified_inputs,
                 model=model_hash, poster=poster, hands=hands, cameras=videos, blender=native['blender'],
                 blender_m=errors[0], browser_m=errors[1], warnings=gltf['issues']['numWarnings'],
                 reopen_m=max(p['maximum_m'] for p in task['poses']))

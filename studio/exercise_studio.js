@@ -1,5 +1,6 @@
 import {sha256} from './review/packet.js';
 import {archiveName, recordingPlayer, reviewChecksum, reviewLink} from './exercise_recording.js';
+import {inputsMatch, recordedInputs, sourceChecksFor} from './exercise_sources.js';
 
 const $ = id => document.getElementById(id);
 const player = recordingPlayer(time => preview?.seek(time), fail);
@@ -8,6 +9,7 @@ const fingerprint = /^[a-f0-9]{64}$/;
 const formats = {glb:'model/gltf-binary', video:'video/mp4', poster:'image/png',
   evidence:'application/json', recipe:'application/json', provenance:'application/json'};
 let catalog, selected, current, preview, target, busy = false, pendingLink = false;
+let sourceChecks, sourceQuery = 0;
 const urls = new Map();
 
 function status(text, failed = false) {
@@ -43,31 +45,94 @@ async function request(path, options = {}) {
 // The server independently validates every request. Check this snapshot before
 // rendering any actions, including when a stale tab receives a newer catalog.
 async function verifyCatalog(data) {
+  // Only these adapters exist in this client. A recomputed catalog digest
+  // alone must never turn a reference or an unfamiliar ID into a builder.
+  const adapters = new Map([
+    ['air-squat', 'separate'], ['farmers-carry-two-dumbbells', 'shared'],
+    ['standing-single-arm-dumbbell-supinated-biceps-curl', 'review_only'],
+    ['high-bar-barbell-back-squat', 'planned']
+  ]);
   if (data.schema !== 'fms-exercise-catalog/1' || data.request_schema !== 'fms-exercise-request/1' ||
       data.run_schema !== 'fms-exercise-run/1' || data.review_schema !== 'fms-exercise-review/1' ||
-      !Array.isArray(data.variations) || !data.variations.length)
+      !Array.isArray(data.variations) || data.variations.length !== adapters.size)
     throw Error('Unsupported exercise catalog.');
   const seen = new Set();
   const sorted = (_, value) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value;
   for (const {capability_sha256, ...row} of data.variations) {
     const json = JSON.stringify([data.schema, data.request_schema, row], sorted);
-    if (await sha256(new TextEncoder().encode(json)) !== capability_sha256 ||
-        seen.has(row.variation_id) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(row.variation_id) ||
+    const adapter = adapters.get(row.variation_id);
+    if (!adapter || seen.has(row.variation_id) ||
+        await sha256(new TextEncoder().encode(json)) !== capability_sha256 ||
         row.public_ready !== false || row.movement_approved !== false || row.appearance_approved !== false ||
         !['generate','review_only','planned'].includes(row.action) ||
         (row.action === 'generate') !== Boolean(Object.keys(row.parameters).length) ||
-        (row.action === 'generate' && (!['shared','separate'].includes(row.camera_archives) ||
-          row.cameras?.join(',') !== 'side,front')) ||
-        (row.action === 'review_only') !== (row.variation_id === 'standing-single-arm-dumbbell-supinated-biceps-curl') ||
+        (row.action === 'generate' ? row.camera_archives : row.action) !== adapter ||
+        (row.action === 'generate' && (!['shared','separate'].includes(adapter) || row.cameras?.join(',') !== 'side,front')) ||
         (row.action === 'planned' && (row.formats.length || row.receipts.length)))
       throw Error('The exercise catalog changed or contains unsupported actions. Reload Studio.');
     seen.add(row.variation_id);
   }
+  await Promise.all(data.variations.map(async row => {
+    const exact = await request('/api/exercises/' + row.variation_id);
+    if (JSON.stringify(exact, sorted) !== JSON.stringify(row, sorted))
+      throw Error('The exercise list differs from the current settings. Reload Studio.');
+  }));
+}
+
+function displaySources() {
+  if (current) {
+    const path = current.review.parameters.arm_path ?? null;
+    const check = sourceChecks?.find(item => item.arm_path === path);
+    const match = inputsMatch(check,current.inputs);
+    const label = $('source-match');
+    label.dataset.state = sourceChecks === null ? 'pending' : match ? 'checked' : 'unavailable';
+    label.textContent = sourceChecks === null ? 'Comparing ZIP inputs with this computer…' :
+      match ? 'All ' + check.input_count + ' input records in this ZIP match this computer.' :
+      'Local match NOT VERIFIED. ' + (check?.state === 'checked' ?
+        'This ZIP lists different build inputs.' : 'The local build inputs could not be checked.');
+  }
+  const button = $('generate');
+  button.disabled = true;
+  if ($('builder').hidden) return;
+  // Read the checked radio even when an in-flight operation disables its fieldset.
+  const path = $('parameters').querySelector('[name="arm_path"]:checked')?.value ?? null;
+  const match = sourceChecks?.find(item => item.arm_path === path);
+  const state = sourceChecks === null ? 'pending' : match?.state ?? 'unavailable';
+  const message = {
+    pending:'Checking local build inputs…',
+    checked:'Local inputs checked · ' + match?.input_count + ' records',
+    prepare:'Studio will prepare and check the missing squat model during generation.',
+    unavailable:'Local inputs NOT VERIFIED. ' + (path ?
+      'Check the squat motion, parent model and notices.' :
+      'Check the Walk clip, planted stride, grip studies and notices.') + ' You can still reopen a ZIP.'
+  };
+  $('source-state').textContent = message[state];
+  $('source-state').dataset.state = state;
+  $('recheck').hidden = state !== 'unavailable';
+  button.disabled = busy || !['checked','prepare'].includes(state);
+}
+
+async function checkSources() {
+  const query = ++sourceQuery;
+  const row = selected;
+  sourceChecks = null;
+  displaySources();
+  if (row.action !== 'generate') return;
+  try {
+    const result = await request('/api/exercises/' + row.variation_id + '/sources');
+    if (query !== sourceQuery) return;
+    sourceChecks = sourceChecksFor(result,row);
+  } catch {
+    if (query !== sourceQuery) return;
+    sourceChecks = [];
+  }
+  displaySources();
 }
 
 function clear() {
   current = null;
+  $('source-match').textContent = '';
   clearBookmark();
   delete window.exerciseReview;
   player.clear();
@@ -93,6 +158,7 @@ function working(active, switching = false) {
   for (const control of document.querySelectorAll('fieldset,form button,#receiver input,#settings-file,#cameras button,#focus button,#leave-link'))
     control.disabled = active;
   $('save-settings').hidden = active;
+  displaySources();
   if (!active && pendingLink) followLink();
 }
 
@@ -151,6 +217,7 @@ function choose(variation, point = null) {
   $('editor').hidden = false;
   updateSettings();
   updateResume();
+  if (!target) checkSources();
   status('');
 }
 
@@ -190,6 +257,7 @@ function updateSettings(values) {
     for (const [name, value] of Object.entries(values))
       $('builder').elements.namedItem(name).value = String(value);
   }
+  displaySources();
   if ($('settings').hidden) return;
   // Disabled fieldsets are absent from FormData during resume and ZIP open.
   const settings = values ?? parameters();
@@ -365,6 +433,7 @@ function describeCamera(view) {
   $('hash').value = view.archive_sha256;
   $('hashes').replaceChildren();
   const hashes = [['ZIP', view.archive_sha256], [label + ' MP4', view.video.sha256]];
+  if (current.inputs) hashes.push(['Recorded build inputs',current.inputs.inputs_sha256]);
   for (const [key, member] of Object.entries(review.members)) {
     if (key !== 'video') hashes.push([key, member.sha256]);
   }
@@ -444,6 +513,13 @@ async function show({review, file, poster, alternate}) {
     if (!review.members[name]) throw Error('Missing package member ' + name);
     blobs[name] = await checkedMember(file, name, review.members[name]);
   }
+  const inputs = await recordedInputs(review,JSON.parse(await blobs.provenance.text()));
+  if (review.run) {
+    const path = review.parameters.arm_path ?? null;
+    const check = () => sourceChecks?.find(item => item.arm_path === path);
+    if (check()?.state !== 'checked') await checkSources();
+    if (!inputsMatch(check(),inputs)) throw Error('The generated ZIP differs from the local build inputs. Check again.');
+  }
   if (poster) blobs.poster = poster;
   // Each distinct verified blob gets one URL for this review's lifetime.
   // A carry ZIP supplies both recordings. A portable squat has exactly one.
@@ -474,7 +550,7 @@ async function show({review, file, poster, alternate}) {
   }
   if (preview) await preview.load(await blobs.glb.arrayBuffer(), review);
   await player.load(urls.get(initial.camera), review, target?.index);
-  current = {review, views};
+  current = {review, views, inputs};
   focusView(preview ? target?.focus ?? 'body' : 'body');
   updateSettings(review.parameters);
   $('review-title').textContent = selected.display_name;
@@ -500,10 +576,12 @@ async function show({review, file, poster, alternate}) {
 
 async function work(mode) {
   if (busy || selected?.action !== 'generate' || (target && mode !== 'open')) return;
+  if (mode === 'generate' && $('generate').disabled) return;
   const saved = mode === 'resume' ? lastRun() : null;
   const settings = saved?.parameters ?? parameters();
   working(true);
   clear();
+  if (mode === 'open') checkSources();
   if (mode !== 'open') $('receiver').reset();
   status(mode === 'open' ? 'Checking the selected archive…' :
     saved ? 'Checking the previous run…' : 'Requesting a local build…');
@@ -523,6 +601,7 @@ async function work(mode) {
 }
 
 $('builder').onsubmit = event => { event.preventDefault(); work('generate'); };
+$('recheck').onclick = checkSources;
 $('resume').onclick = () => work('resume');
 $('leave-link').onclick = () => choose(selected);
 $('receiver').onsubmit = event => { event.preventDefault(); work('open'); };

@@ -163,6 +163,15 @@ source revision and review limits. It detects stale selections. The server autho
 operations from its own registry and two explicit adapters. No client digest, path
 or approval field can select a third builder.
 
+Before showing controls the browser checks the four supported actions against
+their exact server rows. For the two builders, `GET /api/exercises/{variation_id}/sources`
+returns `fms-exercise-sources/1` with one check per squat arm path or one for
+the carry. It reads the same parent records as the builders without preparing
+assets or queueing work. A checked snapshot includes a count and SHA-256 of
+the sorted compact JSON input record. A missing squat parent can require
+preparation. An unavailable source disables generation for that selection.
+The capability digest and saved settings remain independent of installation state.
+
 The [shared page](../../studio/exercise_studio.html) submits
 `fms-exercise-request/1` to `POST /api/exercise-runs`. The [server](../../studio/serve.py)
 serializes the timed squat and loaded carry through its existing worker.
@@ -180,6 +189,13 @@ names and CLI arguments stay unchanged. The server owns the output location.
 Completed Exercise Studio polls recheck the local sources, builder receipt and
 delivery against the original job. A portable review checks its own packaged
 evidence independently of the installed build inputs.
+
+The [browser comparison](../../studio/exercise_sources.js) derives the input
+digest from the verified provenance member. The timed squat adds its derived
+motion and recipe to the input map. The comparison excludes those two entries
+and retains the parent entries. Carry preserves the ordered motion input list.
+A generated result requires a match. A historical ZIP can play with a separate
+**Local match NOT VERIFIED** notice. [Input and action checks](../knowledge/handoffs/ASTRA63-EXERCISE-INPUTS.md)
 
 The [loaded carry](../../studio/athlete_carry_loaded.py) stores the grip
 transport filename relative to the motion file in `fms-carry-stride/4`.

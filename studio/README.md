@@ -40,7 +40,11 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
 | Standing single-arm dumbbell supinated biceps curl | Open an existing sealed ZIP with its expected SHA-256 | **Generation BLOCKED**. A deep inner elbow pocket and outer bulge remain at peak flexion. |
 | High-bar barbell back squat | Read the pending requirements | **PENDING**. No complete motion, builder or preview. |
 
-1. Select an exercise, choose its settings and press **Generate review**.
+1. Select an exercise and choose its settings. Wait for the local input check,
+   then press **Generate review**. Studio can prepare a missing squat parent.
+   If you see **Local inputs NOT VERIFIED**, restore the required files and
+   choose **Check again**. A damaged Counterbalance study can leave Low arm
+   available. You can still open a sealed review with its checksum.
    The worker builds a new delivery in an isolated run. A carry needs the prepared
    planted stride and neutral grips described [below](#generate-or-reopen-a-farmers-carry-diagnostic).
    Keep the server running. The counter shows comparison poses or camera frames
@@ -65,6 +69,10 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
    A checksum supplied alongside an unfamiliar ZIP does not identify its sender.
    Confirm the digest through a trusted channel. The browser checks the archive
    and the exact media and evidence bytes identified by the local receiver.
+   It also compares the ZIP's input records with those on this computer.
+   **Local match NOT VERIFIED** can mean an older generator was used or a
+   source is missing. The ZIP can still play if it passed the archive checks.
+   **Checks and file hashes** includes the recorded build input digest.
 5. To return to a specific frame, pause there before downloading. In browsers
    that report presented frames, a **Reopen** link appears below the review title.
    Bookmark it or copy the link address. It opens a new tab on the same local
@@ -109,6 +117,10 @@ discrete choices, required evidence and review limits. See the
 [camera and frame checks](../docs/knowledge/handoffs/ASTRA63-EXERCISE-CAMERAS.md).
 The [rebuild handoff](../docs/knowledge/handoffs/ASTRA63-EXERCISE-REBUILDS.md)
 records both carry clocks, source notices and compatibility checks.
+Read-only [squat input checks](http://127.0.0.1:8765/api/exercises/air-squat/sources)
+and [carry input checks](http://127.0.0.1:8765/api/exercises/farmers-carry-two-dumbbells/sources)
+report installed source records independently of tool availability and movement review.
+See the [input comparison and refusal tests](../docs/knowledge/handoffs/ASTRA63-EXERCISE-INPUTS.md).
 
 ### Generate a timed air squat
 

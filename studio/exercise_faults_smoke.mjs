@@ -12,6 +12,78 @@ const expected = process.env.FMS_CURL_REVIEW_SHA256;
 assert.equal(hash(await readFile(zip)), expected);
 const faults = [['stale','trusted'], ['index','index'], ['pose','authored']];
 
+// Issue a consistent new hash, so a refusal cannot be attributed to a
+// checksum error. No real build is submitted with the substituted catalog.
+function reissue(catalog, {capability_sha256, ...row}) {
+  const sorted = (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key,value[key]])) : value;
+  const raw = JSON.stringify([catalog.schema,catalog.request_schema,row],sorted);
+  return {...row,capability_sha256:hash(raw)};
+}
+
+async function sourceFaults(page, origin, squat, carry, width, report) {
+  const url = origin + '/api/exercises/' + squat.variation_id + '/sources';
+  const original = await (await page.request.get(url)).json();
+  const [low,counter] = original.checks;
+  const unavailable = {...counter,state:'unavailable',input_count:0,inputs_sha256:null};
+  const choose = key => page.locator('#variations button[value="' + key + '"]').click();
+  const button = page.locator('#generate');
+  const state = text => page.locator('#source-state[data-state="' + text + '"]').waitFor();
+  const built = req => {
+    if (req.url().includes('/api/exercise-runs')) report.errors.push('Unexpected job during input checks');
+  };
+  page.on('request',built);
+  for (const [label,changes] of [
+    ['foreign sources',{variation_id:carry.variation_id}],
+    ['wrong source revision',{capability_sha256:carry.capability_sha256}],
+    ['duplicate input check',{checks:[low,low]}],
+    ['missing input digest',{checks:[{...low,inputs_sha256:null},counter]}],
+    ['invented source approval',{checks:[{...low,state:'PASS'},counter]}]
+  ]) {
+    await page.route(url,r => r.fulfill({json:{...original,...changes}}));
+    await choose(squat.variation_id);
+    await state('unavailable');
+    assert.ok(await button.isDisabled());
+    await page.locator('#builder').evaluate(form => form.requestSubmit());
+    assert.ok(await page.locator('#result').isHidden());
+    report.refused.push({width,label,error:await page.locator('#source-state').innerText()});
+    await page.unroute(url);
+  }
+  await page.route(url,r => r.fulfill({json:{...original,checks:[low,unavailable]}}));
+  await choose(squat.variation_id);
+  await state('checked');
+  assert.ok(await button.isEnabled());
+  await page.locator('input[value="counterbalance"]').check();
+  await state('unavailable');
+  assert.ok(await button.isDisabled());
+  assert.ok(await page.locator('#import summary').isVisible());
+  await page.unroute(url);
+  await page.locator('#recheck').click();
+  await state('checked');
+  assert.ok(await button.isEnabled());
+  assert.ok(await page.locator('input[value="counterbalance"]').isChecked());
+  // Return a valid but late response after switching to a non-builder.
+  let finish;
+  const slow = new Promise(resolve => { finish = resolve; });
+  await page.route(url,async r => { await slow; await r.fulfill({json:original}); });
+  const started = page.waitForRequest(url);
+  await choose(squat.variation_id);
+  await started;
+  await state('pending');
+  assert.ok(await button.isDisabled());
+  await choose('high-bar-barbell-back-squat');
+  const received = page.waitForResponse(url);
+  finish();
+  await (await received).finished();
+  await page.unroute(url);
+  assert.ok(await button.isHidden());
+  assert.ok(await button.isDisabled());
+  await choose(squat.variation_id);
+  await state('checked');
+  page.off('request',built);
+  (report.sourceRecovery ??= []).push({width,retry:true,lateResponseIgnored:true});
+}
+
 async function settingsFaults(page, origin, valid, width, report) {
   const raw = JSON.stringify(valid);
   const file = page.locator('#settings-file');
@@ -168,7 +240,21 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
         assert.equal(head.status(),200);
         assert.equal(head.headers()['content-length'],reply.headers()['content-length']);
         assert.equal((await page.request.post(url, {headers:{Origin:origin},data:valid})).status(),404);
-        report.lookups.push({id:row.variation_id,action:row.action,revision:row.capability_sha256});
+        const urlSources = url + '/sources';
+        const sources = await page.request.get(urlSources);
+        const code = row.action === 'generate' ? 200 : 404;
+        assert.equal(sources.status(),code);
+        assert.equal(sources.headers()['cache-control'],'no-store');
+        assert.equal((await page.request.head(urlSources)).status(),code);
+        assert.equal((await page.request.post(urlSources, {headers:{Origin:origin},data:valid})).status(),404);
+        assert.equal((await page.request.get(urlSources + '?state=checked')).status(),400);
+        const inputs = await sources.json();
+        if (code === 200) {
+          assert.equal(inputs.variation_id,row.variation_id);
+          assert.equal(inputs.capability_sha256,row.capability_sha256);
+          assert.ok(inputs.checks.every(c => c.state === 'checked' && c.input_count > 0));
+        }
+        report.lookups.push({id:row.variation_id,action:row.action,revision:row.capability_sha256,code,inputs});
       }
       assert.equal((await page.request.post(lookup, {headers:{Origin:origin},data:valid})).status(),404);
       for (const [suffix,status] of [['/unknown',404],['/air-squat/extra',404],['/air-squat%2f..',404],
@@ -197,6 +283,19 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
       assert.equal((await page.request.get(route + '/' + '0'.repeat(32) + '?state=ready')).status(),400);
       const raw = JSON.stringify(valid).replace('{','{"variation_id":"high-bar-barbell-back-squat",');
       assert.equal((await page.request.post(route, {headers:{Origin:origin,'Content-Type':'application/json'},data:raw})).status(),400);
+      for (const endpoint of ['/api/exercise-requests','/api/exercise-runs','/api/animation-builds']) {
+        const request = endpoint === '/api/animation-builds' ? {variation:carry.variation_id,duration_s:1.6} :
+          payload(carry,{duration_s:1.6});
+        for (const token of ['1.6000000000000001','1.9999999999999999']) {
+          const data = JSON.stringify(request).replace('1.6',token);
+          const response = await page.request.post(origin+endpoint, {headers:{Origin:origin,'Content-Type':'application/json'},data});
+          assert.equal(response.status(),400);
+          const body = await response.json();
+          assert.equal(body.run,undefined);
+          assert.match(body.error,/exact supported duration_s/);
+          report.refused.push({label:endpoint+' '+token,error:body.error});
+        }
+      }
       assert.equal((await page.request.post(route, {headers:{Origin:'http://localhost'},data:valid})).status(),403);
       assert.equal((await page.request.post(origin + '/api/animation-builds', {headers:{Origin:origin},
         data:{variation:curl.variation_id,duration_s:2}})).status(),400);
@@ -205,14 +304,20 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
     // A corrupted catalog must never create even a transient Generate control.
     const studio = origin + '/studio/exercise_studio.html';
     for (const [row,override] of [[planned,{action:'generate'}],[curl,{action:'generate'}],
-      [carry,{public_ready:true}],[squat,{parameters:{}}]]) {
+      [carry,{public_ready:true}],[squat,{parameters:{}}],
+      [planned,reissue(catalog,{...squat,variation_id:planned.variation_id,display_name:planned.display_name})],
+      [curl,reissue(catalog,{...carry,variation_id:curl.variation_id,display_name:curl.display_name})],
+      [squat,reissue(catalog,{...squat,status:'PASS'})],
+      [carry,reissue(catalog,{...carry,equipment:{barbell:1}})],
+      [carry,reissue(catalog,{...carry,parameters:{duration_s:{...carry.parameters.duration_s,choices:[1.6,2,3]}}})]]) {
       const corrupt = {...catalog,variations:catalog.variations.map(item => item === row ? {...item,...override} : item)};
       await page.route(lookup, r => r.fulfill({json:corrupt}));
       await page.reload();
       await page.locator('#status').filter({hasText:'NOT VERIFIED'}).waitFor();
       assert.equal(await page.locator('#variations button').count(), 0);
       assert.ok(await page.locator('#generate').isHidden());
-      report.refused.push({width,label:'corrupt catalog ' + row.variation_id,error:await page.locator('#status').textContent()});
+      report.refused.push({width,label:(override.capability_sha256 ? 'reissued ' : 'corrupt ') + row.variation_id,
+        revision:override.capability_sha256,error:await page.locator('#status').textContent()});
       await page.unroute(lookup);
     }
     await page.goto(studio + '#not-an-exercise');
@@ -220,6 +325,7 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
     await page.locator('#status').filter({hasText:'Unknown exercise'}).waitFor();
     assert.ok(await page.locator('#generate').isHidden());
     await page.locator('#variations button[value="' + squat.variation_id + '"]').click();
+    await sourceFaults(page,origin,squat,carry,width,report);
     await settingsFaults(page,origin,valid,width,report);
 
     // Substitute a foreign job on the first poll. This must never be a download.

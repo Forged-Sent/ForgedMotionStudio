@@ -1,6 +1,7 @@
 """Small, versioned authoring contract over the two existing local builders."""
 
 from copy import deepcopy
+from decimal import Decimal, InvalidOperation
 import json
 import re
 from io import BytesIO
@@ -21,6 +22,7 @@ CATALOG = 'fms-exercise-catalog/1'
 REQUEST = 'fms-exercise-request/1'
 RUN = 'fms-exercise-run/1'
 REVIEW = 'fms-exercise-review/1'
+SOURCES = 'fms-exercise-sources/1'
 FORMATS = ['GLB', 'MP4', 'PNG', 'ZIP']
 RIG = 'mpfb-default-163'
 # The two qualified checkouts in squat_timing.source_digest (LF and CRLF).
@@ -35,6 +37,9 @@ def timing(label, choices, kind):
 # These are supported operations, not assertions that a local build exists.
 # Only the two qualified clocks have an executable carry adapter.
 CARRY_STUDIES = carry_review.CARRY_STUDIES
+# Ordered motion.inputs from both qualified v4 clocks. source_records also
+# fingerprints tools for which the planted parent has no older pin.
+CARRY_INPUTS_SHA256 = '142ea6a65fc90be9c20af4c84d4056545ba30636a179cde89306ce3293706b55'
 
 VARIATIONS = {
     SQUAT: dict(display_name='Air squat', family='squat', equipment={}, action='generate',
@@ -84,6 +89,22 @@ def capability(key):
 def catalog():
     return dict(schema=CATALOG, request_schema=REQUEST, run_schema=RUN, review_schema=REVIEW,
                 variations=[capability(key) for key in VARIATIONS])
+
+
+def request_record(raw):
+    """Read either request shape without rounding a near miss into a supported stride."""
+    record = json_record(raw)
+    settings = record.get('parameters', record)
+    if isinstance(settings, dict) and type(settings.get('duration_s')) is float:
+        # json_record already rejected duplicate keys and non-JSON constants.
+        # Inspect the original decimal only for this bounded build input.
+        try:
+            exact = json.loads(raw, parse_float=Decimal)
+        except InvalidOperation as error:
+            raise ValueError('Invalid exercise duration') from error
+        require(exact.get('parameters', exact)['duration_s'] == Decimal(str(settings['duration_s'])),
+                'Choose an exact supported duration_s')
+    return record
 
 
 def validate_request(data):
@@ -147,6 +168,58 @@ def check_local_sources(key):
         verify_file(dict(path=path, sha256=expected), ROOT)
 
 
+def carry_inputs():
+    """Verify the planted parent, both grip studies and the actual tool set."""
+    from athlete_carry_loaded import source_records
+    records = source_records()[2]
+    require(digest(encoded(records)) == CARRY_INPUTS_SHA256,
+            'The loaded carry inputs differ from the reviewed generator')
+    return records
+
+
+def local_sources(key):
+    """Read-only snapshot. Never call prepare_variant, recover a file or create a job."""
+    row = capability(key)
+    require(key in (SQUAT, CARRY) and row['action'] == 'generate', 'No local builder')
+    paths = list(ARM_PATHS) if key == SQUAT else [None]
+    checks = []
+
+    def record(path, state, inputs=None):
+        checks.append(dict(arm_path=path, state=state, input_count=len(inputs) if inputs else 0,
+                           inputs_sha256=digest(encoded(inputs)) if inputs else None))
+
+    # An unavailable generator must not take down the catalog, the other
+    # variation, or ZIP review on a machine without build dependencies.
+    unavailable = (OSError, ImportError, ValueError, KeyError, TypeError, AttributeError,
+                   IndexError, RuntimeError, OverflowError, RecursionError)
+    try:
+        check_local_sources(key)
+        if key == CARRY:
+            record(None, 'checked', carry_inputs())
+        else:
+            import squat_timed_build as timed
+            # A missing parent can be built or recovered by the existing
+            # worker. A changed parent is never treated as a cold start.
+            if timed.CONTROL.parent.exists():
+                require(timed.sha(timed.CONTROL) == timed.CONTROL_SHA, 'Changed original squat')
+            if not timed.CONTROL.is_file() or not (timed.PARENT / MODEL).exists():
+                for path in paths:
+                    record(path, 'prepare')
+            else:
+                contact, revision = timed.inputs()
+                record(LOW_ARM, 'checked', revision)
+                if timed.COUNTER_PARENT.exists():
+                    record(timed.COUNTERBALANCE, 'checked', timed.counterbalance_inputs(timed.COUNTER_PARENT, contact)[1])
+                else:
+                    record(timed.COUNTERBALANCE, 'prepare')
+    except unavailable:
+        # Retain a verified low-arm path if only Counterbalance failed.
+        for path in paths:
+            if not any(entry['arm_path'] == path for entry in checks):
+                record(path, 'unavailable')
+    return dict(schema=SOURCES, variation_id=key, capability_sha256=row['capability_sha256'], checks=checks)
+
+
 def stage_progress(job):
     """Count files in this worker's isolated stage. Counts never qualify a result."""
     run = job['run']
@@ -183,7 +256,15 @@ def squat_delivery(run, params, result):
     folder = ROOT/'outputs/squat-builds/runs'/run/key
     receipt = (folder/'receipt.json').read_bytes()
     fields(result, receipt_sha256=digest(receipt))
-    hashes = json_record(receipt)['files_sha256']
+    sealed = json_record(receipt)
+    # Reusing a finished job is a local-source claim. Recheck the selected
+    # parent and tool bytes just as the builder does before publication.
+    from squat_timed_build import confirm_inputs
+    try:
+        confirm_inputs(params['arm_path'], sealed['inputs_sha256'])
+    except RuntimeError as error:
+        raise ValueError('The squat inputs changed since generation. Build again.') from error
+    hashes = sealed['files_sha256']
     index_bytes = (folder/'review-archives.json').read_bytes()
     require(hashes['review-archives.json'] == digest(index_bytes), 'Changed camera index')
     index = json_record(index_bytes)

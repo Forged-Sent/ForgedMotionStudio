@@ -7,12 +7,28 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from exercise_journey_check import (CARRY, ROOT, SQUAT, browser_result, catalog, check_saved_request,
+from exercise_journey_check import (CARRY, ROOT, SQUAT, browser_result, catalog, check_inputs, check_saved_request,
                                     decode, digest, matrix, request_for, verify)
 from squat_portable import encoded
 
 
 class JourneyReadbackTests(unittest.TestCase):
+    def test_source_counts_cannot_substitute_for_matching_build_inputs(self):
+        records = {'parent/model':'a'*64}
+        before = dict(arm_path='low-arm', state='checked', input_count=1, inputs_sha256=digest(encoded(records)))
+        task = dict(variation=SQUAT, settings=dict(arm_path='low-arm', duration_s=3), inputs=before)
+        self.assertEqual(check_inputs(task, records)['built'], before)
+        for edit in [dict(input_count=True), dict(state='prepare'), dict(arm_path='counterbalance'),
+                     dict(inputs_sha256='0'*64), dict(approved=True)]:
+            with self.assertRaises(ValueError):
+                check_inputs(dict(task, inputs=dict(before, **edit)), records)
+        with self.assertRaises(ValueError):
+            check_inputs(task, {'parent/model':'b'*64})
+        cold = dict(arm_path='low-arm', state='prepare', input_count=0, inputs_sha256=None)
+        self.assertEqual(check_inputs(dict(task, inputs=cold), records)['built'], before)
+        with self.assertRaises(ValueError):
+            check_inputs(dict(variation=CARRY, settings=dict(duration_s=2), inputs=dict(cold, arm_path=None)), records)
+
     def test_saved_file_must_be_the_exact_supported_request_for_this_export(self):
         settings = dict(arm_path='low-arm', duration_s=3)
         request = request_for(SQUAT, settings)

@@ -140,7 +140,8 @@ class Builds:
                 check_local_sources(job['request']['variation_id'])
                 if receipt is None or delivery(key, job['request'], receipt) != job['review']:
                     raise ValueError('The completed exercise delivery changed.')
-            except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError,
+                    IndexError, ImportError, OverflowError) as error:
                 job.pop('review', None)
                 job.update(state='failed', stage_code='failed', stage=str(error))
         if 'request' in job and job['state'] == 'building':
@@ -157,8 +158,9 @@ class Builds:
 
     def execute_animation(self, run, seconds, request=None):
         try:
-            from exercise_variations import CARRY, check_local_sources
+            from exercise_variations import CARRY, carry_inputs, check_local_sources
             check_local_sources(CARRY)
+            carry_inputs()
             name = 'carry-' + run if request else run
             command = [sys.executable, '-u', 'studio/athlete_carry_loaded.py', name, '--generate', '--seconds', str(seconds)]
             env = dict(os.environ, PYTHONIOENCODING='utf-8', OPENBLAS_NUM_THREADS='1')
@@ -250,8 +252,8 @@ class Studio(SimpleHTTPRequestHandler):
             length = int(self.headers.get('Content-Length', '0'))
             if not 0 < length <= (1024 if self.path in (EXERCISE_REQUESTS, EXERCISE_RUNS) else 256):
                 raise ValueError('Invalid build request size.')
-            from squat_portable import json_record
-            data = json_record(self.rfile.read(length))
+            from exercise_variations import request_record
+            data = request_record(self.rfile.read(length))
             if self.path == EXERCISE_REQUESTS:
                 from exercise_variations import validate_request
                 return self.json_response(200, validate_request(data))
@@ -312,14 +314,21 @@ class Studio(SimpleHTTPRequestHandler):
             if path.startswith((EXERCISES, EXERCISE_RUNS)) and self.path != path:
                 return self.json_response(400, {'error':'Exercise lookups do not accept extra parameters.'})
             if path == EXERCISES or path.startswith(EXERCISES + '/'):
-                from exercise_variations import catalog, capability
+                from exercise_variations import catalog, capability, local_sources
                 if path == EXERCISES:
                     return self.json_response(200, catalog())
+                key = path[len(EXERCISES) + 1:]
                 try:
-                    row = capability(path[len(EXERCISES) + 1:])
+                    row = local_sources(key.removesuffix('/sources')) if key.endswith('/sources') else capability(key)
                 except ValueError as error:
                     return self.json_response(404, {'error':str(error)})
-                return self.json_response(200, row)
+                try:
+                    return self.json_response(200, row)
+                except ConnectionError:
+                    # A reload can close the tab's source check while the
+                    # parent files are still being read. No job was created.
+                    self.log_message('Exercise lookup closed by client')
+                    return
             match = re.fullmatch(EXERCISE_RUNS + r'/([a-f0-9]{32})', path)
             if match:
                 job = self.server.builds.status(match[1])

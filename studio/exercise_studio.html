@@ -24,7 +24,11 @@
         <p id="blocker"></p>
         <form id="builder">
           <div id="parameters"></div>
-          <button id="generate" class="primary">Generate review <span aria-hidden="true">→</span></button>
+          <div id="local-inputs">
+            <span id="source-state" role="status"></span>
+            <button type="button" id="recheck" hidden>Check again</button>
+          </div>
+          <button id="generate" class="primary" aria-describedby="source-state" disabled>Generate review <span aria-hidden="true">→</span></button>
           <button id="resume" type="button" hidden>Return to last run</button>
         </form>
         <details id="settings" hidden>
@@ -68,6 +72,7 @@
     </div>
     <p id="verdict"></p>
     <p id="rights"></p>
+    <p id="source-match" role="status"></p>
     <div id="bookmark" role="status" hidden>
       <a id="frame-link" target="_blank" rel="noopener"></a>
       <small>Keep this link with the ZIP to restore the recording, frame and 3D preset.</small>
