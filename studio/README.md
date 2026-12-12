@@ -125,6 +125,27 @@ original builder's record. Keep the ZIP and its separately saved checksum
 to review the exact original bytes. A fresh run can have a different ZIP
 hash because the reports include run names and validation times.
 
+### Rebuild and compare
+
+Open a verified review from a local run or a saved ZIP. When its recorded
+inputs match this computer and the tools are available, choose **Rebuild and
+compare** below the preview. Studio starts a new run with the same settings.
+Keep this tab open. Reloading lets you reconnect to the build but loses the
+original comparison.
+
+**Identical files** lists the files that match by SHA-256. The comparison
+includes the 3D model, each recording available in the original review and
+the poster if present. For both squat recordings, open the pair together.
+A single front squat ZIP compares only the model and front MP4. **Save
+comparison** downloads a JSON record of both sets of hashes, input counts,
+settings and review limits. Keep the ZIPs and their checksums separately.
+The comparison cannot authorize a build or grant movement or public-use approval.
+
+An older ZIP with different inputs can still play. To make a separate
+review with today's inputs, check the settings and use **Generate review**.
+For a saved frame link, return to exercise settings and reopen the ZIP
+before rebuilding. Curl and high-bar have no rebuild action.
+
 Exercise Studio, the timed viewer and the standalone reader check squat recordings,
 geometry, attribution and consumer measurements against the four reviewed exports.
 Only recognized earlier builds can omit the frame report. A new renderer or

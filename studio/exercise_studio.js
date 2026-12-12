@@ -1,7 +1,7 @@
 import {sha256} from './review/packet.js';
 import {archiveName, recordingPlayer, reviewChecksum, reviewLink, savedChecksum} from './exercise_recording.js';
 import {inputsMatch, recordedInputs, recoveryFor, sourceChecksFor, toolRecovery} from './exercise_sources.js';
-import {supportedSettings, tabRuns} from './exercise_runs.js';
+import {buildSnapshot, compareBuilds, sameRequest, sameSettings, supportedSettings, tabRuns} from './exercise_runs.js';
 import {groupDownloads, matchDownloads} from './exercise_downloads.js';
 
 const $ = id => document.getElementById(id);
@@ -9,6 +9,7 @@ const lifetime = new AbortController();
 const player = recordingPlayer(time => preview?.seek(time), fail);
 const runPath = '/api/exercise-runs';
 const fingerprint = /^[a-f0-9]{64}$/;
+const fileLabels = {glb:'3D model',side:'side MP4',front:'front MP4',poster:'poster'};
 const formats = {glb:'model/gltf-binary', video:'video/mp4', poster:'image/png',
   evidence:'application/json', recipe:'application/json', provenance:'application/json'};
 let catalog, selected, current, preview, target, busy = false, pendingLink = false;
@@ -99,6 +100,8 @@ function displaySources() {
       match ? 'All ' + check.input_count + ' input records in this ZIP match this computer.' :
       'Local match NOT VERIFIED. ' + (check?.state === 'checked' ?
         'This ZIP lists different build inputs.' : 'The local build inputs could not be checked.');
+    $('repeat').hidden = !!target || !match || !!toolsNeeded;
+    $('rebuild').disabled = busy || $('repeat').hidden;
   }
   const button = $('generate');
   button.disabled = true;
@@ -149,6 +152,8 @@ async function checkSources() {
 
 function clear() {
   current = null;
+  $('repeat').hidden = $('comparison').hidden = true;
+  $('comparison-result').textContent = '';
   $('fit').setAttribute('aria-pressed','false');
   $('other-download').hidden = true;
   $('other-download').onclick = null;
@@ -249,21 +254,9 @@ function parameters() {
     [name, spec.choices.find(value => String(value) === form.get(name))]));
 }
 
-function sameSettings(actual, wanted) {
-  return actual && typeof actual === 'object' && !Array.isArray(actual) &&
-    Object.keys(actual).length === Object.keys(wanted).length &&
-    Object.entries(wanted).every(([key,value]) => actual[key] === value);
-}
-
 function buildRequest(row, settings) {
   return {schema:catalog.request_schema, variation_id:row.variation_id, equipment:row.equipment,
     parameters:settings, capability_sha256:row.capability_sha256};
-}
-
-function sameRequest(actual, expected) {
-  return actual?.schema === expected.schema && Object.keys(actual).length === Object.keys(expected).length &&
-    actual.variation_id === expected.variation_id && actual.capability_sha256 === expected.capability_sha256 &&
-    sameSettings(actual.parameters, expected.parameters) && sameSettings(actual.equipment, expected.equipment);
 }
 
 function updateSettings(values) {
@@ -360,15 +353,27 @@ async function checkedFile(path, expected) {
   return file;
 }
 
-async function buildReview(settings, saved) {
+async function buildReview(settings, saved, original) {
   const payload = buildRequest(selected, settings);
+  const headers = {'Content-Type':'application/json'};
+  const source = sourceChecks?.find(item => item.arm_path === (settings.arm_path ?? null));
+  if (!saved && !['checked','prepare'].includes(source?.state)) throw Error('Check the local build inputs again.');
+  if (original && (!sameRequest(payload,original.request) || source.inputs_sha256 !== original.inputs_sha256 ||
+      source.input_count !== original.input_count))
+    throw Error('The selected settings or inputs changed before rebuilding.');
+  // Only a cold parent has no pre-build fingerprint. Resuming a job
+  // rechecks its original server record without submitting a new request.
+  const pin = !saved && source?.state === 'checked' ? source.inputs_sha256 : null;
+  if (pin) headers['X-Exercise-Inputs-SHA256'] = pin;
   let job = saved ? await pollRun(saved.run) :
-    await request(runPath, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    await request(runPath, {method:'POST', headers, body:JSON.stringify(payload)});
   const run = saved ? saved.run : job.run;
   if (typeof run !== 'string' || !/^[a-f0-9]{32}$/.test(run)) throw Error('Invalid run ID.');
   let first = true;
   for (;;) {
-    if (job.schema !== catalog.run_schema || job.run !== run || !sameRequest(job.request, payload))
+    if (job.schema !== catalog.run_schema || job.run !== run || !sameRequest(job.request, payload) ||
+        (pin && job.inputs_sha256 !== pin) || (original && job.run === original.run) ||
+        (first && !saved && job.state !== 'queued'))
       throw Error('The server returned a different exercise run.');
     status(job.stage);
     progress(job.progress);
@@ -634,6 +639,9 @@ async function show({review, file, poster, alternate}) {
   await player.load(urls.get(initial.camera), review, target?.index);
   lifetime.signal.throwIfAborted();
   current = {review, views, inputs};
+  const recordings = views.length === 2 ? 'both recordings' : 'the ' + views[0].camera + ' recording';
+  $('repeat-scope').textContent = 'Keep this tab open while Studio compares the 3D model' +
+    (blobs.poster ? ', ' + recordings + ' and poster.' : ' and ' + recordings + '.');
   focusView(preview ? target?.focus ?? 'body' : 'body');
   updateSettings(review.parameters);
   $('review-title').textContent = selected.display_name;
@@ -752,26 +760,50 @@ $('download-form').onsubmit = async event => {
   }
 };
 
+function comparisonSnapshot() {
+  return buildSnapshot(buildRequest(selected,current.review.parameters),current);
+}
+
+function showComparison(original) {
+  const report = compareBuilds(original,comparisonSnapshot());
+  const changed = report.different.length > 0;
+  const files = (changed ? report.different : report.compared).map(name => fileLabels[name]);
+  $('comparison-result').textContent = (changed ? 'Rebuild differs · ' : 'Identical files · ') + files.join(', ');
+  $('comparison').dataset.different = String(changed);
+  link('save-comparison', 'data:application/json;charset=utf-8,' +
+    encodeURIComponent(JSON.stringify(report,null,2) + '\n'), selected.variation_id + '-' +
+    report.rebuilt.run.slice(0,12) + '-comparison.json');
+  $('comparison').hidden = false;
+}
+
 async function work(mode, previous) {
   if (busy || selected?.action !== 'generate' || (target && mode !== 'open')) return;
   if (mode === 'generate' && $('generate').disabled) return;
+  if (mode === 'rebuild' && (!current || $('repeat').hidden || $('rebuild').disabled)) return;
   const saved = mode === 'resume' ? previous ?? lastRun() : null;
   const settings = saved?.parameters ?? parameters();
+  let original;
+  if (mode === 'rebuild') {
+    try { original = comparisonSnapshot(); }
+    catch (error) { fail(error); return; }
+  }
   working(true);
   clear();
   if (mode === 'open') checkSources();
   if (mode !== 'open') $('receiver').reset();
   status(mode === 'open' ? 'Checking the selected archive…' :
-    saved ? 'Checking the previous run…' : 'Requesting a local build…');
+    saved ? 'Checking the previous run…' : original ? 'Rechecking inputs for a fresh build…' : 'Requesting a local build…');
   $('status').scrollIntoView({block:'nearest'});
   try {
     if (mode === 'resume' && !saved) throw Error('The previous run is unavailable.');
     if (saved) updateSettings(settings);
-    const delivery = mode === 'open' ? await reopen() : await buildReview(settings, saved);
+    const delivery = mode === 'open' ? await reopen() : await buildReview(settings, saved, original);
     await show(delivery);
+    if (original) showComparison(original);
     if (mode !== 'open') remember(delivery.review.run, settings, delivery.review.archive_sha256,
       delivery.review.alternate.archive_sha256);
   } catch (error) {
+    if ((mode === 'generate' || original) && error.status === 400) await checkSources();
     fail(error);
   } finally {
     working(false);
@@ -779,6 +811,7 @@ async function work(mode, previous) {
 }
 
 $('builder').onsubmit = event => { event.preventDefault(); work('generate'); };
+$('rebuild').onclick = () => work('rebuild');
 $('recheck').onclick = async () => {
   const row = selected;
   await checkSources();

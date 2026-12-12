@@ -10,7 +10,7 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
-from animation_recipe import ROOT, verify_file
+from animation_recipe import ROOT, verify_file, verify_recipe
 from animation_recipe_archive import MAX_BYTES, digest
 import carry_review
 import curl_review
@@ -297,6 +297,22 @@ def local_sources(key):
                 checks=checks, missing_tools=missing_tools(key))
 
 
+def check_rebuild_inputs(request, expected):
+    """A rebuild can constrain an ordinary request, never supply its build inputs."""
+    require(isinstance(expected, str) and re.fullmatch('[0-9a-f]{64}', expected),
+            'Invalid build input fingerprint.')
+    sources = local_sources(request['variation_id'])
+    path = request['parameters'].get('arm_path')
+    require(not sources['missing_tools'] and any(
+        item['arm_path'] == path and item['state'] == 'checked' and item['inputs_sha256'] == expected
+        for item in sources['checks']), 'The original inputs or tools are unavailable. Check the local build inputs again.')
+
+
+def check_recorded_inputs(records, expected):
+    if expected is not None:
+        require(digest(encoded(records)) == expected, 'The build inputs changed during the rebuild.')
+
+
 def stage_progress(job):
     """Count files in this worker's isolated stage. Counts never qualify a result."""
     run = job['run']
@@ -337,7 +353,7 @@ def stage_progress(job):
     return None
 
 
-def squat_delivery(run, params, result):
+def squat_delivery(run, params, result, inputs_sha256=None):
     key = build_id(recipe_for(params['duration_s'], params['arm_path']))
     fields(result, id=key, cached=False, run=run, **params)
     folder = ROOT/'outputs/squat-builds/runs'/run/key
@@ -346,12 +362,23 @@ def squat_delivery(run, params, result):
     sealed = json_record(receipt)
     # Reusing a finished job is a local-source claim. Recheck the selected
     # parent and tool bytes just as the builder does before publication.
-    from squat_timed_build import confirm_inputs
+    from squat_timed_build import MEDIA, confirm_inputs, payload_names
+    check_recorded_inputs(sealed['inputs_sha256'], inputs_sha256)
     try:
         confirm_inputs(params['arm_path'], sealed['inputs_sha256'])
     except RuntimeError as error:
         raise ValueError('The squat inputs changed since generation. Build again.') from error
     hashes = sealed['files_sha256']
+    # Recheck the actual local exports too. The two camera ZIPs can still be
+    # intact after a loose model, recording, measurement or notice changed.
+    # Open only builder-owned names, never paths from the receipt.
+    for name in (*payload_names(timed=True, arm_path=params['arm_path']), *MEDIA):
+        verify_file(dict(path=name, sha256=hashes[name]), folder)
+    motion = ARM_PATHS[params['arm_path']]['motion']
+    fields(json_record((folder/'provenance.json').read_bytes()),
+           input_sha256={**sealed['inputs_sha256'], 'recipe.json':hashes['recipe.json'], motion:hashes[motion]})
+    fields(json_record((folder/'media.json').read_bytes()),
+           poster_sha256=hashes['squat-technical.png'], mp4_sha256=hashes['squat-technical.mp4'])
     index_bytes = (folder/'review-archives.json').read_bytes()
     require(hashes['review-archives.json'] == digest(index_bytes), 'Changed camera index')
     index = json_record(index_bytes)
@@ -381,18 +408,17 @@ def squat_delivery(run, params, result):
                              archive_sha256=front['archive_sha256'], download=front['download'])
     poster = folder/'squat-technical.png'
     poster_hash = hashes[poster.name]
-    require(digest(poster.read_bytes()) == poster_hash, 'Changed squat poster')
     side['poster'] = dict(url='/' + poster.relative_to(ROOT).as_posix(), sha256=poster_hash)
     return side
 
 
-def delivery(run, request, result):
+def delivery(run, request, result, *, inputs_sha256=None):
     """Resolve only server-created names, and verify actual builder receipts."""
     require(isinstance(run, str) and re.fullmatch(r'[a-f0-9]{32}', run), 'Invalid exercise run')
-    validate_request(request)
+    request = validate_request(request)
     params = request['parameters']
     if request['variation_id'] == SQUAT:
-        review = squat_delivery(run, params, result)
+        review = squat_delivery(run, params, result, inputs_sha256)
     elif request['variation_id'] == CARRY:
         name = 'carry-' + run
         fields(result, run=name, variation=CARRY, engineering='BLOCKED', contact='BLOCKED', public_ready=False)
@@ -400,7 +426,8 @@ def delivery(run, request, result):
         fields(json_record((folder/'review-receipt.json').read_bytes()), **result)
         path = folder/'review.zip'
         with path.open('rb') as stream:
-            review = open_package(stream.read(MAX_BYTES + 1), result['archive_sha256'], CARRY, run=run)
+            review = open_package(stream.read(MAX_BYTES + 1), result['archive_sha256'], CARRY,
+                                  run=run, inputs_sha256=inputs_sha256)
         fields(review['members']['recipe'], sha256=result['recipe_sha256'])
         review['download'] = '/' + path.relative_to(ROOT).as_posix()
     else:
@@ -410,7 +437,7 @@ def delivery(run, request, result):
     return review
 
 
-def open_package(data, expected, variation, *, run=None, receipt_files=None):
+def open_package(data, expected, variation, *, run=None, receipt_files=None, inputs_sha256=None):
     """Return verified byte spans without extracting an uploaded file or trusting client paths."""
     require(isinstance(expected, str) and re.fullmatch('[0-9a-f]{64}', expected), 'Supply the review SHA-256')
     if variation == SQUAT:
@@ -434,11 +461,19 @@ def open_package(data, expected, variation, *, run=None, receipt_files=None):
         params = dict(duration_s=checked['duration_s'])
         checks = checked['checks']
         with ZipFile(BytesIO(data)) as archive:
-            recipe = json_record(archive.read('recipe.json'))
+            recipe_bytes = archive.read('recipe.json')
+            recipe = json_record(recipe_bytes)
             if run is not None:
+                # The portable reader above has already verified every role
+                # and path. Only a live, server-owned run needs local files.
+                require(isinstance(run, str) and re.fullmatch('[0-9a-f]{32}', run), 'Invalid carry run')
                 fields(recipe['motion']['source'], path=f'outputs/animation-recipes/carry-{run}/motion.json')
                 motion = json_record(archive.read(recipe['motion']['source']['path']))
                 fields(motion, schema='fms-carry-stride/4')
+                check_recorded_inputs(motion['inputs'], inputs_sha256)
+                verify_file(dict(path=f'outputs/animation-recipes/carry-{run}/recipe.json',
+                                 sha256=digest(recipe_bytes)), ROOT)
+                verify_recipe(recipe, CARRY, ROOT)
                 for item in motion['inputs']:
                     verify_file(item, ROOT)
             outputs = recipe['outputs']

@@ -25,6 +25,7 @@ EXERCISES = '/api/exercises'
 EXERCISE_REQUESTS = '/api/exercise-requests'
 EXERCISE_RUNS = '/api/exercise-runs'
 EXERCISE_REVIEWS = '/api/exercise-reviews'
+INPUT_PIN = 'X-Exercise-Inputs-SHA256'
 TIMED_ZIP = re.compile(r'outputs/squat-builds/([0-9a-f]{64})/air-squat-(front|side)-([0-9a-f]{16})\.zip')
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -73,11 +74,14 @@ class Builds:
         from exercise_variations import legacy_request
         return self._queue(legacy_request(variation, data), legacy=True)
 
-    def start_exercise(self, data):
-        from exercise_variations import validate_request
-        return self._queue(validate_request(data), legacy=False)
+    def start_exercise(self, data, *, inputs_sha256=None):
+        from exercise_variations import check_rebuild_inputs, validate_request
+        request = validate_request(data)
+        if inputs_sha256 is not None:
+            check_rebuild_inputs(request, inputs_sha256)
+        return self._queue(request, legacy=False, inputs_sha256=inputs_sha256)
 
-    def _queue(self, request, *, legacy):
+    def _queue(self, request, *, legacy, inputs_sha256=None):
         """Dispatch a validated request. Only the server selects storage and job IDs."""
         from exercise_variations import CARRY, RUN, SQUAT
         from squat_timing import build_id, recipe_for
@@ -88,6 +92,8 @@ class Builds:
         if not legacy:
             run = uuid4().hex
             job.update(schema=RUN, run=run, request=request)
+            if inputs_sha256 is not None:
+                job['inputs_sha256'] = inputs_sha256
         elif variation == SQUAT:
             run = build_id(recipe_for(seconds, settings['arm_path']))
             job.update(id=run, stage_code='queued', **settings)
@@ -108,6 +114,27 @@ class Builds:
             self.worker.submit(*task, *(() if legacy else (request,)))
             return deepcopy(job)
 
+    def check_inputs(self, run, variation, request):
+        """A queued job can outlive the source snapshot that admitted it."""
+        from exercise_variations import CARRY, carry_inputs, check_local_sources, check_rebuild_inputs, missing_tools
+        if request:
+            with self.lock:
+                pin = self.jobs[run].get('inputs_sha256')
+            if pin is not None:
+                check_rebuild_inputs(request, pin)
+                return
+        check_local_sources(variation)
+        if request and missing_tools(variation):
+            raise ValueError('Missing local build tools')
+        if variation == CARRY:
+            carry_inputs()
+
+    @staticmethod
+    def verified_delivery(job, receipt):
+        from exercise_variations import delivery
+        options = {'inputs_sha256':job['inputs_sha256']} if 'inputs_sha256' in job else {}
+        return delivery(job['run'], job['request'], receipt, **options)
+
     def execute(self, key, seconds, arm_path, request=None):
         def progress(code, stage):
             if code not in ('parent', 'timing', 'geometry', 'native', 'render', 'encode', 'package'):
@@ -115,10 +142,8 @@ class Builds:
             with self.lock:
                 self.jobs[key].update(state='building', stage_code=code, stage=stage)
         try:
-            from exercise_variations import SQUAT, check_local_sources, missing_tools
-            check_local_sources(SQUAT)
-            if request and missing_tools(SQUAT):
-                raise ValueError('Missing local build tools')
+            from exercise_variations import SQUAT
+            self.check_inputs(key, SQUAT, request)
             # Each request runs the currently fingerprinted sources. A server
             # left open across edits must never qualify bytes with old imports.
             failure, result = None, None
@@ -128,7 +153,6 @@ class Builds:
                    '--arm-path', arm_path, '--events']
             expected = key
             if request:
-                from exercise_variations import delivery
                 from squat_timing import build_id, recipe_for
                 expected = build_id(recipe_for(seconds, arm_path))
                 cmd.extend(['--exercise-run', key])
@@ -151,7 +175,7 @@ class Builds:
                         or result.get('arm_path') != arm_path):
                     raise RuntimeError(failure or 'Local builder exited without a matching completed build.')
             if request:
-                result = dict(review=delivery(key, request, result), _receipt=result)
+                result = dict(review=self.verified_delivery(self.jobs[key], result), _receipt=result)
             with self.lock:
                 self.jobs[key].update(result, state='ready', stage_code='ready', stage='Verified build ready')
         except Exception as error:
@@ -163,10 +187,10 @@ class Builds:
             job = deepcopy(self.jobs.get(key, {}))
         receipt = job.pop('_receipt', None)
         if 'request' in job and job['state'] == 'ready':
-            from exercise_variations import check_local_sources, delivery
+            from exercise_variations import check_local_sources
             try:
                 check_local_sources(job['request']['variation_id'])
-                if receipt is None or delivery(key, job['request'], receipt) != job['review']:
+                if receipt is None or job['run'] != key or self.verified_delivery(job, receipt) != job['review']:
                     raise ValueError('The completed exercise delivery changed.')
             except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError,
                     IndexError, ImportError, OverflowError) as error:
@@ -185,11 +209,8 @@ class Builds:
 
     def execute_animation(self, run, seconds, request=None):
         try:
-            from exercise_variations import CARRY, carry_inputs, check_local_sources, missing_tools
-            check_local_sources(CARRY)
-            if request and missing_tools(CARRY):
-                raise ValueError('Missing local build tools')
-            carry_inputs()
+            from exercise_variations import CARRY
+            self.check_inputs(run, CARRY, request)
             name = 'carry-' + run if request else run
             command = [sys.executable, '-u', 'studio/athlete_carry_loaded.py', name, '--generate', '--seconds', str(seconds)]
             env = dict(os.environ, PYTHONIOENCODING='utf-8', OPENBLAS_NUM_THREADS='1')
@@ -217,8 +238,7 @@ class Builds:
                 raise ValueError('The builder exited without a matching review package')
             review = {}
             if request:
-                from exercise_variations import delivery
-                review = dict(review=delivery(run, request, result), _receipt=result, stage_code='ready')
+                review = dict(review=self.verified_delivery(self.jobs[run], result), _receipt=result, stage_code='ready')
             with self.lock:
                 self.jobs[run].update(review, state='ready', stage='Verified review package ready')
         except Exception as error:
@@ -295,11 +315,14 @@ class Studio(SimpleHTTPRequestHandler):
                 raise ValueError('Invalid build request size.')
             from exercise_variations import request_record
             data = request_record(self.rfile.read(length))
+            pins = self.headers.get_all(INPUT_PIN, [])
+            if pins and (self.path != EXERCISE_RUNS or len(pins) != 1):
+                raise ValueError('Supply one build input fingerprint only for an exercise run.')
             if self.path == EXERCISE_REQUESTS:
                 from exercise_variations import validate_request
                 return self.json_response(200, validate_request(data))
             if self.path == EXERCISE_RUNS:
-                return self.json_response(202, self.server.builds.start_exercise(data))
+                return self.json_response(202, self.server.builds.start_exercise(data, inputs_sha256=pins[0] if pins else None))
             from exercise_variations import CARRY, SQUAT
             job = self.server.builds.start_legacy(CARRY if self.path == ANIMATION_BUILDS else SQUAT, data)
         except (ValueError, UnicodeError, RecursionError) as error:

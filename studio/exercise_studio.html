@@ -102,6 +102,10 @@
     <p id="verdict"></p>
     <p id="rights"></p>
     <p id="source-match" role="status"></p>
+    <div id="comparison" hidden>
+      <strong id="comparison-result" role="status"></strong>
+      <a id="save-comparison" download>Save comparison</a>
+    </div>
     <button type="button" id="other-download" hidden></button>
     <div id="bookmark" role="status" hidden>
       <a id="frame-link" target="_blank" rel="noopener"></a>
@@ -139,6 +143,10 @@
     <div id="links">
       <a id="glb" download>3D model</a><a id="video" download>MP4</a><a id="poster" download>Poster</a>
       <a id="recipe" download>Recipe</a><a id="evidence" download>Measurements</a><a id="provenance" download>Source record</a>
+    </div>
+    <div id="repeat" hidden>
+      <button type="button" id="rebuild" aria-describedby="repeat-scope">Rebuild and compare</button>
+      <small id="repeat-scope"></small>
     </div>
     <details id="proof"><summary>Checks and file hashes</summary>
       <ul id="checks"></ul><div id="hashes"></div>

@@ -219,6 +219,23 @@ Completed Exercise Studio polls recheck the local sources, builder receipt and
 delivery against the original job. A portable review checks its own packaged
 evidence independently of the installed build inputs.
 
+For a prepared generation or a [rebuild](../../studio/README.md#rebuild-and-compare),
+the client adds `X-Exercise-Inputs-SHA256` to the same five-field request.
+This optional precondition can only restrict a build. The server checks the
+selected arm path or stride before queueing, again when the worker starts
+and against the actual receipt on completion and later polls. A first squat
+can still prepare a missing parent without that header. The original URLs
+and settings files keep their existing formats.
+
+Local reviews require the loose exports as well as the sealed ZIPs. Squat
+checks the timed builder's file list and provenance. Carry checks the local
+recipe and every referenced file against its verified archive. The browser
+retains the original fingerprints during a rebuild. Its downloadable
+`fms-exercise-comparison/1` records which model, recordings and poster were
+present in the original view and which of those files changed. The two ZIPs
+can contain different run records. The comparison is evidence only. Only
+the ordinary request can launch a builder.
+
 The [browser comparison](../../studio/exercise_sources.js) derives the input
 digest from the verified provenance member. The timed squat adds its derived
 motion and recipe to the input map. The comparison excludes those two entries

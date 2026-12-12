@@ -1,16 +1,18 @@
 """Recheck a complete exercise_studio_smoke journey or a separate first squat against local exports."""
 import argparse
+from io import BytesIO
 import json
 import math
 import os
 from pathlib import Path
 import re
 import subprocess
+from zipfile import ZipFile
 
-from exercise_variations import (CARRY, ROOT, SQUAT, capability, catalog, check_local_sources, delivery,
+from exercise_variations import (CARRY, ROOT, SQUAT, SYNTHETIC, capability, catalog, check_local_sources, delivery,
                                  digest, open_package, request_for, request_record, validate_request)
 from squat_contact import Clip, load
-from squat_portable import encoded, fields, json_record, require
+from squat_portable import COMPONENT_NOTICES, encoded, fields, json_record, require
 from squat_timing import MODEL, build_id, recipe_for
 
 LIMIT_M = 1e-5
@@ -215,6 +217,8 @@ def check_saved_request(raw, task):
 def check_inputs(task, inputs):
     """Compare the selection-time snapshot with the independent builder record."""
     before = task['inputs']
+    if 'inputPin' in task:
+        fields(task, inputPin=before['inputs_sha256'])
     path = task['settings'].get('arm_path')
     require(bool(inputs), 'The builder did not identify its inputs')
     actual = dict(arm_path=path, state='checked', input_count=len(inputs), inputs_sha256=digest(encoded(inputs)))
@@ -224,6 +228,55 @@ def check_inputs(task, inputs):
     else:
         require(encoded(before) == encoded(actual), 'Build inputs differ from those shown before generation')
     return dict(before=before, built=actual)
+
+
+def export_evidence(data, checksum, variation):
+    """Record stable, verified motion, measurement and notice bytes across fresh run folders."""
+    require(digest(data) == checksum, 'The checked camera archive changed')
+    with ZipFile(BytesIO(data)) as archive:
+        def read(name):
+            return json_record(archive.read(name))
+
+        def sha(name):
+            return digest(archive.read(name))
+
+        if variation == SQUAT:
+            manifest = read('manifest.json')
+            provenance = read('provenance.json')
+            motion = provenance['motion']
+            source = motion['source']
+            source_sha = source.get('parent_motion', source)['original_motion_sha256']
+            # The reviewed parent can have either qualified checkout line ending.
+            require(source_sha in SYNTHETIC, 'Different original synthetic motion')
+            notices = {name:sha('licenses/' + name) for name in COMPONENT_NOTICES}
+            require(notices == COMPONENT_NOTICES, 'Changed squat notices')
+            notices['attribution'] = sha('ATTRIBUTION.md')
+            return dict(source_sha256=source_sha, local_source_sha256=digest((ROOT/'motions/synthetic/squat.json').read_bytes()),
+                        motion_sha256=sha(manifest['motion']),
+                        motion_license=motion['license'], notices=notices,
+                        rig_sha256=provenance['parent_glb_sha256'], equipment={},
+                        measurements=read('validation.json')['geometry_sha256'])
+        require(variation == CARRY, 'Unknown build evidence')
+        from athlete_carry import ATHLETE, EQUIPMENT, HANDHOLD, NOTICE, SOURCE, SOURCE_NOTICE
+        recipe = read('recipe.json')
+        rights = recipe['source_rights']
+        refs = rights['evidence']
+        files = dict(walk_clip_pack=SOURCE, walk_cc0=SOURCE_NOTICE, handhold=NOTICE,
+                     mpfb=ROOT/'studio/licenses/MPFB-ASSETS-CC0.md', three=ROOT/'studio/licenses/THREE-LICENSE.txt',
+                     project=ROOT/'LICENSE', equipment=EQUIPMENT.parent/'licenses/PROJECT-MIT.txt')
+        require(set(refs) == files.keys() | {'attribution'}, 'Unexpected carry rights records')
+        packaged = {role:sha(item['path']) for role,item in refs.items()}
+        for role,path in files.items():
+            require(packaged[role] == digest(path.read_bytes()), 'Changed carry source or notice: ' + role)
+        motion = recipe['motion']['source']['path']
+        fields(read(motion), source_clip='Walk', handhold_revision=HANDHOLD, source_license='CC0-1.0')
+        evidence = recipe['equipment_contact']['evidence']
+        require(sha(recipe['rig']['source']['path']) == digest(ATHLETE.read_bytes()) and
+                sha(evidence['implement']['path']) == digest(EQUIPMENT.read_bytes()), 'Changed carry rig or implement')
+        return dict(source_sha256=packaged.pop('walk_clip_pack'), motion_sha256=sha(motion),
+                    motion_license=rights['motion_license'], notices=packaged, handhold_revision=HANDHOLD,
+                    rig_sha256=recipe['rig']['source']['sha256'], equipment=dict(dumbbell=sha(evidence['implement']['path'])),
+                    measurements={key:sha(evidence[key]['path']) for key in ('geometry','attachments')})
 
 
 def check_run(source, out, task):
@@ -272,6 +325,7 @@ def check_run(source, out, task):
     count = round(seconds * fps)
     hands = check_hands(clip, task, fps, count)
     videos = check_recordings(source, stem, task, review, count)
+    evidence = export_evidence((source/(stem + '.zip')).read_bytes(), videos['side']['archive'], variation)
     native = json_record((folder/'blender-parity.json').read_bytes())
     browser = json_record((folder/('viewer-parity.json' if squat else 'browser.json')).read_bytes())
     fields(native, status='PASS')
@@ -286,7 +340,7 @@ def check_run(source, out, task):
     require(all(0 <= e < LIMIT_M for e in errors), 'Consumer parity exceeds the 10 µm limit')
     return dict(id=run, width=task['width'], request=request, request_sha256=task['requestSha256'],
                 status=review['status'], public_ready=False, inputs=verified_inputs,
-                model=model_hash, poster=poster, hands=hands, cameras=videos, blender=native['blender'],
+                model=model_hash, poster=poster, evidence=evidence, hands=hands, cameras=videos, blender=native['blender'],
                 blender_m=errors[0], browser_m=errors[1], warnings=gltf['issues']['numWarnings'],
                 reopen_m=max(p['maximum_m'] for p in task['poses']))
 
@@ -339,12 +393,53 @@ def check_replay(folder, original, journey_sha256):
                 presented_frames=samples, downloads=downloads)
 
 
-def verify(source, out, replay=None, *, first=False):
+def check_comparison(raw, task, run, prior_task, prior):
+    """Reconstruct the browser's comparison from two separately checked deliveries."""
+    fields(task, comparisonSha256=digest(raw), inputPin=run['inputs']['built']['inputs_sha256'])
+    require(run['id'] != prior['id'], 'A rebuild needs a new run')
+    for key in ('width', 'model', 'poster', 'request', 'status', 'evidence', 'public_ready'):
+        require(run[key] == prior[key], 'Different rebuilt ' + key)
+    require(run['inputs']['built'] == prior['inputs']['built'] == run['inputs']['before'],
+            'Rebuilt from different source inputs')
+    require(task['hands'] == prior_task['hands'], 'Different hand or wrist observations')
+    frames = 0
+    for camera in ('side','front'):
+        new = run['cameras'][camera]
+        old = prior['cameras'][camera]
+        fields(new, video=old['video'], decoded_sha256=old['decoded_sha256'])
+        frames += new['decoded']
+        for a,b in zip(task['comparisons'], prior_task['comparisons'], strict=True):
+            fields(a[camera], **{k:b[camera][k] for k in ('camera','time','pose','wrist','rgba')})
+
+    def snapshot(record, portable):
+        # The smoke opens a pair at 960 and just the front squat at 320.
+        # The independent readback above always compares both complete builds.
+        squat = record['request']['variation_id'] == SQUAT
+        cameras = ['front'] if portable and squat and record['width'] == 320 else ['side','front']
+        files = dict(glb=record['model'], **{c:record['cameras'][c]['video'] for c in cameras})
+        if not (portable and squat):
+            files['poster'] = record['poster']
+        inputs = record['inputs']['built']
+        return dict(request=record['request'], run=None if portable else record['id'], status=record['status'],
+                    input_count=inputs['input_count'], inputs_sha256=inputs['inputs_sha256'],
+                    archives={c:record['cameras'][c]['archive'] for c in cameras}, files=files)
+
+    original = snapshot(prior, True)
+    expected = dict(schema='fms-exercise-comparison/1', original=original, rebuilt=snapshot(run, False),
+                    compared=list(original['files']), different=[], public_ready=False)
+    require(encoded(json_record(raw)) == encoded(expected), 'Report differs from the actual rebuilt files')
+    return dict(original=prior['id'], rebuilt=run['id'], comparison_sha256=digest(raw),
+                compared=expected['compared'], decoded_frames=frames, presented_frames=2*len(task['comparisons']))
+
+
+def verify(source, out, replay=None, *, first=False, rebuild_from=None):
     require(not (first and replay is not None), 'A paired replay requires the full generation journey')
     out.mkdir()
     raw = (source/'journey.json').read_bytes()
     report = json_record(raw)
     tasks = [first_squat(report)] if first else matrix(report)
+    has_comparison = 'rebuildFrom' in report or any('comparisonSha256' in t for t in tasks)
+    require(has_comparison == (rebuild_from is not None), 'Rebuild checks require the original --rebuild-from journey')
     runs = [check_run(source, out, task) for task in tasks]
     scope = 'First squat only' if first else 'Local exercise journey readback'
     result = dict(status='PASS', scope=scope, journey_sha256=digest(raw),
@@ -356,6 +451,21 @@ def verify(source, out, replay=None, *, first=False):
         result['parents'] = check_parents(runs[0])
     if replay is not None:
         result['replay'] = check_replay(replay, report, result['journey_sha256'])
+    if rebuild_from is not None:
+        original = (rebuild_from/'journey.json').read_bytes()
+        fields(report, rebuildFrom=digest(original))
+        previous = matrix(json_record(original))
+        require({t['id'] for t in previous}.isdisjoint(t['id'] for t in tasks), 'Reused an original run')
+        folder = out/'original'
+        folder.mkdir()
+        result['rebuild_from'] = digest(original)
+        result['comparisons'] = []
+        for task,run in zip(tasks,runs,strict=True):
+            key, width = task['variation'], task['width']
+            prior_task, = (t for t in previous if t['variation'] == key and t['width'] == width)
+            prior = check_run(rebuild_from, folder, prior_task)
+            name = ('squat-' if key == SQUAT else 'carry-') + str(width) + '-comparison.json'
+            result['comparisons'].append(check_comparison((source/name).read_bytes(), task, run, prior_task, prior))
     publish_readback(out, result)
     return result
 
@@ -378,6 +488,8 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--replay', type=Path, help='Fresh exercise_downloads_smoke capture of this journey')
     mode.add_argument('--first-squat', action='store_true', help='Check only a first squat with all parents built on demand')
+    mode.add_argument('--rebuild-from', type=Path, help='Recheck the original journey and every downloaded comparison')
     args = parser.parse_args()
-    result = verify(args.source.resolve(), args.out.resolve(), args.replay, first=args.first_squat)
+    result = verify(args.source.resolve(), args.out.resolve(), args.replay, first=args.first_squat,
+                    rebuild_from=args.rebuild_from)
     print(json.dumps({k: v for k, v in result.items() if k != 'runs'}))

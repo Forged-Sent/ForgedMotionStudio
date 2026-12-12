@@ -1,5 +1,6 @@
 // Run against the real builders. Arguments: new evidence directory, optional width, variation and arm path.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {snapshot, download, saveChecksum, watchFrames, atFrame} from './exercise_playback_checks.mjs';
 import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
@@ -7,13 +8,37 @@ import {studioJourney} from './capture_evidence.mjs';
 
 const [directory, mode, onlyVariation, arm] = process.argv.slice(2);
 const alternate = mode === '--swap-arms';
-const onlyWidth = alternate ? null : mode;
+const rebuilding = mode === '--rebuild-from';
+const onlyWidth = alternate || rebuilding ? null : mode;
 const squat = 'air-squat', carry = 'farmers-carry-two-dumbbells';
 const curl = 'standing-single-arm-dumbbell-supinated-biceps-curl';
 const planned = 'high-bar-barbell-back-squat';
-if (!directory || alternate && onlyVariation || onlyWidth && !['320','960'].includes(onlyWidth) || onlyVariation && ![squat,carry].includes(onlyVariation)
-    || arm && (onlyVariation !== squat || !['low-arm','counterbalance'].includes(arm)))
-  throw Error('Use a new directory and optionally --swap-arms or 960 or 320 followed by the variation ID');
+if (!directory || (rebuilding ? !onlyVariation || arm : alternate && onlyVariation ||
+    onlyWidth && !['320','960'].includes(onlyWidth) || onlyVariation && ![squat,carry].includes(onlyVariation) ||
+    arm && (onlyVariation !== squat || !['low-arm','counterbalance'].includes(arm))))
+  throw Error('Use a fresh directory, optionally --rebuild-from JOURNEY, --swap-arms or 960 or 320 followed by the variation ID');
+
+async function openOriginal(page, directory, id, run, original, shot) {
+  // Include a front-only squat to check the limits of a single portable ZIP.
+  const suffixes = run.variation === carry ? [''] : run.width === 960 ? ['','-front'] : ['-front'];
+  const downloads = page.locator('#downloads');
+  if (!await downloads.evaluate(el => el.open)) await downloads.locator('summary').click();
+  await page.locator('#download-files').setInputFiles(suffixes.flatMap(s => {
+    const zip = join(directory,id+s+'.zip');
+    return [zip,zip+'.sha256'];
+  }));
+  await page.locator('#download-form button').click();
+  await page.locator('#download-list button').click();
+  await waitForResult(page);
+  await page.locator('#source-match[data-state="checked"]').waitFor();
+  await page.locator('#rebuild').waitFor();
+  assert.ok(await page.locator('#comparison').isHidden());
+  const before = await page.evaluate(() => exerciseReview.snapshot());
+  assert.equal(before.archive,suffixes[0] ? original.front.zip : original.downloads.archive);
+  assert.deepEqual(before.parameters,run.settings);
+  assert.equal(run.submissions,0);
+  await shot(id+'-original');
+}
 
 async function waitForResult(page) {
   await page.waitForFunction(() => window.exerciseReview ||
@@ -155,6 +180,14 @@ async function checkCameras(page, run, out, id, frames, shot) {
 
 await studioJourney(directory, async ({out, browser, origin, report}) => {
   report.runs = [];
+  let baseline;
+  if (rebuilding) {
+    const bytes = await readFile(join(onlyVariation,'journey.json'));
+    report.rebuildFrom = createHash('sha256').update(bytes).digest('hex');
+    baseline = JSON.parse(bytes);
+    assert.equal(baseline.status,'PASS');
+    assert.equal(baseline.runs.length,4);
+  }
   let retained;
   for (const width of onlyWidth ? [Number(onlyWidth)] : [960,320]) {
     // In the alternate run, keep the same tab when narrowing the viewport.
@@ -189,11 +222,12 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       await fits();
       await shot(variation === curl ? 'curl' : 'pending');
     }
-    for (const variation of onlyVariation ? [onlyVariation] : [squat,carry]) {
+    for (const variation of onlyVariation && !rebuilding ? [onlyVariation] : [squat,carry]) {
       await choose(variation);
       const isSquat = variation === squat;
-      const settings = isSquat ? {duration_s:width===960?3:4, arm_path:arm || ((width===960)!==alternate?'counterbalance':'low-arm')}
-        : {duration_s:width===960?1.6:2};
+      const original = baseline?.runs.find(r => r.width === width && r.variation === variation);
+      const settings = rebuilding ? original.settings : isSquat ?
+        {duration_s:width===960?3:4, arm_path:arm || ((width===960)!==alternate?'counterbalance':'low-arm')} : {duration_s:width===960?1.6:2};
       const id = (isSquat ? 'squat' : 'carry') + '-' + width;
       const run = {width, variation, settings, stages:[], progress:[], poses:[]};
       run.submissions = 0;
@@ -234,12 +268,21 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       assert.ok(await page.locator('#generate').isEnabled());
       await fits();
       await shot(id + '-settings');
+      if (rebuilding) await openOriginal(page,onlyVariation,id,run,original,shot);
       const response = page.waitForResponse(r => r.url() === origin + '/api/exercise-runs');
-      await page.locator('#generate').click();
+      await page.locator(rebuilding ? '#rebuild' : '#generate').click();
       const initial = await response;
       assert.equal(initial.status(), 202);
       const job = await initial.json();
       assert.deepEqual(job.request, input);
+      run.inputPin = await initial.request().headerValue('X-Exercise-Inputs-SHA256');
+      assert.equal(run.inputPin,run.inputs.inputs_sha256);
+      assert.equal(job.inputs_sha256 ?? null,run.inputPin);
+      if (rebuilding) {
+        assert.notEqual(job.run,original.id);
+        assert.ok(await page.locator('#comparison').isHidden());
+        assert.equal(await page.locator('#result a[download][href]').count(),0);
+      }
       run.id = job.run;
       const row = catalog.variations.find(item => item.variation_id === variation);
       assert.equal(job.schema, catalog.run_schema);
@@ -265,11 +308,13 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       };
       await shot(id + '-building');
       await page.locator('#resume').waitFor();
-      await page.reload();
-      await page.locator('#resume').waitFor();
-      await shot(id + '-return');
+      if (!rebuilding) {
+        await page.reload();
+        await page.locator('#resume').waitFor();
+        await shot(id + '-return');
+      }
       page.on('response', progress);
-      await page.locator('#resume').click();
+      if (!rebuilding) await page.locator('#resume').click();
       await page.locator('#progress').waitFor();
       assert.ok(await page.locator('#generate').isDisabled());
       await page.waitForFunction(() => {
@@ -315,6 +360,17 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       assert.deepEqual(run.result.parameters, settings);
       assert.equal(run.result.public_ready, false);
       if (!isSquat) assert.match(await page.locator('#verdict').textContent(), /BLOCKED/);
+      if (rebuilding) {
+        const result = page.locator('#comparison-result');
+        assert.match(await result.innerText(),/^Identical files/);
+        const path = join(out,id+'-comparison.json');
+        run.comparisonSha256 = await download(page,'save-comparison',path);
+        const comparison = JSON.parse(await readFile(path,'utf8'));
+        assert.equal(comparison.rebuilt.run,job.run);
+        assert.deepEqual(comparison.different,[]);
+        assert.equal(comparison.public_ready,false);
+        await shot(id+'-comparison');
+      }
       await fits();
       const last = Number(await page.locator('#scrub').getAttribute('max'));
       assert.equal(last + 1, settings.duration_s * (isSquat ? 30 : 25));
@@ -351,6 +407,8 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       await checkCameras(page,run,out,id,frames,shot);
       await page.locator('#import summary').click();
       await page.locator('#file').setInputFiles(path);
+      assert.ok(await page.locator('#comparison').isHidden());
+      assert.equal(await page.locator('#save-comparison').getAttribute('href'),null);
       await page.locator('#hash').fill('0'.repeat(64));
       await page.locator('#receiver button').click();
       await page.locator('#status').filter({hasText:'NOT VERIFIED'}).waitFor();

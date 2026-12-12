@@ -7,12 +7,48 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from exercise_journey_check import (CARRY, ROOT, SQUAT, browser_result, catalog, check_inputs, check_replay, check_saved_request,
+from exercise_journey_check import (CARRY, ROOT, SQUAT, browser_result, catalog, check_comparison, check_inputs, check_replay, check_saved_request,
                                     decode, digest, first_squat, matrix, request_for, verify)
 from squat_portable import encoded
 
 
 class JourneyReadbackTests(unittest.TestCase):
+    def test_rebuild_report_cannot_count_a_missing_camera_or_omit_a_changed_file(self):
+        request = request_for(SQUAT, dict(arm_path='low-arm',duration_s=4))
+        inputs = dict(inputs_sha256='3'*64, input_count=54)
+        outputs = dict(glb='4'*64,side='5'*64,front='6'*64,poster='7'*64)
+        def snapshot(run, cameras, files):
+            return dict(request=request,run=run,status='Technical preview',**inputs,archives=cameras,files=files)
+        original = snapshot(None,dict(front='8'*64),dict(glb=outputs['glb'],front=outputs['front']))
+        rebuilt = snapshot('a'*32,dict(side='b'*64,front='c'*64),outputs)
+        report = dict(schema='fms-exercise-comparison/1', original=original, rebuilt=rebuilt,
+                      compared=['glb','front'], different=[], public_ready=False)
+        def run(id, archives):
+            return dict(id=id, request=request, width=320, model=outputs['glb'], poster=outputs['poster'],
+                        inputs=dict(before=inputs,built=inputs), status=original['status'], public_ready=False,
+                        evidence={'motion_sha256':'9'*64}, cameras={camera:dict(archive=archive,
+                        video=outputs[camera],decoded=120,decoded_sha256=['d'*64]*120)
+                        for camera,archive in archives.items()})
+        first = run('0'*32,dict(side='1'*64,front='8'*64))
+        second = run(rebuilt['run'],rebuilt['archives'])
+        def check(value, new):
+            data = encoded(value)
+            task = dict(comparisonSha256=digest(data),inputPin=inputs['inputs_sha256'],hands=[],comparisons=[])
+            return check_comparison(data,task,new,task,first)
+        self.assertEqual(check(report,second)['compared'],['glb','front'])
+        for change in [dict(public_ready=True),dict(compared=['glb','front','side']),
+                       dict(original=dict(original,files=outputs)),dict(rebuilt=dict(rebuilt,status='PASS')),
+                       dict(original=dict(original,inputs_sha256='a'*64))]:
+            with self.assertRaises(ValueError):
+                check(dict(report,**change),second)
+        for change in [dict(id=first['id']),dict(poster='1'*64),dict(evidence={})]:
+            with self.assertRaises(ValueError):
+                check(report,dict(second,**change))
+        changed = deepcopy(second)
+        changed['cameras']['side']['decoded_sha256'][66] = 'e'*64
+        with self.assertRaises(ValueError):
+            check(report,changed)
+
     def test_first_squat_needs_each_parent_then_camera_progress_and_is_not_a_full_journey(self):
         for arm,total in [('low-arm',2), ('counterbalance',3)]:
             settings = dict(arm_path=arm, duration_s=3)
@@ -102,6 +138,10 @@ class JourneyReadbackTests(unittest.TestCase):
         before = dict(arm_path='low-arm', state='checked', input_count=1, inputs_sha256=digest(encoded(records)))
         task = dict(variation=SQUAT, settings=dict(arm_path='low-arm', duration_s=3), inputs=before)
         self.assertEqual(check_inputs(task, records)['built'], before)
+        self.assertEqual(check_inputs(dict(task, inputPin=before['inputs_sha256']), records)['built'], before)
+        for bad in (None, '', '0'*64):
+            with self.assertRaises(ValueError):
+                check_inputs(dict(task, inputPin=bad), records)
         for edit in [dict(input_count=True), dict(state='prepare'), dict(arm_path='counterbalance'),
                      dict(inputs_sha256='0'*64), dict(approved=True)]:
             with self.assertRaises(ValueError):
@@ -110,6 +150,8 @@ class JourneyReadbackTests(unittest.TestCase):
             check_inputs(task, {'parent/model':'b'*64})
         cold = dict(arm_path='low-arm', state='prepare', input_count=0, inputs_sha256=None)
         self.assertEqual(check_inputs(dict(task, inputs=cold), records)['built'], before)
+        with self.assertRaises(ValueError):
+            check_inputs(dict(task, inputs=cold, inputPin=before['inputs_sha256']), records)
         with self.assertRaises(ValueError):
             check_inputs(dict(variation=CARRY, settings=dict(duration_s=2), inputs=dict(cold, arm_path=None)), records)
 

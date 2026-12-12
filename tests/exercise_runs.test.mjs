@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {tabRuns} from '../studio/exercise_runs.js';
+import {buildSnapshot,compareBuilds,tabRuns} from '../studio/exercise_runs.js';
 
 const squat = {action:'generate',variation_id:'air-squat',capability_sha256:'a'.repeat(64),
   camera_archives:'separate',parameters:{arm_path:{choices:['low-arm','counterbalance']},
@@ -13,6 +13,52 @@ const base = {run:'0'.repeat(32),parameters:{arm_path:'low-arm',duration_s:3},
   capability:squat.capability_sha256,archive:'1'.repeat(64),alternate:'2'.repeat(64)};
 const stride = {...base,run:'1'.repeat(32),parameters:{duration_s:2},capability:carry.capability_sha256,
   alternate:base.archive};
+
+function checked(row,run,cameras) {
+  const shared = row === carry;
+  const request = {schema:'fms-exercise-request/1',variation_id:row.variation_id,
+    parameters:shared ? stride.parameters : base.parameters,capability_sha256:row.capability_sha256,
+    equipment:shared ? {dumbbell:2} : {}};
+  const inputs = {inputs_sha256:'3'.repeat(64),input_count:shared ? 102 : 54};
+  const members = {glb:{sha256:'4'.repeat(64)}};
+  const review = {...request,run,members,status:shared ? 'Engineering BLOCKED' : 'Technical preview', public_ready:false};
+  if (shared || run) (shared ? members : review).poster = {sha256:'5'.repeat(64)};
+  const views = cameras.map(camera => ({camera,video:{sha256:(camera === 'side' ? '6' : '7').repeat(64)},
+    archive_sha256: (shared || camera === 'side' ? run ? '8' : '9' : run ? 'a' : 'b').repeat(64)}));
+  return {request,state:{review,inputs,views}};
+}
+
+test('compare only verified original cameras and available posters, independent of ZIP hashes', () => {
+  for (const [row,cameras] of [[squat,['front']],[squat,['side']],[squat,['side','front']],[carry,['side','front']]]) {
+    const prior = checked(row,null,cameras);
+    const current = checked(row,base.run,['side','front']);
+    const a = buildSnapshot(prior.request,prior.state);
+    const b = buildSnapshot(current.request,current.state);
+    const report = compareBuilds(a,b);
+    assert.deepEqual(report.compared,['glb',...cameras,...(row===carry ? ['poster'] : [])]);
+    assert.notDeepEqual(report.original.archives,report.rebuilt.archives);
+    assert.deepEqual(report.different,[]);
+    assert.equal(report.public_ready,false);
+    if (row === carry) assert.equal(report.rebuilt.status,'Engineering BLOCKED');
+    for (const name of report.compared)
+      assert.deepEqual(compareBuilds(a,{...b,files:{...b.files,[name]:'f'.repeat(64)}}).different,[name]);
+    assert.throws(() => compareBuilds(a,{...b,files:{...b.files,front:undefined}}));
+  }
+});
+
+test('a different source, job, review limit or setting cannot produce a matching comparison', () => {
+  const {request,state} = checked(carry,base.run,['side','front']);
+  const a = buildSnapshot(request,state);
+  const b = {...a,run:stride.run};
+  assert.throws(() => compareBuilds(a,a));
+  for (const change of [{run:null},{inputs_sha256:'0'.repeat(64)},{input_count:101},{status:'PASS'},
+    {request:{...request,parameters:{duration_s:1.6}}},{request:{...request,equipment:{dumbbell:1}}},
+    {request:{...request,capability_sha256:squat.capability_sha256}},{request:{...request,approved:true}}])
+    assert.throws(() => compareBuilds(a,{...b,...change}));
+  for (const change of [{views:[]},{views:[state.views[0],state.views[0]]},{inputs:null},
+    {review:{...state.review,public_ready:true}},{review:{...state.review,variation_id:'unknown'}}])
+    assert.throws(() => buildSnapshot(request,{...state,...change}));
+});
 
 test('a pending retry and a different setting leave the last completed build reachable', () => {
   const pending = {...base,run:'2'.repeat(32),archive:null,alternate:null};

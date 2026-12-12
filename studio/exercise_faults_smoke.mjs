@@ -143,6 +143,8 @@ async function cameraFaults(page, studio, squat, carry, report, width) {
     assert.equal(await page.locator('#archive').getAttribute('href'),null);
     assert.equal(await page.locator('#frame-link').getAttribute('href'),null);
     assert.equal(await page.locator('#checksum').getAttribute('href'),null);
+    assert.ok(await page.locator('#rebuild').isHidden());
+    assert.equal(await page.locator('#save-comparison').getAttribute('href'),null);
     assert.equal(await page.evaluate(() => !!window.exerciseReview),false);
     report.refused.push({width,label,error:await page.locator('#status').textContent()});
   };
@@ -160,6 +162,7 @@ async function cameraFaults(page, studio, squat, carry, report, width) {
   await submit(carryZip);
   await page.waitForFunction(() => window.exerciseReview?.snapshot().camera === 'front');
   assert.match(await page.locator('#verdict').textContent(),/BLOCKED/);
+  assert.ok(await page.locator('#rebuild').isHidden());
   // Obtain an independent copy of the real receiver response. The Chromium
   // inspector can evict bodies of requests with a large binary upload.
   const origin = new URL(studio).origin;
@@ -187,6 +190,30 @@ async function cameraFaults(page, studio, squat, carry, report, width) {
   await page.locator('#hash').fill(carryHash);
   await submit(carryZip);
   await page.locator('#result').waitFor();
+  await page.locator('#source-match:not([data-state="pending"])').waitFor();
+  if (await page.locator('#rebuild').isVisible()) {
+    // Even with a real verified baseline, the server must acknowledge its
+    // input pin on every poll. Never give the simulated worker a result.
+    const url = origin + '/api/exercise-runs';
+    const run = 'e'.repeat(32);
+    let queued;
+    await page.route(url, async route => {
+      const request = route.request();
+      const pin = await request.headerValue('X-Exercise-Inputs-SHA256');
+      assert.match(pin,/^[a-f0-9]{64}$/);
+      queued = {schema:'fms-exercise-run/1',run,request:request.postDataJSON(),
+        inputs_sha256:pin,state:'queued',stage:'Waiting'};
+      await route.fulfill({status:202,json:queued});
+    });
+    await page.route(url+'/'+run, route => route.fulfill({json:{...queued,inputs_sha256:'0'.repeat(64)}}));
+    await page.locator('#rebuild').click();
+    await denied('rebuild input changed on poll');
+    await page.unroute(url);
+    await page.unroute(url+'/'+run);
+    await page.locator('#hash').fill(carryHash);
+    await submit(carryZip);
+    await page.locator('#result').waitFor();
+  }
   await page.locator('#hash').fill(sha);
   assert.ok(await page.locator('#result').isHidden());
   assert.equal(await page.locator('#video').getAttribute('href'),null);
@@ -271,6 +298,22 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
         report.lookups.push({id:row.variation_id,action:row.action,revision:row.capability_sha256,code,inputs});
       }
       assert.equal((await page.request.post(lookup, {headers:{Origin:origin},data:valid})).status(),404);
+      const counter = report.lookups.find(r => r.id === squat.variation_id).inputs.checks
+        .find(c => c.arm_path === 'counterbalance');
+      for (const [label,endpoint,data,pin] of [
+        ['invalid input fingerprint',route,valid,'PASS'],
+        ['stale build inputs',route,valid,'0'.repeat(64)],
+        ['counterbalance inputs on low arm',route,valid,counter.inputs_sha256],
+        ['squat inputs on carry',route,payload(carry,{duration_s:2}),counter.inputs_sha256],
+        ['pin on legacy build',origin+'/api/squat-builds',{variation:squat.variation_id,duration_s:3},counter.inputs_sha256],
+        ['pin on settings',origin+'/api/exercise-requests',valid,counter.inputs_sha256]
+      ]) {
+        const reply = await page.request.post(endpoint,{headers:{Origin:origin,'X-Exercise-Inputs-SHA256':pin},data});
+        assert.equal(reply.status(),400);
+        const body = await reply.json();
+        assert.equal(body.run,undefined);
+        report.refused.push({label,error:body.error});
+      }
       for (const [suffix,status] of [['/unknown',404],['/air-squat/extra',404],['/air-squat%2f..',404],
         ['?action=generate',400],['/' + planned.variation_id + '?engineering=PASS',400]])
         assert.equal((await page.request.get(lookup + suffix)).status(),status);
@@ -343,12 +386,24 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
     await settingsFaults(page,origin,valid,width,report);
 
     // Substitute a foreign job on the first poll. This must never be a download.
-    const queued = {schema:'fms-exercise-run/1',run:'1'.repeat(32),request:valid,state:'queued',stage:'Waiting'};
-    await page.route(route, r => r.fulfill({status:202,json:queued}));
-    // Simulate a failed attempt after a tool disappears while a job waits.
-    // It must never become a saved review.
     const sourcePath = origin + '/api/exercises/' + squat.variation_id + '/sources';
     const checked = await (await page.request.get(sourcePath)).json();
+    const pin = checked.checks.find(c => c.arm_path === valid.parameters.arm_path).inputs_sha256;
+    const queued = {schema:'fms-exercise-run/1',run:'1'.repeat(32),request:valid,state:'queued',stage:'Waiting',inputs_sha256:pin};
+    for (const [label,change] of [['ignored input pin',{inputs_sha256:undefined}],['old ready job',{state:'ready'}]]) {
+      await page.route(route, r => r.fulfill({status:202,json:{...queued,...change}}));
+      const posted = page.waitForRequest(route);
+      await page.locator('#generate').click();
+      assert.equal(await (await posted).headerValue('X-Exercise-Inputs-SHA256'),pin);
+      await page.locator('#status').filter({hasText:'different exercise run'}).waitFor();
+      assert.ok(await page.locator('#result').isHidden());
+      assert.ok(await page.locator('#resume').isHidden());
+      report.refused.push({width,label,error:await page.locator('#status').textContent()});
+      await page.unroute(route);
+    }
+    // Simulate a failed attempt after a tool disappears while a job waits.
+    // It must never become a saved review.
+    await page.route(route, r => r.fulfill({status:202,json:queued}));
     await page.route(sourcePath,r => r.fulfill({json:{...checked,missing_tools:['blender']}}));
     await page.route(route + '/' + queued.run, r => r.fulfill({json:{...queued,state:'failed',stage:'Worker stopped'}}));
     await page.locator('#generate').click();

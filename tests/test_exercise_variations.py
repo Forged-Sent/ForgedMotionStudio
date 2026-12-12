@@ -1,10 +1,12 @@
 from copy import deepcopy
+from http.client import HTTPMessage
 from io import BytesIO
 import json
 import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -130,6 +132,78 @@ class VariationContractTests(unittest.TestCase):
             read.side_effect = None
             read.return_value = review
             self.assertEqual(builds.status(run)['review'], review)
+
+    def test_duplicate_input_headers_do_not_select_either_snapshot(self):
+        studio = Studio.__new__(Studio)
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        studio.server = SimpleNamespace(review=None, server_port=8765, builds=builds)
+        studio.path = '/api/exercise-runs'
+        data = encoded(selection(CARRY, duration_s=2))
+        studio.headers = HTTPMessage()
+        studio.headers['Host'] = '127.0.0.1:8765'
+        studio.headers['Origin'] = 'http://' + studio.headers['Host']
+        studio.headers['Content-Type'] = 'application/json'
+        studio.headers['Content-Length'] = str(len(data))
+        studio.headers['X-Exercise-Inputs-SHA256'] = CARRY_INPUTS_SHA256
+        studio.headers['x-exercise-inputs-sha256'] = '0'*64
+        studio.rfile = BytesIO(data)
+        with patch.object(builds, 'start_exercise') as start, patch.object(studio, 'json_response') as reply:
+            studio.do_POST()
+            reply.assert_called_once()
+            self.assertEqual(reply.call_args.args[0], 400)
+            start.assert_not_called()
+
+    def test_rebuild_pins_cannot_prepare_a_parent_or_cross_arm_paths(self):
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        request = request_for(SQUAT, dict(duration_s=4, arm_path='counterbalance'))
+        checks = [dict(arm_path='low-arm', state='checked', inputs_sha256='a'*64),
+                  dict(arm_path='counterbalance', state='prepare', inputs_sha256=None)]
+        sources = dict(checks=checks, missing_tools=[])
+        with patch.object(builds.worker, 'submit') as submit, \
+                patch('exercise_variations.local_sources', return_value=sources):
+            for bad in ['', 'a'*64, 'b'*64, 'b'*65, 'B'*64, True, ['b'*64], '../local', 'PASS']:
+                with self.subTest(pin=bad), self.assertRaises(ValueError):
+                    builds.start_exercise(request, inputs_sha256=bad)
+            checks[1].update(state='checked', inputs_sha256='b'*64)
+            sources['missing_tools'] = ['blender']
+            with self.assertRaises(ValueError):
+                builds.start_exercise(request, inputs_sha256='b'*64)
+            submit.assert_not_called()
+            self.assertFalse(builds.jobs)
+            sources['missing_tools'] = []
+            job = builds.start_exercise(request, inputs_sha256='b'*64)
+            self.assertEqual(job['inputs_sha256'], 'b'*64)
+            self.assertEqual(job['request'], request)
+            self.assertNotIn('inputs_sha256', request)
+            job['inputs_sha256'] = 'c'*64
+            checks[1]['inputs_sha256'] = 'c'*64
+            with patch('serve.subprocess.Popen') as child:
+                builds.execute(job['run'], 4, 'counterbalance', request)
+                child.assert_not_called()
+            self.assertEqual(builds.status(job['run'])['state'], 'failed')
+
+    def test_queued_carry_rebuild_checks_sources_again_before_launch_and_on_poll(self):
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        request = request_for(CARRY, dict(duration_s=1.6))
+        entry = dict(arm_path=None, state='checked', inputs_sha256='a'*64)
+        with patch.object(builds.worker, 'submit'), patch('serve.subprocess.Popen') as child, \
+                patch('exercise_variations.local_sources', return_value=dict(checks=[entry], missing_tools=[])):
+            job = builds.start_exercise(request, inputs_sha256='a'*64)
+            run = job['run']
+            entry.update(state='unavailable', inputs_sha256=None)
+            builds.execute_animation(run, 1.6, request)
+            child.assert_not_called()
+            self.assertEqual(builds.status(run)['state'], 'failed')
+            builds.jobs[run].update(state='ready', review={}, _receipt={})
+            with patch('exercise_variations.check_local_sources'), \
+                    patch('exercise_variations.delivery', side_effect=ValueError('stale')) as check:
+                failed = builds.status(run)
+                check.assert_called_once_with(run, request, {}, inputs_sha256='a'*64)
+                self.assertEqual(failed['state'], 'failed')
+                self.assertNotIn('review', failed)
 
     def test_installed_source_bytes_and_notices_are_required_for_generation(self):
         from athlete_carry import SOURCE, SOURCE_NOTICE
@@ -463,8 +537,8 @@ class VariationContractTests(unittest.TestCase):
         index = json.loads((source/'review-archives.json').read_bytes())
         entries = index['archives']
         side, front = (entries[view]['file'] for view in ('side','front'))
-        files = {name:(source/name).read_bytes() for name in
-                 (side, front, 'squat-technical.png', 'review-archives.json', 'receipt.json')}
+        receipt = json.loads((source/'receipt.json').read_bytes())
+        files = {name:(source/name).read_bytes() for name in (*receipt['files_sha256'], 'receipt.json')}
         result = dict(id=key, run=run, cached=False, glb_sha256=index['glb_sha256'],
                       receipt_sha256=digest(files['receipt.json']), **request['parameters'])
 
@@ -482,14 +556,28 @@ class VariationContractTests(unittest.TestCase):
         self.assertIn('ATTRIBUTION.md', common)
 
         def read(path, mode):
-            self.assertEqual(path.parent, folder)
             self.assertEqual(mode, 'rb')
-            return BytesIO(files[path.name])
+            return BytesIO(files[path.relative_to(folder).as_posix()])
 
         # Alter only in-memory copies, including a valid archive from the wrong camera.
         with patch('squat_timed_build.confirm_inputs') as confirm, patch.object(Path, 'open', read):
             review = delivery(run, request, result)
             confirm.assert_called_once_with('low-arm', json.loads(files['receipt.json'])['inputs_sha256'])
+            pin = digest(encoded(receipt['inputs_sha256']))
+            self.assertEqual(delivery(run, request, result, inputs_sha256=pin), review)
+            with self.assertRaisesRegex(ValueError, 'changed during'):
+                delivery(run, request, result, inputs_sha256='0'*64)
+            for name in (MODEL, 'side.mp4', 'recipe.json', 'arm-clearance.json', 'licenses/MPFB-ASSETS-CC0.md'):
+                with self.subTest(name=name), patch.dict(files, {name:files[name]+b'x'}), self.assertRaises(ValueError):
+                    delivery(run, request, result)
+            for name in ('squat-technical.png', 'squat-technical.mp4'):
+                altered = files[name] + b'x'
+                changed = deepcopy(receipt)
+                changed['files_sha256'][name] = digest(altered)
+                raw = encoded(changed)
+                with self.subTest(name=name), patch.dict(files, {name:altered, 'receipt.json':raw}), \
+                        self.assertRaisesRegex(ValueError, 'poster_sha256|mp4_sha256'):
+                    delivery(run, request, dict(result, receipt_sha256=digest(raw)))
             confirm.side_effect = RuntimeError('Changed parent')
             with self.assertRaisesRegex(ValueError, 'inputs changed'):
                 delivery(run, request, result)
@@ -510,6 +598,29 @@ class VariationContractTests(unittest.TestCase):
                 data = json.dumps(receipt).encode()
                 with self.subTest(field=field), patch.dict(files, {'receipt.json':data}), self.assertRaises(ValueError):
                     delivery(run, request, dict(result, receipt_sha256=digest(data)))
+
+    def test_current_carry_needs_the_loose_exports_but_portable_review_does_not(self):
+        # A sealed loaded v4 fixture. Never change the run or any of its referenced inputs.
+        run = 'a4f9b11b743542aba542618bf01f39d7'
+        folder = ROOT/'outputs/animation-recipes'/('carry-' + run)
+        if not (folder/'review.zip').is_file():
+            self.skipTest('Prepared v4 exercise carry unavailable')
+        data = (folder/'review.zip').read_bytes()
+        receipt = json.loads((folder/'review-receipt.json').read_bytes())
+        request = request_for(CARRY, dict(duration_s=1.6))
+        expected = receipt['archive_sha256']
+        self.assertEqual(delivery(run, request, receipt, inputs_sha256=CARRY_INPUTS_SHA256)['archive_sha256'], expected)
+        with self.assertRaisesRegex(ValueError, 'changed during'):
+            delivery(run, request, receipt, inputs_sha256='0'*64)
+        original = Path.read_bytes
+        for name in ('carry.glb', 'side.mp4', 'motion.json', 'recipe.json', 'geometry.json', 'licenses/handhold.txt'):
+            def changed(path):
+                return original(path) + (b'x' if path == folder/name else b'')
+            with self.subTest(name=name), patch.object(Path, 'read_bytes', changed), \
+                    self.assertRaisesRegex(ValueError, 'fingerprint mismatch'):
+                delivery(run, request, receipt)
+        with patch.object(Path, 'read_bytes', side_effect=AssertionError('Portable ZIP used a local file')):
+            self.assertEqual(open_package(data, expected, CARRY)['archive_sha256'], expected)
 
     def test_carry_front_must_be_the_original_recording_at_its_declared_path(self):
         path = ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'
