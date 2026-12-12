@@ -138,8 +138,8 @@ TRUSTED_CURL_STUDIES = {
 }
 
 
-def study_digest(recipe, report):
-    """Bind stable measurements across run directories and capture wall times."""
+def study_bytes(recipe, report):
+    """Canonical seal input, including the exact camera, frame sequence and output hashes."""
     evidence = recipe['review']['evidence']
     capture = report('capture/browser.json')
     elapsed = capture.pop('seconds')
@@ -158,13 +158,13 @@ def study_digest(recipe, report):
         require(re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z', schema.pop('validatedAt')),
                 'Invalid curl validation timestamp')
         schemas[case] = schema
-    return digest(encoded(dict(
+    return encoded(dict(
         outputs={k: v['sha256'] for k, v in recipe['outputs'].items()},
         rights={k: v['sha256'] for k, v in recipe['source_rights']['evidence'].items()},
         measurements={k: evidence[k]['sha256'] for k in (
             'geometry.json', 'motion.json', 'rig-calibration.json', 'viewer_manifest', 'blender-parity.json')},
         capture=capture, schemas=schemas, scope=recipe['review']['scope'],
-        surfaces=recipe['equipment_contact']['surfaces'])))
+        surfaces=recipe['equipment_contact']['surfaces']))
 
 
 def check_model(data, motion_sha256, shoulder_degrees=None):
@@ -428,7 +428,7 @@ def exact_receipt(record, **expected):
     require(record.keys() == expected.keys(), 'Unexpected curl receipt fields')
 
 
-def verify_curl(recipe, files):
+def verified_study(recipe, files):
     """Check the archived measurement and diagnostic provenance before opening media."""
     review, rights = recipe['review'], recipe['source_rights']
     contact, outputs = recipe['equipment_contact'], recipe['outputs']
@@ -529,22 +529,32 @@ def verify_curl(recipe, files):
                 row['sha256'] == poster['sha256'] for row in report('capture/browser.json')['screenshots']),
             'The curl poster differs from the archived capture')
     check_layout(recipe, deformation)
-    require(TRUSTED_CURL_STUDIES.get(models['wrist-mounted']) == study_digest(recipe, report),
+    study = study_bytes(recipe, report)
+    require(TRUSTED_CURL_STUDIES.get(models['wrist-mounted']) == digest(study),
             'The model, evidence or recording differs from the trusted curl study')
-    return geometry, palm, recording
+    return geometry, motion, recording, study
+
+
+def verify_curl(recipe, files):
+    geometry, motion, recording, _ = verified_study(recipe, files)
+    return geometry, motion['wrist_from_palm'], recording
+
+
+def compare_sources(motion, root):
+    """Only called after the complete motion and study have matched their pins."""
+    if root is None:
+        return 'Local source match · NOT VERIFIED in portable review', None
+    inputs = sorted({(item['path'], item['sha256']) for item in motion['inputs']})
+    try:
+        for path, sha in inputs:
+            verify_file(dict(path=path, sha256=sha), root)
+    except (ValueError, OSError):
+        return 'Local source match · NOT VERIFIED. A recorded input is missing or changed.', None
+    return f'Local source match · Verified {len(inputs)} of {len(inputs)}', digest(encoded(inputs))
 
 
 def source_check(motion, root):
-    """Only called after the complete motion and study have matched their pins."""
-    if root is None:
-        return 'Local source match · NOT VERIFIED in portable review'
-    inputs = {(item['path'], item['sha256']) for item in motion['inputs']}
-    try:
-        for path, sha in sorted(inputs):
-            verify_file(dict(path=path, sha256=sha), root)
-    except (ValueError, OSError):
-        return 'Local source match · NOT VERIFIED. A recorded input is missing or changed.'
-    return f'Local source match · Verified {len(inputs)} of {len(inputs)}'
+    return compare_sources(motion, root)[0]
 
 
 def browser_review(data, expected=None, *, source_root=None):
@@ -553,19 +563,28 @@ def browser_review(data, expected=None, *, source_root=None):
     require(0 < len(data) <= MAX_BYTES, 'Choose a nonempty review ZIP up to 32 MiB.')
     try:
         recipe, files = read_members(data, VARIATION, expected)
-        geometry, palm, recording = verify_curl(recipe, files)
-        sources = source_check(json_record(files[recipe['motion']['source']['path']]), source_root)
+        geometry, motion, recording, study = verified_study(recipe, files)
+        sources, matched = compare_sources(motion, source_root)
         witness = displayed_fold_witness(geometry)
         outputs = recipe['outputs']
         paths = dict(glb=outputs['glb']['path'], context=outputs['loop']['path'], poster=outputs['poster']['path'],
                      geometry=recipe['equipment_contact']['evidence']['geometry']['path'], recipe='recipe.json',
                      manifest='manifest.json')
-        members = {}
-        for key, path in paths.items():
+        def span(path):
             asset = files[path]
             start = data.find(asset)
             require(asset and start >= 0, 'Cannot locate a verified curl review member')
-            members[key] = dict(start=start, bytes=len(asset), sha256=digest(asset))
+            return dict(start=start, bytes=len(asset), sha256=digest(asset))
+
+        members = {key: span(path) for key, path in paths.items()}
+        # Send the exact bytes that passed the seal. Re-serializing parsed floats
+        # in JavaScript would change the evidence. The browser pins the catalog
+        # revision independently and reads these three records from its own ZIP.
+        evidence = recipe['review']['evidence']
+        proof = dict(schema='fms-curl-playback/1', studies=encoded(TRUSTED_CURL_STUDIES).decode('ascii'),
+                     study=study.decode('ascii'), matched_inputs_sha256=matched,
+                     motion=span(evidence['motion.json']['path']), camera=span(evidence['viewer_manifest']['path']),
+                     capture=span(evidence['capture/browser.json']['path']))
     except (BadZipFile, StructError, KeyError, TypeError, AttributeError, IndexError, OverflowError,
             RuntimeError, RecursionError) as error:
         raise ValueError('Could not verify the curl ZIP and its required evidence') from error
@@ -580,7 +599,8 @@ def browser_review(data, expected=None, *, source_root=None):
         ))
     return dict(variation=VARIATION, archive_sha256=expected, engineering='BLOCKED', public_ready=False,
                 duration_s=recording['duration'], fps=recording['fps'], members=members,
-                wrist_from_palm=palm, watermark=STUDY_WATERMARK if geometry['deformation_pass'] else WATERMARK,
+                proof=proof, wrist_from_palm=motion['wrist_from_palm'],
+                watermark=STUDY_WATERMARK if geometry['deformation_pass'] else WATERMARK,
                 elbow_fold=witness,
                 checks=[
                     f'Six right-hand shaft patches · {"PASS" if geometry["all_six_patches_pass"] else "BLOCKED"}',
