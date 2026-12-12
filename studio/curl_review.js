@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {lightAthleteScene, releaseModel} from './athlete_appearance.js';
+import {lightAthleteScene, parseAthleteModel, releaseModel} from './athlete_appearance.js';
 import {sha256} from './review/packet.js';
 
 const $ = id => document.getElementById(id);
@@ -11,9 +10,11 @@ const download = {archive:'archive', model:'glb', recording:'context', poster:'p
   recipe:'recipe', manifest:'manifest'};
 const handView = name => name === 'palm' || name === 'wrist';
 const cameras = {front:[0, .95, 3.72], right:[-3.72, .99, 0], oblique:[-2.65, 1.26, 2.65]};
+// The page owns a single context. Each verified ZIP owns its scene and controls.
+let renderer;
 
 async function preview(bytes, review, host) {
-  const {scene:model, animations} = await new GLTFLoader().parseAsync(bytes, '');
+  const {scene:model, animations} = await parseAthleteModel(bytes);
   let wrist, tool, elbow;
   model.traverse(node => {
     const name = node.userData.name || node.name;
@@ -27,9 +28,8 @@ async function preview(bytes, review, host) {
     releaseModel(model);
     throw Error('The decoded GLB has a different clock or arm rig');
   }
-  let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({antialias:true});
+    renderer ??= new THREE.WebGLRenderer({antialias:true});
   } catch {
     releaseModel(model);
     return null;
@@ -88,17 +88,22 @@ async function preview(bytes, review, host) {
     if (handView(cameraName) || cameraName === 'elbow') view(cameraName);
     else draw();
   }
-  view('front');
-  return {view, seek, pose:() => ({time:action.time, dumbbell:tool.getWorldPosition(new THREE.Vector3()).toArray()}),
-    dispose() {
-      observer.disconnect();
-      controls.dispose();
-      mixer.stopAllAction();
-      mixer.uncacheRoot(model);
-      releaseModel(scene);
-      renderer.dispose();
-      renderer.domElement.remove();
-    }};
+  function dispose() {
+    observer.disconnect();
+    controls.dispose();
+    mixer.stopAllAction();
+    mixer.uncacheRoot(model);
+    releaseModel(scene);
+    renderer.renderLists.dispose();
+    renderer.domElement.remove();
+  }
+  try {
+    view('front');
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  return {view, seek, dispose, pose:() => ({time:action.time, dumbbell:tool.getWorldPosition(new THREE.Vector3()).toArray()})};
 }
 
 function checkZipSize(file) {
@@ -219,8 +224,14 @@ function clear() {
   video.load();
   Object.values(urls).forEach(URL.revokeObjectURL);
   urls = {};
+  for (const id of Object.keys(download)) $(id).removeAttribute('href');
 }
-window.addEventListener('pagehide', event => { if (!event.persisted) clear(); });
+window.addEventListener('pagehide', event => {
+  if (event.persisted) return;
+  clear();
+  renderer?.dispose();
+  renderer = undefined;
+});
 
 async function openArchive(expected, select) {
   if (submit.disabled) return;
@@ -230,8 +241,7 @@ async function openArchive(expected, select) {
   try {
     const {file, review:selection} = await select();
     const blobs = await verifiedBlobs(file, expected, selection);
-    urls = Object.fromEntries(Object.entries({...blobs, archive:file})
-      .map(([key, blob]) => [key, URL.createObjectURL(blob)]));
+    for (const [key, blob] of Object.entries({...blobs, archive:file})) urls[key] = URL.createObjectURL(blob);
     viewer = await preview(await blobs.glb.arrayBuffer(), selection, $('canvas-box'));
     await firstFrame(video, urls.context, selection.duration_s);
     review = selection;

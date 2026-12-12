@@ -17,7 +17,7 @@ try {
     import('three'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/controls/OrbitControls.js'),
   ]);
   THREE = three;
-  loader = new GLTFLoader();
+  if (!athlete) loader = new GLTFLoader();
   renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:capture});
   renderer.setPixelRatio(1);
   wrap.prepend(renderer.domElement);
@@ -248,7 +248,7 @@ async function openAppearanceBenchmark() {
   document.querySelector('#frame-status').removeAttribute('role');
   document.querySelector('#status').setAttribute('role', 'status');
   if (capture) document.querySelector('#label').hidden = true;
-  await appearance.openAthleteAppearance(loader, params.get('appearance'), (gltf, name, hash) => {
+  await appearance.openAthleteAppearance(params.get('appearance'), (gltf, name, hash) => {
     const switching = !!mixer;
     const resume = playing;
     duration = 4;

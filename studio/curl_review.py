@@ -8,7 +8,7 @@ from struct import error as StructError, unpack_from
 from zipfile import BadZipFile, ZipFile
 
 from animation_recipe_archive import MAX_BYTES, digest, reopen
-from squat_portable import encoded, fields, json_record, require
+from squat_portable import COMPONENT_NOTICES, encoded, fields, json_record, require
 
 
 VARIATION = 'standing-single-arm-dumbbell-supinated-biceps-curl'
@@ -24,12 +24,8 @@ RIG_SHA256 = '3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da'
 DUMBBELL_SHA256 = 'eadc1cd47bead9993cce7cee306a25cd92653b418ad7ff4760c636720295ae4d'
 NOTICES = {
     'HANDHOLD-MIT.txt': 'f95988124673c284825e5db5950053bcd3af9ac5effc433542517e9657479563',
-    'MPFB-ASSETS-CC0.md': 'f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c',
-    'MPFB-CODE-GPL3.md': '26c03bc049c15fc5b9e52d791a06f1a6bc32f89edc8f8c701ab0aadf66e85b82',
-    'MPFB-LICENSE.md': '5cefb60680cb9efd4550a2e65d719021cfbec9dad3658481d11d48ae863ce04d',
-    'OPENGYM-MIT.txt': '651f49afe5c568bd25d04cd15e2dc28d4a7b70a59deb527cca5918d6e8c7fb19',
+    **COMPONENT_NOTICES,
     'PROJECT-MIT.txt': '651f49afe5c568bd25d04cd15e2dc28d4a7b70a59deb527cca5918d6e8c7fb19',
-    'THREE-LICENSE.txt': '4c40a1ef62450b857c3b2aaf294936304cd552d965fbcd9d32d4c5bcf4ba4454',
     'walk_cc0.txt': '52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f',
 }
 PARITY = {'blender-parity.json': 'equipment_center_m', 'capture/browser.json': 'equipment_matrix_error'}

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
-import {access, mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
+import {access, readFile} from 'node:fs/promises';
+import {uniqueCapture, finishCapture, publishJourney} from './capture_evidence.mjs';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
 
@@ -12,8 +13,7 @@ const args = process.argv.slice(2);
 assert(args.length === 0 || args.length === 1 && args[0] === '--expect-source');
 const cold = args.includes('--expect-source');
 if (cold) await assert.rejects(access('outputs'), {code:'ENOENT'});
-await mkdir('work/squat-recording-smoke', {recursive:true});
-const out = await mkdtemp('work/squat-recording-smoke/run-');
+const out = await uniqueCapture('work/squat-recording-smoke', 'run');
 const report = {status:'FAIL', cold, builds:[], packages:[], errors:[]};
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
@@ -138,7 +138,7 @@ try {
         await page.unroute(runtime);
       }
     }
-    await writeFile(out + '/report.json', JSON.stringify(report, null, 2));
+    await publishJourney(out, {...report, status:'IN PROGRESS'}, `progress-${arm}-${seconds}.json`);
   }
   assert.equal(new Set(report.builds.map(b => b.model)).size, 4);
   assert.equal(new Set(report.builds.map(b => b.id)).size, 4);
@@ -149,8 +149,6 @@ try {
   report.failure = error.stack;
   throw error;
 } finally {
-  await browser?.close();
-  server.kill();
-  await writeFile(out + '/report.json', JSON.stringify(report, null, 2));
+  await finishCapture(out, report, browser, server, 'report.json');
   console.log(out + '/report.json');
 }

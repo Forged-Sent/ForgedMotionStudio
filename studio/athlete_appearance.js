@@ -1,3 +1,5 @@
+import {LoadingManager} from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {sha256} from './review/packet.js';
 import {evidenceReader} from './hand_review_evidence.mjs';
 
@@ -90,6 +92,30 @@ export function releaseModel(root) {
   for (const image of images) image.close();
 }
 
+// The pinned GLBs embed their images. Three r170 can resolve a model with a
+// missing texture and only revokes the image URL on *successful* decode.
+// Keep errors local to this parse, including when two selections overlap.
+export async function parseAthleteModel(bytes) {
+  const manager = new LoadingManager();
+  let failed = false;
+  manager.onError = url => {
+    failed = true;
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+  };
+  const asset = await new GLTFLoader(manager).parseAsync(bytes, '');
+  // URL allocation itself can fail before the image loader is notified.
+  // The muscle overlay and timed squat have no skin maps.
+  asset.scene.traverse(node => {
+    if (node.material?.name === 'MPFB athlete skin v1' &&
+        (!node.material.map?.image || !node.material.roughnessMap?.image)) failed = true;
+  });
+  if (failed) {
+    releaseModel(asset.scene);
+    throw Error('Could not decode the athlete skin textures.');
+  }
+  return asset;
+}
+
 async function verifiedBytes(name) {
   const asset = variants[name];
   const {directory, file, hash, review} = asset;
@@ -109,7 +135,7 @@ async function verifiedBytes(name) {
   return bytes;
 }
 
-export async function openAthleteAppearance(loader, initial, showModel) {
+export async function openAthleteAppearance(initial, showModel) {
   for (const [name, asset] of Object.entries(variants)) {
     if (!asset.review) continue;
     const button = document.createElement('button');
@@ -144,12 +170,12 @@ export async function openAthleteAppearance(loader, initial, showModel) {
     if (!current) window.fms = {ready:false};
     status.textContent = `Loading ${asset.label.toLowerCase()}…`;
     const review = asset.review;
-    let pending;
+    let pending, pendingUrl;
     try {
       const bytes = await verifiedBytes(name);
       if (request !== choice) return;
       if (current !== name) {
-        pending = await loader.parseAsync(bytes, asset.directory);
+        pending = await parseAthleteModel(bytes);
         if (request !== choice) return;
         if (pending.animations.length !== 1 || pending.animations[0].duration !== 4) {
           throw Error('Expected one four-second animation for this benchmark.');
@@ -157,14 +183,20 @@ export async function openAthleteAppearance(loader, initial, showModel) {
         pending.scene.traverse(node => {
           if (node.isSkinnedMesh) node.castShadow = node.receiveShadow = true;
         });
+      }
+      // Stage the download before replacing the player. A failed allocation
+      // or first draw must leave the previous model and its links together.
+      pendingUrl = URL.createObjectURL(new Blob([bytes], {type:'model/gltf-binary'}));
+      if (pending) {
         showModel(pending, name, asset.hash);
         pending = null; // The playback owner now holds the only live scene.
       }
       current = name;
       for (const button of buttons) button.setAttribute('aria-pressed', String(name === button.dataset.appearance));
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-      downloadUrl = URL.createObjectURL(new Blob([bytes], {type:'model/gltf-binary'}));
-      download.href = downloadUrl ?? asset.directory + asset.file;
+      downloadUrl = pendingUrl;
+      pendingUrl = null;
+      download.href = downloadUrl;
       download.download = asset.file;
       provenance.href = asset.directory + (review ? 'review.json' : 'provenance.json');
       provenance.textContent = review ? 'Review evidence' : 'Provenance';
@@ -178,6 +210,7 @@ export async function openAthleteAppearance(loader, initial, showModel) {
       if (request !== choice) return;
       if (current === name) {
         files.hidden = true;
+        download.removeAttribute('href');
         if (downloadUrl) URL.revokeObjectURL(downloadUrl);
         downloadUrl = null;
       }
@@ -186,6 +219,7 @@ export async function openAthleteAppearance(loader, initial, showModel) {
         (current ? ` Still showing ${variants[current].label.toLowerCase()}.` : ' Choose another appearance.');
       if (!current) window.fms = {ready: false, error: error.message};
     } finally {
+      if (pendingUrl) URL.revokeObjectURL(pendingUrl);
       if (pending) releaseModel(pending.scene);
     }
   }

@@ -1,8 +1,7 @@
 // The recording owns the presentation clock. Reuse one renderer across packages.
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {lightAthleteScene, releaseModel} from './athlete_appearance.js';
+import {lightAthleteScene, parseAthleteModel, releaseModel} from './athlete_appearance.js';
 
 export function createPreview(host) {
   const renderer = new THREE.WebGLRenderer({antialias:true});
@@ -69,7 +68,7 @@ export function createPreview(host) {
   }
   async function load(bytes, review) {
     clear();
-    const asset = await new GLTFLoader().parseAsync(bytes, '');
+    const asset = await parseAthleteModel(bytes);
     model = asset.scene;
     try {
       if (asset.animations.length !== 1 || Math.abs(asset.animations[0].duration - review.parameters.duration_s) > 1e-5)

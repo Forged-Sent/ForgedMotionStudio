@@ -72,11 +72,19 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
    the recording, frame and hand preset. A custom orbit is not saved.
    Keep the original server port if you restart Studio.
 
-The shared receiver checks timed squat recordings, geometry and consumer measurements
-against the four reviewed exports. A new renderer or toolchain can produce different
-bytes. An unknown study is **NOT VERIFIED** until its outputs are independently
-qualified. The original timed squat viewer and archive reader retain their existing
-verification scope. No download implies technique, anatomical or public-use approval.
+Exercise Studio, the timed viewer and the standalone reader check squat recordings,
+geometry, attribution and consumer measurements against the four reviewed exports.
+Only recognized earlier builds can omit the frame report. A new renderer or
+toolchain can produce different bytes. An unknown study is **NOT VERIFIED** until
+its outputs are independently qualified. No download implies technique, anatomical
+or public-use approval.
+
+In the athlete comparison, a failed texture load or first draw keeps the previous
+model and its download. A failed evidence recheck removes the affected download.
+For browser checks, point `FMS_EVIDENCE_ROOT` at a scratch directory. The
+appearance, relaxed hand, recording-only and bodyweight smokes create fresh
+subdirectories there. For scripts taking a capture directory, supply an unused
+path each time. See [resource and archive checks](../docs/knowledge/handoffs/ASTRA63-EXERCISE-RESOURCES.md).
 
 The [read-only catalog](http://127.0.0.1:8765/api/exercises) and an
 [exact lookup](http://127.0.0.1:8765/api/exercises/air-squat) describe supported

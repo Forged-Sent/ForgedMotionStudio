@@ -11,7 +11,7 @@ const packages = new Map([['air-squat',squatZip],['farmers-carry-two-dumbbells',
 const checksums = new Map();
 for (const [id,path] of packages) checksums.set(id,createHash('sha256').update(await readFile(path)).digest('hex'));
 
-async function openReview(page, id, path) {
+async function openReview(page, id, path, expectedFailure) {
   await page.locator('#variations button[value="' + id + '"]').click();
   assert.ok(await page.locator('#result').isHidden());
   assert.equal(await page.evaluate(() => live.ObjectURL), 0);
@@ -25,6 +25,13 @@ async function openReview(page, id, path) {
   await page.locator('#receiver button').click();
   await page.waitForFunction(() => window.exerciseReview || document.querySelector('#status').textContent.startsWith('NOT VERIFIED'));
   const state = await page.evaluate(() => window.exerciseReview?.snapshot());
+  if (expectedFailure) {
+    assert.equal(state, undefined);
+    assert.match(await page.locator('#status').innerText(),expectedFailure);
+    assert.ok(await page.locator('#result').isHidden());
+    assert.equal(await page.locator('#result a[download][href]').count(),0);
+    return;
+  }
   assert.equal(state?.variation,id,await page.locator('#status').textContent());
   assert.equal(state.archive,checksums.get(id));
 }
@@ -168,6 +175,7 @@ await studioJourney(outDir, async ({origin,browser,report,out}) => {
         } else assert.ok(await page.locator('#cameras').isHidden());
         cycle[id] = await page.evaluate(() => ({...live}));
         assert.ok(cycle[id].Buffer && cycle[id].Texture && cycle[id].VertexArray);
+        assert.equal(cycle[id].ImageBitmap, path === carryZip ? 2 : 0);
         assert.deepEqual(cycle[id],results.cycles[0][id]);
       }
     }
@@ -192,7 +200,23 @@ await studioJourney(outDir, async ({origin,browser,report,out}) => {
     results.afterClear = await page.evaluate(() => ({...live}));
     assert.deepEqual(results.afterClear,results.afterFailure);
     assert.equal(results.afterClear.ObjectURL,0);
+    assert.equal(results.afterClear.ImageBitmap,0);
     assert.ok(await page.locator('#result').isHidden());
+    await page.evaluate(() => {
+      const create = window.createImageBitmap;
+      window.createImageBitmap = async () => {
+        window.createImageBitmap = create;
+        throw Error('interrupted embedded carry texture');
+      };
+    });
+    await openReview(page,carry,carryZip,/NOT VERIFIED.*skin textures/);
+    results.afterTextureFailure = await page.evaluate(() => ({...live}));
+    assert.deepEqual(results.afterTextureFailure,results.afterClear);
+    await openReview(page,carry,carryZip);
+    assert.ok(await canvas.evaluate(c => c.isConnected));
+    results.afterTextureRecovery = await page.evaluate(() => ({...live}));
+    assert.deepEqual(results.afterTextureRecovery,results.cycles[0][carry]);
+    results.totals = await page.evaluate(() => resourceTotals);
     await page.close();
 
     const plain = await browser.newPage({viewport:{width,height:920}});

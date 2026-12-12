@@ -2,20 +2,20 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { uniqueCapture, finishCapture } from './capture_evidence.mjs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
 const lane = 'outputs/realistic-athlete/wrist-relaxed-cycle006/';
 const receipt = JSON.parse(await readFile(lane + 'review.json'));
 const reviewRoute = '/studio/?fixture=athlete-appearance';
-const testRoot = 'output/playwright/studio-review';
-await mkdir(testRoot, {recursive:true});
-const output = await mkdtemp(join(testRoot, 'relaxed-hands-'));
+const output = await uniqueCapture('output/playwright/studio-review', 'relaxed-hands');
 const server = spawn('python', ['-u', 'studio/serve.py', '--port', '0'],
   {stdio:['ignore', 'pipe', 'ignore'], windowsHide:true});
 const evidence = [];
 const errors = [];
+const report = {status:'NOT VERIFIED', route:reviewRoute, evidence, errors};
 let browser;
 
 try {
@@ -99,10 +99,11 @@ try {
   await page.goto(origin + reviewRoute + '&appearance=relaxed');
   await ready();
   assert.equal(errors.length, 0, errors.join('\n'));
-  await writeFile(join(output, 'report.json'), JSON.stringify({status:'PASS', chromium:browser.version(), route:reviewRoute,
-    model_sha256:hash, width:320, pose_s:after.seconds, evidence}, null, 2));
-  console.log(`PASS ${evidence.length} evidence faults and exact recovery at 320 px`, output);
+  Object.assign(report, {status:'PASS', chromium:browser.version(), model_sha256:hash, width:320, pose_s:after.seconds});
+} catch (error) {
+  report.failure = error.message;
+  throw error;
 } finally {
-  await browser?.close();
-  server.kill();
+  await finishCapture(output, report, browser, server, 'report.json');
 }
+console.log(`PASS ${evidence.length} evidence faults and exact recovery at 320 px`, output);

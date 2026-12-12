@@ -6,7 +6,7 @@ import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
-import {beginCapture, finishCapture} from './capture_evidence.mjs';
+import {beginCapture, finishCapture, trackResources} from './capture_evidence.mjs';
 
 const [zip, expected, out, mode] = process.argv.slice(2);
 if (!zip || !/^[a-f0-9]{64}$/.test(expected ?? '') || !out) {
@@ -86,6 +86,7 @@ try {
 
   async function newPage(width) {
     const page = await browser.newPage({viewport:{width, height:900}, acceptDownloads:true});
+    await page.addInitScript(trackResources);
     page.on('pageerror', error => report.page_errors.push(error.message));
     page.on('request', request => {
       if (page.url() === url && request.url().startsWith(origin + '/outputs/')) report.live_bundle_requests.push(request.url());
@@ -140,7 +141,48 @@ try {
       assert.match(await open(page, zip, '0'.repeat(64)), /NOT VERIFIED.*fingerprint differs/);
       assert.equal(await page.locator('#result').isVisible(), false);
       report.refused.push({width, case:'different expected SHA-256'});
+      // Interrupt a valid package after some URLs were already allocated,
+      // then after one of the embedded skin maps started decoding.
+      for (const failure of ['partial download allocation', 'skin textures']) {
+        await page.evaluate(failure => {
+          if (failure === 'skin textures') {
+            const create = window.createImageBitmap;
+            window.createImageBitmap = async () => {
+              window.createImageBitmap = create;
+              throw Error('interrupted texture');
+            };
+          } else {
+            const create = URL.createObjectURL;
+            let count = 0;
+            URL.createObjectURL = blob => {
+              if (++count < 3) return create(blob);
+              URL.createObjectURL = create;
+              throw Error(failure);
+            };
+          }
+        }, failure);
+        const status = await open(page, zip, expected);
+        assert.match(status, /NOT VERIFIED/);
+        assert.ok(status.includes(failure),status);
+        const remaining = await page.evaluate(() => ({...live}));
+        assert.ok(Object.values(remaining).every(n => n === 0), JSON.stringify(remaining));
+        assert.ok(await page.locator('#result').isHidden());
+        assert.equal(await page.locator('#result a[download][href]').count(),0);
+        report.refused.push({width, case:failure, remaining});
+      }
       assert.match(await open(page, zip, expected), /integrity PASS.*Engineering BLOCKED/);
+      const samples = [];
+      const canvas = await page.locator('#canvas-box canvas').elementHandle();
+      for (let i=0; i<5; i++) {
+        if (i) assert.match(await open(page, zip, expected), /integrity PASS.*Engineering BLOCKED/);
+        await frame(page, 24);
+        assert.ok(await canvas.evaluate(node => node === document.querySelector('#canvas-box canvas')));
+        samples.push(await page.evaluate(() => ({...live})));
+        assert.deepEqual(samples.at(-1), samples[0]);
+      }
+      await canvas.dispose();
+      (report.replacements ??= []).push({width, samples});
+      await frame(page, 0);
     }
     assert.match(await page.locator('#result h2').innerText(), /right-arm dumbbell curl/);
     assert.match(await page.locator('#checks').innerText(), /Six right-hand shaft patches · PASS/);

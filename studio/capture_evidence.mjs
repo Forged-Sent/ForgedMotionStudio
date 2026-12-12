@@ -1,5 +1,5 @@
 // Each journey owns a new leaf. A retry must never inherit an earlier receipt.
-import {link, mkdir, unlink, writeFile} from 'node:fs/promises';
+import {link, mkdir, mkdtemp, unlink, writeFile} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
@@ -12,18 +12,27 @@ export async function beginCapture(directory) {
   return out;
 }
 
-export async function publishJourney(out, report) {
+export async function uniqueCapture(parent, prefix) {
+  const root = resolve(process.env.FMS_EVIDENCE_ROOT || parent);
+  await mkdir(root, {recursive:true});
+  const out = await mkdtemp(join(root, prefix + '-'));
+  process.env.CHROME_LOG_FILE = join(out, 'chromium.log');
+  return out;
+}
+
+export async function publishJourney(out, report, filename = 'journey.json') {
+  if (!/^[a-z][a-z0-9-]*\.json$/.test(filename)) throw Error('Invalid capture receipt filename');
   const temp = join(out, '.' + randomUUID() + '.tmp');
   await writeFile(temp, JSON.stringify(report, null, 2) + '\n', {flag:'wx', flush:true});
   try {
     // Linking a complete file is atomic and fails if another writer won.
-    await link(temp, join(out, 'journey.json'));
+    await link(temp, join(out, filename));
   } finally {
     await unlink(temp);
   }
 }
 
-export async function finishCapture(out, report, browser, server) {
+export async function finishCapture(out, report, browser, server, filename) {
   try {
     try {
       await browser?.close();
@@ -35,29 +44,53 @@ export async function finishCapture(out, report, browser, server) {
     report.cleanup = error.message;
     throw error;
   } finally {
-    await publishJourney(out, report);
+    await publishJourney(out, report, filename);
   }
 }
 
 // Installed in Chromium before loading the page, without retaining GL objects.
 export function trackResources() {
-  const live = {};
-  for (const kind of ['Buffer', 'Texture', 'VertexArray', 'Program', 'ObjectURL']) {
-    live[kind] = 0;
+  const live = {}, created = {}, released = {};
+  for (const kind of ['Buffer', 'Texture', 'VertexArray', 'Program', 'Framebuffer', 'Renderbuffer', 'ObjectURL', 'ImageBitmap']) {
+    live[kind] = created[kind] = released[kind] = 0;
     const target = kind === 'ObjectURL' ? URL : WebGL2RenderingContext.prototype;
     const owned = kind === 'ObjectURL' ? new Set() : new WeakSet();
+    function add(value) {
+      if (value && !owned.has(value)) {
+        owned.add(value);
+        live[kind]++;
+        created[kind]++;
+      }
+      return value;
+    }
+    function drop(value) {
+      if (owned.delete(value)) {
+        live[kind]--;
+        released[kind]++;
+      }
+    }
+    if (kind === 'ImageBitmap') {
+      const create = window.createImageBitmap, close = ImageBitmap.prototype.close;
+      window.createImageBitmap = (...args) => create(...args).then(add);
+      ImageBitmap.prototype.close = function() {
+        close.call(this);
+        drop(this);
+      };
+      continue;
+    }
     for (const create of [true, false]) {
       const name = (create ? 'create' : kind === 'ObjectURL' ? 'revoke' : 'delete') + kind;
       const original = target[name];
       target[name] = function(...args) {
         const result = original.apply(this, args);
-        if (create && result) { owned.add(result); live[kind]++; }
-        if (!create && owned.delete(args[0])) live[kind]--;
+        if (create) add(result);
+        else drop(args[0]);
         return result;
       };
     }
   }
   window.live = live;
+  window.resourceTotals = {created, released};
 }
 
 export async function studioJourney(directory, run) {

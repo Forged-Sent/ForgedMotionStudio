@@ -10,7 +10,7 @@ from animation_recipe import ROOT
 from animation_recipe_archive import MAX_BYTES, digest
 import carry_review
 import curl_review
-from squat_portable import NOTICES, encoded, fields, json_record, require, verify_archive
+from squat_portable import encoded, fields, json_record, require, verify_archive
 from squat_timing import ARM_PATHS, DURATIONS, LOW_ARM, MODEL, build_id, recipe_for
 
 SQUAT = 'air-squat'
@@ -36,20 +36,6 @@ CARRY_STUDIES = {
     2: '47f11fcf75b75a1d5e3f043dcc8b8e33f93950bd7ede1a5f2b4fb36428a1b5a0',
 }
 
-# Exercise Studio accepts the four measured timed exports. The first
-# fingerprint covers evidence shared by both cameras and the earlier ZIPs.
-# The second also checks the per-frame recording report when present.
-# See ASTRA63-EXERCISE-CAMERAS.md for the independent export comparisons.
-SQUAT_STUDIES = {
-    ('low-arm', 3): ('6be2551be7dc3f9b30a0641949a0397ba92241dafe3a6717fff84cf51c2b187f',
-                     '639a770dabe4eb07fc8a7db8055a2f1690a0d5127dfcde4248fe6f1f7e1a0ae4'),
-    ('low-arm', 4): ('e340dd266878eaa9a1eb9e88ceeea2ff9d2207450cc4aac859fbe26a08373936',
-                     'ade7de6bbb9b09857278151627c4c929ae317e8241ee5501a319b466573b0644'),
-    ('counterbalance', 3): ('f248eeacf3769e5fc3513111507d4a734baed0ca9fc049537526e288f226de2a',
-                            '424aae84d7179862a942ed13b59ff367f529ff9fb5b78c23fb972c4135f889d1'),
-    ('counterbalance', 4): ('b6c17e5f2d36f684aa766e6ce1d5c09c980ec36cc126a8542405426fc6ebba77',
-                            'c2a718be94744290f53d4d3bba9ccc1ef213b93af2ac17717e82615aa5fecfbe'),
-}
 VARIATIONS = {
     SQUAT: dict(display_name='Air squat', family='squat', equipment={}, action='generate',
                 rig=RIG, source='Synthetic squat · Planted feet', status='Technical preview',
@@ -221,21 +207,9 @@ def open_package(data, expected, variation, *, run=None, receipt_files=None):
         if receipt_files is not None:
             for name, member in manifest['files'].items():
                 require(receipt_files.get(name) == member['sha256'], 'Camera ZIP differs from build receipt: ' + name)
-        provenance = json_record(files['provenance.json'])
-        fields(provenance, equipment=None)
-        fields(provenance['character'], name='MPFB 2.0.16 core MakeHuman mesh, targets, default rig and weights',
-               asset_license='CC0-1.0', addon_license='GPL-3.0-or-later', third_party_assets=[])
-        fields(provenance['upstream'], license='MIT')
-        # Same component notices as the pinned inputs of the curl
-        # receiver. The ZIP's own provenance cannot authorize a replacement.
-        for name in NOTICES:
-            if name.startswith('licenses/'):
-                expected_notice = curl_review.NOTICES[name.removeprefix('licenses/')]
-                require(digest(files[name]) == expected_notice, 'Changed component notice: ' + name)
         identity = manifest['identity']
         params = dict(arm_path=identity.get('arm_path', LOW_ARM), duration_s=identity['duration_s'])
         camera = manifest['presentation']['camera']
-        check_squat_readback(files, params)
         fps, travel = 30, 0
         names = dict(glb=MODEL, video=manifest['presentation']['preview'], evidence='validation.json',
                      recipe='recipe.json', provenance='provenance.json')
@@ -275,46 +249,6 @@ def open_package(data, expected, variation, *, run=None, receipt_files=None):
     if variation == CARRY:
         review['alternate'] = dict(camera='front', video=members.pop('front'), archive_sha256=checksum)
     return review
-
-
-def check_squat_readback(files, params):
-    """Check actual measurements before the shared page describes parity as checked."""
-    native = json_record(files['blender-parity.json'])
-    viewer = json_record(files['viewer-parity.json'])
-    media = json_record(files['media.json'])
-    seconds = params['duration_s']
-    # squat_contact_native samples eight poses of the 91-key MPFB clip.
-    # capture.mjs records the 17 watched joints every 15 frames at 30 fps.
-    fields(native, tolerance_m=1e-5)
-    errors = []
-    for sample, key in zip(native['samples'], (0, .5, 10.5, 22, 45, 67.5, 89.5, 90), strict=True):
-        fields(sample, vertices=70325, joints=17)
-        require(type(sample['time_s']) in (int, float) and abs(sample['time_s'] - key * seconds / 90) < 1e-6,
-                'Unexpected native squat sample time')
-        errors.extend((sample['symmetric_vertex_set_m'], sample['max_joint_error_m']))
-    require(all(type(e) in (int, float) and 0 <= e < 1e-5 for e in errors), 'Native squat parity exceeds tolerance')
-    fields(native, maximum_m=max(errors))
-    fields(viewer, comparisons=seconds * 2 * 17)
-    require(type(viewer['max_joint_error_m']) in (int, float) and 0 <= viewer['max_joint_error_m'] < 1e-5,
-            'Browser squat parity exceeds tolerance')
-    fields(media, frames=seconds * 30, fps='30/1', duration=float(seconds))
-    previews = media['camera_previews']
-    for camera in ('side', 'front'):
-        fields(previews[camera], status='PASS')
-        psnr = previews[camera]['psnr_db']
-        require(type(psnr) in (int, float) and psnr > 35, 'Failed squat camera pixel comparison')
-    require(previews['front']['sha256'] != previews['side']['sha256'], 'Squat cameras repeat the same recording')
-
-    # verify_archive already binds each report to the pinned model, checks
-    # the geometry hashes and hashes the selected MP4 itself. Bind those
-    # witnesses to the measured study, independent of a reissued manifest.
-    evidence, recording = SQUAT_STUDIES[params['arm_path'], seconds]
-    geometry = json_record(files['validation.json'])['geometry_sha256']
-    measured = dict(blender=native, viewer=viewer, cameras=previews, geometry=geometry)
-    require(digest(encoded(measured)) == evidence, 'Squat geometry, parity or recordings differ from the reviewed study')
-    if 'recorded_body' in media:
-        require(digest(encoded(media['recorded_body'])) == recording,
-                'Squat frame measurements differ from the reviewed recording')
 
 
 def carry_study(archive, recipe):

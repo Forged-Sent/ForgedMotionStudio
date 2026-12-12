@@ -2,13 +2,12 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync, spawn} from 'node:child_process';
-import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {uniqueCapture, finishCapture} from './capture_evidence.mjs';
 import path from 'node:path';
 import {chromium} from 'playwright';
 
-const root = 'output/playwright/studio-review';
-await mkdir(root, {recursive:true});
-const output = await mkdtemp(path.join(root, 'athlete-'));
+const output = await uniqueCapture('output/playwright/studio-review', 'athlete');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const model = 'outputs/realistic-athlete/v1/athlete.glb';
 const provenance = JSON.parse(await readFile('outputs/realistic-athlete/v1/provenance.json'));
@@ -175,8 +174,6 @@ try {
   report.errors.push(error.stack);
   process.exitCode = 1;
 } finally {
-  await browser?.close();
-  server.kill();
-  await writeFile(path.join(output,'report.json'), JSON.stringify(report,null,2) + '\n');
+  await finishCapture(output, report, browser, server, 'report.json');
   console.log(output, report.status, report.errors);
 }

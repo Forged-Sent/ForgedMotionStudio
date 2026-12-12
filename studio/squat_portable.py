@@ -27,8 +27,48 @@ CAPTURE_HOLDS_SCHEMA = 'fms-recorded-body/5'
 RECORDING_SCHEMA = 'fms-recorded-body/6'
 CONTROL_SHA = 'd5338f85672114c0b0d40dfb07f4249009e8e97990800dd657775594dfc43ca7'
 GEOMETRY = ('sole-motion.json', 'arm-clearance.json', 'blender-parity.json')
-NOTICES = {'ATTRIBUTION.md', 'licenses/MPFB-ASSETS-CC0.md', 'licenses/MPFB-LICENSE.md',
-           'licenses/MPFB-CODE-GPL3.md', 'licenses/OPENGYM-MIT.txt', 'licenses/THREE-LICENSE.txt'}
+COMPONENT_NOTICES = {
+    'MPFB-ASSETS-CC0.md': 'f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c',
+    'MPFB-CODE-GPL3.md': '26c03bc049c15fc5b9e52d791a06f1a6bc32f89edc8f8c701ab0aadf66e85b82',
+    'MPFB-LICENSE.md': '5cefb60680cb9efd4550a2e65d719021cfbec9dad3658481d11d48ae863ce04d',
+    'OPENGYM-MIT.txt': '651f49afe5c568bd25d04cd15e2dc28d4a7b70a59deb527cca5918d6e8c7fb19',
+    'THREE-LICENSE.txt': '4c40a1ef62450b857c3b2aaf294936304cd552d965fbcd9d32d4c5bcf4ba4454',
+}
+NOTICES = {'ATTRIBUTION.md', *('licenses/' + name for name in COMPONENT_NOTICES)}
+# Both receivers accept the four measured timed exports. The first
+# fingerprint covers evidence shared by both cameras and the earlier ZIPs.
+# The second also checks the per-frame recording report when present.
+# See ASTRA63-EXERCISE-CAMERAS.md for the independent export comparisons.
+SQUAT_STUDIES = {
+    ('low-arm', 3): ('6be2551be7dc3f9b30a0641949a0397ba92241dafe3a6717fff84cf51c2b187f',
+                     '639a770dabe4eb07fc8a7db8055a2f1690a0d5127dfcde4248fe6f1f7e1a0ae4'),
+    ('low-arm', 4): ('e340dd266878eaa9a1eb9e88ceeea2ff9d2207450cc4aac859fbe26a08373936',
+                     'ade7de6bbb9b09857278151627c4c929ae317e8241ee5501a319b466573b0644'),
+    ('counterbalance', 3): ('f248eeacf3769e5fc3513111507d4a734baed0ca9fc049537526e288f226de2a',
+                            '424aae84d7179862a942ed13b59ff367f529ff9fb5b78c23fb972c4135f889d1'),
+    ('counterbalance', 4): ('b6c17e5f2d36f684aa766e6ce1d5c09c980ec36cc126a8542405426fc6ebba77',
+                            'c2a718be94744290f53d4d3bba9ccc1ef213b93af2ac17717e82615aa5fecfbe'),
+}
+# These digests cover the four marked joint measurements in the GLB
+# timeline. Version 1 Low Arm packages predate the measured pose table.
+REVIEW_POSES = {
+    ('low-arm', 3): '556fa66f27f58cddd7afa9a156d92c9b645b99ef6065e80035a1d53d5866dedc',
+    ('low-arm', 4): 'bf7e2e325fce80d69a22ff5a1a68703ae342d276ec423b7d2dba27dc9f0efd25',
+    ('counterbalance', 3): '91524c0feba419e20aac789a8071d0742a7e635cee8cc105929f428f35069184',
+    ('counterbalance', 4): '0a25467ebd89567497681c8619dcab9a43960e0fe198270921c61aa10a7e1c69',
+}
+ATTRIBUTION = {
+    'low-arm': 'a5e3a751ba681c43e3709d726bbbb7a6c1588ca51d2ea0132a9659d4ef27321c',
+    'counterbalance': 'bff0f244bd6aa9037ca79bfec3a32bce202da39553a7e284db418600d7e1bf65',
+}
+# Preserve the known early camera ZIPs without granting newer builds a
+# path to omit their frame evidence. The MP4 pins apply to both generations.
+EARLY_BUILDERS = {
+    '79adc37443577ebcadbe5907e28484e956dd3117d7c95589a028fa834f8e02b1',
+    '2053ac648b3b8f012e4a7db6bedf26a4d3c7241d1ce94bb2e715ad51b61ec3d8',
+    '2a2c4976cff6a4d4dd4f541080d515494105a96086f759fba0b8a3dff3c477f6',
+    'e5f43f67cd9c9877b60725b06b542d8e25642e6277b283226f11dd228bda09cd',
+}
 REPORTS = {'validation.json', 'provenance.json', 'build.json', 'timeline.json',
            'strict-motion.json', 'viewer-parity.json', MODEL + '.gltf.json',
            MODEL + '.qa.json', 'media.json', *GEOMETRY}
@@ -155,6 +195,45 @@ def check_clock(model, seconds, timeline):
         require(binary[start:start + len(expected)] == expected, 'GLB stored animation times differ from recipe')
 
 
+def check_squat_readback(reports, arm_path, seconds):
+    """Match the packaged measurements to the four reviewed exports."""
+    native = reports['blender-parity.json']
+    viewer = reports['viewer-parity.json']
+    media = reports['media.json']
+    # squat_contact_native samples eight poses of the 91-key MPFB clip.
+    # capture.mjs records the 17 watched joints every 15 frames at 30 fps.
+    fields(native, tolerance_m=1e-5)
+    errors = []
+    for sample, key in zip(native['samples'], (0, .5, 10.5, 22, 45, 67.5, 89.5, 90), strict=True):
+        fields(sample, vertices=70325, joints=17)
+        require(type(sample['time_s']) in (int, float) and abs(sample['time_s'] - key * seconds / 90) < 1e-6,
+                'Unexpected native squat sample time')
+        errors.extend((sample['symmetric_vertex_set_m'], sample['max_joint_error_m']))
+    require(all(type(e) in (int, float) and 0 <= e < 1e-5 for e in errors), 'Native squat parity exceeds tolerance')
+    fields(native, maximum_m=max(errors))
+    fields(viewer, comparisons=seconds * 2 * 17)
+    require(type(viewer['max_joint_error_m']) in (int, float) and 0 <= viewer['max_joint_error_m'] < 1e-5,
+            'Browser squat parity exceeds tolerance')
+    fields(media, frames=seconds * 30, fps='30/1', duration=float(seconds))
+    previews = media['camera_previews']
+    for camera in ('side', 'front'):
+        fields(previews[camera], status='PASS')
+        psnr = previews[camera]['psnr_db']
+        require(type(psnr) in (int, float) and psnr > 35, 'Failed squat camera pixel comparison')
+    require(previews['front']['sha256'] != previews['side']['sha256'], 'Squat cameras repeat the same recording')
+
+    # verify already binds each report to the pinned model, checks
+    # the geometry hashes and hashes the selected MP4 itself. Bind those
+    # witnesses to the measured study, independent of a reissued manifest.
+    evidence, recording = SQUAT_STUDIES[arm_path, seconds]
+    geometry = reports['validation.json']['geometry_sha256']
+    measured = dict(blender=native, viewer=viewer, cameras=previews, geometry=geometry)
+    require(digest(encoded(measured)) == evidence, 'Squat geometry, parity or recordings differ from the reviewed study')
+    if 'recorded_body' in media:
+        require(digest(encoded(media['recorded_body'])) == recording,
+                'Squat frame measurements differ from the reviewed recording')
+
+
 def verify(files):
     manifest = json_record(files['manifest.json'])
     recipe = json_record(files['recipe.json'])
@@ -201,6 +280,11 @@ def verify(files):
     timeline = reports['timeline.json']
     fields(timeline, parent_glb_sha256=source['parent'], status='PASS', build_id=key, duration_s=seconds)
     check_clock(files[MODEL], seconds, timeline)
+    phase_error = timeline['max_normalized_phase_error']
+    require(type(phase_error) in (int, float) and 0 <= phase_error <= 1e-6, 'Invalid animation phase error')
+    if modern or 'review_poses' in timeline:
+        require(digest(encoded(timeline.get('review_poses'))) == REVIEW_POSES[arm_path, seconds],
+                'Marked poses differ from the timed model')
     for name in ('strict-motion.json', 'viewer-parity.json', 'blender-parity.json', 'media.json'):
         fields(reports[name], status='PASS')
     fields(reports[MODEL + '.gltf.json'], status='PASS')
@@ -210,7 +294,12 @@ def verify(files):
     fields(reports['arm-clearance.json'], sampled_surfaces_separated=True)
     media = reports['media.json']
     fields(media['camera_previews'][camera], status='PASS', sha256=hashes[recording])
+    check_squat_readback(reports, arm_path, seconds)
     provenance = reports['provenance.json']
+    fields(provenance, equipment=None)
+    fields(provenance['character'], name='MPFB 2.0.16 core MakeHuman mesh, targets, default rig and weights',
+           asset_license='CC0-1.0', addon_license='GPL-3.0-or-later', third_party_assets=[])
+    fields(provenance['upstream'], license='MIT')
     inputs = provenance['input_sha256']
     require(isinstance(inputs, dict), 'Expected a provenance input hash record')
     measured_shape = 'studio/squat_recorded_shape.py' in inputs
@@ -272,6 +361,9 @@ def verify(files):
                 fields(screen['encode_replay'], frames=seconds * 30, png_sequence_sha256=sequence, mp4_sha256=expected)
             elif 'encode_replay' in screen:
                 raise ValueError('Encoder replay differs from its declared evidence version.')
+    else:
+        require('recorded_body' not in media and inputs.get('studio/squat_timed_build.py') in EARLY_BUILDERS,
+                'Missing recording evidence for this timed builder')
 
     fields(provenance, build_id=key, parent_glb_sha256=source['parent'], public_ready=False)
     if modern:
@@ -284,10 +376,10 @@ def verify(files):
     require(inputs.get('parent/' + MODEL) == source['parent'], 'Missing Blender parent input digest')
     for name in ('recipe.json', motion):
         require(inputs.get(name) == hashes[name], 'Changed input: ' + name)
-    for name in NOTICES:
-        require(bool(files[name].strip()), 'Missing attribution or license text: ' + name)
-        if name.startswith('licenses/'):
-            require(inputs.get('parent/' + name) == hashes[name], 'Changed component notice: ' + name)
+    require(source_digest(files['ATTRIBUTION.md']) == ATTRIBUTION[arm_path], 'Changed squat attribution')
+    for filename, expected in COMPONENT_NOTICES.items():
+        name = 'licenses/' + filename
+        require(inputs.get('parent/' + name) == hashes[name] == expected, 'Changed component notice: ' + name)
     return manifest
 
 
@@ -328,7 +420,8 @@ def verify_archive(data, expected_sha256=None):
             require(names in expected, 'Unexpected ZIP member set. Download the camera ZIP again.')
             files = {item.filename:archive.read(item) for item in items}
         return verify(files), files, archive_sha
-    except (BadZipFile, KeyError, TypeError, IndexError, struct.error, RecursionError, NotImplementedError) as error:
+    except (BadZipFile, KeyError, TypeError, IndexError, AttributeError, OverflowError,
+            struct.error, RecursionError, NotImplementedError) as error:
         raise ValueError(f'Invalid timed review archive: {error}') from error
 
 

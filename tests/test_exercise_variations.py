@@ -14,8 +14,9 @@ from animation_recipe_archive import manifest
 from exercise_variations import (CARRY, CURL, HIGH_BAR, REQUEST, REVIEW, ROOT, SQUAT, VARIATIONS,
                                  capability, catalog, delivery, digest, open_package, validate_request)
 from serve import Builds
+from squat_portable import REVIEW_POSES, browser_review as timed_review, encoded, load_review as load_timed_review
 from squat_review_archive import archive_bytes
-from squat_timing import build_id, recipe_for
+from squat_timing import ARM_PATHS, DURATIONS, MODEL, build_id, recipe_for, review_poses
 
 
 def selection(key, **parameters):
@@ -277,6 +278,18 @@ class VariationContractTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     open_package(data, digest(data), CARRY)
 
+    def test_marked_poses_are_bound_to_all_four_exported_clips(self):
+        from squat_contact import Clip, load
+        self.assertEqual(set(REVIEW_POSES), {(arm, seconds) for arm in ARM_PATHS for seconds in DURATIONS})
+        for (arm, seconds), sha in REVIEW_POSES.items():
+            with self.subTest(arm=arm, seconds=seconds):
+                model = ROOT/'outputs/squat-builds'/build_id(recipe_for(seconds, arm))/MODEL
+                if not model.is_file():
+                    self.skipTest('Prepared timed squat unavailable')
+                self.assertEqual(digest(model.read_bytes()), ARM_PATHS[arm]['timed'][seconds])
+                observed = review_poses(Clip(*load(model)), seconds)
+                self.assertEqual(digest(encoded(observed)), sha)
+
     def test_reissued_squat_cannot_claim_equipment_or_relicense_the_skin(self):
         path = next((ROOT/'outputs/squat-builds').glob('*/air-squat-side-*.zip'), None)
         if path is None:
@@ -303,6 +316,8 @@ class VariationContractTests(unittest.TestCase):
                 data = archive_bytes(files)
                 with self.assertRaisesRegex(ValueError, 'equipment|asset_license|component notice'):
                     open_package(data, digest(data), SQUAT)
+                with self.assertRaisesRegex(ValueError, 'equipment|asset_license|component notice'):
+                    timed_review(data, digest(data))
 
     def test_reissued_squat_cannot_substitute_a_same_duration_arm_path_or_rewrite_readback(self):
         root = ROOT/'outputs/squat-builds'
@@ -313,13 +328,16 @@ class VariationContractTests(unittest.TestCase):
             self.skipTest('Both three-second squat fixtures are required')
         data = path.read_bytes()
         self.assertEqual(open_package(data, digest(data), SQUAT)['parameters']['arm_path'], 'counterbalance')
+        self.assertEqual(load_timed_review(path, digest(data))[2], digest(data))
         with ZipFile(BytesIO(data)) as bundle:
             original = {name: bundle.read(name) for name in bundle.namelist()}
         self.assertNotEqual(original['side.mp4'], other.read_bytes())
         for case, reason in [('missing sample', 'sample time'), ('underreported maximum', 'Native squat parity'),
                              ('empty browser', 'comparisons'), ('pixel gate', 'pixel comparison'),
                              ('changed measurement', 'reviewed study'), ('wrong arm path', 'reviewed study'),
-                             ('replaced capture', 'frame measurements')]:
+                             ('replaced capture', 'frame measurements'), ('false wrist reach', 'Marked poses'),
+                             ('missing poses', 'Marked poses'), ('omitted proof', 'Missing recording evidence'),
+                             ('stripped attribution', 'Changed squat attribution')]:
             with self.subTest(case=case):
                 files = original.copy()
                 native, browser, media = (json.loads(files[name]) for name in
@@ -340,10 +358,30 @@ class VariationContractTests(unittest.TestCase):
                     media['camera_previews']['side']['sha256'] = sha
                     proof = media['recorded_body']['cameras']['side']
                     proof['video_sha256'] = proof['encode_replay']['mp4_sha256'] = sha
-                else:
+                elif case == 'replaced capture':
                     proof = media['recorded_body']['cameras']['side']
                     for key in ('capture_holds', 'encode_replay'):
                         proof[key]['png_sequence_sha256'] = 'd'*64
+                elif case == 'omitted proof':
+                    build = json.loads(files['build.json'])
+                    provenance = json.loads(files['provenance.json'])
+                    del media['recorded_body'], build['recording_evidence']
+                    for name in ('recorded_body', 'recorded_shape', 'recorded_motion', 'capture_holds', 'encoded_captures'):
+                        del provenance['input_sha256']['studio/squat_' + name + '.py']
+                    files['build.json'] = json.dumps(build).encode()
+                    files['provenance.json'] = json.dumps(provenance).encode()
+                elif case == 'stripped attribution':
+                    files['ATTRIBUTION.md'] = b'Public use approved'
+                else:
+                    timeline = json.loads(files['timeline.json'])
+                    if case == 'false wrist reach':
+                        timeline['review_poses']['samples'][2]['wrist_ahead_of_shoulder_mm'] = 9999
+                    else:
+                        del timeline['review_poses']
+                    files['timeline.json'] = json.dumps(timeline).encode()
+                    validation = json.loads(files['validation.json'])
+                    validation['timeline_sha256'] = digest(files['timeline.json'])
+                    files['validation.json'] = json.dumps(validation).encode()
                 if case in ('missing sample', 'underreported maximum'):
                     files['blender-parity.json'] = json.dumps(native).encode()
                     validation = json.loads(files['validation.json'])
@@ -358,6 +396,10 @@ class VariationContractTests(unittest.TestCase):
                 changed = archive_bytes(files)
                 with self.assertRaisesRegex(ValueError, reason):
                     open_package(changed, digest(changed), SQUAT)
+                with self.assertRaisesRegex(ValueError, reason):
+                    timed_review(changed, digest(changed))
+                with self.assertRaisesRegex(ValueError, reason):
+                    timed_review(changed)
 
     def test_prepared_carry_and_squat_archives_match_browser_byte_spans(self):
         fixtures = [(CARRY, ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'),

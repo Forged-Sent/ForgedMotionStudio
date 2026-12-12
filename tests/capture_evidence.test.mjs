@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {beginCapture, finishCapture, publishJourney} from '../studio/capture_evidence.mjs';
+import {beginCapture, finishCapture, publishJourney, uniqueCapture} from '../studio/capture_evidence.mjs';
 
 async function folder() {
   const root = process.env.FMS_EVIDENCE_ROOT || 'outputs';
@@ -26,6 +26,26 @@ test('the first complete writer wins a publication race', async () => {
   assert.equal(writes.filter(w => w.status === 'fulfilled').length, 1);
   assert.deepEqual(JSON.parse(await readFile(join(out, 'journey.json'))),
     reports[writes.findIndex(w => w.status === 'fulfilled')]);
+  assert.deepEqual(await readdir(out), ['journey.json']);
+});
+
+test('legacy smoke names are exclusive, and simultaneous runs get distinct folders', async () => {
+  const parent = await folder();
+  const [one,two] = await Promise.all([uniqueCapture(parent,'athlete'),uniqueCapture(parent,'athlete')]);
+  assert.notEqual(one,two);
+  await publishJourney(one,{status:'IN PROGRESS'},'progress-low-arm-4.json');
+  await finishCapture(one,{status:'PASS'},null,null,'report.json');
+  await assert.rejects(finishCapture(one,{status:'NOT VERIFIED'},null,null,'report.json'), {code:'EEXIST'});
+  await assert.rejects(publishJourney(two,{},'../report.json'),/filename/);
+  assert.equal(JSON.parse(await readFile(join(one,'report.json'))).status,'PASS');
+  assert.deepEqual((await readdir(one)).sort(),['progress-low-arm-4.json','report.json']);
+  assert.deepEqual(await readdir(two),[]);
+});
+
+test('an unserializable report cannot publish a partial receipt', async () => {
+  const out = await folder();
+  await assert.rejects(publishJourney(out,{status:'PASS',value:1n}), TypeError);
+  assert.deepEqual(await readdir(out),[]);
 });
 
 test('a failed browser shutdown still stops the local server and records failure', async () => {

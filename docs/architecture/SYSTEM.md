@@ -89,6 +89,12 @@ Camera recovery first uses redundant bytes from the indexed ZIP or the loose del
 
 Interactive playback and recorded review share the qualified model. When WebGL initialization fails, the user can generate, inspect the recording and reopen a ZIP. Capture still requires a working renderer. When 3D is available, the viewer can pause the GLB on the camera and presented MP4 timestamp selected by the reviewer. [Playback](../../studio/viewer.js) · [Recording-only browser check](../../studio/squat_recording_smoke.mjs)
 
+Athlete comparison, Exercise Studio and curl review share the embedded GLB
+loader. A failed texture decode invalidates the candidate even when Three.js
+returns a scene. The appearance selector stages its download before replacing
+the current model. [Browser checks](../knowledge/handoffs/ASTRA63-EXERCISE-RESOURCES.md)
+measure live WebGL objects, bitmaps and URLs across changes and faults.
+
 Each new timed timeline records left hip height relative to the knee, sagittal trunk inclination and wrist reach at four poses read back from the exported GLB. The validation record binds the timeline hash. The viewer matches its samples to the presented recording frames and carries a paused frame across camera changes. A local reopen link binds a zero-based frame index to the full digest of the downloaded camera ZIP. Both ZIP readers open the packaged timeline, including earlier timelines with timing evidence only. [Timed readback](../../studio/squat_timing.py) · [Pose selection](../../studio/squat_pose_review.js)
 
 The command-line ZIP receiver serves single HTTP byte ranges for the selected in-memory MP4 so the video player can seek throughout the rep. A bounded, suffix or open-ended request returns the corresponding bytes from the verified member. [Loopback receiver](../../studio/serve.py)
@@ -188,10 +194,11 @@ It never resolves a path or replaces a frame link's expected digest.
 
 `POST /api/exercise-reviews` checks stored squat and loaded carry ZIPs against a
 separately supplied SHA-256 and exact variation. It returns verified member byte
-ranges without extracting files. The shared receiver also checks the squat's
-eight native poses, measured errors, browser coverage, camera pixel gates and
-reviewed study hashes. Earlier ZIPs without a frame report retain their common
-evidence checks. [Journey readback](../../studio/exercise_journey_check.py)
+ranges without extracting files. Exercise Studio, the timed viewer and the
+standalone CLI use the same [portable squat checks](../../studio/squat_portable.py)
+for attribution, marked poses, eight native samples, measured errors, browser
+coverage, camera pixel gates and reviewed study hashes. Only recognized legacy
+builders may omit a frame report. [Journey readback](../../studio/exercise_journey_check.py)
 reopens the actual downloads, decodes both MP4s and compares browser samples
 with the exported skeleton. Carry exit 2 requires a sealed **BLOCKED**
 diagnostic. Curl uses its own read-only receiver. High-bar has no build or media
