@@ -463,16 +463,23 @@ def restore_cameras(out, recipe, revision, stage=lambda code, message: None, *, 
         return []
 
 
-def build(seconds, progress=print, *, arm_path=LOW_ARM, force=False, on_stage=None):
+def build(seconds, progress=print, *, arm_path=LOW_ARM, force=False, on_stage=None, exercise_run=None):
     recipe = recipe_for(seconds, arm_path)
     key = build_id(recipe)
     def stage(code, message):
         progress(message)
         if on_stage:
             on_stage(code, message)
+    if exercise_run is not None and not re.fullmatch('[a-f0-9]{32}', exercise_run):
+        raise ValueError('Invalid exercise run')
     with build_lock(key):
         stage('parent', 'Checking the selected arm path and local cache')
         parent_files, revision = prepare_variant(arm_path, lambda msg: stage('parent', msg))
+        if exercise_run is not None:
+            # Keep the historical recipe delivery and its receipts immutable.
+            folder = OUTPUT/'runs'/exercise_run
+            folder.mkdir(parents=True)
+            return qualify(folder, folder/key, recipe, parent_files, revision, stage)
         out = OUTPUT/key
         cached = dict(id=key, arm_path=arm_path, duration_s=seconds, cached=True)
         if not force and current(out, recipe, revision):
@@ -520,12 +527,16 @@ class RecordedPoseMismatch(ValueError):
         super().__init__('The camera recording differs from its timed model at ' + details + '.')
 
 
+def capture_timed(folder, mode, log, *args):
+    flags = ['--exercise-run'] if folder.parent == OUTPUT/'runs' else []
+    run(['node', 'studio/capture.mjs', mode, folder.name, *args, *flags], folder/log)
+
+
 def verify_visible_recordings(folder, encode_replays=None):
     path = folder/'media.json'
     media = read(path)
     def render_held(view, frames):
-        run(['node', 'studio/capture.mjs', '--timed-hold-check', folder.name, view, ','.join(map(str, frames))],
-            folder/f'hold-check-{view}.log')
+        capture_timed(folder, '--timed-hold-check', f'hold-check-{view}.log', view, ','.join(map(str, frames)))
 
     proof = recorded_body(folder, render_held, encode_replays)
     failures = {}
@@ -622,7 +633,7 @@ def finish_timed_recordings(folder, model_sha, stage):
         for name in names:
             (folder/name).rename(initial/name)
         stage('render', f'Retrying the {view} camera after its recording differed from the model')
-        run(['node', 'studio/capture.mjs', '--timed', folder.name, view], folder/f'capture-retry-{view}.log')
+        capture_timed(folder, '--timed', f'capture-retry-{view}.log', view)
         # The timed recipes place the bottom exactly halfway through the recording.
         bottom = folder/('frames-' + view)/f"{preview['frame_count'] // 2:04d}.png"
         shutil.copyfile(bottom, folder/(view + '-bottom.png'))
@@ -673,7 +684,7 @@ def qualify(folder, out, recipe, parent_files, revision, stage):
          '--',str(model),str(folder/'blender-parity.json')], folder/'native.log',
         env=dict(os.environ, BLENDER_USER_RESOURCES=str(folder/'blender-user')))
     stage('render', 'Rendering front, side and three-quarter playback in Chromium')
-    run(['node','studio/capture.mjs','--timed',folder.name], folder/'capture.log')
+    capture_timed(folder, '--timed', 'capture.log')
     finish_timed_recordings(folder, model_sha, stage)
 
     for name in parent_files:
@@ -715,10 +726,13 @@ def qualify(folder, out, recipe, parent_files, revision, stage):
     if not current(candidate, recipe, revision):
         raise ValueError('Final on-disk receipt check failed.')
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    if out.resolve().parent != OUTPUT.resolve() or out.name != build_id(recipe):
+    isolated = folder.parent == OUTPUT/'runs' and re.fullmatch('[a-f0-9]{32}', folder.name)
+    destination = folder if isolated else OUTPUT
+    if (not destination.resolve().is_relative_to(OUTPUT.resolve()) or
+            out.resolve().parent != destination.resolve() or out.name != build_id(recipe)):
         raise ValueError('Invalid output directory')
     confirm_inputs(arm_path, revision)
-    if not out.exists():
+    if isolated or not out.exists():
         candidate.rename(out)
     else:
         # A reader can retain a previous ZIP URL. Keep revisioned ZIPs in
@@ -737,16 +751,19 @@ if __name__ == '__main__':
     parser.add_argument('--arm-path', choices=ARM_PATHS, default=LOW_ARM)
     parser.add_argument('--rebuild', action='store_true', help='Repeat the checks and retain earlier revisioned ZIPs.')
     parser.add_argument('--events', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--exercise-run', help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.events:
         def emit(event):
             print('STUDIO ' + json.dumps(event), flush=True)
         try:
             result = build(args.seconds, arm_path=args.arm_path, progress=lambda msg: None, force=args.rebuild,
+                           exercise_run=args.exercise_run,
                            on_stage=lambda code, msg: emit(dict(stage_code=code, stage=msg)))
             emit({'result':result})
         except Exception as error:
             emit({'error':str(error)})
             raise
     else:
-        print(json.dumps(build(args.seconds, arm_path=args.arm_path, force=args.rebuild), indent=2))
+        print(json.dumps(build(args.seconds, arm_path=args.arm_path, force=args.rebuild,
+                               exercise_run=args.exercise_run), indent=2))

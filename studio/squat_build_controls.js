@@ -27,10 +27,11 @@ const buildingStages = ['parent', 'timing', 'geometry', 'native', 'render', 'enc
 const api = '/api/squat-builds';
 const startServer = 'From the repository root, run python studio/serve.py and open the local address it prints.';
 
-export function timedDirectory(id, capture) {
+export function timedDirectory(id, capture, exerciseRun = false) {
   if (typeof id !== 'string' || !(capture ? /^[0-9a-f]{32}$/ : buildId).test(id)) {
     throw Error('Invalid timed build ID.');
   }
+  if (capture && exerciseRun) return '../outputs/squat-builds/runs/' + id + '/';
   return (capture ? '../work/' : '../outputs/') + 'squat-builds/' + id + '/';
 }
 

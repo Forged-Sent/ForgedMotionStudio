@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {lightAthleteScene} from './athlete_appearance.js';
+import {lightAthleteScene, releaseModel} from './athlete_appearance.js';
 import {sha256} from './review/packet.js';
 
 const $ = id => document.getElementById(id);
@@ -11,23 +11,6 @@ const download = {archive:'archive', model:'glb', recording:'context', poster:'p
   recipe:'recipe', manifest:'manifest'};
 const handView = name => name === 'palm' || name === 'wrist';
 const cameras = {front:[0, .95, 3.72], right:[-3.72, .99, 0], oblique:[-2.65, 1.26, 2.65]};
-
-function releaseModel(model) {
-  model.traverse(node => {
-    node.geometry?.dispose();
-    node.skeleton?.dispose();
-    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-      if (!material) continue;
-      for (const value of Object.values(material)) {
-        if (value?.isTexture) {
-          value.dispose();
-          value.source?.data?.close?.();
-        }
-      }
-      material.dispose();
-    }
-  });
-}
 
 async function preview(bytes, review, host) {
   const {scene:model, animations} = await new GLTFLoader().parseAsync(bytes, '');

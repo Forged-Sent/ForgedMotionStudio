@@ -6,6 +6,7 @@ import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {beginCapture, finishCapture} from './capture_evidence.mjs';
 
 const [zip, expected, out, mode] = process.argv.slice(2);
 if (!zip || !/^[a-f0-9]{64}$/.test(expected ?? '') || !out) {
@@ -17,7 +18,7 @@ if (localOrigin && !/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(localOrigin)) throw Er
 const root = fileURLToPath(new URL('../', import.meta.url));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 assert.equal(hash(await readFile(zip)), expected);
-await mkdir(out, {recursive:true});
+await beginCapture(out);
 const args = ['-B', '-u', 'studio/serve.py', '--port', '0'];
 let cwd = root, sessionZip;
 if (portable) {
@@ -256,9 +257,10 @@ try {
   assert.deepEqual(report.live_bundle_requests, []);
   assert.deepEqual(report.page_errors, []);
   report.status = 'PASS';
-  console.log(`PASS · Chromium ${report.browser} · ${report.frames.length} synchronized frames · ${report.refused.length} rejected opens`);
+} catch (error) {
+  report.failure = error.message;
+  throw error;
 } finally {
-  await browser?.close();
-  server?.kill();
-  await writeFile(out + '/journey.json', JSON.stringify(report,null,2) + '\n');
+  await finishCapture(out, report, browser, server);
 }
+console.log(`PASS · Chromium ${report.browser} · ${report.frames.length} synchronized frames · ${report.refused.length} rejected opens`);

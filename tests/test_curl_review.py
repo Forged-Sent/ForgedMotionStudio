@@ -9,8 +9,8 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from animation_recipe_archive import digest, manifest
-from curl_review import (MAX_BYTES, VARIATION, browser_review, check_model, elbow_fold_witness, load_review,
-                         sampled_deformation, sampled_shoulder_transport)
+from curl_review import (FOLD_RECORDING, MAX_BYTES, VARIATION, browser_review, check_model, elbow_fold_witness,
+                         fold_recording_binding, load_review, sampled_deformation, sampled_shoulder_transport)
 from squat_review_archive import archive_bytes
 
 
@@ -212,6 +212,106 @@ class SealedCurlArchiveTests(unittest.TestCase):
         self.recipe['review']['engineering'] = 'PARTIAL'
         changed = self.reseal(None, None, self.recipe)
         with self.assertRaisesRegex(ValueError, 'engineering'):
+            browser_review(changed, digest(changed))
+
+    def reissue(self, *, edit_geometry=None, edit_capture=None, video=None, edit_camera=None):
+        """Issue a new external fingerprint *and* refresh all dependent receipts."""
+        recipe = self.recipe
+        files = {k: v for k, v in self.files.items() if k != 'manifest.json'}
+        evidence = recipe['review']['evidence']
+
+        def read(name):
+            return json.loads(files[evidence[name]['path']])
+
+        def write(ref, data):
+            files[ref['path']] = data
+            ref['sha256'] = digest(data)
+
+        def encode(value):
+            return (json.dumps(value, indent=2, allow_nan=False) + '\n').encode()
+
+        def update(name, value):
+            write(evidence[name], encode(value))
+
+        geometry, view = read('geometry.json'), read('viewer_manifest')
+        capture, native = read('capture/browser.json'), read('blender-parity.json')
+        if edit_geometry:
+            edit_geometry(geometry)
+            update('geometry.json', geometry)
+            recipe['equipment_contact']['evidence']['geometry'] = evidence['geometry.json']
+            view['geometry_sha256'] = evidence['geometry.json']['sha256']
+        if edit_camera:
+            edit_camera(view['cases'][1])
+        update('viewer_manifest', view)
+        capture['manifest_sha256'] = native['manifest_sha256'] = evidence['viewer_manifest']['sha256']
+        if video:
+            write(recipe['outputs']['loop'], video)
+            capture['video'].update(sha256=digest(video), bytes=len(video))
+        if edit_capture:
+            edit_capture(capture['video'])
+        update('capture/browser.json', capture)
+        update('blender-parity.json', native)
+        update(FOLD_RECORDING, fold_recording_binding(
+            capture['video'], read('motion.json'), evidence['geometry.json']['sha256'],
+            evidence['viewer_manifest']['sha256'], recipe['outputs']['glb']['sha256'],
+            evidence['capture/browser.json']['sha256']))
+        receipt = read('viewer_receipt')
+        receipt['manifest_sha256'] = evidence['viewer_manifest']['sha256']
+        receipt['evidence'] = {name: evidence[name]['sha256'] for name in receipt['evidence']}
+        update('viewer_receipt', receipt)
+        files['recipe.json'] = encode(recipe)
+        files['manifest.json'] = encode(manifest(files, recipe))
+        return archive_bytes(files)
+
+    def test_reissued_path_study_needs_authored_samples_and_actual_pad_witnesses(self):
+        if self.expected != '5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf':
+            self.skipTest('Cycle 013 path study regression fixture')
+
+        def remove_pose(geometry):
+            for rows in (geometry['measurements'], geometry['shoulder_transport']['readings']):
+                rows.remove(next(row for row in rows if row['time_s'] == 1/30))
+            geometry['samples'] -= 1
+
+        def index(geometry):
+            row = next(row for row in geometry['measurements'] if row['time_s'] == .5)
+            return row['pads']['index']
+
+        cases = (
+            ('off-grid pose', remove_pose, 'authored'),
+            ('failed pad', lambda g: index(g).update(passed=False, patch_faces=[]), 'index'),
+            ('changed area within limits', lambda g: index(g).update(patch_area_m2=.00004), 'trusted'),
+            ('witness', lambda g: index(g)['nearest_sample'].update(gap_m=.001), 'witness'),
+            ('shared patch', lambda g: g['shared_patch_faces']['middle'].pop(), 'shared'),
+            ('solid', lambda g: g['measurements'][1]['entering_faces']['shaft'].append(1), 'equipment_pass'),
+        )
+        for label, mutate, message in cases:
+            with self.subTest(label=label):
+                self.recipe = json.loads(self.files['recipe.json'])
+                changed = self.reissue(edit_geometry=mutate)
+                with self.assertRaisesRegex(ValueError, message):
+                    browser_review(changed, digest(changed))
+
+    def test_reissued_camera_or_frame_hash_cannot_replace_a_trusted_capture(self):
+        if FOLD_RECORDING not in self.recipe['review']['evidence']:
+            self.skipTest('Requires the fold recording')
+        for edit in (dict(edit_camera=lambda case: case.update(contextDistance=10.)),
+                     dict(edit_capture=lambda video: video['frames_sha256'].reverse())):
+            self.recipe = json.loads(self.files['recipe.json'])
+            changed = self.reissue(**edit)
+            with self.assertRaisesRegex(ValueError, 'trusted'):
+                browser_review(changed, digest(changed))
+
+    def test_reissued_path_study_with_real_previous_recording(self):
+        prior = Path(os.environ['FMS_CURL_REVIEW_ZIP']).resolve().parents[1] / 'curl-profile-evening-012-first/review.zip'
+        if not prior.is_file() or self.expected != '5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf':
+            self.skipTest('Requires both Cycle 012 and 013 archives')
+        previous = prior.read_bytes()
+        self.assertEqual(digest(previous), '2c050f54a2b875be6edd1390e2a43eb33aedb32645a0653d172f1c536b66815b')
+        self.assertEqual(browser_review(previous, digest(previous))['engineering'], 'BLOCKED')
+        with ZipFile(io.BytesIO(previous)) as bundle:
+            old = bundle.read(json.loads(bundle.read('recipe.json'))['outputs']['loop']['path'])
+        changed = self.reissue(video=old)
+        with self.assertRaisesRegex(ValueError, 'trusted'):
             browser_review(changed, digest(changed))
 
 

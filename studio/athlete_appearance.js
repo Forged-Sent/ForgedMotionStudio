@@ -68,7 +68,29 @@ async function readMeasuredAsset({review, file, hash}) {
   return (await reader.read(modelPath, hash)).bytes;
 }
 
-async function loadVariant(loader, name) {
+// Only dispose owned scenes. A skeleton, material or bitmap may be shared
+// between several meshes of one parsed GLB.
+export function releaseModel(root) {
+  const resources = new Set(), images = new Set();
+  root.traverse(node => {
+    if (node.geometry) resources.add(node.geometry);
+    if (node.skeleton) resources.add(node.skeleton);
+    if (node.shadow) resources.add(node.shadow);
+    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+      if (!material) continue;
+      resources.add(material);
+      for (const value of Object.values(material)) {
+        if (!value?.isTexture) continue;
+        resources.add(value);
+        if (value.source?.data?.close) images.add(value.source.data);
+      }
+    }
+  });
+  for (const resource of resources) resource.dispose();
+  for (const image of images) image.close();
+}
+
+async function verifiedBytes(name) {
   const asset = variants[name];
   const {directory, file, hash, review} = asset;
   const bytes = review ? await readMeasuredAsset(asset) : await (await fetchFile(directory + file)).arrayBuffer();
@@ -84,14 +106,7 @@ async function loadVariant(loader, name) {
       throw Error('Athlete provenance does not match the four-second Counterbalance benchmark.');
     }
   }
-  const gltf = await loader.parseAsync(bytes, directory);
-  if (gltf.animations.length !== 1 || gltf.animations[0].duration !== 4) {
-    throw Error('Expected one four-second animation for this benchmark.');
-  }
-  gltf.scene.traverse(node => {
-    if (node.isSkinnedMesh) node.castShadow = node.receiveShadow = true;
-  });
-  return {gltf, bytes: review ? bytes : null};
+  return bytes;
 }
 
 export async function openAthleteAppearance(loader, initial, showModel) {
@@ -117,23 +132,38 @@ export async function openAthleteAppearance(loader, initial, showModel) {
   files.append(gallery);
   document.querySelector('#appearance-notes > p').textContent =
     'Each view uses the same four-second synthetic Counterbalance rep. Skin color and roughness use the bundled MPFB region masks.';
-  const loaded = new Map();
   let current, downloadUrl, choice = 0;
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) return;
+    choice++;
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+  });
   async function select(name) {
     const request = ++choice;
     const asset = variants[name];
     if (!current) window.fms = {ready:false};
     status.textContent = `Loading ${asset.label.toLowerCase()}…`;
     const review = asset.review;
-    if (!review && !loaded.has(name)) loaded.set(name, loadVariant(loader, name));
+    let pending;
     try {
-      const {gltf, bytes} = await (review ? loadVariant(loader, name) : loaded.get(name));
+      const bytes = await verifiedBytes(name);
       if (request !== choice) return;
-      if (current !== name) showModel(gltf, name, asset.hash);
+      if (current !== name) {
+        pending = await loader.parseAsync(bytes, asset.directory);
+        if (request !== choice) return;
+        if (pending.animations.length !== 1 || pending.animations[0].duration !== 4) {
+          throw Error('Expected one four-second animation for this benchmark.');
+        }
+        pending.scene.traverse(node => {
+          if (node.isSkinnedMesh) node.castShadow = node.receiveShadow = true;
+        });
+        showModel(pending, name, asset.hash);
+        pending = null; // The playback owner now holds the only live scene.
+      }
       current = name;
       for (const button of buttons) button.setAttribute('aria-pressed', String(name === button.dataset.appearance));
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-      downloadUrl = bytes ? URL.createObjectURL(new Blob([bytes], {type:'model/gltf-binary'})) : null;
+      downloadUrl = URL.createObjectURL(new Blob([bytes], {type:'model/gltf-binary'}));
       download.href = downloadUrl ?? asset.directory + asset.file;
       download.download = asset.file;
       provenance.href = asset.directory + (review ? 'review.json' : 'provenance.json');
@@ -145,17 +175,18 @@ export async function openAthleteAppearance(loader, initial, showModel) {
       status.textContent = review ? `${asset.label} · ${review.status} · Human review pending`
         : `${asset.label} · 4.000 s Counterbalance`;
     } catch (error) {
-      loaded.delete(name);
       if (request !== choice) return;
-      if (review && current === name) {
+      if (current === name) {
         files.hidden = true;
         if (downloadUrl) URL.revokeObjectURL(downloadUrl);
         downloadUrl = null;
       }
-      const unavailable = review ? `${asset.label} · NOT VERIFIED.` : `Could not load ${asset.label.toLowerCase()}.`;
+      const unavailable = `${asset.label} · NOT VERIFIED.`;
       status.textContent = `${unavailable} ${error.message}` +
         (current ? ` Still showing ${variants[current].label.toLowerCase()}.` : ' Choose another appearance.');
       if (!current) window.fms = {ready: false, error: error.message};
+    } finally {
+      if (pending) releaseModel(pending.scene);
     }
   }
   for (const button of buttons) button.onclick = () => select(button.dataset.appearance);

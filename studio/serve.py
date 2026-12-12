@@ -20,6 +20,9 @@ DUMBBELL = '/api/equipment/dumbbell'
 ANIMATION_BUILDS = '/api/animation-builds'
 ANIMATION_REVIEWS = '/api/animation-reviews'
 CURL_REVIEW = ANIMATION_REVIEWS + '/curl'
+EXERCISES = '/api/exercises'
+EXERCISE_RUNS = '/api/exercise-runs'
+EXERCISE_REVIEWS = '/api/exercise-reviews'
 TIMED_ZIP = re.compile(r'outputs/squat-builds/([0-9a-f]{64})/air-squat-(front|side)-([0-9a-f]{16})\.zip')
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,7 +46,22 @@ class Builds:
             self.worker.submit(self.execute, key, seconds, arm_path)
             return job.copy()
 
-    def execute(self, key, seconds, arm_path):
+    def start_exercise(self, data):
+        from exercise_variations import RUN, SQUAT, validate_request
+        request = validate_request(data)
+        run = uuid4().hex
+        settings = request['parameters']
+        seconds = settings['duration_s']
+        job = dict(schema=RUN, run=run, request=request, state='queued', stage='Waiting for the local builder')
+        with self.lock:
+            self.jobs[run] = job
+            if request['variation_id'] == SQUAT:
+                self.worker.submit(self.execute, run, seconds, settings['arm_path'], request)
+            else:
+                self.worker.submit(self.execute_animation, run, seconds, request)
+            return job.copy()
+
+    def execute(self, key, seconds, arm_path, request=None):
         def progress(code, stage):
             if code not in ('parent', 'timing', 'geometry', 'native', 'render', 'encode', 'package'):
                 raise ValueError('Unrecognized build progress stage.')
@@ -57,6 +75,12 @@ class Builds:
                 raise ValueError('Generating a squat requires the Studio build sources and dependencies listed in studio/README.md.')
             cmd = [sys.executable, '-u', 'studio/squat_timed_build.py', '--seconds', str(seconds),
                    '--arm-path', arm_path, '--events']
+            expected = key
+            if request:
+                from exercise_variations import delivery
+                from squat_timing import build_id, recipe_for
+                expected = build_id(recipe_for(seconds, arm_path))
+                cmd.extend(['--exercise-run', key])
             with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding='utf-8', errors='replace',
                                   env=dict(os.environ, PYTHONIOENCODING='utf-8', OPENBLAS_NUM_THREADS='1')) as child:
@@ -72,9 +96,11 @@ class Builds:
                     elif line.startswith('ModuleNotFoundError:') and failure is None:
                         failure = (line.partition(':')[2].strip() + '. Check the Python build dependencies in '
                                    f'studio/README.md for this interpreter ({sys.executable}).')
-                if (child.wait() or not result or result.get('id') != key or result.get('duration_s') != seconds
+                if (child.wait() or not result or result.get('id') != expected or result.get('duration_s') != seconds
                         or result.get('arm_path') != arm_path):
                     raise RuntimeError(failure or 'Local builder exited without a matching completed build.')
+            if request:
+                result = dict(review=delivery(key, request, result))
             with self.lock:
                 self.jobs[key].update(result, state='ready', stage_code='ready', stage='Verified build ready')
         except Exception as error:
@@ -95,9 +121,10 @@ class Builds:
             self.worker.submit(self.execute_animation, run, seconds)
             return job.copy()
 
-    def execute_animation(self, run, seconds):
+    def execute_animation(self, run, seconds, request=None):
         try:
-            command = [sys.executable, '-u', 'studio/athlete_carry_loaded.py', run, '--generate', '--seconds', str(seconds)]
+            name = 'carry-' + run if request else run
+            command = [sys.executable, '-u', 'studio/athlete_carry_loaded.py', name, '--generate', '--seconds', str(seconds)]
             env = dict(os.environ, PYTHONIOENCODING='utf-8', OPENBLAS_NUM_THREADS='1')
             with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding='utf-8', errors='replace', env=env) as child:
@@ -111,11 +138,17 @@ class Builds:
             if code not in (0, 2):
                 raise ValueError(last or f'Carry build exited with {code}')
             result = json.loads(last)
-            if result.get('run') != run or not re.fullmatch(r'[a-f0-9]{64}', result.get('archive_sha256', '')):
+            if result.get('run') != name or not re.fullmatch(r'[a-f0-9]{64}', result.get('archive_sha256', '')):
                 raise ValueError('The builder exited without a matching review package')
+            review = {}
+            if request:
+                from exercise_variations import delivery
+                if code != 2:
+                    raise ValueError('Expected a blocked carry diagnostic')
+                review = dict(review=delivery(run, request, result))
             with self.lock:
-                self.jobs[run].update(state='ready', stage='Verified review package ready')
-        except (OSError, ValueError, TypeError) as error:
+                self.jobs[run].update(review, state='ready', stage='Verified review package ready')
+        except Exception as error:
             with self.lock:
                 self.jobs[run].update(state='failed', stage=str(error))
 
@@ -139,13 +172,14 @@ class Studio(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         if self.server.review is not None or self.path not in (
-                API, OPEN_REVIEW, DUMBBELL, ANIMATION_BUILDS, ANIMATION_REVIEWS, CURL_REVIEW):
+                API, OPEN_REVIEW, DUMBBELL, ANIMATION_BUILDS, ANIMATION_REVIEWS, CURL_REVIEW,
+                EXERCISE_RUNS, EXERCISE_REVIEWS):
             return self.json_response(404, {'error':'Unknown local Studio route.'})
         if not self.local_host() or self.headers.get('Origin') != 'http://' + self.headers['Host']:
             return self.json_response(403, {'error':'Open this action from the local Studio.'})
         if self.path == OPEN_REVIEW:
             return self.open_review()
-        if self.path in (ANIMATION_REVIEWS, CURL_REVIEW):
+        if self.path in (ANIMATION_REVIEWS, CURL_REVIEW, EXERCISE_REVIEWS):
             return self.open_animation_review()
         if self.path == DUMBBELL:
             if self.headers.get('Content-Length', '0') != '0':
@@ -167,9 +201,12 @@ class Studio(SimpleHTTPRequestHandler):
             return self.json_response(415, {'error':'Expected an application/json build request.'})
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= 256:
+            if not 0 < length <= (1024 if self.path == EXERCISE_RUNS else 256):
                 raise ValueError('Invalid build request size.')
-            data = json.loads(self.rfile.read(length))
+            from squat_portable import json_record
+            data = json_record(self.rfile.read(length))
+            if self.path == EXERCISE_RUNS:
+                return self.json_response(202, self.server.builds.start_exercise(data))
             if self.path == ANIMATION_BUILDS:
                 from carry_review import VARIATION
                 from curl_review import VARIATION as CURL_VARIATION
@@ -183,7 +220,7 @@ class Studio(SimpleHTTPRequestHandler):
                     or data['variation'] != 'air-squat'):
                 raise ValueError('Select the supported air-squat fixture.')
             job = self.server.builds.start(data['duration_s'], data.get('arm_path', 'low-arm'))
-        except (ValueError, UnicodeError) as error:
+        except (ValueError, UnicodeError, RecursionError) as error:
             return self.json_response(400, {'error':str(error)})
         self.json_response(202, job)
 
@@ -191,6 +228,9 @@ class Studio(SimpleHTTPRequestHandler):
         from animation_recipe_archive import MAX_BYTES
         if self.path == CURL_REVIEW:
             from curl_review import browser_review
+        elif self.path == EXERCISE_REVIEWS:
+            from exercise_variations import open_package
+            browser_review = partial(open_package, variation=self.headers.get('X-Exercise-Variation'))
         else:
             from carry_review import browser_review
 
@@ -204,7 +244,7 @@ class Studio(SimpleHTTPRequestHandler):
             if len(body) != length:
                 raise ValueError('The selected ZIP could not be read in full.')
             selection = browser_review(body, self.headers.get('X-Review-SHA256'))
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError) as error:
             return self.json_response(400, {'error':str(error)})
         return self.json_response(200, selection)
 
@@ -229,6 +269,13 @@ class Studio(SimpleHTTPRequestHandler):
             return self.send_error(403)
         path = urlsplit(self.path).path
         if self.server.review is None:
+            if path == EXERCISES:
+                from exercise_variations import catalog
+                return self.json_response(200, catalog())
+            match = re.fullmatch(EXERCISE_RUNS + r'/([a-f0-9]{32})', path)
+            if match:
+                job = self.server.builds.status(match[1])
+                return self.json_response(200, job) if job else self.json_response(404, {'error':'Unknown or expired exercise run.'})
             match = re.fullmatch(ANIMATION_BUILDS + r'/(carry-[a-f0-9]{16})', path)
             if match:
                 job = self.server.builds.status(match[1])

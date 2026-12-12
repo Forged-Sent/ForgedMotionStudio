@@ -8,7 +8,7 @@ from struct import error as StructError, unpack_from
 from zipfile import BadZipFile, ZipFile
 
 from animation_recipe_archive import MAX_BYTES, digest, reopen
-from squat_portable import fields, json_record, require
+from squat_portable import encoded, fields, json_record, require
 
 
 VARIATION = 'standing-single-arm-dumbbell-supinated-biceps-curl'
@@ -35,6 +35,130 @@ NOTICES = {
 PARITY = {'blender-parity.json': 'equipment_center_m', 'capture/browser.json': 'equipment_matrix_error'}
 REPORTS = {'geometry.json', 'motion.json', 'rig-calibration.json', *PARITY,
            *(case + '.glb.gltf.json' for case in CASES)}
+
+# athlete_curl_rep.audit uses 65 authored keys, their midpoints and 30
+# odd-thirtieth holdouts. Two of the holdouts already occur on the grid.
+KEYS = [i / 32 for i in range(65)]
+POSES = sorted({i / 64 for i in range(129)} | {i / 30 for i in range(1, 60, 2)})
+HEADS = {'head-negative', 'head-positive'}
+
+
+def finite(value):
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def face_set(ids, name):
+    require(isinstance(ids, list) and all(type(i) is int and i >= 0 for i in ids)
+            and len(ids) == len(set(ids)) >= 3, f'Invalid curl {name} patch faces')
+    return set(ids)
+
+
+def check_witness(item, faces, band, sampled):
+    hand, tool = item['hand_point'], item['equipment_point']
+    a, b = item['hand_normal'], item['equipment_normal']
+    dot, gap = item['normal_dot'], item['gap_m']
+    require(all(isinstance(v, list) and len(v) == 3 and all(map(finite, v)) for v in (hand, tool, a, b))
+            and type(item['hand_face_index']) is int and item['hand_face_index'] in faces
+            and type(item['equipment_face_index']) is int and item['equipment_face_index'] >= 0
+            and (not sampled or (type(item['face_sample_index']) is int and 0 <= item['face_sample_index'] < 4))
+            and finite(gap) and 0 < gap <= band and abs(math.dist(hand, tool) - gap) <= 1e-10
+            and finite(dot) and -1 <= dot <= -.5 and abs(sum(x*y for x, y in zip(a, b)) - dot) <= 1e-10
+            and all(abs(math.hypot(*n) - 1.) <= 1e-8 for n in (a, b)), 'Invalid curl pad witness')
+    return gap
+
+
+def check_pad(name, pad, modern):
+    # The original three rejected arm studies predate ShaftWall's four
+    # per-face sample witnesses. Their model-specific seals still apply.
+    band = .005 if name in ('palm', 'thumb') else .002
+    faces = face_set(pad['patch_faces' if modern else 'faces'], name)
+    require(pad['passed'] is True, f'Failed curl {name} patch')
+    closest = check_witness(pad['closest'], faces, band, False)
+    if modern:
+        fields(pad, band_m=band)
+        require(finite(pad['patch_area_m2']) and pad['patch_area_m2'] > 0, 'Invalid curl patch area')
+        near, far, opposed = (pad[k] for k in ('nearest_sample', 'farthest_sample', 'least_opposed_sample'))
+        low, high, gap = (check_witness(s, faces, band, True) for s in (near, far, opposed))
+        require(closest <= low + 1e-10 and low <= gap <= high and
+                max(near['normal_dot'], far['normal_dot']) <= opposed['normal_dot'],
+                'Contradictory curl pad witness extrema')
+    else:
+        fields(pad, gap_m=closest)
+        maximum, dot = pad['maximum_gap_m'], pad['least_opposed_normal_dot']
+        require(finite(maximum) and closest <= maximum <= band and finite(dot) and -1 <= dot <= -.5,
+                'Invalid legacy curl patch')
+    return faces
+
+
+def check_contacts(geometry, motion):
+    rows = geometry['measurements']
+    require(motion['times_s'] == KEYS and all(map(finite, motion['times_s'])) and
+            geometry['samples'] == len(POSES) and [row['time_s'] for row in rows] == POSES and
+            all(finite(row['time_s']) for row in rows), 'The authored curl poses or time grid differ')
+    shared = geometry['shared_patch_faces']
+    require(shared.keys() == PADS, 'Missing curl shared patch')
+    common = {}
+    modern = 'elbow_material' in motion
+    for row in rows:
+        require(row['pads'].keys() == PADS, 'Missing named curl pad')
+        for name, pad in row['pads'].items():
+            faces = check_pad(name, pad, modern)
+            common[name] = common.get(name, faces) & faces
+        heads, entries = row['head_clearance_m'], row['entering_faces']
+        require(heads.keys() == HEADS and entries.keys() == HEADS | {'shaft'}, 'Missing curl solid')
+        clear = (all(finite(gap) and gap > 0 for gap in (*heads.values(), row['shaft_exact_clearance_m']))
+                 and all(ids == [] for ids in entries.values()))
+        fields(row, patch_pass=True, equipment_pass=clear)
+        require(finite(row['mount_error']) and 0 <= row['mount_error'] < 1e-5 and
+                finite(row['wrist_angle_error_rad']) and 0 <= row['wrist_angle_error_rad'] < 1e-6,
+                'The curl wrist or equipment seat moved')
+    for name, ids in shared.items():
+        faces = face_set(ids, name)
+        # Legacy records additionally intersected with the original held pose.
+        require(faces == common[name] if modern else faces <= common[name], 'Invalid shared curl patch')
+    fields(geometry, all_six_patches_pass=True,
+           equipment_clearance_pass=all(row['equipment_pass'] for row in rows))
+
+
+# Model SHA-256 -> independently reviewed inputs, geometry, camera, consumers
+# and rendered bytes. Never derive this table from the incoming ZIP. See
+# studio/README.md for the replay required before adding another study.
+TRUSTED_CURL_STUDIES = {
+    # Full arc, shoulder, collar and material diagnostics (rejected arm).
+    '247ee09efa703802525a29e0a8e60270fbac29982967523f78ec933282746819':
+        'a50c0185ab7d31c78ead24f8b583e818eef0617ed41a02166789b779bd7b5ca2',
+    '9bdb3b6defc925eeb85a1c88f61011d636b42f15c83dd5d6334e5ceed8052ef8':
+        '1050468d987d1197677c11d97cd24eb1d6674c422f5465970407b33111be064e',
+    'cf329af4e5f573f147c9daaf5b54fb3186bfc295708b977677a79dc30254094f':
+        'af792bd6e20a6498c346d624938f9346b343208bbf4295cbc2ce92dff458e318',
+    '62ff1590d8d98ab083afc1df11a4adc6f9188b98c36e50c7d5571e79c3ffd110':
+        '75213bfff6c02c5d0269e538e371b31e1ac01636f0f967ab04b66467b73a5b09',
+    # Fold, profile, and narrowed path (including its independent replay).
+    '0957918b4fd85ba8f24e7d64619b195cdbfd5c2a7b108652c45e9d62f0ac8869':
+        'a285f538f016a8637d0f6e46250d36705157556d882aa8cbe1b47e7edbbc8af2',
+    '87fe5f6c1a6d6fe4d3ab4adc8b9473dd5dc756f7586e0c84ea32499f365f93dd':
+        'c7230af37d635158ed78e6dcc047c7032278ec08466667d0a257084594d13c90',
+    'b74993cdfb00195348b35122c0a225789e5f5ff3e74207adf8488d786e588dd7':
+        '9bb7bef0652ad2f04986475aded9ec0823b6d76604955b0464922e3ce40f864f',
+}
+
+
+def study_digest(recipe, report):
+    """Bind stable measurements across run directories and capture wall times."""
+    evidence = recipe['review']['evidence']
+    capture = report('capture/browser.json')
+    capture.pop('seconds', None)
+    schemas = {}
+    for case in CASES:
+        schema = report(case + '.glb.gltf.json')
+        schemas[case] = {k: v for k, v in schema.items() if k not in ('uri', 'validatedAt')}
+    return digest(encoded(dict(
+        outputs={k: v['sha256'] for k, v in recipe['outputs'].items()},
+        rights={k: v['sha256'] for k, v in recipe['source_rights']['evidence'].items()},
+        measurements={k: evidence[k]['sha256'] for k in (
+            'geometry.json', 'motion.json', 'rig-calibration.json', 'viewer_manifest', 'blender-parity.json')},
+        capture=capture, schemas=schemas, scope=recipe['review']['scope'],
+        surfaces=recipe['equipment_contact']['surfaces'])))
 
 
 def check_model(data, motion_sha256, shoulder_degrees=None):
@@ -285,6 +409,7 @@ def verify_curl(recipe, files):
     require(len(palm) == 4 and all(len(row) == 4 and all(math.isfinite(n) for n in row) for row in palm) and
             palm[3] == [0, 0, 0, 1], 'Invalid curl palm camera frame')
     geometry = report('geometry.json')
+    check_contacts(geometry, motion)
     deformation = sampled_deformation(geometry, motion)
 
     manifest = report('viewer_manifest')
@@ -317,27 +442,16 @@ def verify_curl(recipe, files):
                 {'support_welds', 'bind_angle_deg', 'half_width_m', 'anchors_s'} and isinstance(material, dict),
                 'Missing curl elbow material evidence')
         fields(material, **settings)
-    rows = geometry['measurements']
-    sampled = [row['time_s'] for row in rows]
-    require(geometry['samples'] == len(rows) and sampled and sorted(set(sampled)) == sampled and
-            sampled[0] == 0 and sampled[-1] == motion['duration_s'], 'Missing curl lift and return samples')
-    shared = geometry['shared_patch_faces']
-    require(shared.keys() == PADS, 'The curl report is missing a named contact region')
     patches = geometry['all_six_patches_pass']
     clearance = geometry['equipment_clearance_pass']
-    require(type(patches) is bool and type(clearance) is bool and (not patches or all(
-            len(set(faces)) >= 3 for faces in shared.values())) and
-            (not patches or all(row['patch_pass'] is True for row in rows)) and
-            clearance == all(row['equipment_pass'] is True for row in rows),
-            'The curl contact summary differs from the measured patches or clearance')
     fields(contact, status='PASS' if patches and clearance else 'BLOCKED')
 
     recording = report('capture/browser.json')['video']
     fields(recording, file=PurePosixPath(outputs['loop']['path']).name, sha256=outputs['loop']['sha256'],
            frames=48, fps=24, pixels=320, endpoint_images_equal=True, decoded_endpoints_equal=True,
            bytes=len(files[outputs['loop']['path']]))
+    check_fold_recording(recording, motion['duration_s'])
     if deformation:
-        check_fold_recording(recording, motion['duration_s'])
         require(FOLD_RECORDING in evidence, 'Missing curl fold recording provenance')
         fields(report(FOLD_RECORDING), **fold_recording_binding(
             recording, motion, evidence['geometry.json']['sha256'], manifest_hash,
@@ -347,8 +461,11 @@ def verify_curl(recipe, files):
     require(recording['duration'] == motion['duration_s'], 'The curl recording clock differs')
     poster = outputs['poster']
     require(any(row['id'] == candidate['id'] and row['file'] == PurePosixPath(poster['path']).name and
+                row['view'] == 'front' and row['time'] == 1 and row['pixels'] == 960 and
                 row['sha256'] == poster['sha256'] for row in report('capture/browser.json')['screenshots']),
             'The curl poster differs from the archived capture')
+    require(TRUSTED_CURL_STUDIES.get(models['wrist-mounted']) == study_digest(recipe, report),
+            'The model, evidence or recording differs from the trusted curl study')
     return geometry, palm, recording
 
 
@@ -372,7 +489,7 @@ def browser_review(data, expected=None):
             start = data.find(asset)
             require(asset and start >= 0, 'Cannot locate a verified curl review member')
             members[key] = dict(start=start, bytes=len(asset), sha256=digest(asset))
-    except (BadZipFile, StructError, KeyError, TypeError, AttributeError, IndexError,
+    except (BadZipFile, StructError, KeyError, TypeError, AttributeError, IndexError, OverflowError,
             RuntimeError, RecursionError) as error:
         raise ValueError('Could not verify the curl ZIP and its required evidence') from error
     fold_proof = geometry.get('elbow_fold_relaxation')

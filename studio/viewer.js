@@ -9,6 +9,7 @@ const recordingAvailable = portable || !capture && ['bodyweight-contact', 'bodyw
 document.body.classList.toggle('capture', capture);
 document.body.classList.toggle('athlete-benchmark', athlete);
 document.querySelector('#appearance-entry').hidden = portable || athlete;
+document.querySelector('#exercise-entry').hidden = portable && !picked;
 const wrap = document.querySelector('#canvas-wrap');
 let THREE, loader, renderer, rendererError, scene, camera, controls, clock, appearance;
 try {
@@ -68,11 +69,14 @@ function view(name) {
   render();
 }
 function seek(t){
-  time = t;
   mixer.setTime(t);
+  updateClock(t);
+  render();
+}
+function updateClock(t) {
+  time = t;
   scrub.value = poses ? poses.nearestFrame(t) : t / duration * 1000;
   if (athlete) document.querySelector('#frame-status').textContent = `${t.toFixed(2)} / 4.00 s`;
-  render();
 }
 window.addEventListener('resize',resize); view('three');resize();
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));
@@ -147,17 +151,43 @@ if (renderer && recordingAvailable && !capture) {
   renderer.domElement.addEventListener('webglcontextrestored', () => showReviewContext(false));
 }
 
+function releasePlayback() {
+  if (!mixer) return;
+  setPlaying(false);
+  mixer.stopAllAction();
+  mixer.uncacheRoot(playbackScene);
+  actions = [];
+  scene.remove(playbackScene);
+  appearance?.releaseModel(playbackScene);
+  playbackScene = mixer = null;
+}
+
 function startPlayback(gltf, savedFrame) {
-  if (mixer) {
-    setPlaying(false);
-    mixer.stopAllAction();
-    mixer.uncacheRoot(playbackScene);
-    scene.remove(playbackScene);
+  // Prepare the replacement before releasing the last verified selection.
+  const next = new THREE.AnimationMixer(gltf.scene);
+  const seconds = savedFrame == null ? 0 : savedFrame / 30;
+  let clips;
+  try {
+    clips = gltf.animations.map(clip => next.clipAction(clip).setLoop(THREE.LoopRepeat).play());
+    next.setTime(seconds);
+    if (playbackScene) scene.remove(playbackScene);
+    scene.add(gltf.scene);
+    render();
+  } catch (error) {
+    scene.remove(gltf.scene);
+    if (playbackScene && !playbackScene.parent) scene.add(playbackScene);
+    next.stopAllAction();
+    next.uncacheRoot(gltf.scene);
+    // A draw can throw while the renderer is targeting the shadow map.
+    renderer.setRenderTarget(null);
+    renderer.renderLists.dispose();
+    if (playbackScene) render();
+    throw error;
   }
+  releasePlayback();
   playbackScene = gltf.scene;
-  scene.add(playbackScene);
-  mixer = new THREE.AnimationMixer(playbackScene);
-  actions = gltf.animations.map(clip => mixer.clipAction(clip).setLoop(THREE.LoopRepeat).play());
+  mixer = next;
+  actions = clips;
   window.fms = {
     ready:true, duration, seek, view, pause:() => setPlaying(false),
     trackTimes:() => actions.map(action => action.time),
@@ -189,7 +219,7 @@ function startPlayback(gltf, savedFrame) {
     scrub.max = String(poses.lastFrame);
     scrub.setAttribute('aria-label', 'Review frame in 3D and recording');
   }
-  seek(savedFrame == null ? 0 : savedFrame / 30);
+  updateClock(seconds);
   document.querySelector('#play').disabled = false;
   document.querySelector('#scrub').disabled = false;
   setPlaying(!capture && savedFrame == null && !reviewContextLost);
@@ -197,6 +227,14 @@ function startPlayback(gltf, savedFrame) {
 }
 async function openAppearanceBenchmark() {
   if (!appearance || !renderer) throw rendererError ?? Error('Interactive 3D is unavailable.');
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) return;
+    releasePlayback();
+    controls.dispose();
+    appearance.releaseModel(scene);
+    renderer.dispose();
+    window.fms = {ready:false};
+  });
   document.title = 'Forged Motion Studio | Athlete appearance';
   document.querySelector('header h1').textContent = 'Air squat appearance';
   document.querySelector('header small').textContent = 'Synthetic motion · Movement and anatomy unapproved';
@@ -233,7 +271,7 @@ try {
  const id = params.get('build');
  const authoring = (timed || (contact && !capture)) && await import('./squat_build_controls.js');
  if (contact && !capture) contactBuildControls = authoring.enableBuildControls;
- const base = portable ? '/portable-review/' : timed ? authoring.timedDirectory(id, capture) : `../outputs/${fixture}/`;
+ const base = portable ? '/portable-review/' : timed ? authoring.timedDirectory(id, capture, params.has('exercise-run')) : `../outputs/${fixture}/`;
  const recipe = timed && !capture ? authoring.timedRecipe(id) : null;
  if (recipe) {
    recoverTimedBuild = () => {

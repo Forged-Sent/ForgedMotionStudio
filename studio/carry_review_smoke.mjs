@@ -2,13 +2,15 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import {beginCapture, finishCapture} from './capture_evidence.mjs';
 
 const [mode, target, out] = process.argv.slice(2);
 if (!['--generate','--existing'].includes(mode) || !target || !out) {
   throw Error('Usage: node studio/carry_review_smoke.mjs --generate 2 <evidence dir> or --existing <run> <evidence dir>');
 }
-await mkdir(out, {recursive:true});
+await beginCapture(out);
+const report = {status:'NOT VERIFIED'};
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const server = spawn('python', ['-u','studio/serve.py','--port','0'], {
   windowsHide:true, stdio:['ignore','pipe','ignore'],
@@ -83,11 +85,13 @@ try {
       Math.abs(value - states.at(-1).pose.root[index]) > 1e-6)) throw Error('The portable ZIP reopened a different pose');
   await page.screenshot({path:out + '/reopened-320.png', fullPage:true});
   if (errors.length) throw Error(errors.join('\n'));
-  await writeFile(out + '/journey.json', JSON.stringify({status:'PASS', run, chromium:browser.version(),
+  Object.assign(report, {status:'PASS', run, chromium:browser.version(),
     width:320, duration_s:await page.locator('video').evaluate(v=>v.duration), archive_sha256:archiveHash,
-    rejected_bad_hash:true, review:reopened.engineering, states, reopened},null,2) + '\n');
-  console.log('PASS: generated or loaded, scrubbed, downloaded, rejected bad hash and reopened ' + run);
+    rejected_bad_hash:true, review:reopened.engineering, states, reopened});
+} catch (error) {
+  report.failure = error.message;
+  throw error;
 } finally {
-  await browser?.close();
-  server.kill();
+  await finishCapture(out, report, browser, server);
 }
+console.log('PASS · scrubbed, downloaded, rejected bad hash and reopened ' + report.run);

@@ -87,7 +87,7 @@ def verify_archived_checks(archive, recipe, plan, plan_ref):
         raise ValueError('The carry ZIP recordings and consumer readbacks disagree')
 
 
-def browser_review(data, expected=None):
+def browser_review(data, expected=None, *, include_assets=True):
     if expected is not None and not re.fullmatch(r'[a-f0-9]{64}', expected):
         raise ValueError('Expected SHA-256 must contain 64 hexadecimal characters')
     try:
@@ -131,7 +131,8 @@ def browser_review(data, expected=None):
                 raise ValueError('Unknown carry motion or geometry profile')
             names = dict(glb=outputs['glb'], side=outputs['loop'], front=outputs['front_loop'],
                          poster=outputs['poster'], geometry=geometry_ref)
-            assets = {key: b64encode(archive.read(ref['path'])).decode('ascii') for key, ref in names.items()}
+            assets = {key: b64encode(archive.read(ref['path'])).decode('ascii')
+                      for key, ref in names.items()} if include_assets else {}
     except (BadZipFile, KeyError, TypeError, AttributeError, RuntimeError) as error:
         raise ValueError('Could not verify the carry ZIP and its required evidence') from error
     status = lambda passed: 'PASS' if passed else 'BLOCKED'

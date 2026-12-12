@@ -1,11 +1,15 @@
 // Capture the actual exported GLB via the same local viewer; no second animation.
 import {chromium} from 'playwright';
-import {copyFile,mkdir,writeFile,readFile} from 'node:fs/promises';
+import {copyFile,mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
-const [mode, build, camera, ...extra] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const exerciseRun = args.at(-1) === '--exercise-run';
+if (exerciseRun) args.pop();
+const [mode, build, camera, ...extra] = args;
 const holdCheck = mode === '--timed-hold-check';
 const timed = mode === '--timed' || holdCheck;
+if (exerciseRun && !timed) throw Error('Exercise runs require a timed build');
 const counterbalance = mode === '--counterbalance';
 const stagedContact = mode === '--staged-contact';
 const stagedOriginal = mode === '--staged-original';
@@ -19,6 +23,7 @@ if ((holdCheck ? (!camera || extra.length !== 1 || !/^\d+(,\d+)*$/.test(extra[0]
 const candidate = stagedContact || mode === '--contact' || counterbalance;
 const fixture = timed ? 'bodyweight-timed' : counterbalance ? 'bodyweight-counterbalance' : candidate ? 'bodyweight-contact' : 'bodyweight';
 function assetDirectory(name, run) {
+  if (exerciseRun && run) return `outputs/squat-builds/runs/${run}`;
   return run ? `work/squat-builds/${run}` : `outputs/${name}`;
 }
 const out = assetDirectory(fixture, build);
@@ -34,7 +39,8 @@ const phases = counterbalance ? {standing: 1, shallow: 16, lowered: 30, bottom: 
 async function openFixture(page, origin, name, run) {
   const asset = `${assetDirectory(name, run)}/squat-technical.glb`;
   const localFile = (stagedOriginal || stagedContact || counterbalance) && name === fixture ? out + '/squat-technical.glb' : asset;
-  const url = `${origin}/studio/?capture&fixture=${name}` + (run ? `&build=${run}` : '');
+  const url = `${origin}/studio/?capture&fixture=${name}` + (run ? `&build=${run}` : '') +
+    (exerciseRun ? '&exercise-run' : '');
   const [model] = await Promise.all([
     page.waitForResponse(response => response.url() === origin + '/' + asset),
     page.goto(url),
@@ -184,7 +190,15 @@ server.stderr.resume();
 let browser;
 try {
  const port=await new Promise((resolve,reject)=>{server.stdout.on('data',d=>{const m=d.toString().match(/port (\d+)/);if(m)resolve(m[1]);});server.on('error',reject);server.on('exit',c=>reject(new Error(`server exited ${c}`)));});
- browser=await chromium.launch();
+ // On Windows the headless GPU subprocess writes debug.log relative to
+ // its launch directory even when CHROME_LOG_FILE is set.
+ const root = process.cwd();
+ try {
+   if (exerciseRun) process.chdir(await mkdtemp(out + '/chromium-'));
+   browser=await chromium.launch();
+ } finally {
+   if (exerciseRun) process.chdir(root);
+ }
  const page=await browser.newPage({viewport:{width:512,height:512},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const origin = `http://127.0.0.1:${port}`;
@@ -206,4 +220,4 @@ try {
    console.log('Captured matched phases to ' + dir);
  }
  if (mode !== '--baseline-stills') await captureClip(page, origin, errors);
-} finally {await browser?.close();server.kill();}
+} finally {try {await browser?.close();} finally {server.kill();}}
