@@ -3,6 +3,41 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {studioJourney, trackResources} from './capture_evidence.mjs';
+import {checkTeardown, holdImage, interrupt} from './preview_lifecycle_checks.mjs';
+
+// Prove that the counters would catch retained GL objects. Defer one round
+// trip's deletes, check the handles with the driver, then actually free them.
+async function withheldDeletes(canvas, choose, liveNow, baseline) {
+  await canvas.evaluate(c => {
+    const gl = c.getContext('webgl2'), held = [];
+    const kinds = ['Buffer','Texture','VertexArray'];
+    for (const kind of kinds) {
+      gl['delete'+kind] = handle => { if (handle) held.push({kind,handle}); };
+    }
+    window.releaseHeld = () => {
+      for (const kind of kinds) delete gl['delete'+kind];
+      const counts = {Buffer:0, Texture:0, VertexArray:0};
+      for (const {kind,handle} of held) {
+        if (!gl['is'+kind](handle)) throw Error('Expected live ' + kind);
+        counts[kind]++;
+        gl['delete'+kind](handle);
+      }
+      delete window.releaseHeld;
+      return counts;
+    };
+  });
+  await choose('supported');
+  await choose('skin');
+  const held = await liveNow();
+  const confirmed = await canvas.evaluate(() => window.releaseHeld());
+  for (const [key,n] of Object.entries(confirmed)) {
+    assert.ok(n > 0);
+    assert.equal(held[key]-baseline[key],n,key);
+  }
+  const released = await liveNow();
+  assert.deepEqual(released,baseline);
+  return {held,confirmed,released};
+}
 
 await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
   report.views = [];
@@ -98,19 +133,10 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     };
     // Leave a real GLB half decoded, switch to another view, then let the
     // abandoned parse finish. Its two bitmaps must be closed.
-    await page.evaluate(() => {
-      const create = window.createImageBitmap;
-      window.createImageBitmap = async (...args) => {
-        window.createImageBitmap = create;
-        const bitmap = await create(...args);
-        await new Promise(resolve => { window.resumeImage = resolve; });
-        return bitmap;
-      };
-    });
-    await page.locator('[data-appearance="supported"]').click();
-    await page.waitForFunction(() => !!window.resumeImage);
+    const startWrist = () => page.locator('[data-appearance="supported"]').click();
+    const resumeImage = await holdImage(page, startWrist);
     await choose('relaxed');
-    await page.evaluate(() => { resumeImage(); delete window.resumeImage; });
+    await resumeImage();
     await page.waitForFunction(() => live.ImageBitmap === 2 && live.ObjectURL === 1);
     await inspect('relaxed');
     await shot('relaxed');
@@ -118,7 +144,7 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     await inspect('original');
     await choose('skin');
     await inspect('skin');
-    for (let i=0; i<12; ++i) {
+    for (let i=0; i<24; ++i) {
       await choose('supported');
       await inspect('supported');
       if (!i) {
@@ -155,13 +181,55 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       assert.ok(record.totals.released[key] >= record.returns.length);
       assert.equal(record.totals.created[key]-record.totals.released[key],baseline[key]);
     }
-    // Exercise teardown before closing Chromium, while the counters are readable.
-    record.teardown = await page.evaluate(() => {
-      window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:false}));
-      return {...live};
+    assert.ok(Object.values(record.totals.invalidated).every(n => n === 0));
+    record.negative = await withheldDeletes(canvas,choose,liveNow,baseline);
+
+    // A suspended document can return with the same selection. Only a
+    // permanent departure is allowed to dispose of the renderer.
+    await page.evaluate(() => {
+      for (const event of ['pagehide','pageshow'])
+        window.dispatchEvent(new PageTransitionEvent(event,{persisted:true}));
     });
-    for (const key of ['Buffer','VertexArray','ImageBitmap','ObjectURL','Framebuffer','Renderbuffer'])
-      assert.equal(record.teardown[key],0,key);
+    await inspect('skin');
+    const finish = await holdImage(page,startWrist);
+    await interrupt(canvas,false);
+    await finish();
+    await page.locator('#status').filter({hasText:'NOT VERIFIED'}).waitFor();
+    record.interrupted = await page.evaluate(() => ({
+      ready:fms.ready, appearance:fms.appearance, status:document.querySelector('#status').textContent,
+      live:{...live}, disabled:[...document.querySelectorAll('[data-appearance],#play,#scrub')].every(b=>b.disabled),
+    }));
+    assert.match(record.interrupted.status,/3D interrupted/);
+    assert.equal(record.interrupted.appearance,'skin');
+    assert.equal(record.interrupted.ready,false);
+    assert.ok(record.interrupted.disabled && await page.locator('#renderer-status').isVisible());
+    assert.deepEqual(record.interrupted.live,{...Object.fromEntries(Object.keys(baseline).map(k=>[k,0])),
+      ObjectURL:1,ImageBitmap:2});
+    await interrupt(canvas,true);
+    await inspect('skin');
+    assert.ok(await page.locator('#renderer-status').isHidden());
+    record.restoredPixels = await shot('restored');
+    assert.equal(record.restoredPixels,record.skinPixels);
+    await choose('supported');
+    await inspect('supported');
+    assert.equal(await shot('retried'),record.wristPixels);
+    await page.locator('#play').click();
+    await page.waitForFunction(() => fms.trackTimes()[0] > 1.34);
+    await interrupt(canvas,false);
+    record.paused = await page.evaluate(() => fms.trackTimes()[0]);
+    assert.equal(await page.locator('#play').textContent(),'Play');
+    await interrupt(canvas,true);
+    await page.waitForFunction(t => Math.abs(fms.trackTimes()[0]-t) > .04,record.paused);
+    record.resumed = await page.evaluate(() => { fms.pause(); return fms.trackTimes()[0]; });
+    await page.evaluate(() => fms.seek(1.288888931274414));
+    await inspect('supported');
+    await choose('skin');
+    await inspect('skin');
+    record.afterLoss = await page.evaluate(() => resourceTotals);
+    assert.equal(record.afterLoss.invalidated.Buffer,2*baseline.Buffer);
+    const closed = await checkTeardown(page,await holdImage(page,startWrist));
+    record.teardown = closed.live;
+    record.finalTotals = closed.totals;
     await page.close();
   }
 });

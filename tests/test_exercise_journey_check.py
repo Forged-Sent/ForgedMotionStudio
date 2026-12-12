@@ -8,11 +8,45 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from exercise_journey_check import (CARRY, ROOT, SQUAT, browser_result, catalog, check_inputs, check_replay, check_saved_request,
-                                    decode, digest, matrix, request_for, verify)
+                                    decode, digest, first_squat, matrix, request_for, verify)
 from squat_portable import encoded
 
 
 class JourneyReadbackTests(unittest.TestCase):
+    def test_first_squat_needs_each_parent_then_camera_progress_and_is_not_a_full_journey(self):
+        for arm,total in [('low-arm',2), ('counterbalance',3)]:
+            settings = dict(arm_path=arm, duration_s=3)
+            recent = dict(run='a'*32, parameters=settings, archive='b'*64, submissions=0)
+            parents = [dict(label='Base models on file',count=i,total=total) for i in range(total)]
+            camera = dict(label='Camera frames',count=6,total=270)
+            task = dict(id=recent['run'], settings=settings, variation=SQUAT, width=960,
+                        submissions=1, playingSwitch=True, recent=recent, returned='b'*64, reopened='b'*64,
+                        inputs=dict(arm_path=arm,state='prepare',input_count=0,inputs_sha256=None),
+                        denied='NOT VERIFIED. Wrong ZIP', progress=parents+[camera],
+                        progressShown=parents[1].copy(), cameraProgressShown=camera.copy())
+            report = dict(status='PASS', errors=[], catalog=catalog(), runs=[task],
+                          tabRechecks=[dict(recent,width=960)])
+            self.assertEqual(first_squat(report), task)
+            with self.assertRaises(ValueError):
+                matrix(report)
+            for change in (lambda t: t['inputs'].update(state='checked'),
+                           lambda t: t.update(variation=CARRY),
+                           lambda t: t.update(width=321),
+                           lambda t: t['progress'].pop(0),
+                           lambda t: t['progress'][0].update(count=False),
+                           lambda t: t['progress'][0].update(total=1),
+                           lambda t: t['progress'].reverse(),
+                           lambda t: t['progress'].pop(),
+                           lambda t: t.pop('cameraProgressShown'),
+                           lambda t: t['cameraProgressShown'].update(total=269),
+                           lambda t: t['cameraProgressShown'].update(count=7)):
+                edited = deepcopy(report)
+                change(edited['runs'][0])
+                with self.assertRaises(ValueError):
+                    first_squat(edited)
+            with self.assertRaises(ValueError):
+                first_squat(dict(report,runs=[task,task]))
+
     def test_fresh_replay_binds_both_widths_frames_downloads_and_installation_state(self):
         # The build reader separately checks the underlying GLBs and recordings.
         # Here the second capture must reproduce that exact first observation.

@@ -1,6 +1,8 @@
 // Capture the actual exported GLB via the same local viewer; no second animation.
 import {chromium} from 'playwright';
-import {copyFile,mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import {constants,copyFile,lstat,mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import {dirname} from 'node:path';
+import {publishJourney} from './capture_evidence.mjs';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 const args = process.argv.slice(2);
@@ -30,6 +32,29 @@ const out = assetDirectory(fixture, build);
 const framesRoot = counterbalance ? out + '-counterbalance-work' : stagedOriginal ? out + '-original-work' : stagedContact ? out + '-contact-work' :
   timed ? out : candidate ? 'work/bodyweight-contact' : 'work';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const comparison = candidate ? out + '/comparison' :
+  mode === '--baseline-stills' ? 'work/bodyweight-contact/comparison' : null;
+const views = camera ? [camera] : ['front','side','three'];
+const frameDirectory = view => `${framesRoot}/${holdCheck ? 'hold-check' : 'frames'}-${view}`;
+
+// The builder has already staged the GLB in out. Claim fresh capture leaves
+// before launching Chromium. A camera retry only owns the one folder that
+// the builder moved aside, never the other cameras or their preview receipt.
+async function reserveCapture() {
+  const full = !camera && mode !== '--baseline-stills';
+  const leaves = comparison ? [comparison] : [];
+  if (full || camera) leaves.push(...views.map(frameDirectory));
+  const files = full ? ['preview.json','squat-technical.png',...views.map(v => v + '-bottom.png')] : [];
+  for (const path of [...files.map(file => out + '/' + file), ...leaves]) {
+    try { await lstat(path); }
+    catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    throw Error('Capture evidence already exists: ' + path);
+  }
+  for (const path of leaves) {
+    await mkdir(dirname(path), {recursive:true});
+    await mkdir(path);
+  }
+}
 
 // Both local fixtures retain the Blender export's one-frame start offset.
 // Use matching keyed samples through descent and ascent.
@@ -89,7 +114,7 @@ async function capturePose(page, seconds, file, readCanvas = false) {
       bytes = await page.screenshot();
     }
     if (await page.evaluate(start => window.fms.captureEpoch() === start, epoch)) {
-      await writeFile(file, bytes);
+      await writeFile(file, bytes, {flag:'wx'});
       return bytes;
     }
   }
@@ -99,7 +124,7 @@ async function capturePose(page, seconds, file, readCanvas = false) {
 async function phaseStills(page, origin, name, dir) {
   const result = await openFixture(page, origin, name);
   result.frames = [];
-  await mkdir(dir, {recursive: true});
+  await mkdir(dir);
   for (const pixels of [960, 320]) {
     await page.setViewportSize({width: pixels, height: pixels});
     await page.waitForFunction(size => {
@@ -132,8 +157,8 @@ async function captureClip(page, origin, errors) {
     throw Error('Invalid frames requested for the timed camera.');
   }
   const bottomTime = timed ? duration / 2 : candidate ? phases.bottom / fps : 1.5;
-  for(const view of camera ? [camera] : ['front','side','three']) {
-    const dir=`${framesRoot}/${holdCheck ? 'hold-check' : 'frames'}-${view}`;await mkdir(dir,{recursive:true});
+  for(const view of views) {
+    const dir = frameDirectory(view);
     await page.evaluate(v=>window.fms.view(v),view);
     for(const i of frames) {
       await capturePose(page,i/fps,`${dir}/${String(i).padStart(4,'0')}.png`,holdCheck);
@@ -148,7 +173,7 @@ async function captureClip(page, origin, errors) {
     }
     await capturePose(page,bottomTime,`${out}/${view}-bottom.png`);
   }
-  await copyFile(`${out}/three-bottom.png`, `${out}/squat-technical.png`);
+  await copyFile(`${out}/three-bottom.png`, `${out}/squat-technical.png`, constants.COPYFILE_EXCL);
   const seekTime = timed ? duration / 4 : .75;
   await page.evaluate(t=>{window.fms.view('front');window.fms.seek(t);},seekTime);
   const times=await page.evaluate(()=>window.fms.trackTimes());
@@ -179,25 +204,27 @@ async function captureClip(page, origin, errors) {
     playback.push({view,times,wrap});
   }
   if (hash !== digest(await readFile(`${out}/squat-technical.glb`))) throw Error('GLB changed during capture');
-  await writeFile(`${out}/preview.json`,JSON.stringify({status:errors.length?'FAIL':'PASS',glb_sha256:hash,duration,fps,frame_count:count,views:['front','side','three'],capture:'Three.js final GLB, exact i/fps timestamps, endpoint omitted for loop',browser:browser.version(),errors,playback,minimum_mesh_y:Math.min(...floor),mesh_floor_by_frame:floor,synchronized_seek_times:times,sampled_bones:samples},null,2));
-  if(errors.length)throw new Error(errors.join('\n'));
-  console.log(`Captured ${count} frames per view, ${duration}s; ${hash}`);
+  return {status:errors.length?'FAIL':'PASS',glb_sha256:hash,duration,fps,frame_count:count,views,
+    capture:'Three.js final GLB, exact i/fps timestamps, endpoint omitted for loop',browser:browser.version(),
+    errors,playback,minimum_mesh_y:Math.min(...floor),mesh_floor_by_frame:floor,
+    synchronized_seek_times:times,sampled_bones:samples};
 }
 
+await reserveCapture();
 const server=spawn('python',['-m','http.server','0','--bind','127.0.0.1'],{env:{...process.env,PYTHONUNBUFFERED:'1'},stdio:['ignore','pipe','pipe']});
 // The request log for a long capture can fill the child's pipe.
 server.stderr.resume();
-let browser;
+let browser, preview, stills;
 try {
  const port=await new Promise((resolve,reject)=>{server.stdout.on('data',d=>{const m=d.toString().match(/port (\d+)/);if(m)resolve(m[1]);});server.on('error',reject);server.on('exit',c=>reject(new Error(`server exited ${c}`)));});
  // On Windows the headless GPU subprocess writes debug.log relative to
  // its launch directory even when CHROME_LOG_FILE is set.
  const root = process.cwd();
  try {
-   if (exerciseRun) process.chdir(await mkdtemp(out + '/chromium-'));
+   process.chdir(await mkdtemp(framesRoot + '/chromium-'));
    browser=await chromium.launch();
  } finally {
-   if (exerciseRun) process.chdir(root);
+   process.chdir(root);
  }
  const page=await browser.newPage({viewport:{width:512,height:512},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -208,16 +235,20 @@ try {
    await page.route(origin + '/outputs/' + fixture + '/squat-technical.glb',
      route => route.fulfill({path: out + '/squat-technical.glb', contentType: 'model/gltf-binary'}));
  }
- if (candidate || mode === '--baseline-stills') {
-   const dir = candidate ? out + '/comparison' : 'work/bodyweight-contact/comparison';
-   const before = await phaseStills(page, origin, counterbalance ? 'bodyweight-contact' : 'bodyweight', dir + '/before');
-   const after = candidate ? await phaseStills(page, origin, fixture, dir + '/after') : undefined;
+ if (comparison) {
+   const before = await phaseStills(page, origin, counterbalance ? 'bodyweight-contact' : 'bodyweight', comparison + '/before');
+   const after = candidate ? await phaseStills(page, origin, fixture, comparison + '/after') : undefined;
    if (after && Math.abs(before.duration - after.duration) > 1e-5) {
      throw Error('The comparison requires matching clip durations');
    }
    if (errors.length) throw Error(errors.join('\n'));
-   await writeFile(dir + '/frames.json', JSON.stringify({browser: browser.version(), before, after}, null, 2));
-   console.log('Captured matched phases to ' + dir);
+   stills = {browser:browser.version(), before, after};
  }
- if (mode !== '--baseline-stills') await captureClip(page, origin, errors);
+ if (mode !== '--baseline-stills') preview = await captureClip(page, origin, errors);
 } finally {try {await browser?.close();} finally {server.kill();}}
+if (stills) await publishJourney(comparison, stills, 'frames.json');
+if (preview) {
+  await publishJourney(out, preview, 'preview.json');
+  if (preview.errors.length) throw Error(preview.errors.join('\n'));
+  console.log(`Captured ${preview.frame_count} frames per view, ${preview.duration}s; ${preview.glb_sha256}`);
+}

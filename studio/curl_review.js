@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {lightAthleteScene, parseAthleteModel, releaseModel, watchPreviewContext} from './athlete_appearance.js';
+import {lightAthleteScene, parseAthleteModel, releaseModel, releaseRenderer, watchPreviewContext} from './athlete_appearance.js';
 import {sha256} from './review/packet.js';
 
 const $ = id => document.getElementById(id);
+const lifetime = new AbortController();
 const types = {glb:'model/gltf-binary', context:'video/mp4', poster:'image/png',
   geometry:'application/json', recipe:'application/json', manifest:'application/json'};
 const download = {archive:'archive', model:'glb', recording:'context', poster:'poster', report:'geometry',
@@ -14,7 +15,7 @@ const cameras = {front:[0, .95, 3.72], right:[-3.72, .99, 0], oblique:[-2.65, 1.
 let renderer;
 
 async function preview(bytes, review, host) {
-  const {scene:model, animations} = await parseAthleteModel(bytes);
+  const {scene:model, animations} = await parseAthleteModel(bytes, lifetime.signal);
   let wrist, tool, elbow;
   model.traverse(node => {
     const name = node.userData.name || node.name;
@@ -163,6 +164,7 @@ function firstFrame(video, source, duration) {
   return new Promise((resolve, reject) => {
     function finish(error) {
       clearTimeout(timer);
+      lifetime.signal.removeEventListener('abort', failed);
       video.removeEventListener('loadeddata', ready);
       video.removeEventListener('error', failed);
       if (error) reject(error);
@@ -175,6 +177,7 @@ function firstFrame(video, source, duration) {
     }
     function failed() { finish(Error('Could not decode the archived curl MP4')); }
     const timer = setTimeout(failed, 15000);
+    lifetime.signal.addEventListener('abort', failed, {once:true});
     video.addEventListener('loadeddata', ready);
     video.addEventListener('error', failed);
     video.src = source;
@@ -207,9 +210,10 @@ function presented(_, {mediaTime}) {
     presentedTime = mediaTime;
     showTime(mediaTime);
   }
-  video.requestVideoFrameCallback(presented);
+  if (!lifetime.signal.aborted) callback = video.requestVideoFrameCallback(presented);
 }
-if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(presented);
+let callback;
+if (video.requestVideoFrameCallback) callback = video.requestVideoFrameCallback(presented);
 else video.ontimeupdate = () => { if (review) showTime(video.currentTime); };
 camera.onchange = () => viewer?.view(camera.value);
 function seekFrame(frame) {
@@ -238,9 +242,12 @@ function clear() {
   for (const id of Object.keys(download)) $(id).removeAttribute('href');
 }
 window.addEventListener('pagehide', event => {
-  if (event.persisted) return;
+  if (event.persisted || lifetime.signal.aborted) return;
+  lifetime.abort();
+  if (callback != null) video.cancelVideoFrameCallback(callback);
+  video.ontimeupdate = null;
   clear();
-  renderer?.dispose();
+  if (renderer) releaseRenderer(renderer);
   renderer = undefined;
 });
 
@@ -252,9 +259,11 @@ async function openArchive(expected, select) {
   try {
     const {file, review:selection} = await select();
     const blobs = await verifiedBlobs(file, expected, selection);
+    lifetime.signal.throwIfAborted();
     for (const [key, blob] of Object.entries({...blobs, archive:file})) urls[key] = URL.createObjectURL(blob);
     viewer = await preview(await blobs.glb.arrayBuffer(), selection, $('canvas-box'));
     await firstFrame(video, urls.context, selection.duration_s);
+    lifetime.signal.throwIfAborted();
     review = selection;
     displayAvailability();
     $('preview-warning').textContent = review.watermark.replace(/^wrist-mounted · /, '');
@@ -280,6 +289,7 @@ async function openArchive(expected, select) {
     window.curlReview = {snapshot:() => ({camera:camera.value, presentedTime, pose:viewer?.pose(),
       archiveSha256:review.archive_sha256, engineering:review.engineering})};
   } catch (error) {
+    if (lifetime.signal.aborted) return;
     clear();
     status.textContent = 'NOT VERIFIED. ' + error.message;
   } finally {

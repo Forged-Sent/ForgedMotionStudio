@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {studioJourney, trackResources} from './capture_evidence.mjs';
+import {interrupt} from './preview_lifecycle_checks.mjs';
 
 const [directory, squat, carry] = process.argv.slice(2);
 const {FMS_CURL_REVIEW_ZIP:curl, FMS_CURL_REVIEW_SHA256:expected} = process.env;
@@ -40,24 +41,6 @@ function observeDraws() {
     };
   }
   window.addEventListener('webglcontextlost', () => { window.drawn = null; }, true);
-}
-
-async function interrupt(canvas, restore) {
-  await canvas.evaluate((node, restore) => new Promise((resolve, reject) => {
-    const gl = node.getContext('webgl2');
-    const event = restore ? 'webglcontextrestored' : 'webglcontextlost';
-    const timer = setTimeout(() => reject(Error('Missing ' + event)), 10000);
-    node.addEventListener(event, e => {
-      clearTimeout(timer);
-      if (!e.isTrusted || gl.isContextLost() === restore) reject(Error('Expected a real ' + event));
-      else resolve();
-    }, {once:true});
-    if (restore) window.lossTest.restoreContext();
-    else {
-      window.lossTest = gl.getExtension('WEBGL_lose_context');
-      window.lossTest.loseContext();
-    }
-  }), restore);
 }
 
 async function state(page) {

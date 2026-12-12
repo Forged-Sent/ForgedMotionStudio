@@ -49,7 +49,7 @@ export function recordingPlayer(drawPose, onError) {
   const next = document.getElementById('next');
   const play = document.getElementById('play');
   const label = document.getElementById('frame');
-  let fps, last, callback, pending, observed;
+  let fps, last, callback, pending, observed, cancelLoad;
 
   function display(index) {
     const time = index / fps;
@@ -99,6 +99,7 @@ export function recordingPlayer(drawPose, onError) {
   }
 
   function detach() {
+    cancelLoad?.();
     movie.pause();
     play.textContent = 'Play';
     if (callback != null) movie.cancelVideoFrameCallback(callback);
@@ -123,9 +124,11 @@ export function recordingPlayer(drawPose, onError) {
       const timer = setTimeout(() => finish(Error('Recording timed out.')), 20000);
       function finish(error) {
         clearTimeout(timer);
+        cancelLoad = null;
         movie.onloadeddata = movie.onseeked = movie.onerror = null;
         if (error) reject(error); else resolve();
       }
+      cancelLoad = () => finish(Error('Recording closed.'));
       movie.onerror = () => finish(Error('Recording cannot be decoded.'));
       movie.onloadeddata = () => {
         if (movie.currentSrc !== url || !Number.isFinite(movie.duration) ||

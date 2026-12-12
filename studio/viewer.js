@@ -164,6 +164,13 @@ function releasePlayback() {
 
 function startPlayback(gltf, savedFrame) {
   // Prepare the replacement before releasing the last verified selection.
+  const requireDisplay = () => {
+    // A lost context can make render() return normally without drawing.
+    // The loss event itself may still be queued when a texture resolves.
+    if (athlete && renderer.getContext().isContextLost())
+      throw Error('3D interrupted. Retry this appearance after graphics recover.');
+  };
+  requireDisplay();
   const next = new THREE.AnimationMixer(gltf.scene);
   const seconds = savedFrame == null ? 0 : savedFrame / 30;
   let clips;
@@ -173,15 +180,18 @@ function startPlayback(gltf, savedFrame) {
     if (playbackScene) scene.remove(playbackScene);
     scene.add(gltf.scene);
     render();
+    requireDisplay();
   } catch (error) {
     scene.remove(gltf.scene);
     if (playbackScene && !playbackScene.parent) scene.add(playbackScene);
     next.stopAllAction();
     next.uncacheRoot(gltf.scene);
     // A draw can throw while the renderer is targeting the shadow map.
-    renderer.setRenderTarget(null);
-    renderer.renderLists.dispose();
-    if (playbackScene) render();
+    if (!renderer.getContext().isContextLost()) {
+      renderer.setRenderTarget(null);
+      renderer.renderLists.dispose();
+      if (playbackScene) render();
+    }
     throw error;
   }
   releasePlayback();
@@ -227,12 +237,33 @@ function startPlayback(gltf, savedFrame) {
 }
 async function openAppearanceBenchmark() {
   if (!appearance || !renderer) throw rendererError ?? Error('Interactive 3D is unavailable.');
+  const notice = document.querySelector('#renderer-status');
+  let resumeAfterLoss = false;
+  const context = appearance.watchPreviewContext(renderer, resize, () => {
+    const available = context.available();
+    if (!available) {
+      resumeAfterLoss = playing;
+      setPlaying(false);
+    }
+    controls.enabled = available;
+    for (const button of document.querySelectorAll('[data-appearance], [data-view]')) button.disabled = !available;
+    document.querySelector('#play').disabled = scrub.disabled = !available || !mixer;
+    notice.textContent = '3D paused. Waiting for graphics to recover before showing the athlete.';
+    notice.hidden = available;
+    if (mixer) {
+      window.fms.ready = available;
+      if (available && resumeAfterLoss) setPlaying(true);
+    }
+  });
   window.addEventListener('pagehide', event => {
-    if (event.persisted) return;
+    if (event.persisted || !renderer) return;
+    window.removeEventListener('resize', resize);
+    context.dispose();
     releasePlayback();
     controls.dispose();
     appearance.releaseModel(scene);
-    renderer.dispose();
+    appearance.releaseRenderer(renderer);
+    renderer = controls = null;
     window.fms = {ready:false};
   });
   document.title = 'Forged Motion Studio | Athlete appearance';
@@ -249,6 +280,7 @@ async function openAppearanceBenchmark() {
   document.querySelector('#status').setAttribute('role', 'status');
   if (capture) document.querySelector('#label').hidden = true;
   await appearance.openAthleteAppearance(params.get('appearance'), (gltf, name, hash) => {
+    if (!context.available()) throw Error('3D interrupted. Retry this appearance after graphics recover.');
     const switching = !!mixer;
     const resume = playing;
     duration = 4;

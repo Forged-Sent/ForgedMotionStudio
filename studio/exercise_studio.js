@@ -5,6 +5,7 @@ import {supportedSettings, tabRuns} from './exercise_runs.js';
 import {groupDownloads, matchDownloads} from './exercise_downloads.js';
 
 const $ = id => document.getElementById(id);
+const lifetime = new AbortController();
 const player = recordingPlayer(time => preview?.seek(time), fail);
 const runPath = '/api/exercise-runs';
 const fingerprint = /^[a-f0-9]{64}$/;
@@ -164,6 +165,7 @@ function clear() {
 }
 
 function fail(error) {
+  if (lifetime.signal.aborted) return;
   clear();
   status('NOT VERIFIED. ' + error.message, true);
   $('status').scrollIntoView({block:'nearest'});
@@ -599,6 +601,7 @@ async function show({review, file, poster, alternate}) {
     if (!inputsMatch(check(),inputs)) throw Error('The generated ZIP differs from the local build inputs. Check again.');
   }
   if (poster) blobs.poster = poster;
+  lifetime.signal.throwIfAborted();
   // A carry ZIP supplies both recordings. A second squat recording always
   // has its own independently verified archive.
   urls.set(review.archive_sha256, URL.createObjectURL(file));
@@ -620,13 +623,16 @@ async function show({review, file, poster, alternate}) {
   if (!preview) {
     try {
       const {createPreview} = await import('./exercise_preview.js');
+      if (lifetime.signal.aborted) return;
       preview = createPreview($('model-view'), ready);
     } catch (error) {
       console.warn('3D preview unavailable', error);
     }
   }
-  if (preview) await preview.load(await blobs.glb.arrayBuffer(), review);
+  if (preview) await preview.load(await blobs.glb.arrayBuffer(), review, lifetime.signal);
+  lifetime.signal.throwIfAborted();
   await player.load(urls.get(initial.camera), review, target?.index);
+  lifetime.signal.throwIfAborted();
   current = {review, views, inputs};
   focusView(preview ? target?.focus ?? 'body' : 'body');
   updateSettings(review.parameters);
@@ -851,7 +857,13 @@ $('hash').oninput = () => {
   if (current) clear();
   status('Open the package to verify this checksum.');
 };
-window.addEventListener('pagehide', event => { if (!event.persisted) { clear(); preview?.dispose(); } });
+window.addEventListener('pagehide', event => {
+  if (event.persisted || lifetime.signal.aborted) return;
+  lifetime.abort();
+  preview?.dispose();
+  preview = null;
+  clear();
+});
 
 function followLink() {
   pendingLink = busy;

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
 import {test} from 'node:test';
 import {mkdir, mkdtemp, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import {beginCapture, finishCapture, publishJourney, uniqueCapture} from '../studio/capture_evidence.mjs';
 
 async function folder() {
@@ -55,4 +58,28 @@ test('a failed browser shutdown still stops the local server and records failure
   await assert.rejects(finishCapture(out, {status:'PASS'}, browser, {kill:() => {stopped=true;}}), /test shutdown/);
   assert.equal(stopped, true);
   assert.equal(JSON.parse(await readFile(join(out, 'journey.json'))).status, 'NOT VERIFIED');
+});
+
+test('squat capture refuses even a partial prior run before starting a server or browser', async () => {
+  const capture = fileURLToPath(new URL('../studio/capture.mjs', import.meta.url));
+  const run = '1'.repeat(32);
+  for (const [name,args] of [
+    ['preview.json', ['--timed',run]],
+    ['side-bottom.png', ['--timed',run]],
+    ['frames-three/0000.png', ['--timed',run]],
+    ['frames-front/0001.png', ['--timed',run,'front']],
+    ['hold-check-side/0000.png', ['--timed-hold-check',run,'side','0']],
+    ['comparison/frames.json', ['--staged-contact',run]],
+  ]) {
+    const cwd = await folder();
+    const stage = join(cwd,'work','squat-builds',run);
+    const previous = join(stage,name);
+    await mkdir(join(previous,'..'),{recursive:true});
+    await writeFile(previous,'preserved',{flag:'wx'});
+    const before = await readdir(stage,{recursive:true});
+    await assert.rejects(promisify(execFile)(process.execPath,[capture,...args],
+      {cwd,windowsHide:true,timeout:15000}), /Capture evidence already exists/);
+    assert.deepEqual(await readdir(stage,{recursive:true}),before);
+    assert.equal(await readFile(previous,'utf8'),'preserved');
+  }
 });

@@ -21,7 +21,7 @@ python studio/serve.py --port 8765
 ```
 
 Open http://127.0.0.1:8765/ for the Studio library. Stop the server with Ctrl+C.
-To prepare the original control alone, run `python studio/build.py` and open
+To prepare the original control alone in a fresh workspace, run `python studio/build.py` and open
 http://127.0.0.1:8765/studio/ on the running server. The viewer offers
 orbit, front/side/rear/three-quarter views, pause, speed and synchronized scrubbing.
 MP4 looping is a player setting (`loop` is enabled in the viewer), not an MP4 flag.
@@ -132,12 +132,18 @@ toolchain can produce different bytes. An unknown study is **NOT VERIFIED** unti
 its outputs are independently qualified. No download implies technique, anatomical
 or public-use approval.
 
-In the athlete comparison, a failed texture load or first draw keeps the previous
-model and its download. A failed evidence recheck removes the affected download.
+In the [athlete comparison](http://127.0.0.1:8765/studio/?fixture=athlete-appearance),
+a failed texture load or first draw keeps the previous model and its download.
+If graphics are interrupted during a change, wait for the previous pose to
+reappear, then select the new appearance again. Playback resumes if it was
+running. A failed evidence recheck removes the affected download.
 For browser checks, point `FMS_EVIDENCE_ROOT` at a scratch directory. The
 appearance, relaxed hand, recording-only and bodyweight smokes create fresh
 subdirectories there. For scripts taking a capture directory, supply an unused
-path each time. See [resource and archive checks](../docs/knowledge/handoffs/ASTRA63-EXERCISE-RESOURCES.md).
+path each time. The direct original and contact build commands also refuse
+existing study destinations or camera frame folders. Use **Generate review**
+for another timed run and keep earlier evidence in place. See
+[graphics recovery, capture safety and first builds](../docs/knowledge/handoffs/ASTRA63-EXERCISE-LIFETIME.md).
 
 The [read-only catalog](http://127.0.0.1:8765/api/exercises) and an
 [exact lookup](http://127.0.0.1:8765/api/exercises/air-squat) describe supported

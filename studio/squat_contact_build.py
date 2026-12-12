@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tomllib
 
-from build import finish_media, run
+from build import finish_media, reserve_direct_build, run
 from squat_contact import CONTROL, OUT, ROOT, SOURCE, WORK, generate, motion, sha
 from squat_contact_measure import compare
 from squat_review_archive import package
@@ -49,7 +49,7 @@ def provenance(out=OUT):
     inputs = {str(p.relative_to(ROOT).as_posix()): sha(p) for p in (
         SOURCE, CONTROL, ROOT/'studio/squat_contact.py',
         ROOT/'pipeline/build_exercise.py', ROOT/'studio/squat_contact_build.py',
-        ROOT/'studio/viewer.js', ROOT/'studio/capture.mjs', ROOT/'package-lock.json',
+        ROOT/'studio/viewer.js', ROOT/'studio/capture.mjs', ROOT/'studio/capture_evidence.mjs', ROOT/'package-lock.json',
         ROOT/'studio/squat_contact_measure.py', ROOT/'studio/squat_arm_clearance.py',
         ROOT/'studio/squat_review_archive.py', ROOT/'studio/squat_archive.js', ROOT/'studio/squat_contact_native.py',
         ROOT/'reference-library/exercises/squat/air-squat.md')}
@@ -188,7 +188,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--export-only', action='store_true')
     args = parser.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
+    reserve_direct_build(OUT, WORK)
     build_contact(OUT, WORK, print, export_only=args.export_only)
 
 

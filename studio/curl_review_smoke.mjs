@@ -7,6 +7,7 @@ import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {beginCapture, finishCapture, trackResources} from './capture_evidence.mjs';
+import {checkTeardown, holdImage} from './preview_lifecycle_checks.mjs';
 
 const [zip, expected, out, mode] = process.argv.slice(2);
 if (!zip || !/^[a-f0-9]{64}$/.test(expected ?? '') || !out) {
@@ -297,6 +298,11 @@ try {
       report.refused.push({width, case:'curl generation request', error:blocked.reply.error});
       await reopen.close();
     }
+    const resume = portable ? null : await holdImage(page, () =>
+      page.getByRole('button',{name:'Open package'}).click());
+    report.teardown ??= [];
+    report.teardown.push({width,...await checkTeardown(page,resume)});
+    assert.equal(await page.locator('canvas').count(),0);
     await page.close();
   }
   assert.deepEqual(report.live_bundle_requests, []);

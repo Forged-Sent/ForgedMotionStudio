@@ -1,4 +1,4 @@
-"""Recheck a complete exercise_studio_smoke journey against its actual local exports."""
+"""Recheck a complete exercise_studio_smoke journey or a separate first squat against local exports."""
 import argparse
 import json
 import math
@@ -30,6 +30,12 @@ def matrix(report):
     expected = {(variation, width) for variation in (CARRY, SQUAT) for width in (320, 960)}
     require(len(runs) == len(expected) and {(r['variation'], r['width']) for r in runs} == expected,
             'Expected one squat and one carry at each width')
+    check_sessions(report)
+    return runs
+
+
+def check_sessions(report):
+    runs = report['runs']
     require(all(re.fullmatch('[a-f0-9]{32}', r['id']) for r in runs)
             and len({r['id'] for r in runs}) == len(runs), 'Invalid or repeated build ID')
     # Historical journeys predate the tab list. A new journey must cover
@@ -57,7 +63,48 @@ def matrix(report):
         require(0 < progress['count'] < progress['total'] and observed in run['progress']
                 and run['denied'].startswith('NOT VERIFIED'),
                 'Missing progress or checksum rejection')
-    return runs
+
+
+def first_squat(report):
+    """A single observed first build is never a substitute for the four-run matrix."""
+    fields(report, status='PASS', errors=[], catalog=catalog())
+    require(len(report['runs']) == 1 and 'tabRechecks' in report, 'Expected one first squat and its recheck')
+    task = report['runs'][0]
+    fields(task, variation=SQUAT)
+    require(type(task['width']) is int and task['width'] in (320, 960), 'Missing first build viewport')
+    check_sessions(report)
+    settings = task['settings']
+    request_for(SQUAT, settings)
+    path = settings['arm_path']
+    fields(task, inputs=dict(arm_path=path, state='prepare', input_count=0, inputs_sha256=None))
+    # The parent progress bar counts only installed models with the expected
+    # hashes. Require the transition to the separate timed camera counter.
+    total = 3 if path == 'counterbalance' else 2
+    observed = task['progress']
+    parents = [p for p in observed if p['label'] == 'Base models on file']
+    expected = [dict(label='Base models on file', count=i, total=total) for i in range(total+1)]
+    require(encoded(parents) in (encoded(expected), encoded(expected[:-1])) and observed[:len(parents)] == parents,
+            'Missing or out-of-order base models')
+    fields(task['progressShown'], label='Base models on file', total=total)
+    frames = task.get('cameraProgressShown')
+    require(isinstance(frames,dict), 'Missing camera progress')
+    fields(frames, label='Camera frames', total=3 * 30 * settings['duration_s'])
+    require(type(frames['count']) is int and 0 < frames['count'] < frames['total']
+            and any(encoded(p) == encoded(frames) for p in observed[len(parents):]), 'Missing camera progress')
+    return task
+
+
+def check_parents(run):
+    """Revalidate the installed proof chain and match the timed build's input digest."""
+    import squat_timed_build as timed
+    timed.verify_original(timed.CONTROL.parent)
+    contact, inputs = timed.inputs()
+    models = [timed.CONTROL, timed.PARENT / MODEL]
+    if run['request']['parameters']['arm_path'] == timed.COUNTERBALANCE:
+        _, inputs = timed.counterbalance_inputs(timed.COUNTER_PARENT, contact)
+        models.append(timed.COUNTER_PARENT / MODEL)
+    fields(run['inputs']['built'], input_count=len(inputs), inputs_sha256=digest(encoded(inputs)))
+    return {p.relative_to(ROOT).as_posix():timed.sha(p) for p in models}
 
 
 def decode(video, fps, count):
@@ -292,16 +339,21 @@ def check_replay(folder, original, journey_sha256):
                 presented_frames=samples, downloads=downloads)
 
 
-def verify(source, out, replay=None):
+def verify(source, out, replay=None, *, first=False):
+    require(not (first and replay is not None), 'A paired replay requires the full generation journey')
     out.mkdir()
     raw = (source/'journey.json').read_bytes()
     report = json_record(raw)
-    runs = [check_run(source, out, task) for task in matrix(report)]
-    result = dict(status='PASS', scope='Local exercise journey readback', journey_sha256=digest(raw),
+    tasks = [first_squat(report)] if first else matrix(report)
+    runs = [check_run(source, out, task) for task in tasks]
+    scope = 'First squat only' if first else 'Local exercise journey readback'
+    result = dict(status='PASS', scope=scope, journey_sha256=digest(raw),
                   chromium=report['chromium'], runs=runs,
                   recent_rechecks=len(report.get('tabRechecks', [r for r in report['runs'] if 'recent' in r])),
                   frames=sum(c['decoded'] for r in runs for c in r['cameras'].values()),
                   hand_max_m=max(p['maximum_m'] for r in runs for p in r['hands']))
+    if first:
+        result['parents'] = check_parents(runs[0])
     if replay is not None:
         result['replay'] = check_replay(replay, report, result['journey_sha256'])
     publish_readback(out, result)
@@ -323,7 +375,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path, help='Full browser capture folder containing journey.json')
     parser.add_argument('out', type=Path, help='New folder for readback and Khronos reports')
-    parser.add_argument('--replay', type=Path, help='Fresh exercise_downloads_smoke capture of this journey')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--replay', type=Path, help='Fresh exercise_downloads_smoke capture of this journey')
+    mode.add_argument('--first-squat', action='store_true', help='Check only a first squat with all parents built on demand')
     args = parser.parse_args()
-    result = verify(args.source.resolve(), args.out.resolve(), args.replay)
+    result = verify(args.source.resolve(), args.out.resolve(), args.replay, first=args.first_squat)
     print(json.dumps({k: v for k, v in result.items() if k != 'runs'}))

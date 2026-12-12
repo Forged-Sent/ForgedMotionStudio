@@ -18,6 +18,27 @@ from squat_timing import ARM_PATHS, MODEL, build_id, recipe_for, write_timed
 
 
 class BuildRequests(unittest.TestCase):
+    def test_direct_builds_refuse_existing_evidence_before_invalidating_a_verdict(self):
+        import build
+        import squat_contact_build as contact
+        for module, first_step in [(build,'run'), (contact,'export')]:
+            for prior in ('validation.json','frames-side/0001.png'):
+                with self.subTest(command=module.__name__, prior=prior), TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    out = root/'outputs'/'study'
+                    work = root/'work'
+                    evidence = (out if prior == 'validation.json' else work)/prior
+                    evidence.parent.mkdir(parents=True)
+                    evidence.write_bytes(b'earlier passing evidence')
+                    destinations = {'ROOT':root,'ORIGINAL':out} if module is build else {'OUT':out,'WORK':work}
+                    with (patch.multiple(module, **destinations), patch.object(sys,'argv',[module.__name__]),
+                          patch.object(module, first_step, side_effect=AssertionError('Build started')) as start):
+                        with self.assertRaises(FileExistsError):
+                            module.main()
+                    start.assert_not_called()
+                    self.assertEqual(evidence.read_bytes(), b'earlier passing evidence')
+                    self.assertEqual([p for p in root.rglob('*') if p.is_file()], [evidence])
+
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg camera verification required')
     def test_truncated_mp4_reuses_source_frames_and_preserves_other_cameras(self):
         from PIL import Image

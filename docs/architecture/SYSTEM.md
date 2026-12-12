@@ -95,6 +95,23 @@ returns a scene. The appearance selector stages its download before replacing
 the current model. [Browser checks](../knowledge/handoffs/ASTRA63-EXERCISE-RESOURCES.md)
 measure live WebGL objects, bitmaps and URLs across changes and faults.
 
+The [athlete viewer](../../studio/viewer.js) checks for graphics loss on both
+sides of a candidate's first draw. An interruption pauses the clock and keeps
+the previous model and download together. Restoration redraws the stored pose
+before enabling controls. Only a permanent page exit retires the shared context.
+On that exit the ZIP viewers cancel pending media work and release any model
+that finishes decoding late. The [lifetime checks](../knowledge/handoffs/ASTRA63-EXERCISE-LIFETIME.md)
+separate explicit WebGL deletions from invalidation by context loss.
+
+The [squat recorder](../../studio/capture.mjs) claims fresh frame directories
+and writes each image exclusively. A single-camera retry can only use an
+unoccupied directory. It leaves the full preview receipt alone. The recorder
+publishes completed JSON with the [capture helper](../../studio/capture_evidence.mjs)
+after Chromium closes. The direct original and contact commands reserve the
+study destination before writing validation state. The first-squat readback
+checks installed parent models and both progress counters independently of
+the four-run authoring check.
+
 Each new timed timeline records left hip height relative to the knee, sagittal trunk inclination and wrist reach at four poses read back from the exported GLB. The validation record binds the timeline hash. The viewer matches its samples to the presented recording frames and carries a paused frame across camera changes. A local reopen link binds a zero-based frame index to the full digest of the downloaded camera ZIP. Both ZIP readers open the packaged timeline, including earlier timelines with timing evidence only. [Timed readback](../../studio/squat_timing.py) · [Pose selection](../../studio/squat_pose_review.js)
 
 The command-line ZIP receiver serves single HTTP byte ranges for the selected in-memory MP4 so the video player can seek throughout the rep. A bounded, suffix or open-ended request returns the corresponding bytes from the verified member. [Loopback receiver](../../studio/serve.py)

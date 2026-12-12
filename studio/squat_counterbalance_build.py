@@ -37,7 +37,8 @@ def provenance(out, parent):
              'studio/hand_capabilities_validate.py', 'studio/hand_grip_motion_native.py', 'studio/head_support_validate.py',
              'studio/squat_arm_clearance.py', 'studio/squat_hinge_crossings.py',
              'studio/squat_counterbalance.py', 'studio/squat_counterbalance_measure.py',
-             'studio/squat_counterbalance_build.py', 'studio/validate_gltf.mjs', 'studio/capture.mjs', 'studio/viewer.js',
+             'studio/squat_counterbalance_build.py', 'studio/validate_gltf.mjs', 'studio/capture.mjs',
+             'studio/capture_evidence.mjs', 'studio/viewer.js',
              'reference-library/exercises/squat/air-squat.md', 'package-lock.json', 'motions/synthetic/squat.json']
     hashes = {name: sha(ROOT / name) for name in files}
     for name, expected in base['input_sha256'].items():

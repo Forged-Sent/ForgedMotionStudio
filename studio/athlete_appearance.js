@@ -77,10 +77,19 @@ export function watchPreviewContext(renderer, render, changed) {
     draw() { if (available) render(); },
     available:() => available,
     dispose() {
+      available = false;
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
     },
   };
+}
+
+// Only for a permanently closed page. Disposing a scene or replacing a ZIP
+// must leave the shared context alive. Three r170 keeps renderer-owned
+// fallback textures and a shadow program until the context itself goes away.
+export function releaseRenderer(renderer) {
+  renderer.dispose();
+  if (!renderer.getContext().isContextLost()) renderer.forceContextLoss();
 }
 
 async function fetchFile(url) {
@@ -127,7 +136,8 @@ export function releaseModel(root) {
 // The pinned GLBs embed their images. Three r170 can resolve a model with a
 // missing texture and only revokes the image URL on *successful* decode.
 // Keep errors local to this parse, including when two selections overlap.
-export async function parseAthleteModel(bytes) {
+export async function parseAthleteModel(bytes, signal) {
+  signal?.throwIfAborted();
   const manager = new LoadingManager();
   let failed = false;
   manager.onError = url => {
@@ -141,8 +151,11 @@ export async function parseAthleteModel(bytes) {
     if (node.material?.name === 'MPFB athlete skin v1' &&
         (!node.material.map?.image || !node.material.roughnessMap?.image)) failed = true;
   });
-  if (failed) {
+  // The browser may finish decoding embedded images after the review page
+  // has closed. Discard them before a retired player can acquire a scene.
+  if (failed || signal?.aborted) {
     releaseModel(asset.scene);
+    signal?.throwIfAborted();
     throw Error('Could not decode the athlete skin textures.');
   }
   return asset;
@@ -194,7 +207,10 @@ export async function openAthleteAppearance(initial, showModel) {
   window.addEventListener('pagehide', event => {
     if (event.persisted) return;
     choice++;
+    for (const button of buttons) button.onclick = null;
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    download.removeAttribute('href');
+    files.hidden = true;
   });
   async function select(name) {
     const request = ++choice;

@@ -66,7 +66,8 @@ def finish_media(out=ROOT / 'outputs/bodyweight', frames_root=ROOT / 'work', *, 
 def provenance(out=ORIGINAL):
     motion = json.loads((ROOT/'motions/synthetic/squat.json').read_text())
     sources = ['pipeline/synthetic_squat.py', 'pipeline/build_exercise.py', 'studio/squat.json',
-               'studio/viewer.js', 'studio/capture.mjs', 'package-lock.json', 'motions/synthetic/squat.json']
+               'studio/viewer.js', 'studio/capture.mjs', 'studio/capture_evidence.mjs',
+               'package-lock.json', 'motions/synthetic/squat.json']
     files = {p: sha(ROOT/p) for p in sources}
     character = ROOT/'work/toolchain/addons/mpfb/data'
     for p in [character/'3dobjs/base.obj', character/'rigs/standard/rig.default.json',
@@ -129,7 +130,22 @@ def build_original(out, work, progress=print):
     print('Local technical preview complete; movement/appearance approval remains pending.')
 
 
+def reserve_direct_build(out, work):
+    """Protect legacy CLI paths before the first verdict, log or model write."""
+    for view in ('front', 'side', 'three'):
+        frames = work/('frames-' + view)
+        if os.path.lexists(frames):
+            raise FileExistsError(f'Capture evidence already exists at {frames}. Use a fresh workspace.')
+    # Also arbitrates two simultaneous starts. Studio's private staging
+    # folders have their own reservation in the timed builder.
+    try:
+        out.mkdir(parents=True)
+    except FileExistsError as error:
+        raise FileExistsError(f'Existing study at {out}. Use Exercise Studio for a new timed run.') from error
+
+
 def main():
+    reserve_direct_build(ORIGINAL, ROOT/'work')
     build_original(ORIGINAL, ROOT/'work')
 
 

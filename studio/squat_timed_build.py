@@ -38,7 +38,8 @@ SOURCES = (
     'studio/squat_recorded_body.py', 'studio/squat_recorded_shape.py', 'studio/squat_recorded_motion.py',
     'studio/squat_capture_holds.py', 'studio/squat_encoded_captures.py',
     'studio/hand_capabilities_validate.py', 'studio/hand_contact_geometry.py', 'studio/hand_grip_motion_native.py',
-    'studio/validate_gltf.mjs', 'studio/squat_review_archive.py', 'studio/squat_portable.py', 'studio/capture.mjs', 'studio/viewer.js',
+    'studio/validate_gltf.mjs', 'studio/squat_review_archive.py', 'studio/squat_portable.py',
+    'studio/capture.mjs', 'studio/capture_evidence.mjs', 'studio/viewer.js',
     'pipeline/validate_squat.py', 'pipeline/qa_glb.py', 'pipeline/anatomy_qa.py', 'pipeline/sheet_glb.py',
     'studio/squat.json', 'studio/index.html', 'studio/squat_build_controls.js', 'studio/squat_archive.js',
     'studio/squat_pose_review.js', 'studio/open_review.js',
@@ -78,7 +79,7 @@ def inputs(parent_dir=None):
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         if parent_dir is not None:
             raise
-        raise ValueError(f'Restore the verified contact export or run python studio/squat_contact_build.py. {error}') from error
+        raise ValueError(f'Restore the verified contact export or prepare it in a fresh workspace. {error}') from error
     if identity['model_sha256'] != PARENT_SHA or sha(CONTROL) != CONTROL_SHA:
         raise ValueError('Restore the reviewed contact and original MPFB exports.')
     parent = json.loads(files['provenance.json'])
@@ -225,7 +226,7 @@ def recover_contact(progress):
                     raise ValueError('A different contact GLB appeared during recovery.')
         progress('Recovered the verified contact GLB from ' + filename)
     except (OSError, BadZipFile, ValueError, KeyError, TypeError, AttributeError) as error:
-        raise ValueError(f'Restore the verified contact export or run python studio/squat_contact_build.py. {error}') from error
+        raise ValueError(f'Restore the verified contact export or prepare it in a fresh workspace. {error}') from error
 
 
 def verify_original(folder):

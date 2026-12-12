@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {studioJourney, trackResources} from './capture_evidence.mjs';
+import {checkTeardown, holdImage} from './preview_lifecycle_checks.mjs';
 
 const [outDir, squatZip, carryZip, option] = process.argv.slice(2);
 if (option && option !== '--saved-checksums') throw Error('Unknown option');
@@ -11,7 +12,7 @@ const packages = new Map([['air-squat',squatZip],['farmers-carry-two-dumbbells',
 const checksums = new Map();
 for (const [id,path] of packages) checksums.set(id,createHash('sha256').update(await readFile(path)).digest('hex'));
 
-async function openReview(page, id, path, expectedFailure) {
+async function submitReview(page, id, path) {
   await page.locator('#variations button[value="' + id + '"]').click();
   assert.ok(await page.locator('#result').isHidden());
   assert.equal(await page.evaluate(() => live.ObjectURL), 0);
@@ -23,6 +24,10 @@ async function openReview(page, id, path, expectedFailure) {
     assert.equal(await page.locator('#hash').inputValue(),checksums.get(id));
   } else await page.locator('#hash').fill(checksums.get(id));
   await page.locator('#receiver button').click();
+}
+
+async function openReview(page, id, path, expectedFailure) {
+  await submitReview(page, id, path);
   await page.waitForFunction(() => window.exerciseReview || document.querySelector('#status').textContent.startsWith('NOT VERIFIED'));
   const state = await page.evaluate(() => window.exerciseReview?.snapshot());
   if (expectedFailure) {
@@ -217,6 +222,9 @@ await studioJourney(outDir, async ({origin,browser,report,out}) => {
     results.afterTextureRecovery = await page.evaluate(() => ({...live}));
     assert.deepEqual(results.afterTextureRecovery,results.cycles[0][carry]);
     results.totals = await page.evaluate(() => resourceTotals);
+    const resume = await holdImage(page, () => submitReview(page,carry,carryZip));
+    results.teardown = await checkTeardown(page,resume);
+    assert.equal(await page.locator('canvas').count(),0);
     await page.close();
 
     const plain = await browser.newPage({viewport:{width,height:920}});
