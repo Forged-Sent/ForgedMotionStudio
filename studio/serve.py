@@ -22,6 +22,7 @@ ANIMATION_BUILDS = '/api/animation-builds'
 ANIMATION_REVIEWS = '/api/animation-reviews'
 CURL_REVIEW = ANIMATION_REVIEWS + '/curl'
 EXERCISES = '/api/exercises'
+EXERCISE_REQUESTS = '/api/exercise-requests'
 EXERCISE_RUNS = '/api/exercise-runs'
 EXERCISE_REVIEWS = '/api/exercise-reviews'
 TIMED_ZIP = re.compile(r'outputs/squat-builds/([0-9a-f]{64})/air-squat-(front|side)-([0-9a-f]{16})\.zip')
@@ -35,34 +36,50 @@ class Builds:
         self.jobs = {}
 
     def start(self, seconds, arm_path='low-arm'):
-        from squat_timing import build_id, recipe_for
-        key = build_id(recipe_for(seconds, arm_path))
-        with self.lock:
-            existing = self.jobs.get(key)
-            if existing and existing['state'] in ('queued','building'):
-                return existing.copy()
-            job = dict(id=key, arm_path=arm_path, duration_s=seconds, state='queued',
-                       stage_code='queued', stage='Waiting for the local builder')
-            self.jobs[key] = job
-            self.worker.submit(self.execute, key, seconds, arm_path)
-            return job.copy()
+        from exercise_variations import SQUAT, request_for
+        return self._queue(request_for(SQUAT, dict(duration_s=seconds, arm_path=arm_path)), legacy=True)
+
+    def start_animation(self, seconds):
+        from exercise_variations import CARRY, request_for
+        return self._queue(request_for(CARRY, dict(duration_s=seconds)), legacy=True)
+
+    def start_legacy(self, variation, data):
+        from exercise_variations import legacy_request
+        return self._queue(legacy_request(variation, data), legacy=True)
 
     def start_exercise(self, data):
-        from exercise_variations import CARRY, RUN, SQUAT, validate_request
-        request = validate_request(data)
-        run = uuid4().hex
+        from exercise_variations import validate_request
+        return self._queue(validate_request(data), legacy=False)
+
+    def _queue(self, request, *, legacy):
+        """Dispatch a validated request. Only the server selects storage and job IDs."""
+        from exercise_variations import CARRY, RUN, SQUAT
+        from squat_timing import build_id, recipe_for
+        variation = request['variation_id']
         settings = request['parameters']
         seconds = settings['duration_s']
-        if request['variation_id'] == SQUAT:
-            task = (self.execute, run, seconds, settings['arm_path'], request)
-        elif request['variation_id'] == CARRY:
-            task = (self.execute_animation, run, seconds, request)
+        job = dict(state='queued', stage='Waiting for the local builder')
+        if not legacy:
+            run = uuid4().hex
+            job.update(schema=RUN, run=run, request=request)
+        elif variation == SQUAT:
+            run = build_id(recipe_for(seconds, settings['arm_path']))
+            job.update(id=run, stage_code='queued', **settings)
+        else:
+            run = 'carry-' + uuid4().hex[:16]
+            job.update(run=run)
+        if variation == SQUAT:
+            task = (self.execute, run, seconds, settings['arm_path'])
+        elif variation == CARRY:
+            task = (self.execute_animation, run, seconds)
         else:
             raise ValueError('No builder for this variation')
-        job = dict(schema=RUN, run=run, request=request, state='queued', stage='Waiting for the local builder')
         with self.lock:
+            existing = self.jobs.get(run)
+            if existing and legacy and variation == SQUAT and existing['state'] in ('queued', 'building'):
+                return existing.copy()
             self.jobs[run] = job
-            self.worker.submit(*task)
+            self.worker.submit(*task, *(() if legacy else (request,)))
             return deepcopy(job)
 
     def execute(self, key, seconds, arm_path, request=None):
@@ -72,6 +89,8 @@ class Builds:
             with self.lock:
                 self.jobs[key].update(state='building', stage_code=code, stage=stage)
         try:
+            from exercise_variations import SQUAT, check_local_sources
+            check_local_sources(SQUAT)
             # Each request runs the currently fingerprinted sources. A server
             # left open across edits must never qualify bytes with old imports.
             failure, result = None, None
@@ -104,7 +123,7 @@ class Builds:
                         or result.get('arm_path') != arm_path):
                     raise RuntimeError(failure or 'Local builder exited without a matching completed build.')
             if request:
-                result = dict(review=delivery(key, request, result))
+                result = dict(review=delivery(key, request, result), _receipt=result)
             with self.lock:
                 self.jobs[key].update(result, state='ready', stage_code='ready', stage='Verified build ready')
         except Exception as error:
@@ -114,6 +133,16 @@ class Builds:
     def status(self, key):
         with self.lock:
             job = deepcopy(self.jobs.get(key, {}))
+        receipt = job.pop('_receipt', None)
+        if 'request' in job and job['state'] == 'ready':
+            from exercise_variations import check_local_sources, delivery
+            try:
+                check_local_sources(job['request']['variation_id'])
+                if receipt is None or delivery(key, job['request'], receipt) != job['review']:
+                    raise ValueError('The completed exercise delivery changed.')
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
+                job.pop('review', None)
+                job.update(state='failed', stage_code='failed', stage=str(error))
         if 'request' in job and job['state'] == 'building':
             from exercise_variations import stage_progress
             # A missing progress file cannot override the worker's actual
@@ -126,18 +155,10 @@ class Builds:
                 pass
         return job
 
-    def start_animation(self, seconds):
-        from athlete_carry import check_seconds
-        seconds = check_seconds(seconds)
-        run = 'carry-' + uuid4().hex[:16]
-        with self.lock:
-            job = dict(run=run, state='queued', stage='Waiting for the local builder')
-            self.jobs[run] = job
-            self.worker.submit(self.execute_animation, run, seconds)
-            return job.copy()
-
     def execute_animation(self, run, seconds, request=None):
         try:
+            from exercise_variations import CARRY, check_local_sources
+            check_local_sources(CARRY)
             name = 'carry-' + run if request else run
             command = [sys.executable, '-u', 'studio/athlete_carry_loaded.py', name, '--generate', '--seconds', str(seconds)]
             env = dict(os.environ, PYTHONIOENCODING='utf-8', OPENBLAS_NUM_THREADS='1')
@@ -155,17 +176,18 @@ class Builds:
                             if request:
                                 self.jobs[run]['stage_code'] = stage
                 code = child.wait()
-            if code not in (0, 2):
+            if code != 2:
                 raise ValueError(last or f'Carry build exited with {code}')
             result = json.loads(last)
-            if result.get('run') != name or not re.fullmatch(r'[a-f0-9]{64}', result.get('archive_sha256', '')):
+            if (result.get('run') != name or result.get('variation') != CARRY or
+                    result.get('engineering') != 'BLOCKED' or result.get('contact') != 'BLOCKED' or
+                    result.get('public_ready') is not False or
+                    not re.fullmatch(r'[a-f0-9]{64}', result.get('archive_sha256', ''))):
                 raise ValueError('The builder exited without a matching review package')
             review = {}
             if request:
                 from exercise_variations import delivery
-                if code != 2:
-                    raise ValueError('Expected a blocked carry diagnostic')
-                review = dict(review=delivery(run, request, result))
+                review = dict(review=delivery(run, request, result), _receipt=result, stage_code='ready')
             with self.lock:
                 self.jobs[run].update(review, state='ready', stage='Verified review package ready')
         except Exception as error:
@@ -198,7 +220,7 @@ class Studio(SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.server.review is not None or self.path not in (
                 API, OPEN_REVIEW, DUMBBELL, ANIMATION_BUILDS, ANIMATION_REVIEWS, CURL_REVIEW,
-                EXERCISE_RUNS, EXERCISE_REVIEWS):
+                EXERCISE_REQUESTS, EXERCISE_RUNS, EXERCISE_REVIEWS):
             return self.json_response(404, {'error':'Unknown local Studio route.'})
         if not self.local_host() or self.headers.get('Origin') != 'http://' + self.headers['Host']:
             return self.json_response(403, {'error':'Open this action from the local Studio.'})
@@ -226,25 +248,17 @@ class Studio(SimpleHTTPRequestHandler):
             return self.json_response(415, {'error':'Expected an application/json build request.'})
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= (1024 if self.path == EXERCISE_RUNS else 256):
+            if not 0 < length <= (1024 if self.path in (EXERCISE_REQUESTS, EXERCISE_RUNS) else 256):
                 raise ValueError('Invalid build request size.')
             from squat_portable import json_record
             data = json_record(self.rfile.read(length))
+            if self.path == EXERCISE_REQUESTS:
+                from exercise_variations import validate_request
+                return self.json_response(200, validate_request(data))
             if self.path == EXERCISE_RUNS:
                 return self.json_response(202, self.server.builds.start_exercise(data))
-            if self.path == ANIMATION_BUILDS:
-                from carry_review import VARIATION
-                from curl_review import VARIATION as CURL_VARIATION
-
-                if isinstance(data, dict) and data.get('variation') == CURL_VARIATION:
-                    raise ValueError('Curl generation is blocked by arm deformation. Open a sealed curl review ZIP.')
-                if not isinstance(data, dict) or set(data) != {'variation','duration_s'} or data['variation'] != VARIATION:
-                    raise ValueError('Select the two-dumbbell farmer’s carry variation')
-                return self.json_response(202, self.server.builds.start_animation(data['duration_s']))
-            if (not isinstance(data, dict) or set(data) not in ({'variation','duration_s'}, {'variation','duration_s','arm_path'})
-                    or data['variation'] != 'air-squat'):
-                raise ValueError('Select the supported air-squat fixture.')
-            job = self.server.builds.start(data['duration_s'], data.get('arm_path', 'low-arm'))
+            from exercise_variations import CARRY, SQUAT
+            job = self.server.builds.start_legacy(CARRY if self.path == ANIMATION_BUILDS else SQUAT, data)
         except (ValueError, UnicodeError, RecursionError) as error:
             return self.json_response(400, {'error':str(error)})
         self.json_response(202, job)

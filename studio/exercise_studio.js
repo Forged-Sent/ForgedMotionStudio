@@ -90,8 +90,9 @@ function working(active, switching = false) {
   progress();
   $('progress').hidden = !active || switching;
   $('result').setAttribute('aria-busy', String(active));
-  for (const control of document.querySelectorAll('fieldset,form button,#receiver input,#cameras button,#focus button,#leave-link'))
+  for (const control of document.querySelectorAll('fieldset,form button,#receiver input,#settings-file,#cameras button,#focus button,#leave-link'))
     control.disabled = active;
+  $('save-settings').hidden = active;
   if (!active && pendingLink) followLink();
 }
 
@@ -114,6 +115,9 @@ function choose(variation, point = null) {
   $('blocker').textContent = selected.blocker;
   $('import').hidden = selected.action !== 'generate';
   $('builder').hidden = $('import').hidden || !!target;
+  $('settings').hidden = $('builder').hidden;
+  $('settings').open = false;
+  $('settings-file').value = '';
   $('diagnostic').hidden = selected.action !== 'review_only';
   $('receiver').reset();
   $('import').open = !!target;
@@ -145,6 +149,7 @@ function choose(variation, point = null) {
     $('parameters').append(group);
   }
   $('editor').hidden = false;
+  updateSettings();
   updateResume();
   status('');
 }
@@ -161,10 +166,37 @@ function sameSettings(actual, wanted) {
     Object.entries(wanted).every(([key,value]) => actual[key] === value);
 }
 
-function supportedParameters(values) {
+function supportedParameters(values, row = selected) {
   return values && typeof values === 'object' && !Array.isArray(values) &&
-    Object.keys(values).length === Object.keys(selected.parameters).length &&
-    Object.entries(selected.parameters).every(([name, spec]) => spec.choices.includes(values[name]));
+    Object.keys(values).length === Object.keys(row.parameters).length &&
+    Object.entries(row.parameters).every(([name, spec]) => spec.choices.includes(values[name]));
+}
+
+function buildRequest(row, settings) {
+  return {schema:catalog.request_schema, variation_id:row.variation_id, equipment:row.equipment,
+    parameters:settings, capability_sha256:row.capability_sha256};
+}
+
+function sameRequest(actual, expected) {
+  return actual?.schema === expected.schema && Object.keys(actual).length === Object.keys(expected).length &&
+    actual.variation_id === expected.variation_id && actual.capability_sha256 === expected.capability_sha256 &&
+    sameSettings(actual.parameters, expected.parameters) && sameSettings(actual.equipment, expected.equipment);
+}
+
+function updateSettings(values) {
+  const link = $('save-settings');
+  link.removeAttribute('href');
+  if (values) {
+    for (const [name, value] of Object.entries(values))
+      $('builder').elements.namedItem(name).value = String(value);
+  }
+  if ($('settings').hidden) return;
+  // Disabled fieldsets are absent from FormData during resume and ZIP open.
+  const settings = values ?? parameters();
+  if (!supportedParameters(settings)) return;
+  const json = JSON.stringify(buildRequest(selected,settings), null, 2) + '\n';
+  link.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(json);
+  link.download = [selected.variation_id,settings.arm_path,settings.duration_s + 's'].filter(Boolean).join('-') + '.json';
 }
 
 // Remember only an opaque job reference in this history entry. Neither files
@@ -214,18 +246,14 @@ async function checkedFile(path, expected) {
 }
 
 async function buildReview(settings, saved) {
-  const payload = {schema:catalog.request_schema, variation_id:selected.variation_id, equipment:selected.equipment,
-    parameters:settings, capability_sha256:selected.capability_sha256};
+  const payload = buildRequest(selected, settings);
   let job = saved ? await request(runPath + '/' + saved.run) :
     await request(runPath, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
   const run = saved ? saved.run : job.run;
   if (typeof run !== 'string' || !/^[a-f0-9]{32}$/.test(run)) throw Error('Invalid run ID.');
   let first = true;
   for (;;) {
-    if (job.schema !== catalog.run_schema || job.run !== run || job.request?.schema !== payload.schema ||
-        Object.keys(job.request).length !== Object.keys(payload).length ||
-        job.request.variation_id !== payload.variation_id || job.request.capability_sha256 !== payload.capability_sha256 ||
-        !sameSettings(job.request.parameters, settings) || !sameSettings(job.request.equipment, selected.equipment))
+    if (job.schema !== catalog.run_schema || job.run !== run || !sameRequest(job.request, payload))
       throw Error('The server returned a different exercise run.');
     status(job.stage);
     progress(job.progress);
@@ -445,12 +473,13 @@ async function show({review, file, poster, alternate}) {
   await player.load(urls.get(initial.camera), review, target?.index);
   current = {review, views};
   focusView(preview ? target?.focus ?? 'body' : 'body');
-  for (const [name, value] of Object.entries(review.parameters))
-    $('builder').elements.namedItem(name).value = String(value);
+  updateSettings(review.parameters);
   $('review-title').textContent = selected.display_name;
   const path = review.parameters.arm_path?.replaceAll('-', ' ');
   $('verdict').textContent = [review.status, path, review.parameters.duration_s + ' s', review.fps + ' fps',
     'Human review pending'].filter(Boolean).join(' · ');
+  $('rights').textContent = (review.run ? 'Local sources and packaged notices checked' : 'Packaged notices checked') +
+    ' · Motion ' + selected.motion_license + ' · Athlete CC0-1.0 · Redistribution unreviewed';
   $('checks').replaceChildren(...review.checks.map(text => {
     const item = document.createElement('li');
     item.textContent = text;
@@ -478,10 +507,7 @@ async function work(mode) {
   $('status').scrollIntoView({block:'nearest'});
   try {
     if (mode === 'resume' && !saved) throw Error('The previous run is unavailable.');
-    if (saved) {
-      for (const [name, value] of Object.entries(settings))
-        $('builder').elements.namedItem(name).value = String(value);
-    }
+    if (saved) updateSettings(settings);
     const delivery = mode === 'open' ? await reopen() : await buildReview(settings, saved);
     await show(delivery);
     if (mode !== 'open') remember(delivery.review.run, settings, delivery.review.archive_sha256,
@@ -497,7 +523,40 @@ $('builder').onsubmit = event => { event.preventDefault(); work('generate'); };
 $('resume').onclick = () => work('resume');
 $('leave-link').onclick = () => choose(selected);
 $('receiver').onsubmit = event => { event.preventDefault(); work('open'); };
-$('builder').onchange = () => { clear(); status('Settings changed. Generate a new review.'); };
+$('builder').onchange = () => { clear(); updateSettings(); status('Settings changed. Generate a new review.'); };
+$('settings-file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file || busy || target || selected?.action !== 'generate') return;
+  clear();
+  working(true);
+  status('Checking the saved exercise settings…');
+  let row, settings;
+  try {
+    if (!file.size || file.size > 1024) throw Error('Choose a Studio settings file up to 1 KiB.');
+    // Submit the original bytes so duplicate keys cannot disappear in JSON.parse.
+    const checked = await request('/api/exercise-requests', {method:'POST', body:file,
+      headers:{'Content-Type':'application/json'}});
+    const source = JSON.parse(await file.text());
+    const candidate = catalog.variations.find(item => item.variation_id === checked.variation_id);
+    if (candidate?.action !== 'generate' || !supportedParameters(checked.parameters,candidate) ||
+        !sameRequest(checked,buildRequest(candidate,checked.parameters)) || !sameRequest(source,checked))
+      throw Error('These settings do not match the current exercise catalog.');
+    row = candidate;
+    settings = checked.parameters;
+  } catch (error) {
+    fail(error);
+  } finally {
+    event.target.value = '';
+    const changed = pendingLink;
+    working(false);
+    if (row && !changed) {
+      choose(row);
+      updateSettings(settings);
+      status('Settings loaded for ' + row.display_name + '. Check the choices, then generate a review.');
+      $('generate').focus();
+    }
+  }
+};
 $('file').onchange = () => { clear(); status('Open the selected ZIP to check its contents.'); };
 $('checksum-file').onchange = async event => {
   const file = event.target.files[0];

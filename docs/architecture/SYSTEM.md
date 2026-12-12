@@ -171,6 +171,24 @@ it returns a review bound to the isolated delivery and verified archive. The bro
 retains only a run reference, settings and fingerprints in the tab history. Returning
 to a run rechecks the live job and delivery. Failure hides prior results.
 
+Saved settings use the same five request fields as generation.
+`POST /api/exercise-requests` validates the original JSON bytes and returns the
+canonical request without scheduling work. The legacy `/api/squat-builds` and
+`/api/animation-builds` handlers translate their fixed variation and historical
+options through the same registry and queue. The timed cache keys, carry run
+names and CLI arguments stay unchanged. The server owns the output location.
+Completed Exercise Studio polls recheck the local sources, builder receipt and
+delivery against the original job. A portable review checks its own packaged
+evidence independently of the installed build inputs.
+
+The [loaded carry](../../studio/athlete_carry_loaded.py) stores the grip
+transport filename relative to the motion file in `fms-carry-stride/4`.
+The outer recipe retains the full run-specific member path. [Both carry
+readers](../../studio/carry_review.py) bind the role map, external inputs,
+notices and review limits to the measured recipe. Version 4 checks the complete
+motion, model and geometry hashes. Only earlier version 3 studies need the
+historical run-path comparison. [Rebuild checks and limits](../knowledge/handoffs/ASTRA63-EXERCISE-REBUILDS.md)
+
 During a build, optional progress counts describe only the current stage.
 The server counts numbered camera frames and the carry builder's comparison
 poses with all three surface files in that run. Missing counters leave the

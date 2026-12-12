@@ -27,6 +27,14 @@
           <button id="generate" class="primary">Generate review <span aria-hidden="true">→</span></button>
           <button id="resume" type="button" hidden>Return to last run</button>
         </form>
+        <details id="settings" hidden>
+          <summary>Save or load build settings</summary>
+          <p>Save this exercise and its settings for another build. Loading a file lets you check the choices before generating.</p>
+          <a id="save-settings" download>Save settings</a>
+          <label>Load settings from a JSON file
+            <input id="settings-file" type="file" accept=".json,application/json">
+          </label>
+        </details>
         <a id="diagnostic" class="primary" href="curl_review.html" hidden>Open a curl diagnostic ZIP <span aria-hidden="true">→</span></a>
         <details id="import" hidden>
           <summary>Reopen a review ZIP</summary>
@@ -59,6 +67,7 @@
       </div>
     </div>
     <p id="verdict"></p>
+    <p id="rights"></p>
     <div id="bookmark" role="status" hidden>
       <a id="frame-link" target="_blank" rel="noopener"></a>
       <small>Keep this link with the ZIP to restore the recording, frame and 3D preset.</small>

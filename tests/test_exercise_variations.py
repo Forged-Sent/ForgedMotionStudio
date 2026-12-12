@@ -11,8 +11,10 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from animation_recipe_archive import manifest
+from carry_review import browser_review as carry_receiver
 from exercise_variations import (CARRY, CURL, HIGH_BAR, REQUEST, REVIEW, ROOT, SQUAT, VARIATIONS,
-                                 capability, catalog, delivery, digest, open_package, validate_request)
+                                 capability, catalog, check_local_sources, delivery, digest, legacy_request,
+                                 open_package, request_for, validate_request)
 from serve import Builds
 from squat_portable import REVIEW_POSES, browser_review as timed_review, encoded, load_review as load_timed_review
 from squat_review_archive import archive_bytes
@@ -26,6 +28,89 @@ def selection(key, **parameters):
 
 
 class VariationContractTests(unittest.TestCase):
+    def test_legacy_and_versioned_requests_share_settings_and_keep_old_storage_ids(self):
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        with patch.object(builds.worker, 'submit') as queue:
+            for arm in ARM_PATHS:
+                for seconds in DURATIONS:
+                    params = dict(duration_s=seconds, arm_path=arm)
+                    body = dict(variation=SQUAT, **params)
+                    if arm == 'low-arm':
+                        del body['arm_path']
+                    self.assertEqual(legacy_request(SQUAT, body), selection(SQUAT, **params))
+                    old = builds.start_legacy(SQUAT, body)
+                    self.assertEqual(old['id'], build_id(recipe_for(seconds, arm)))
+                    self.assertEqual(builds.start(seconds, arm), old)
+                    self.assertNotIn('request', old)
+                    queue.assert_called_with(builds.execute, old['id'], seconds, arm)
+                    new = builds.start_exercise(request_for(SQUAT, params))
+                    self.assertRegex(new['run'], '^[0-9a-f]{32}$')
+                    self.assertNotEqual(new['run'], old['id'])
+            for seconds in (1.6, 2, 2.0):
+                body = dict(variation=CARRY, duration_s=seconds)
+                expected = selection(CARRY, duration_s=2 if seconds == 2 else 1.6)
+                self.assertEqual(encoded(legacy_request(CARRY, body)), encoded(expected))
+                self.assertEqual(encoded(validate_request(selection(CARRY, duration_s=seconds))), encoded(expected))
+                old = builds.start_legacy(CARRY, body)
+                self.assertRegex(old['run'], '^carry-[0-9a-f]{16}$')
+                self.assertNotIn('request', old)
+                queue.assert_called_with(builds.execute_animation, old['run'], seconds)
+                self.assertNotEqual(old['run'], builds.start_animation(seconds)['run'])
+
+    def test_legacy_urls_cannot_change_the_adapter_or_supply_new_fields(self):
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        with patch.object(builds.worker, 'submit') as queue:
+            for key, seconds in ((SQUAT, 3), (CARRY, 2)):
+                old = dict(variation=key, duration_s=seconds)
+                for bad in ([], None, {}, dict(old, variation=CURL), dict(old, variation=HIGH_BAR),
+                            dict(old, variation=CARRY if key == SQUAT else SQUAT), dict(old, path='../saved'),
+                            dict(old, equipment={}), dict(old, duration_s=True), dict(old, duration_s='2'),
+                            dict(old, arm_path='unapproved'), dict(old, public_ready=True), dict(old, run='0'*32),
+                            dict(old, engineering='PASS'), selection(key, duration_s=seconds)):
+                    with self.subTest(key=key, body=bad), self.assertRaises(ValueError):
+                        builds.start_legacy(key, bad)
+            queue.assert_not_called()
+            self.assertFalse(builds.jobs)
+
+    def test_finished_run_requires_current_sources_and_the_same_delivery_on_each_poll(self):
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        request = selection(SQUAT, duration_s=4, arm_path='low-arm')
+        with patch.object(builds.worker, 'submit'):
+            run = builds.start_exercise(request)['run']
+        review = dict(run=run, archive_sha256='a'*64)
+        receipt = dict(id=build_id(recipe_for(4)), run=run)
+        builds.jobs[run].update(state='ready', review=review, _receipt=receipt)
+        with patch('exercise_variations.delivery', return_value=review) as read, \
+                patch('exercise_variations.check_local_sources') as verify:
+            self.assertEqual(builds.status(run)['review'], review)
+            self.assertNotIn('_receipt', builds.status(run))
+            read.assert_called_with(run, request, receipt)
+            verify.side_effect = ValueError('Changed attribution')
+            self.assertNotIn('review', builds.status(run))
+            verify.side_effect = None
+            read.return_value = dict(review, archive_sha256='b'*64)
+            self.assertEqual(builds.status(run)['state'], 'failed')
+            read.side_effect = FileNotFoundError('Missing package')
+            self.assertNotIn('review', builds.status(run))
+            read.side_effect = None
+            read.return_value = review
+            self.assertEqual(builds.status(run)['review'], review)
+
+    def test_installed_source_bytes_and_notices_are_required_for_generation(self):
+        from athlete_carry import SOURCE, SOURCE_NOTICE
+        for key, path in ((SQUAT, ROOT/'motions/synthetic/squat.json'), (SQUAT, ROOT/'LICENSE'),
+                          (CARRY, SOURCE), (CARRY, SOURCE_NOTICE)):
+            if key == CARRY and not (ROOT/'outputs/equipment-library/dumbbell.glb').is_file():
+                continue
+            original = Path.read_bytes
+            def changed(candidate):
+                return b'changed' if candidate == path else original(candidate)
+            with self.subTest(path=path), patch.object(Path, 'read_bytes', changed), self.assertRaises(ValueError):
+                check_local_sources(key)
+
     def test_current_catalog_matches_exact_action_boundaries(self):
         self.assertEqual(catalog()['schema'], 'fms-exercise-catalog/1')
         self.assertEqual({r['variation_id']: r['action'] for r in catalog()['variations']},
@@ -277,6 +362,46 @@ class VariationContractTests(unittest.TestCase):
                 data = archive_bytes(files)
                 with self.assertRaises(ValueError):
                     open_package(data, digest(data), CARRY)
+
+    def test_both_carry_receivers_bind_all_sources_rights_and_evidence_roles(self):
+        path = ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'
+        if not path.is_file():
+            self.skipTest('Prepared loaded carry unavailable')
+        with ZipFile(path) as bundle:
+            original = {name: bundle.read(name) for name in bundle.namelist() if name != 'manifest.json'}
+        for fault in ('genuine', 'rights', 'role swap', 'notice', 'source', 'walk', 'rig', 'extra', 'path'):
+            files = original.copy()
+            recipe = json.loads(files['recipe.json'])
+            rights = recipe['source_rights']
+            evidence = rights['evidence']
+            if fault == 'rights':
+                rights['redistribution'] = 'approved'
+            elif fault == 'role swap':
+                # Same MIT bytes, but a different license role and path.
+                evidence['project'], evidence['equipment'] = evidence['equipment'], evidence['project']
+            elif fault == 'extra':
+                recipe['review']['evidence']['extra'] = dict(path='unrelated.txt', sha256=digest(b'other'))
+                files['unrelated.txt'] = b'other'
+            elif fault == 'path':
+                ref = recipe['equipment_contact']['evidence']['attachments']
+                files['other/grip-transport.json'] = files.pop(ref['path'])
+                ref['path'] = 'other/grip-transport.json'
+            elif fault != 'genuine':
+                ref = {'notice': evidence['mpfb'], 'source': evidence['walk_clip_pack'],
+                       'walk': recipe['review']['evidence']['normalized_walk'], 'rig': recipe['rig']['source']}[fault]
+                files[ref['path']] = b'{}'
+                ref['sha256'] = digest(b'{}')
+            files['recipe.json'] = json.dumps(recipe).encode()
+            files['manifest.json'] = json.dumps(manifest(files, recipe)).encode()
+            data = archive_bytes(files)
+            if fault == 'genuine':
+                self.assertEqual(carry_receiver(data, digest(data), include_assets=False)['engineering'], 'BLOCKED')
+                self.assertEqual(open_package(data, digest(data), CARRY)['status'], 'Engineering BLOCKED')
+                continue
+            with self.subTest(fault=fault, reader='dedicated'), self.assertRaises(ValueError):
+                carry_receiver(data, digest(data), include_assets=False)
+            with self.subTest(fault=fault, reader='studio'), self.assertRaises(ValueError):
+                open_package(data, digest(data), CARRY)
 
     def test_marked_poses_are_bound_to_all_four_exported_clips(self):
         from squat_contact import Clip, load

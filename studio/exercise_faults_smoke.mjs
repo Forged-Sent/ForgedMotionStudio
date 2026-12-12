@@ -12,6 +12,37 @@ const expected = process.env.FMS_CURL_REVIEW_SHA256;
 assert.equal(hash(await readFile(zip)), expected);
 const faults = [['stale','trusted'], ['index','index'], ['pose','authored']];
 
+async function settingsFaults(page, origin, valid, width, report) {
+  const raw = JSON.stringify(valid);
+  const file = page.locator('#settings-file');
+  let posts = 0;
+  const track = request => {
+    if (request.url() === origin + '/api/exercise-runs' && request.method() === 'POST') ++posts;
+  };
+  page.on('request',track);
+  await page.locator('#settings summary').click();
+  for (const [label,body] of [
+    ['duplicate variation',raw.replace('{','{"variation_id":"air-squat",')],
+    ['changed revision',raw.replace(valid.capability_sha256,'0'.repeat(64))],
+    ['overclaimed approval',JSON.stringify({...valid,public_ready:true})],
+    ['unrecognized path',JSON.stringify({...valid,path:'../other'})],
+    ['wrong equipment',JSON.stringify({...valid,equipment:{dumbbell:2}})],
+  ]) {
+    const reply = page.waitForResponse(r => r.url() === origin + '/api/exercise-requests');
+    await file.setInputFiles({name:'settings.json',mimeType:'application/json',buffer:Buffer.from(body)});
+    assert.equal((await reply).status(),400);
+    await page.waitForFunction(() => !document.querySelector('#settings-file').disabled &&
+      document.querySelector('#status').textContent.startsWith('NOT VERIFIED'));
+    assert.ok(await page.locator('#result').isHidden());
+    assert.equal(await page.locator('#archive').getAttribute('href'),null);
+    assert.equal(new URL(page.url()).hash,'#' + valid.variation_id);
+    report.refused.push({width,label:'settings ' + label,error:await page.locator('#status').textContent()});
+  }
+  assert.equal(posts,0);
+  page.off('request',track);
+  await page.locator('#settings summary').click();
+}
+
 async function cameraFaults(page, studio, squat, carry, report, width) {
   const sha = hash(await readFile(shortSquat));
   const carryHash = hash(await readFile(carryZip));
@@ -189,6 +220,7 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
     await page.locator('#status').filter({hasText:'Unknown exercise'}).waitFor();
     assert.ok(await page.locator('#generate').isHidden());
     await page.locator('#variations button[value="' + squat.variation_id + '"]').click();
+    await settingsFaults(page,origin,valid,width,report);
 
     // Substitute a foreign job on the first poll. This must never be a download.
     const queued = {schema:'fms-exercise-run/1',run:'1'.repeat(32),request:valid,state:'queued',stage:'Waiting'};

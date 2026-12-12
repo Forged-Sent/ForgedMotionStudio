@@ -30,7 +30,7 @@ from heatsy_gltf import load, save
 from locomotion import INTERVALS, StandingRig
 
 
-PROFILE = 'fms-carry-stride/3'
+PROFILE = 'fms-carry-stride/4'
 PARENT = run_folder('carry-cycle005-review')
 GRIP = run_path('named-grip-thumb-cycle007-review')
 CONTACTS = ('palm', 'thumb', 'little')
@@ -164,8 +164,10 @@ def build(run, seconds):
                      gait_parent=fingerprint(PARENT/'carry.glb'), grip_pose=fingerprint(GRIP/'poses.json'),
                      grip_validation=fingerprint(GRIP/'validation.json'), implement=fingerprint(EQUIPMENT), sides=evidence)
     write_json(folder/'grip-transport.json', transfers)
+    # The GLB embeds the motion digest. Bind this sibling by its name and
+    # contents, leaving the run directory to the outer review recipe.
     motion.update(schema=PROFILE, duration_s=seconds, times_s=times.tolist(), inputs=inputs,
-                  grip_transport=fingerprint(folder/'grip-transport.json'))
+                  grip_transport=fingerprint(folder/'grip-transport.json', folder))
     for side, data in evidence.items():
         motion['mounts'][side].update(wrist_from_palm=data['wrist_from_palm'],
                                      palm_from_equipment=data['palm_from_equipment'],
@@ -234,10 +236,11 @@ def parent_attachment(control, mount):
 
 def seal(run):
     folder = run_folder(run)
-    recipe, _, _ = source_records()
+    recipe, _, inputs = source_records()
     motion = read(folder/'motion.json')
-    for item in (*motion['inputs'], motion['grip_transport']):
-        verify_file(item, ROOT)
+    attachment = folder/'grip-transport.json'
+    if motion['inputs'] != inputs or motion['grip_transport'] != fingerprint(attachment, folder):
+        raise ValueError('The loaded stride inputs or grip transport changed before sealing')
     plan = read(folder/'capture-plan.json')
     records = checked_consumers(folder, plan)
     browser = read(folder/'browser.json')
@@ -263,7 +266,7 @@ def seal(run):
     recipe['motion'].update(source=fingerprint(folder/'motion.json'), duration_s=motion['duration_s'])
     recipe['equipment_contact']['status'] = 'PARTIAL' if case['contact_pass'] else 'BLOCKED'
     recipe['equipment_contact']['evidence'].update(geometry=fingerprint(folder/'geometry.json'),
-                                                  attachments=motion['grip_transport'])
+                                                  attachments=fingerprint(attachment))
     recipe['source_rights']['evidence'].update(attribution=fingerprint(folder/'ATTRIBUTION.md'),
         **{path.stem: fingerprint(path) for path in sorted((folder/'licenses').iterdir())})
     recipe['review'].update(engineering='PARTIAL' if all(

@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 import subprocess
 
-from exercise_variations import CARRY, REQUEST, ROOT, SQUAT, capability, catalog, delivery, digest, open_package
+from exercise_variations import (CARRY, ROOT, SQUAT, capability, catalog, check_local_sources, delivery,
+                                 digest, open_package, request_for, validate_request)
 from squat_contact import Clip, load
 from squat_portable import fields, json_record, require
 from squat_timing import MODEL, build_id, recipe_for
@@ -138,13 +139,24 @@ def check_recordings(source, stem, task, review, count):
     return recordings
 
 
+def check_saved_request(raw, task):
+    """Bind the actual downloaded file to the inputs used for this export."""
+    require(0 < len(raw) <= 1024 and digest(raw) == task['requestSha256'], 'Wrong saved settings file')
+    request = validate_request(json_record(raw))
+    require(request == request_for(task['variation'], task['settings']), 'Different exercise settings')
+    return request
+
+
 def check_run(source, out, task):
     variation, settings, run = task['variation'], task['settings'], task['id']
     row = capability(variation)
-    request = dict(schema=REQUEST, variation_id=variation, equipment=row['equipment'], parameters=settings,
-                   capability_sha256=row['capability_sha256'])
     squat = variation == SQUAT
     stem = ('squat-' if squat else 'carry-') + str(task['width'])
+    request = check_saved_request((source/(stem + '-request.json')).read_bytes(), task)
+    check_local_sources(variation)
+    rights = ' · Motion ' + row['motion_license'] + ' · Athlete CC0-1.0 · Redistribution unreviewed'
+    fields(task, sources='Local sources and packaged notices checked' + rights,
+           portableSources='Packaged notices checked' + rights)
     model = (source/(stem + '.glb')).read_bytes()
     model_hash = digest(model)
     if squat:
@@ -190,7 +202,8 @@ def check_run(source, out, task):
         errors = [max(max(p['joint_m'], p['skin_m'], *p['equipment'].values())
                       for case in report['cases'] for p in case['samples']) for report in (native, browser)]
     require(all(0 <= e < LIMIT_M for e in errors), 'Consumer parity exceeds the 10 µm limit')
-    return dict(id=run, width=task['width'], request=request, status=review['status'], public_ready=False,
+    return dict(id=run, width=task['width'], request=request, request_sha256=task['requestSha256'],
+                status=review['status'], public_ready=False,
                 model=model_hash, poster=poster, hands=hands, cameras=videos, blender=native['blender'],
                 blender_m=errors[0], browser_m=errors[1], warnings=gltf['issues']['numWarnings'],
                 reopen_m=max(p['maximum_m'] for p in task['poses']))

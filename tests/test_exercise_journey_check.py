@@ -7,10 +7,27 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from exercise_journey_check import CARRY, ROOT, SQUAT, browser_result, catalog, decode, matrix, verify
+from exercise_journey_check import (CARRY, ROOT, SQUAT, browser_result, catalog, check_saved_request,
+                                    decode, digest, matrix, request_for, verify)
+from squat_portable import encoded
 
 
 class JourneyReadbackTests(unittest.TestCase):
+    def test_saved_file_must_be_the_exact_supported_request_for_this_export(self):
+        settings = dict(arm_path='low-arm', duration_s=3)
+        request = request_for(SQUAT, settings)
+        raw = encoded(request)
+        task = dict(variation=SQUAT, settings=settings, requestSha256=digest(raw))
+        self.assertEqual(check_saved_request(raw, task), request)
+        with self.assertRaises(ValueError):
+            check_saved_request(raw + b' ', task)
+        for other in [encoded(request_for(CARRY, dict(duration_s=2))),
+                      encoded(request_for(SQUAT, dict(settings, duration_s=4))),
+                      encoded(dict(request, capability_sha256='1'*64)), encoded(dict(request, engineering='PASS')),
+                      b'{"variation_id":"stale",' + raw[1:], raw + b' '*1024]:
+            with self.assertRaises(ValueError):
+                check_saved_request(other, dict(task, requestSha256=digest(other)))
+
     def test_whole_second_stride_round_trips_through_javascript_without_changing_the_receipt(self):
         review = dict(variation_id=CARRY, parameters=dict(duration_s=2.0), public_ready=False)
         browser = browser_result(review)

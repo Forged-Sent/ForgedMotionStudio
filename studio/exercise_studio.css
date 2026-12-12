@@ -33,7 +33,7 @@ button:hover,summary:hover {color:var(--green);border-color:var(--green)}
 .meta {margin-bottom:16px}
 #gate {font-size:.72rem;letter-spacing:.02em;padding:4px 9px;border-radius:5px;background:var(--soft);color:#13584e}
 #gate[data-warning=true],#blocker {background:#fff4df;color:#68420f}
-#source,#verdict {color:var(--muted);margin-top:8px;font-size:.93rem}
+#source,#verdict,#rights {color:var(--muted);margin-top:8px;font-size:.93rem}
 #blocker {font-size:.91rem;border-left:3px solid #d29434;padding:10px 14px;margin:20px 0}
 #parameters {display:flex;gap:20px 32px;flex-wrap:wrap;margin-bottom:24px}
 #parameters label {position:relative;display:inline-block;margin:0 5px 5px 0;cursor:pointer;font-weight:550}
@@ -47,8 +47,10 @@ button:hover,summary:hover {color:var(--green);border-color:var(--green)}
 details {border-top:1px solid var(--line);padding-top:16px;margin-top:22px}
 summary {cursor:pointer;color:var(--green);font-weight:650}
 #receiver {display:grid;gap:14px;margin-top:12px;justify-items:start}
-#receiver label {display:block;min-width:0;width:100%}
-#receiver input {display:block;width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:5px}
+#settings p,#settings label {margin:12px 0}
+#settings p {font-size:.92rem;color:var(--muted)}
+#receiver label,#settings label {display:block;min-width:0;width:100%}
+#receiver input,#settings input {display:block;width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:5px}
 #receiver input:read-only:not([type=file]) {background:#f3f6f5}
 #bookmark,#linked {margin-top:14px;padding:12px 14px;background:var(--soft);border-radius:8px;font-size:.92rem}
 #bookmark small {display:block;margin-top:4px}

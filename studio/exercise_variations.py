@@ -6,11 +6,11 @@ import re
 from io import BytesIO
 from zipfile import ZipFile
 
-from animation_recipe import ROOT
+from animation_recipe import ROOT, verify_file
 from animation_recipe_archive import MAX_BYTES, digest
 import carry_review
 import curl_review
-from squat_portable import encoded, fields, json_record, require, verify_archive
+from squat_portable import COMPONENT_NOTICES, encoded, fields, json_record, require, verify_archive
 from squat_timing import ARM_PATHS, DURATIONS, LOW_ARM, MODEL, build_id, recipe_for
 
 SQUAT = 'air-squat'
@@ -23,6 +23,9 @@ RUN = 'fms-exercise-run/1'
 REVIEW = 'fms-exercise-review/1'
 FORMATS = ['GLB', 'MP4', 'PNG', 'ZIP']
 RIG = 'mpfb-default-163'
+# The two qualified checkouts in squat_timing.source_digest (LF and CRLF).
+SYNTHETIC = ('47ede241ae2d24036ac84dee42f6e3311ba3dd3d53216d27189ff6b7e0982b6d',
+             '8707ffd2547de40629f193c9667136485ba51a59b99b9212a44bcefb47c13ad9')
 
 
 def timing(label, choices, kind):
@@ -31,16 +34,13 @@ def timing(label, choices, kind):
 
 # These are supported operations, not assertions that a local build exists.
 # Only the two qualified clocks have an executable carry adapter.
-CARRY_STUDIES = {
-    1.6: '032c779bda72c785b0b6b3cd3f6cce5ac738d09db1741b7bbd6ed1c43d38d8df',
-    2: '47f11fcf75b75a1d5e3f043dcc8b8e33f93950bd7ede1a5f2b4fb36428a1b5a0',
-}
+CARRY_STUDIES = carry_review.CARRY_STUDIES
 
 VARIATIONS = {
     SQUAT: dict(display_name='Air squat', family='squat', equipment={}, action='generate',
                 rig=RIG, source='Synthetic squat · Planted feet', status='Technical preview',
                 motion_license='MIT', fps=30, cameras=['side', 'front'], camera_archives='separate',
-                source_revision_sha256=digest(encoded(ARM_PATHS)),
+                source_revision_sha256=digest(encoded([ARM_PATHS, SYNTHETIC, COMPONENT_NOTICES])),
                 parameters=dict(arm_path=dict(label='Arm path', type='string', choices=list(ARM_PATHS)),
                                 duration_s=timing('Time per rep', DURATIONS, 'integer')),
                 formats=FORMATS, receipts=['validation.json', 'media.json', 'blender-parity.json', 'timeline.json',
@@ -49,7 +49,7 @@ VARIATIONS = {
     CARRY: dict(display_name='Farmer’s carry with two dumbbells', family='carry', equipment={'dumbbell': 2},
                 action='generate', rig=RIG, source='Mesh2Motion Walk · CC0 retarget',
                 motion_license='CC0-1.0 and MIT', fps=25, cameras=['side', 'front'], camera_archives='shared',
-                source_revision_sha256=digest(encoded(CARRY_STUDIES)),
+                source_revision_sha256=digest(encoded([CARRY_STUDIES, carry_review.LOADED_INPUTS])),
                 status='Engineering BLOCKED',
                 parameters=dict(duration_s=timing('Time per stride', CARRY_STUDIES, 'number')),
                 formats=FORMATS, receipts=['geometry.json', 'grip-transport.json', 'browser.json', 'blender-parity.json',
@@ -95,13 +95,54 @@ def validate_request(data):
     fields(data, schema=REQUEST, equipment=row['equipment'], capability_sha256=row['capability_sha256'])
     params = data['parameters']
     require(isinstance(params, dict) and params.keys() == row['parameters'].keys(), 'Unexpected exercise parameters')
+    settings = {}
     for name, spec in row['parameters'].items():
         value = params[name]
         types = {'integer': (int,), 'number': (int, float), 'string': (str,)}
         require(type(value) in types[spec['type']] and value in spec['choices'], 'Invalid choice for ' + name)
+        # The same stride can arrive as 2 or 2.0. Use the catalog's value
+        # for a byte-stable request across Python and the browser.
+        settings[name] = spec['choices'][spec['choices'].index(value)]
     if key == SQUAT:
-        recipe_for(params['duration_s'], params['arm_path'])
-    return deepcopy(data)
+        recipe_for(settings['duration_s'], settings['arm_path'])
+    return dict(schema=REQUEST, variation_id=key, equipment=row['equipment'],
+                parameters=settings, capability_sha256=row['capability_sha256'])
+
+
+def request_for(key, parameters):
+    """Compile trusted settings into the same executable input as the Studio form."""
+    row = capability(key)
+    return validate_request(dict(schema=REQUEST, variation_id=key, equipment=row['equipment'],
+                                 parameters=parameters, capability_sha256=row['capability_sha256']))
+
+
+def legacy_request(key, data):
+    """The old URLs fix the variation and supply only their historical defaults."""
+    require(isinstance(data, dict), 'Expected a build request')
+    if key == CARRY and data.get('variation') == CURL:
+        raise ValueError('Curl generation is blocked by arm deformation. Open a sealed curl review ZIP.')
+    fields(data, variation=key)
+    params = {k: v for k, v in data.items() if k != 'variation'}
+    if key == SQUAT:
+        params.setdefault('arm_path', LOW_ARM)
+    return request_for(key, params)
+
+
+def check_local_sources(key):
+    """Check the installed motion and notices separately from a portable ZIP."""
+    if key == SQUAT:
+        require(digest((ROOT/'motions/synthetic/squat.json').read_bytes()) in SYNTHETIC,
+                'The synthetic squat motion changed')
+    elif key == CARRY:
+        # Keep the scientific builder dependencies out of catalog and ZIP reads.
+        from athlete_carry import PINS
+        for path, expected in PINS.items():
+            verify_file(dict(path=path.relative_to(ROOT).as_posix(), sha256=expected), ROOT)
+    else:
+        raise ValueError('No builder for this variation')
+    for name, expected in COMPONENT_NOTICES.items():
+        path = 'LICENSE' if name == 'OPENGYM-MIT.txt' else 'studio/licenses/' + name
+        verify_file(dict(path=path, sha256=expected), ROOT)
 
 
 def stage_progress(job):
@@ -216,7 +257,7 @@ def open_package(data, expected, variation, *, run=None, receipt_files=None):
         checks = ['Timed model and normalized poses match', 'Sole contact and arm clearance checked',
                   'Blender and browser parity checked', 'Movement and anatomy unapproved']
     elif variation == CARRY:
-        checked = carry_review.browser_review(data, expected, include_assets=False)
+        checked = carry_review.browser_review(data, expected, include_assets=False, loaded_only=True)
         checksum = checked['archive_sha256']
         fields(checked, engineering='BLOCKED')
         fps, travel, camera = checked['fps'], checked['travel_m'], 'side'
@@ -226,7 +267,10 @@ def open_package(data, expected, variation, *, run=None, receipt_files=None):
             recipe = json_record(archive.read('recipe.json'))
             if run is not None:
                 fields(recipe['motion']['source'], path=f'outputs/animation-recipes/carry-{run}/motion.json')
-            verify_loaded_carry(archive, recipe)
+                motion = json_record(archive.read(recipe['motion']['source']['path']))
+                fields(motion, schema='fms-carry-stride/4')
+                for item in motion['inputs']:
+                    verify_file(item, ROOT)
             outputs = recipe['outputs']
             names = dict(glb=outputs['glb']['path'], video=outputs['loop']['path'], front=outputs['front_loop']['path'],
                          poster=outputs['poster']['path'],
@@ -242,6 +286,8 @@ def open_package(data, expected, variation, *, run=None, receipt_files=None):
         require(content and start >= 0, 'Missing stored review asset')
         members[role] = dict(start=start, bytes=len(content), sha256=digest(content))
     row = capability(variation)
+    checks.append('Packaged motion and notices verified · ' + row['motion_license'] +
+                  ' · MPFB assets CC0-1.0 · Redistribution unreviewed')
     require(camera in row['cameras'] and fps == row['fps'], 'Unsupported review camera or frame clock')
     review = dict(schema=REVIEW, variation_id=variation, capability_sha256=row['capability_sha256'],
                   parameters=params, checks=checks, status=row['status'],
@@ -249,80 +295,3 @@ def open_package(data, expected, variation, *, run=None, receipt_files=None):
     if variation == CARRY:
         review['alternate'] = dict(camera='front', video=members.pop('front'), archive_sha256=checksum)
     return review
-
-
-def carry_study(archive, recipe):
-    """The producer embeds the run-specific motion digest in the GLB metadata."""
-    source = recipe['motion']['source']
-    motion = json_record(archive.read(source['path']))
-    outputs = recipe['outputs']
-    model = archive.read(outputs['glb']['path'])
-    geometry = json_record(archive.read(recipe['equipment_contact']['evidence']['geometry']['path']))
-    fields(motion, schema='fms-carry-stride/3', variation=CARRY, source_clip='Walk', source_license='CC0-1.0',
-           duration_s=recipe['motion']['duration_s'], public_ready=False)
-    fields(recipe['rig'], id=RIG)
-    fields(recipe['motion'], kind='synthetic', derivation='retargeted CC0 Walk')
-    fields(recipe['source_rights'], status='documented', motion_license=VARIATIONS[CARRY]['motion_license'])
-    fields(recipe['review'], engineering='BLOCKED',
-           scope='One traveling stride with measured foot support and two mounted neutral grips.')
-    fields(recipe['equipment_contact'], implements=VARIATIONS[CARRY]['equipment'], status='BLOCKED',
-           coverage='sampled stride', surfaces=['left and right sole to floor',
-           'each palm, thumb and four fingers to its shaft', 'both implements to the athlete skin'])
-    check_stride_readback(archive, recipe, geometry)
-    # Only the run directory in this single file reference may vary. The
-    # transport digest itself and every input remain part of the comparison.
-    transport = motion['grip_transport']
-    require(transport['path'] == source['path'].removesuffix('motion.json') + 'grip-transport.json',
-            'Carry transport belongs to a different run')
-    transport['path'] = 'grip-transport.json'
-    needle = source['sha256'].encode()
-    require(model.count(needle) == 1, 'Carry model does not bind its motion')
-    geometry['motion_sha256'] = None
-    geometry['cases']['carry']['glb_sha256'] = None
-    return digest(encoded(dict(motion=motion, model=digest(model.replace(needle, b'0'*64)), geometry=geometry,
-                               recordings=archive_capture(archive, recipe), rig=recipe['rig'],
-                               equipment=recipe['equipment_contact']['evidence']['implement'],
-                               rights={k: v['sha256'] for k, v in recipe['source_rights']['evidence'].items()})))
-
-
-def archive_capture(archive, recipe):
-    browser = json_record(archive.read(recipe['review']['evidence']['browser.json']['path']))
-    fields(browser['poster'], sha256=recipe['outputs']['poster']['sha256'])
-    folder = recipe['motion']['source']['path'].removesuffix('motion.json')
-    for camera, role in (('side', 'loop'), ('front', 'front_loop')):
-        fields(recipe['outputs'][role], path=folder + camera + '.mp4', sha256=browser['videos'][camera]['sha256'])
-    return dict(poster=browser['poster'], videos=browser['videos'])
-
-
-def check_stride_readback(archive, recipe, geometry):
-    """Replay the loaded builder's 9 + 5 consumer probes against the pinned geometry rows."""
-    evidence = recipe['review']['evidence']
-    plan = json_record(archive.read(evidence['camera_plan']['path']))
-    seconds = recipe['motion']['duration_s']
-    tools = {'Dumbbell.L': 'wrist.L', 'Dumbbell.R': 'wrist.R'}
-    fields(plan, schema='fms-animation-capture/1', equipment=tools, root='root',
-           capture_times=[i * seconds / 4 for i in range(4)])
-    for name in ('carry', 'control'):
-        report = json_record(archive.read(evidence[name + '.glb.gltf.json']['path']))
-        fields(report, status='PASS')
-        fields(report['issues'], numErrors=0)
-    for name in ('blender-parity.json', 'browser.json'):
-        report = json_record(archive.read(evidence[name]['path']))
-        if name == 'browser.json':
-            fields(report, errors=[])
-        for case, key, step in zip(report['cases'], ('carry', 'control'), (25, 50), strict=True):
-            poses = geometry['cases'][key]
-            fields(case, id=key, glb_sha256=poses['glb_sha256'])
-            require(len(poses['rows']) == 201, 'Incomplete carry pose sequence')
-            for sample, pose in zip(case['samples'], poses['rows'][::step], strict=True):
-                errors = [sample['skin_m'], sample['joint_m'], *sample['equipment'].values()]
-                require(type(sample['time']) in (int, float) and sample['time'] == pose['time_s'] and
-                        sample['equipment'].keys() == tools.keys() and
-                        all(type(v) in (int, float) and 0 <= v < 1e-5 for v in errors),
-                        'Carry consumer probe differs from the measured pose or exceeds tolerance')
-
-
-def verify_loaded_carry(archive, recipe):
-    seconds = recipe['motion']['duration_s']
-    require(seconds in CARRY_STUDIES and carry_study(archive, recipe) == CARRY_STUDIES[seconds],
-            'The loaded carry differs from the reviewed stride, equipment or capture')

@@ -72,6 +72,20 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
    the recording, frame and hand preset. A custom orbit is not saved.
    Keep the original server port if you restart Studio.
 
+To repeat a build after restarting Studio, expand **Save or load build settings**
+on either generation form. **Save settings** downloads a small JSON file. Load
+it from either form to restore the exercise, arm path when applicable, and
+timing. Check the choices and press **Generate review** for a fresh run.
+Loading alone starts no work. A stale or edited file that fails validation
+leaves the current choices in place. Select the settings again from the
+current catalog if a source revision changed.
+
+The settings file is a `fms-exercise-request/1` input. It contains no media,
+job ID or approval. **Recipe** under a finished preview still downloads the
+original builder's record. Keep the ZIP and its separately saved checksum
+to review the exact original bytes. A fresh run can have a different ZIP
+hash because the reports include run names and validation times.
+
 Exercise Studio, the timed viewer and the standalone reader check squat recordings,
 geometry, attribution and consumer measurements against the four reviewed exports.
 Only recognized earlier builds can omit the frame report. A new renderer or
@@ -93,6 +107,8 @@ output or a movement. The [registry](exercise_variations.py) owns parameter type
 discrete choices, required evidence and review limits. See the
 [registry tests](../docs/knowledge/handoffs/ASTRA63-EXERCISE-REGISTRY.md) and
 [camera and frame checks](../docs/knowledge/handoffs/ASTRA63-EXERCISE-CAMERAS.md).
+The [rebuild handoff](../docs/knowledge/handoffs/ASTRA63-EXERCISE-REBUILDS.md)
+records both carry clocks, source notices and compatibility checks.
 
 ### Generate a timed air squat
 

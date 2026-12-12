@@ -242,6 +242,7 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
     for (const variation of [planned,curl]) {
       await choose(variation);
       assert.ok(await page.locator('#generate').isHidden());
+      assert.ok(await page.locator('#settings').isHidden());
       assert.equal(await page.locator('#diagnostic').isVisible(), variation === curl);
       assert.equal(await page.locator('#gate').innerText().then(s => s.toUpperCase()),
         variation === curl ? 'GENERATION BLOCKED' : 'PENDING');
@@ -261,11 +262,33 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       report.runs.push(run);
       for (const [name,value] of Object.entries(settings))
         await page.locator('input[name="' + name + '"][value="' + value + '"]').check();
+      // Exercise the same saved request against the other form. Loading
+      // validates and restores choices without starting a build.
+      await page.locator('#settings summary').click();
+      const saved = join(out, id + '-request.json');
+      run.requestSha256 = await download(page, 'save-settings', saved);
+      const input = JSON.parse(await readFile(saved, 'utf8'));
+      await choose(isSquat ? carry : squat);
+      await page.locator('#settings summary').click();
+      const checking = page.waitForResponse(r => r.url() === origin + '/api/exercise-requests' &&
+        r.request().method() === 'POST');
+      await page.locator('#settings-file').setInputFiles(saved);
+      const checked = await checking;
+      assert.equal(checked.status(), 200);
+      await page.locator('#status').filter({hasText:'Settings loaded'}).waitFor();
+      for (const [name,value] of Object.entries(settings))
+        assert.equal(await page.locator('input[name="' + name + '"]:checked').inputValue(), String(value));
+      assert.equal(run.submissions, 0);
+      assert.equal(new URL(page.url()).hash, '#' + variation);
+      assert.ok(await page.locator('#result').isHidden());
+      await fits();
+      await shot(id + '-settings');
       const response = page.waitForResponse(r => r.url() === origin + '/api/exercise-runs');
       await page.locator('#generate').click();
       const initial = await response;
       assert.equal(initial.status(), 202);
       const job = await initial.json();
+      assert.deepEqual(job.request, input);
       run.id = job.run;
       const row = catalog.variations.find(item => item.variation_id === variation);
       assert.equal(job.schema, catalog.run_schema);
@@ -313,6 +336,8 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
       await shot(id + '-progress');
       await waitForResult(page);
       page.off('response', progress);
+      run.sources = await page.locator('#rights').textContent();
+      assert.match(run.sources,/Local sources and packaged notices checked.*CC0-1.0.*Redistribution unreviewed/);
       assert.ok(run.stages.length >= 2 && run.result);
       assert.equal(run.result.schema, catalog.review_schema);
       assert.equal(run.result.capability_sha256, row.capability_sha256);
@@ -377,6 +402,8 @@ await studioJourney(directory, async ({out, browser, origin, report}) => {
           maximum_m:Math.max(...errors), wrist:saved.pose.joints['wrist.R']});
       }
       await page.locator('#proof summary').click();
+      run.portableSources = await page.locator('#rights').textContent();
+      assert.match(run.portableSources,/^Packaged notices checked.*Redistribution unreviewed/);
       await fits();
       await shot(id + '-reopened');
       run.reopened = sha;
