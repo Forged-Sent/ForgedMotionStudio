@@ -1,6 +1,7 @@
 """Serve the local Studio, authoring and diagnostic review on loopback."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
@@ -47,19 +48,22 @@ class Builds:
             return job.copy()
 
     def start_exercise(self, data):
-        from exercise_variations import RUN, SQUAT, validate_request
+        from exercise_variations import CARRY, RUN, SQUAT, validate_request
         request = validate_request(data)
         run = uuid4().hex
         settings = request['parameters']
         seconds = settings['duration_s']
+        if request['variation_id'] == SQUAT:
+            task = (self.execute, run, seconds, settings['arm_path'], request)
+        elif request['variation_id'] == CARRY:
+            task = (self.execute_animation, run, seconds, request)
+        else:
+            raise ValueError('No builder for this variation')
         job = dict(schema=RUN, run=run, request=request, state='queued', stage='Waiting for the local builder')
         with self.lock:
             self.jobs[run] = job
-            if request['variation_id'] == SQUAT:
-                self.worker.submit(self.execute, run, seconds, settings['arm_path'], request)
-            else:
-                self.worker.submit(self.execute_animation, run, seconds, request)
-            return job.copy()
+            self.worker.submit(*task)
+            return deepcopy(job)
 
     def execute(self, key, seconds, arm_path, request=None):
         def progress(code, stage):
@@ -109,7 +113,7 @@ class Builds:
 
     def status(self, key):
         with self.lock:
-            return self.jobs.get(key, {}).copy()
+            return deepcopy(self.jobs.get(key, {}))
 
     def start_animation(self, seconds):
         from athlete_carry import check_seconds
@@ -169,6 +173,11 @@ class Studio(SimpleHTTPRequestHandler):
     def local_host(self):
         port = self.server.server_port
         return self.headers.get('Host') in {f'127.0.0.1:{port}', f'localhost:{port}'}
+
+    def do_HEAD(self):
+        if self.path.startswith(EXERCISES):
+            return self.do_GET()
+        super().do_HEAD()
 
     def do_POST(self):
         if self.server.review is not None or self.path not in (
@@ -269,9 +278,17 @@ class Studio(SimpleHTTPRequestHandler):
             return self.send_error(403)
         path = urlsplit(self.path).path
         if self.server.review is None:
-            if path == EXERCISES:
-                from exercise_variations import catalog
-                return self.json_response(200, catalog())
+            if path.startswith((EXERCISES, EXERCISE_RUNS)) and self.path != path:
+                return self.json_response(400, {'error':'Exercise lookups do not accept extra parameters.'})
+            if path == EXERCISES or path.startswith(EXERCISES + '/'):
+                from exercise_variations import catalog, capability
+                if path == EXERCISES:
+                    return self.json_response(200, catalog())
+                try:
+                    row = capability(path[len(EXERCISES) + 1:])
+                except ValueError as error:
+                    return self.json_response(404, {'error':str(error)})
+                return self.json_response(200, row)
             match = re.fullmatch(EXERCISE_RUNS + r'/([a-f0-9]{32})', path)
             if match:
                 job = self.server.builds.status(match[1])

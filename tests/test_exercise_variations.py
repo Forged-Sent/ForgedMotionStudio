@@ -1,14 +1,18 @@
 from copy import deepcopy
+import json
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from exercise_variations import (CARRY, CURL, HIGH_BAR, REQUEST, ROOT, SQUAT, VARIATIONS, catalog,
-                                 delivery, digest, open_package, validate_request)
+from animation_recipe_archive import manifest
+from exercise_variations import (CARRY, CURL, HIGH_BAR, REQUEST, REVIEW, ROOT, SQUAT, VARIATIONS,
+                                 capability, catalog, delivery, digest, open_package, validate_request)
 from serve import Builds
-from squat_timing import recipe_for
+from squat_review_archive import archive_bytes
+from squat_timing import build_id, recipe_for
 
 
 def selection(key, **parameters):
@@ -26,6 +30,57 @@ class VariationContractTests(unittest.TestCase):
         self.assertEqual(VARIATIONS[CURL]['parameters'], {})
         self.assertEqual(VARIATIONS[CARRY]['equipment'], {'dumbbell':2})
         self.assertTrue(all(not r['public_ready'] for r in catalog()['variations']))
+
+    def test_capabilities_are_independent_and_bind_exact_source_revision_and_gates(self):
+        first = catalog()
+        second = catalog()
+        self.assertEqual(first, second)
+        for row in first['variations']:
+            self.assertEqual(row, capability(row['variation_id']))
+            self.assertFalse(row['appearance_approved'] or row['movement_approved'] or row['public_ready'])
+            if row['action'] != 'planned':
+                self.assertRegex(row['source_revision_sha256'], r'^[a-f0-9]{64}$')
+                self.assertIn('blender-parity.json', row['receipts'])
+            if row['action'] == 'generate':
+                spec = row['parameters']['duration_s']
+                self.assertEqual(spec['minimum'], min(spec['choices']))
+                self.assertEqual(spec['maximum'], max(spec['choices']))
+                spec['choices'].append(15)
+            row['formats'].append('pdf')
+            row['equipment']['barbell'] = 3
+        self.assertEqual(catalog(), second)
+        for invalid in ('', '../air-squat', 'carry', 'air-squat ', 'AIR-SQUAT', None, []):
+            with self.assertRaises(ValueError):
+                capability(invalid)
+        original = selection(CARRY, duration_s=2)
+        with patch.dict(VARIATIONS[CARRY], source_revision_sha256='a' * 64):
+            with self.assertRaisesRegex(ValueError, 'capability_sha256'):
+                validate_request(original)
+
+    def test_accidental_catalog_promotion_never_selects_an_adapter(self):
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        with patch.object(builds.worker, 'submit') as queue:
+            for key in (CURL, HIGH_BAR):
+                with patch.dict(VARIATIONS[key], action='generate'):
+                    with self.assertRaises(ValueError):
+                        builds.start_exercise(selection(key))
+            queue.assert_not_called()
+        self.assertFalse(builds.jobs)
+
+    def test_poll_and_request_snapshots_cannot_change_a_running_job(self):
+        builds = Builds()
+        self.addCleanup(builds.worker.shutdown)
+        request = selection(CARRY, duration_s=1.6)
+        with patch.object(builds.worker, 'submit') as queue:
+            queued = builds.start_exercise(request)
+            request['parameters']['duration_s'] = 2
+            queued['request']['equipment']['dumbbell'] = 4
+            polled = builds.status(queued['run'])
+            polled['request']['variation_id'] = CURL
+            expected = selection(CARRY, duration_s=1.6)
+            self.assertEqual(builds.status(queued['run'])['request'], expected)
+            queue.assert_called_once_with(builds.execute_animation, queued['run'], 1.6, expected)
 
     def test_only_supported_inputs_dispatch_to_real_adapters(self):
         builds = Builds()
@@ -76,6 +131,70 @@ class VariationContractTests(unittest.TestCase):
         for key in (CURL, HIGH_BAR, 'unknown'):
             with self.assertRaises(ValueError):
                 open_package(b'data', digest(b'data'), key)
+        with self.assertRaisesRegex(ValueError, 'run'):
+            delivery('1' * 32, selection(SQUAT, duration_s=3, arm_path='low-arm'),
+                     dict(run='2' * 32, duration_s=3, arm_path='low-arm', cached=False,
+                          id=build_id(recipe_for(3))))
+
+    def test_refingerprinted_carry_needs_unmodified_scope_and_consumer_samples(self):
+        path = ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'
+        if not path.is_file():
+            self.skipTest('Prepared loaded carry unavailable')
+        with ZipFile(path) as bundle:
+            original = {name: bundle.read(name) for name in bundle.namelist() if name != 'manifest.json'}
+        for label, report, change in [
+            ('approval claim', None, lambda r: r['review'].update(scope='Exercise approved')),
+            ('derivation', None, lambda r: r['motion'].update(derivation='High bar')),
+            ('coverage', None, lambda r: r['equipment_contact'].update(coverage='full-cycle')),
+            ('missing probe', 'browser.json', lambda r: r['cases'][0]['samples'].pop()),
+            ('wrong time', 'blender-parity.json', lambda r: r['cases'][1]['samples'][2].update(time=.1)),
+            ('bad equipment', 'browser.json', lambda r: r['cases'][0]['samples'][1]['equipment'].update(
+                {'Dumbbell.R':1e-5})),
+            ('invalid validator', 'carry.glb.gltf.json', lambda r: r.update(status='FAIL')),
+        ]:
+            with self.subTest(label=label):
+                files = original.copy()
+                recipe = json.loads(files['recipe.json'])
+                if report:
+                    ref = recipe['review']['evidence'][report]
+                    edited = json.loads(files[ref['path']])
+                    change(edited)
+                    files[ref['path']] = json.dumps(edited).encode()
+                    ref['sha256'] = digest(files[ref['path']])
+                else:
+                    change(recipe)
+                files['recipe.json'] = json.dumps(recipe).encode()
+                files['manifest.json'] = json.dumps(manifest(files, recipe)).encode()
+                data = archive_bytes(files)
+                with self.assertRaises(ValueError):
+                    open_package(data, digest(data), CARRY)
+
+    def test_reissued_squat_cannot_claim_equipment_or_relicense_the_skin(self):
+        path = next((ROOT/'outputs/squat-builds').glob('*/air-squat-side-*.zip'), None)
+        if path is None:
+            self.skipTest('Prepared timed squat unavailable')
+        with ZipFile(path) as bundle:
+            original = {name: bundle.read(name) for name in bundle.namelist()}
+        for field in ('equipment', 'asset_license', 'notice'):
+            with self.subTest(field=field):
+                files = original.copy()
+                provenance = json.loads(files['provenance.json'])
+                if field == 'equipment':
+                    provenance['equipment'] = {'dumbbell': 2}
+                elif field == 'asset_license':
+                    provenance['character'][field] = 'unreviewed'
+                else:
+                    name = 'licenses/MPFB-ASSETS-CC0.md'
+                    files[name] = b'Other notice'
+                    provenance['input_sha256']['parent/' + name] = digest(files[name])
+                files['provenance.json'] = json.dumps(provenance).encode()
+                record = json.loads(files['manifest.json'])
+                for name in record['files']:
+                    record['files'][name] = dict(sha256=digest(files[name]), bytes=len(files[name]))
+                files['manifest.json'] = json.dumps(record).encode()
+                data = archive_bytes(files)
+                with self.assertRaisesRegex(ValueError, 'equipment|asset_license|component notice'):
+                    open_package(data, digest(data), SQUAT)
 
     def test_prepared_carry_and_squat_archives_match_browser_byte_spans(self):
         fixtures = [(CARRY, ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'),
@@ -88,6 +207,10 @@ class VariationContractTests(unittest.TestCase):
                 data = path.read_bytes()
                 known = digest(data)
                 opened = open_package(data, known, key)
+                self.assertEqual(opened['schema'], REVIEW)
+                self.assertEqual(opened['capability_sha256'], capability(key)['capability_sha256'])
+                self.assertNotIn('run', opened)
+                self.assertNotIn('download', opened)
                 self.assertEqual(opened['variation_id'], key)
                 self.assertFalse(opened['public_ready'])
                 validate_request(selection(key, **opened['parameters']))

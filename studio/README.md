@@ -26,6 +26,44 @@ http://127.0.0.1:8765/studio/ on the running server. The viewer offers
 orbit, front/side/rear/three-quarter views, pause, speed and synchronized scrubbing.
 MP4 looping is a player setting (`loop` is enabled in the viewer), not an MP4 flag.
 
+## Exercise Studio
+
+Start `python studio/serve.py --port 8765`, then open
+[Exercise Studio](http://127.0.0.1:8765/studio/exercise_studio.html) directly or
+follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
+Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
+
+| Selection | Available action | Review limit |
+| --- | --- | --- |
+| Air squat | Generate Low arm or Counterbalance at 3 or 4 seconds per rep | Synthetic MPFB. Hip and knee appearance and movement review remain open. |
+| Farmer’s carry with two dumbbells | Generate a diagnostic at 1.6 or 2 seconds per stride | **Engineering BLOCKED**. In motion, index and middle pads miss both shafts. Hip and knee deformation and gait quality remain unresolved. |
+| Standing single-arm dumbbell supinated biceps curl | Open an existing sealed ZIP with its expected SHA-256 | **Generation BLOCKED**. A deep inner elbow pocket and outer bulge remain at peak flexion. |
+| High-bar barbell back squat | Read the pending requirements | **PENDING**. No complete motion, builder or preview. |
+
+1. Select an exercise, choose its settings and press **Generate review**.
+   The worker builds a new delivery in an isolated run. A carry needs the prepared
+   planted stride and neutral grips described [below](#generate-or-reopen-a-farmers-carry-diagnostic).
+   Keep the server running. To reconnect after a refresh or switch, select the same
+   exercise and **Return to last run**. This rechecks the server job without submitting
+   another build. A server restart expires job IDs.
+2. Use the video controls or frame slider to inspect the matching 3D pose. The
+   shared player shows the side recording of a generated review. The old dedicated
+   players remain available for their other camera and inspection controls.
+   On a receiver without WebGL or the local Three.js module the verified recording
+   and downloads remain available. Capturing new media requires Chromium and WebGL.
+3. Save **Download verified ZIP** and retain its full digest from **Checks and file
+   hashes** separately. Select the same exercise, expand **Reopen a review ZIP**,
+   choose the file and enter that SHA-256. The browser checks the ZIP and the exact
+   media and evidence slices returned by the local receiver. A squat poster is a
+   separate build download. The carry poster travels inside its ZIP.
+
+The [read-only catalog](http://127.0.0.1:8765/api/exercises) and an
+[exact lookup](http://127.0.0.1:8765/api/exercises/air-squat) describe supported
+operations. A listed capability does not certify installed dependencies, an existing
+output or a movement. The [registry](exercise_variations.py) owns parameter types,
+discrete choices, required evidence and review limits. The [cycle handoff](../docs/knowledge/handoffs/ASTRA63-EXERCISE-REGISTRY.md)
+records tests and local receipts.
+
 ### Generate a timed air squat
 
 With the local build dependencies installed, start `python studio/serve.py`,
@@ -245,8 +283,17 @@ failure, **Inspect nearest recorded frame** seeks both views and selects the 3D
 elbow camera. **Download verified ZIP** saves the exact reviewed bytes.
 
 The latest diagnostic passes sampled six-region grip and equipment clearance.
-The proximal elbow fold blocks curl generation. Human movement, anatomy and
-rights review remain pending. [Exact archives and reproduced checks](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-009--read-only-studio-curl-review)
+Peak elbow appearance blocks curl generation. Human movement, anatomy and
+rights review remain pending. [Exact archive and independent checks](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#independent-final-review--december-11-2026)
+
+The receiver checks the complete authored time grid, pad witnesses and shared
+faces, model and motion, consumer reports, camera and recording against the
+[pinned studies](curl_review.py). A new outer checksum alone cannot extend that
+set. Before adding a study, independently decode the exported GLB and compare
+all named patches and clearances, replay native and Chromium probes and compare
+the sealed frame sequence and MP4. Keep prior packages, record the source hashes
+and run the genuine and reissued ZIP controls. Retain the generation veto until
+the separate review gates change.
 
 ## Input needed after technical review
 

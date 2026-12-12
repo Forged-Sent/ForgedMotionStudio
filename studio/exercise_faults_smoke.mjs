@@ -14,25 +14,50 @@ const faults = [['stale','trusted'], ['index','index'], ['pose','authored']];
 await studioJourney(outDir, async ({out, origin, browser, report}) => {
   report.refused = [];
   report.receiver = [];
+  report.loadFailures = [];
   for (const width of [960,320]) {
     const page = await browser.newPage({viewport:{width,height:920}});
     page.on('pageerror', error => report.errors.push(error.message));
+    page.on('requestfailed', r => report.loadFailures.push({width,url:r.url(),error:r.failure()?.errorText}));
     await page.goto(origin + '/studio/exercise_studio.html');
     await page.locator('#editor').waitFor();
     const catalog = await (await page.request.get(origin + '/api/exercises')).json();
     const [squat,carry,curl,planned] = catalog.variations;
     const route = origin + '/api/exercise-runs';
+    const lookup = origin + '/api/exercises';
     const payload = (row, parameters) => ({schema:catalog.request_schema, variation_id:row.variation_id,
       parameters, equipment:row.equipment, capability_sha256:row.capability_sha256});
     const valid = payload(squat, {duration_s:3,arm_path:'low-arm'});
     if (width === 960) {
+      report.lookups = [];
+      for (const row of catalog.variations) {
+        const url = lookup + '/' + row.variation_id;
+        const reply = await page.request.get(url);
+        assert.equal(reply.status(),200);
+        assert.equal(reply.headers()['cache-control'],'no-store');
+        assert.deepEqual(await reply.json(),row);
+        const head = await page.request.head(url);
+        assert.equal(head.status(),200);
+        assert.equal(head.headers()['content-length'],reply.headers()['content-length']);
+        assert.equal((await page.request.post(url, {headers:{Origin:origin},data:valid})).status(),404);
+        report.lookups.push({id:row.variation_id,action:row.action,revision:row.capability_sha256});
+      }
+      assert.equal((await page.request.post(lookup, {headers:{Origin:origin},data:valid})).status(),404);
+      for (const [suffix,status] of [['/unknown',404],['/air-squat/extra',404],['/air-squat%2f..',404],
+        ['?action=generate',400],['/' + planned.variation_id + '?engineering=PASS',400]])
+        assert.equal((await page.request.get(lookup + suffix)).status(),status);
       for (const [label,data] of [
         ['unknown', {...valid, variation_id:'unknown'}], ['equipment', {...valid, equipment:{dumbbell:2}}],
         ['arm path', payload(squat, {duration_s:3,arm_path:'high-bar'})],
         ['squat time', payload(squat, {duration_s:2,arm_path:'low-arm'})],
         ['stride time', payload(carry, {duration_s:3})], ['curl',payload(curl,{})], ['planned',payload(planned,{})],
         ['promotion',{...valid, engineering:'PASS'}], ['stale capability',{...valid, capability_sha256:'0'.repeat(64)}],
-        ['path',{...valid, out:'../work'}],
+        ['path',{...valid, out:'../work'}], ['action',{...payload(curl,{}), action:'generate'}],
+        ['planned with squat fingerprint',{...valid, variation_id:planned.variation_id}],
+        ['query status',{...valid, public_ready:true}], ['extra parameter',payload(carry,{duration_s:2, count:2})],
+        ['wrong type',payload(squat,{duration_s:'3',arm_path:'low-arm'})],
+        ['unknown rig',{...valid,rig:'unverified'}], ['client run',{...valid,run:'3'.repeat(32)}],
+        ['substituted equipment',{...payload(carry,{duration_s:1.6}),equipment:{barbell:1}}],
       ]) {
         const reply = await page.request.post(route, {headers:{Origin:origin}, data});
         assert.equal(reply.status(),400);
@@ -41,10 +66,32 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
         report.refused.push({label, error:body.error});
       }
       assert.equal((await page.request.get(route + '/' + '0'.repeat(32))).status(),404);
+      assert.equal((await page.request.get(route + '/' + '0'.repeat(32) + '?state=ready')).status(),400);
+      const raw = JSON.stringify(valid).replace('{','{"variation_id":"high-bar-barbell-back-squat",');
+      assert.equal((await page.request.post(route, {headers:{Origin:origin,'Content-Type':'application/json'},data:raw})).status(),400);
       assert.equal((await page.request.post(route, {headers:{Origin:'http://localhost'},data:valid})).status(),403);
       assert.equal((await page.request.post(origin + '/api/animation-builds', {headers:{Origin:origin},
         data:{variation:curl.variation_id,duration_s:2}})).status(),400);
     }
+
+    // A corrupted catalog must never create even a transient Generate control.
+    const studio = origin + '/studio/exercise_studio.html';
+    for (const [row,override] of [[planned,{action:'generate'}],[curl,{action:'generate'}],
+      [carry,{public_ready:true}],[squat,{parameters:{}}]]) {
+      const corrupt = {...catalog,variations:catalog.variations.map(item => item === row ? {...item,...override} : item)};
+      await page.route(lookup, r => r.fulfill({json:corrupt}));
+      await page.reload();
+      await page.locator('#status').filter({hasText:'NOT VERIFIED'}).waitFor();
+      assert.equal(await page.locator('#variations button').count(), 0);
+      assert.ok(await page.locator('#generate').isHidden());
+      report.refused.push({width,label:'corrupt catalog ' + row.variation_id,error:await page.locator('#status').textContent()});
+      await page.unroute(lookup);
+    }
+    await page.goto(studio + '#not-an-exercise');
+    await page.reload();
+    await page.locator('#status').filter({hasText:'Unknown exercise'}).waitFor();
+    assert.ok(await page.locator('#generate').isHidden());
+    await page.locator('#variations button[value="' + squat.variation_id + '"]').click();
 
     // Substitute a foreign job on the first poll. This must never be a download.
     const queued = {schema:'fms-exercise-run/1',run:'1'.repeat(32),request:valid,state:'queued',stage:'Waiting'};
@@ -55,7 +102,39 @@ await studioJourney(outDir, async ({out, origin, browser, report}) => {
     assert.equal(await page.locator('#result').isVisible(),false);
     assert.ok(await page.locator('#generate').isEnabled());
     report.refused.push({width, label:'stale result',error:await page.locator('#status').textContent()});
+    await page.unroute(route + '/' + queued.run);
+    const review = {schema:catalog.review_schema, variation_id:squat.variation_id, parameters:valid.parameters,
+      capability_sha256:squat.capability_sha256, archive_sha256:'0'.repeat(64), checks:['stale'],
+      public_ready:false, camera:'side', travel_m:0, status:squat.status, fps:squat.fps, run:queued.run};
+    for (const [label,changes,reason] of [
+      ['foreign receipt',{run:'2'.repeat(32)},'different recipe'],
+      ['promoted review',{status:'PASS'},'review status'],
+      ['stale file',{download:'/outputs/animation-recipes/carry-' + queued.run + '/review.zip'},'different run'],
+      ['stale preview',{capability_sha256:carry.capability_sha256},'review status'],
+    ]) {
+      const reply = {...queued,state:'ready',review:{...review,...changes}};
+      await page.route(route + '/' + queued.run, r => r.fulfill({json:reply}));
+      await page.locator('#generate').click();
+      await page.locator('#status').filter({hasText:reason}).waitFor();
+      assert.ok(await page.locator('#archive').isHidden());
+      assert.equal(await page.locator('#archive').getAttribute('href'),null);
+      report.refused.push({width,label,error:await page.locator('#status').textContent()});
+      await page.unroute(route + '/' + queued.run);
+    }
+    // The fake job now has no corresponding local worker. A reload must
+    // recheck its identity, and must never turn Resume into a second POST.
+    await page.unroute(route);
+    let resubmitted = false;
+    await page.route(route, r => { resubmitted = true; return r.abort(); });
+    await page.reload();
+    await page.locator('#resume').click();
+    await page.locator('#status').filter({hasText:'Unknown or expired exercise run'}).waitFor();
+    assert.equal(resubmitted,false);
+    assert.ok(await page.locator('#result').isHidden());
+    report.refused.push({width,label:'expired resume',error:await page.locator('#status').textContent()});
+    await page.unroute(route);
     await page.locator('#variations button[value="' + curl.variation_id + '"]').click();
+    assert.ok(await page.locator('#resume').isHidden());
     await page.locator('#diagnostic').click();
     await page.waitForURL('**/studio/curl_review.html');
     async function select(path, sha, allowed) {

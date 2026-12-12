@@ -479,7 +479,8 @@ def build(seconds, progress=print, *, arm_path=LOW_ARM, force=False, on_stage=No
             # Keep the historical recipe delivery and its receipts immutable.
             folder = OUTPUT/'runs'/exercise_run
             folder.mkdir(parents=True)
-            return qualify(folder, folder/key, recipe, parent_files, revision, stage)
+            result = qualify(folder, folder/key, recipe, parent_files, revision, stage)
+            return dict(result, run=exercise_run, receipt_sha256=sha(folder/key/'receipt.json'))
         out = OUTPUT/key
         cached = dict(id=key, arm_path=arm_path, duration_s=seconds, cached=True)
         if not force and current(out, recipe, revision):

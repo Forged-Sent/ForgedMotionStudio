@@ -146,7 +146,30 @@ alongside the successful contact groups. The earlier carry ZIP remains readable.
 
 ### Authoring inputs and review receipts
 
-The shared `fms-animation-recipe/1` contract binds local review inputs, contacts, outputs and approvals to file hashes after generation. The timed squat recipe is an executable timing input for a pinned parent. Carry and curl builders consume prior sealed receipts as parent checks and take their motion parameters from the local builder. A shared authoring input can use existing variation and equipment IDs to select a normalized source, constraints and correction layers, then pass the result through the existing mesh, consumer and media checks before sealing a review receipt. [Recipe verifier](../../studio/animation_recipe.py) · [Squat timing](../../studio/squat_timing.py) · [Production milestones](../plans/ROADMAP.md#mpfb-production-milestones)
+The shared `fms-animation-recipe/1` contract binds local review inputs, contacts, outputs and approvals to file hashes after generation. The timed squat recipe is an executable timing input for a pinned parent. Carry and curl diagnostics consume prior sealed receipts as parent checks. [Recipe verifier](../../studio/animation_recipe.py) · [Squat timing](../../studio/squat_timing.py) · [Production milestones](../plans/ROADMAP.md#mpfb-production-milestones)
+
+### Exercise Studio on loopback
+
+The [variation registry](../../studio/exercise_variations.py) supplies
+`GET /api/exercises` and `GET /api/exercises/{variation_id}`. Its revision digest
+binds the catalog and request versions, variation, action, exact equipment, settings,
+source revision and review limits. It detects stale selections. The server authorizes
+operations from its own registry and two explicit adapters. No client digest, path
+or approval field can select a third builder.
+
+The [shared page](../../studio/exercise_studio.html) submits
+`fms-exercise-request/1` to `POST /api/exercise-runs`. The [server](../../studio/serve.py)
+serializes the timed squat and loaded carry through its existing worker.
+`GET /api/exercise-runs/{run}` returns the request and current stage. On completion
+it returns a review bound to the isolated delivery and verified archive. The browser
+retains only a run reference, settings and fingerprints in the tab history. Returning
+to a run rechecks the live job and delivery. Failure hides prior results.
+
+`POST /api/exercise-reviews` checks stored squat and loaded carry ZIPs against a
+separately supplied SHA-256 and exact variation. It returns verified member byte
+ranges without extracting files. Carry exit 2 requires a sealed **BLOCKED**
+diagnostic. Curl uses its own read-only receiver. High-bar has no build or media
+path. [Operations and limits](../../studio/README.md#exercise-studio)
 
 The [curl receiver](../../studio/curl_review.py) reopens the measured right-arm
 diagnostic using the existing recipe ZIP verifier and a separately supplied
