@@ -19,17 +19,37 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
     scene.background.set(0xd1d3d5);
   }
   host.append(renderer.domElement);
-  const context = watchPreviewContext(renderer, () => renderer.render(scene, camera), onAvailability);
-  const {draw, available} = context;
   let model, mixer, action, center, depth;
+  function retireBindings() {
+    // Remove the old GL dispose listeners before Three creates a new
+    // context. The paused pose and decoded images are needed for redraw.
+    releaseModel(scene, {keepImages:true});
+    depth?.dispose();
+  }
+  function render() {
+    renderer.render(scene,camera);
+    // Register once per context generation, after its first allocations.
+    // A restored context owns a different set of GL resources.
+    renderer.domElement.addEventListener('webglcontextlost',retireBindings,{once:true});
+  }
+  const context = watchPreviewContext(renderer, render, onAvailability);
+  const {draw, available} = context;
   // MPFB faces +Z. Aim from the outside at the base of the middle
   // finger, between the wrist and fingertips, on the exported skeleton.
   const hands = new Map();
-  const anchor = new THREE.Vector3(), delta = new THREE.Vector3();
+  const anchor = new THREE.Vector3();
   const lateral = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3();
   const localEye = new THREE.Vector3(), localTarget = new THREE.Vector3();
   let spine, neck, pitch, focus;
   const followingPrint = () => focus === 'chest' || focus === 'back-print';
+  function frameHand(hand) {
+    // Rebuild from the current knuckle and the last user offset. Adding
+    // successive displacements made a repeated frame depend on seek order.
+    hand.getWorldPosition(anchor);
+    camera.position.copy(localEye).add(anchor);
+    controls.target.copy(localTarget).add(anchor);
+    camera.lookAt(controls.target);
+  }
   function framePrint() {
     // Absolute torso-relative offsets make a scrub and a played frame
     // identical, independent of the number or order of preceding seeks.
@@ -44,6 +64,9 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
     if (followingPrint()) {
       localEye.copy(camera.position).sub(anchor).applyAxisAngle(lateral, -pitch);
       localTarget.copy(controls.target).sub(anchor).applyAxisAngle(lateral, -pitch);
+    } else if (hands.has(focus)) {
+      localEye.copy(camera.position).sub(anchor);
+      localTarget.copy(controls.target).sub(anchor);
     }
     draw();
   });
@@ -72,16 +95,16 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
       controls.target.set(0, .85, center);
       camera.position.set(2.8, 1.15, center + 2.1);
     } else {
-      hands.get(name).getWorldPosition(anchor);
-      controls.target.copy(anchor);
-      camera.position.set(name === 'left' ? .46 : -.46, -.055, .085).add(anchor);
+      localTarget.set(0,0,0);
+      localEye.set(name === 'left' ? .46 : -.46, -.055, .085);
     }
     focus = name;
     if (followingPrint()) framePrint();
+    else if (hands.has(name)) frameHand(hands.get(name));
     else controls.update();
     draw();
   }
-  function clear() {
+  function clear(redraw = true) {
     if (!model) return;
     mixer?.stopAllAction();
     mixer?.uncacheRoot(model);
@@ -92,25 +115,26 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
     releaseModel(model);
     depth?.dispose();
     model = mixer = action = depth = null;
-    draw();
+    if (redraw) draw();
   }
   function seek(seconds) {
     action.reset().play();
     mixer.setTime(seconds);
     const hand = hands.get(focus);
-    if (hand) {
-      // Translate the orbit by the bone's displacement. Keep the user's
-      // pan, zoom and viewing angle, even through seeks and loop wrap.
-      hand.getWorldPosition(delta).sub(anchor);
-      anchor.add(delta);
-      controls.target.add(delta);
-      camera.position.add(delta);
-    } else if (followingPrint()) framePrint();
+    if (hand) frameHand(hand);
+    else if (followingPrint()) framePrint();
     draw();
   }
   async function load(bytes, review, signal) {
     const asset = await parseAthleteModel(bytes, signal);
-    clear();
+    // A page close can run between the parser resolving and this continuation.
+    // Never transfer a late scene to a retired renderer.
+    if (signal.aborted || (neutral && renderer.getContext().isContextLost())) {
+      releaseModel(asset.scene);
+      signal.throwIfAborted();
+      throw Error('Graphics interrupted before drawing the athlete.');
+    }
+    clear(false);
     model = asset.scene;
     try {
       if (asset.animations.length !== 1 || Math.abs(asset.animations[0].duration - review.parameters.duration_s) > 1e-5)
@@ -119,6 +143,7 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
       // Keep the carry's extra shadow programs off the renderer-wide depth
       // material so releasing the two implements also releases their shaders.
       depth = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+      const layers = new Set();
       model.traverse(node => {
         const name = node.userData.name || node.name;
         if (node.isBone && name === 'finger3-1.L') hands.set('left', node);
@@ -129,10 +154,18 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
           node.customDepthMaterial = depth;
           node.castShadow = node.receiveShadow = true;
         }
-        if (node.isSkinnedMesh) node.frustumCulled = false;
+        if (node.isSkinnedMesh) {
+          node.frustumCulled = false;
+          if (neutral && node.visible && node.material.visible && node.material.map?.image?.width &&
+              node.skeleton.bones.length === 163) layers.add(node.material.name);
+        }
       });
       if (hands.size !== 2) throw Error('The model is missing the MPFB hand joints.');
       if (neutral && (!spine || !neck)) throw Error('The model is missing the torso camera joints.');
+      const clothed = review.appearance === 'clothed';
+      if (neutral && (!layers.has(review.appearance === 'before' ? 'MPFB athlete skin v1' : 'MPFB graphite v1') ||
+          layers.size !== (clothed ? 3 : 1) || (clothed && (!layers.has('Training tee') || !layers.has('Gym shorts')))))
+        throw Error('Incomplete athlete layers.');
       mixer = new THREE.AnimationMixer(model);
       action = mixer.clipAction(asset.animations[0]).setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
@@ -140,8 +173,15 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
       view();
       seek(0);
       resize();
+      // One opaque draw per layer plus the Studio floor, after shadow passes.
+      // Do not offer a partial first render as the clothed default.
+      if (neutral) {
+        const gl = renderer.getContext();
+        if (!available() || gl.isContextLost() || gl.getError() !== gl.NO_ERROR ||
+            renderer.info.render.calls !== layers.size + 1) throw Error('Incomplete athlete render.');
+      }
     } catch (error) {
-      clear();
+      clear(false);
       throw error;
     }
   }
@@ -156,6 +196,7 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
   }
   return {clear, view, seek, load, pose, available, dispose() {
     context.dispose();
+    renderer.domElement.removeEventListener('webglcontextlost',retireBindings);
     clear();
     observer.disconnect();
     controls.dispose();

@@ -113,7 +113,7 @@ async function readMeasuredAsset({review, file, hash}) {
 
 // Only dispose owned scenes. A skeleton, material or bitmap may be shared
 // between several meshes of one parsed GLB.
-export function releaseModel(root) {
+export function releaseModel(root, {keepImages = false} = {}) {
   const resources = new Set(), images = new Set();
   root.traverse(node => {
     if (node.geometry) resources.add(node.geometry);
@@ -130,7 +130,7 @@ export function releaseModel(root) {
     }
   });
   for (const resource of resources) resource.dispose();
-  for (const image of images) image.close();
+  if (!keepImages) for (const image of images) image.close();
 }
 
 // The pinned GLBs embed their images. Three r170 can resolve a model with a

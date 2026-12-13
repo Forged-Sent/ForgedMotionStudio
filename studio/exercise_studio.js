@@ -154,6 +154,7 @@ async function checkSources() {
 
 function clear() {
   athlete.close();
+  $('athlete-compare').hidden = true;
   current = null;
   $('repeat').hidden = $('comparison').hidden = true;
   $('comparison-result').textContent = '';
@@ -187,6 +188,7 @@ function working(active, switching = false) {
   for (const control of document.querySelectorAll('fieldset,form button,#receiver input,#settings-file,#cameras button,#focus button,#leave-link,#fit,#download-files,#other-download,#forget-files'))
     control.disabled = active;
   $('save-settings').hidden = active;
+  $('athlete-open').disabled = $('athlete-compare').disabled = active;
   displaySources();
   if (!active && pendingLink) followLink();
 }
@@ -539,6 +541,22 @@ $('fit').onclick = () => {
   $(fit ? 'model-view' : 'interactive').scrollIntoView({block:'start'});
 };
 
+// Only this exact timed parent shares the athlete benchmark's clock.
+// The independently corrected wrist tracks must never replace the ZIP GLB.
+function matchesAthlete(review) {
+  return !target && review.variation_id === 'air-squat' && review.fps === 30 &&
+    review.parameters.arm_path === 'counterbalance' && review.parameters.duration_s === 4 &&
+    review.members.glb.sha256 === '1b1e1b5cf489b2e9279b8405c09b5b02ec9e77c7cb2ab5ae5f17f39bc9fb49bf';
+}
+
+$('athlete-compare').onclick = () => {
+  if (busy || !current || !matchesAthlete(current.review)) return;
+  // Freeze the recording on its displayed 30 fps frame, including a pending
+  // scrub. Pass seconds directly, without rounding to the preview's 24 fps.
+  const camera = current.focus === 'body' ? current.view.camera : current.focus;
+  athlete.launch(camera, player.freeze(), true);
+};
+
 for (const button of $('cameras').children) {
   button.onclick = async () => {
     if (busy || !current || current.view.camera === button.value) return;
@@ -643,6 +661,7 @@ async function show({review, file, poster, alternate}) {
   await player.load(urls.get(initial.camera), review, target?.index);
   lifetime.signal.throwIfAborted();
   current = {review, views, inputs};
+  $('athlete-compare').hidden = !matchesAthlete(review);
   const recordings = views.length === 2 ? 'both recordings' : 'the ' + views[0].camera + ' recording';
   $('repeat-scope').textContent = 'Keep this tab open while Studio compares the 3D model' +
     (blobs.poster ? ', ' + recordings + ' and poster.' : ' and ' + recordings + '.');

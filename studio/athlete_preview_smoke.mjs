@@ -204,7 +204,10 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     await page.waitForFunction(() => document.querySelector('#athlete-status').textContent.includes('NOT VERIFIED'));
     assert.equal(await mode.inputValue(),current);
     assert.deepEqual(await live(), info.baseline);
+    assert.equal(await mode.locator('option[value="before"]').count(),0);
     await page.unroute(bad);
+    await page.locator('#athlete-retry').click();
+    await ready(current);
     await pick('before');
     const resume = await holdImage(page, () => mode.selectOption(current));
     info.teardown = await checkTeardown(page, resume);

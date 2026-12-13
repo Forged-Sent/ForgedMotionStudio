@@ -2,10 +2,18 @@
 [hidden] {display:none!important}
 #athlete {margin-top:20px;background:white;border:1px solid var(--line);border-radius:14px;padding:16px}
 #athlete summary {font-weight:650;cursor:pointer;color:var(--green)}
+.exercise-name {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#athlete-open,#athlete-compare {color:var(--green);font-size:.9rem;padding:8px 12px}
+#athlete-compare {grid-column:1/-1;justify-self:start}
 .athlete-layout {display:grid;grid-template-columns: minmax(0,1.45fr) minmax(300px,1fr);gap:22px;align-items:center;margin-top:16px}
 #athlete-view {aspect-ratio:1;background:#d1d3d5;border-radius:9px;overflow:hidden}
+.athlete-layout:has(#athlete-view:empty) {display:block}
+.athlete-layout:has(#athlete-view:empty)>div:first-child {display:none}
 #athlete p,#athlete small {font-size:.88rem;margin:12px 0;color:var(--muted)}
-#athlete-status {color:var(--green);font-weight:600}
+#athlete #athlete-status {color:var(--green);font-weight:600;overflow-wrap:anywhere}
+#athlete:has(#athlete-retry:not([hidden])) #athlete-status {color:#8f301e}
+#athlete-retry,#athlete-return {margin-block:6px}
+#athlete #athlete-match {border-left:3px solid var(--green);padding-left:10px}
 #athlete-mode {display:block;max-width:100%;width:100%;font:inherit;padding:9px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:white}
 #athlete-cameras,.athlete-clock {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:14px 0}
 #athlete button {font-size:.86rem;padding:8px 10px}

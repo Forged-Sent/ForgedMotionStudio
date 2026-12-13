@@ -41,7 +41,10 @@
     <div class="panel">
       <section id="editor" hidden aria-labelledby="name">
         <div class="meta"><span id="kind"></span><span id="gate"></span></div>
-        <h2 id="name"></h2>
+        <div class="exercise-name">
+          <h2 id="name"></h2>
+          <button id="athlete-open" type="button" aria-controls="athlete" aria-expanded="false" hidden>Preview athlete</button>
+        </div>
         <p id="source"></p>
         <p id="blocker"></p>
         <form id="builder">
@@ -115,8 +118,10 @@
       </div>
       <div>
         <h2>Air squat</h2>
+        <p id="athlete-match" hidden>Opened at the recording time. This model includes separate wrist and finger corrections. The two clocks run independently.</p>
         <p id="athlete-status" role="status"></p>
-        <button id="athlete-fallback" type="button" hidden>Open technical skin comparison</button>
+        <button id="athlete-fallback" type="button" hidden>Show skin for debugging</button>
+        <button id="athlete-retry" type="button" hidden>Recheck files</button>
         <div id="athlete-tools" hidden>
           <label>Appearance <select id="athlete-mode"></select></label>
           <div id="athlete-cameras" role="group" aria-label="Athlete camera">
@@ -125,11 +130,12 @@
             <button value="chest" data-print hidden>Left chest</button><button value="back-print" data-print hidden>Back print</button>
             <button value="left">Left hand</button><button value="right">Right hand</button>
           </div>
-          <p>Step through the same four-second squat at 24 fps. Your build and review ZIP stay unchanged.</p>
-          <small>Squat prototype only. Fit and artwork are partial. Hip and knee intersections persist at depth. Appearance, movement and public use await review.</small>
-          <p id="athlete-owner" hidden>Forged &amp; Sent graphics supplied by the owner. Local review only. Final artwork pending.</p>
-          <p><a id="athlete-record">Source record</a> · <a id="athlete-rights">Attribution</a></p>
+          <p>Drag to orbit or step at 24 fps. This preview leaves your build and ZIP unchanged.</p>
+          <small>Hip and knee intersections persist at depth. Appearance, movement and public use await review.</small>
+          <p id="athlete-owner" hidden>Fit and artwork are partial. Forged &amp; Sent graphics are owner-reserved for local review.</p>
+          <p><span id="athlete-proof" hidden><a id="athlete-measurements">Measurements</a> · </span><a id="athlete-record">Source record</a> · <a id="athlete-rights">Attribution</a></p>
         </div>
+        <button type="button" id="athlete-return">Back to settings</button>
       </div>
     </div>
   </details>
@@ -182,6 +188,7 @@
           <button type="button" id="next" aria-label="Next frame" title="Next frame">›</button>
         </fieldset>
       </div>
+      <button type="button" id="athlete-compare" aria-controls="athlete" hidden>Preview athlete at this frame</button>
     </div>
     <div id="links">
       <a id="glb" download>3D model</a><a id="video" download>MP4</a><a id="poster" download>Poster</a>

@@ -12,6 +12,7 @@ from PIL import Image
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 import athlete_apparel as outfit
+import athlete_proof as proof
 import athlete_frame_check as frame_check
 from athlete_garments import cut, turn_edge
 from athlete_graphite import LANE, digest, image_bytes
@@ -26,6 +27,40 @@ CURRENT = LANE / 'apparel-v5'
 
 
 class ApparelTests(unittest.TestCase):
+    def test_proof_rejects_unknown_archive_before_opening_files(self):
+        with self.assertRaisesRegex(ValueError,'pinned private'):
+            proof.evidence(b'unreviewed', None)
+
+    @unittest.skipUnless(proof.ARCHIVE.exists() and CURRENT.exists(),'Requires the owner-local v5 review')
+    def test_studio_proof_is_only_pinned_measurements(self):
+        files = proof.evidence(proof.ARCHIVE.read_bytes(),CURRENT)
+        manifest = files.pop('manifest.json')
+        review = json.loads(manifest)
+        reader = Path(proof.__file__).with_name('athlete_evidence.js').read_text(encoding='utf8')
+        self.assertIn(digest(manifest),reader)
+        self.assertEqual(review['model'],digest((CURRENT/outfit.MODEL).read_bytes()))
+        self.assertEqual((review['appearance'],review['human_review'],review['public_ready']),
+                         ('PARTIAL','pending',False))
+        self.assertEqual(set(files),{name[7:] for name in review['members'] if name.startswith('checks/')})
+        for name,raw in files.items():
+            self.assertIn(name,reader)
+            self.assertTrue(name.endswith('.json'))
+            report = json.loads(raw)
+            self.assertEqual(report.get('glb_sha256',report.get('model')),review['model'])
+            self.assertEqual(digest(raw),review['members']['checks/'+name]['sha256'])
+
+    def test_install_preserves_incomplete_existing_proof(self):
+        with TemporaryDirectory() as temp, patch.object(proof,'LANE',Path(temp).resolve()), \
+                patch.object(proof,'ARCHIVE') as archive, patch.object(proof,'evidence') as read:
+            archive.read_bytes.return_value = b'private'
+            read.return_value = {'geometry.json':b'measured','manifest.json':b'proof'}
+            self.assertEqual(proof.install(),digest(b'proof'))
+            folder = proof.LANE/'apparel-v5-proof'
+            (folder/'geometry.json').write_bytes(b'stale')
+            with self.assertRaisesRegex(ValueError,'Preserve'):
+                proof.install()
+            self.assertEqual((folder/'geometry.json').read_bytes(),b'stale')
+
     def test_matched_frames_require_complete_clock_and_unchanged_wrist(self):
         rows = [dict(frame=i,seconds=i/24,model='outfit',before=dict(model='wrist',hash='body'),
                      files=[dict(hash='body'),{},{}]) for i in range(97)]

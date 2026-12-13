@@ -1,45 +1,22 @@
 // A separate local benchmark. No package, contact or review verdict changes.
-import {sha256} from './review/packet.js';
+import {athleteFiles, base, proof} from './athlete_evidence.js';
 
-const base = '../outputs/realistic-athlete/';
 const variants = [
   {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v5/', file:'apparel.glb',
     sha:'f9b4e3292e695cc141527678d34c7d8f7666dbb6de64a7b3fd2421eeab36bfcf',
     record:'provenance.json', pin:'74f62ad14b02c08c9776b005c14bcf9116413447fd40931e670f3f5f05dc48e1'},
-  {id:'gray', label:'Graphite · technical skin', folder:'graphite-v1/', file:'graphite.glb',
+  {id:'gray', label:'Debug · graphite skin', folder:'graphite-v1/', file:'graphite.glb',
     sha:'f32405d1fdfcfea2a80015f0e34ba4b38667914a4bd1e1953edc792116cdd52d',
     record:'provenance.json', pin:'056aa682882f69198748e9ea35f7b4c05b1c850fe10956b1ced14d2c10bdda92'},
-  {id:'before', label:'Wrist support · previous skin', folder:'wrist-distal-cycle011/', file:'wrist-supported.glb',
+  {id:'before', label:'Debug · wrist support', folder:'wrist-distal-cycle011/', file:'wrist-supported.glb',
     sha:'60d61320385ce28406a7e4e3f7f290b3607e5c263d16b93d107482d1aa69f07c',
     record:'review.json', pin:'08517f32aeb79c82412551df9e288bf2b1b30f018035e35083f29b2ccb40fdc9'},
 ];
 
-async function checked(url, expected, signal) {
-  const response = await fetch(url, {signal, cache:'no-store'});
-  if (!response.ok) throw Error('Missing local athlete file.');
-  const data = await response.arrayBuffer();
-  if (await sha256(data) !== expected) throw Error('Athlete file failed its SHA-256 check.');
-  return data;
-}
-
-async function read(asset, signal) {
-  const folder = base + asset.folder;
-  const bytes = await checked(folder + asset.record, asset.pin, signal);
-  const record = JSON.parse(new TextDecoder().decode(bytes));
-  if (record.model.sha256 !== asset.sha || record.appearance !== 'pending' ||
-      record.human_review !== 'pending' || record.public_ready !== false ||
-      record.variation !== 'air-squat' || record.duration_s !== 4 || record.movement !== 'pending')
-    throw Error('Wrong appearance review.');
-  const notices = record.notices || record.references.filter(r => r.path.includes('/licenses/') ||
-    r.path.endsWith('/ATTRIBUTION.md'));
-  await Promise.all(notices.map(r => checked((record.notices ? folder : '../') + r.path, r.sha256, signal)));
-  return checked(folder + asset.file, asset.sha, signal);
-}
-
 export function athletePreview(lifetime) {
   const el = id => document.getElementById('athlete-' + id);
   const panel = document.getElementById('athlete');
-  const fallback = el('fallback');
+  const fallback = el('fallback'), retry = el('retry'), open = el('open');
   const mode = el('mode'), tools = el('tools'), status = el('status');
   const slider = el('time'), play = el('play'), host = el('view');
   const transport = el('transport'), phase = el('phase'), previous = el('prev'), next = el('next');
@@ -54,17 +31,27 @@ export function athletePreview(lifetime) {
     tick = null;
     play.textContent = 'Play';
   }
-  function close() {
+  function release() {
     pause();
     delete window.athleteReview;
-    pending?.abort();
     preview?.dispose();
     preview = selected = null;
-    fallback.hidden = true;
+    fallback.hidden = retry.hidden = true;
     transport.hidden = tools.hidden = true;
+    for (const link of tools.querySelectorAll('a')) link.removeAttribute('href');
+    el('owner').hidden = el('proof').hidden = true;
+    for (const button of prints) button.hidden = true;
+  }
+  function close() {
+    pending?.abort();
+    release();
     reveal = false;
     panel.open = false;
+    open.setAttribute('aria-expanded','false');
     mode.replaceChildren();
+    status.textContent = '';
+    el('match').hidden = true;
+    el('return').textContent = 'Back to settings';
     seconds = 0;
     camera = 'front';
   }
@@ -90,41 +77,48 @@ export function athletePreview(lifetime) {
       status.textContent = '3D interrupted. Waiting for graphics recovery.';
     } else if (selected) {
       transport.hidden = tools.hidden = false;
-      status.textContent = selected.label + ' · Review pending';
+      status.textContent = selected.id === 'clothed' ? 'Model and checks verified · Human review pending' :
+        'Technical skin · Review pending';
     }
   }
   async function show(initial) {
-    pause();
     pending?.abort();
+    if (initial) {
+      release();
+      mode.replaceChildren();
+    }
+    pause();
     pending = new AbortController();
     const {signal} = pending;
-    mode.disabled = true;
-    fallback.hidden = true;
-    status.textContent = 'Checking athlete files…';
+    const read = athleteFiles(signal);
+    const requested = initial ? 'clothed' : mode.value;
+    if (selected) mode.value = selected.id;
+    mode.disabled = transport.inert = tools.inert = true;
+    fallback.hidden = retry.hidden = true;
+    status.textContent = 'Checking model and measurements…';
+    let asset, replaced = false;
     try {
       const {createPreview} = await import('./exercise_preview.js');
+      if (signal.aborted) return;
       let bytes;
       // Discover installed models only on explicit preview. Recheck every switch.
       if (initial) {
-        const available = await Promise.allSettled(variants.map(asset => read(asset, signal)));
+        const available = await Promise.allSettled(variants.map(read));
         if (signal.aborted) return;
         available.forEach((result, i) => {
           if (result.status === 'fulfilled') mode.add(new Option(variants[i].label, variants[i].id));
         });
         if (!mode.length) throw Error('No verified athlete installed.');
-        if (mode.value !== 'clothed') {
-          status.textContent = 'Clothed preview unavailable. Technical skin views are available separately.';
-          fallback.hidden = false;
-          return;
-        }
+        if (available[0].status === 'rejected') throw available[0].reason;
         bytes = available[0].value;
       }
-      const asset = variants.find(item => item.id === mode.value);
-      bytes ??= await read(asset, signal);
+      asset = variants.find(item => item.id === requested);
+      bytes ??= await read(asset);
       if (signal.aborted) return;
       preview ??= createPreview(host, availability, {neutral:true});
-      await preview.load(bytes, {parameters:{duration_s:4},travel_m:0}, signal);
+      await preview.load(bytes, {parameters:{duration_s:4}, travel_m:0, appearance:asset.id}, signal);
       if (signal.aborted) return;
+      replaced = true;
       seek(seconds);
       for (const button of prints) button.hidden = asset.id !== 'clothed';
       if (prints.some(b => b.hidden && b.value === camera))
@@ -132,36 +126,40 @@ export function athletePreview(lifetime) {
       view(camera);
       if (!preview.available()) throw Error('Graphics interrupted during the first draw.');
       selected = asset;
+      mode.value = asset.id;
       window.athleteReview = {snapshot:() => {
         const pose = preview.pose();
         return pose && {model:selected.sha, ...pose};
       }};
       el('record').href = base + asset.folder + asset.record;
       el('rights').href = base + asset.folder + 'ATTRIBUTION.md';
-      el('owner').hidden = asset.id !== 'clothed';
+      el('owner').hidden = el('proof').hidden = asset.id !== 'clothed';
+      if (asset.id === 'clothed') el('measurements').href = proof + 'geometry.json';
+      else el('measurements').removeAttribute('href');
       availability();
     } catch (error) {
       if (signal.aborted) return;
-      if (selected && preview?.pose()) {
-        if (mode.value === 'clothed' && selected.id !== 'clothed')
-          mode.querySelector('option[value="clothed"]').remove();
+      if (asset) mode.querySelector('option[value="' + asset.id + '"]')?.remove();
+      if (!replaced && selected && selected !== asset && preview?.pose()) {
         mode.value = selected.id;
       } else {
-        preview?.dispose();
-        preview = selected = null;
-        transport.hidden = tools.hidden = true;
-        delete window.athleteReview;
+        // Do not expose an unrendered option or auto-open a bare body.
+        release();
         mode.querySelector('option[value="clothed"]')?.remove();
         fallback.hidden = !mode.length;
       }
-      status.textContent = 'NOT VERIFIED. ' + error.message + (tools.hidden ? ' Close and reopen to retry.' :
-        ' Still showing ' + selected.label + '.');
+      retry.hidden = false;
+      status.textContent = 'NOT VERIFIED. ' + error.message + (selected ? ' Still showing ' + selected.label + '.' :
+        mode.length ? ' Only the technical skin comparison is available.' : '');
     } finally {
       if (!signal.aborted) {
-        mode.disabled = false;
+        mode.disabled = transport.inert = tools.inert = false;
         // Direct athlete links start below the authoring form. Reveal the
         // loaded controls once, without moving the page during comparisons.
-        if (reveal) panel.scrollIntoView({block:'start'});
+        if (reveal) {
+          panel.querySelector('summary').focus({preventScroll:true});
+          panel.scrollIntoView({block:'start'});
+        }
         reveal = false;
       }
     }
@@ -188,23 +186,41 @@ export function athletePreview(lifetime) {
     tick = requestAnimationFrame(animate);
   };
   mode.onchange = () => show(false);
-  fallback.onclick = () => show(false);
+  fallback.onclick = () => { reveal = true; show(false); };
+  retry.onclick = () => show(true);
   panel.ontoggle = () => {
-    if (panel.open && !panel.hidden && !lifetime.aborted) show(true);
+    if (panel.open && !panel.hidden && !lifetime.aborted) {
+      open.setAttribute('aria-expanded','true');
+      show(true);
+    }
     else close();
+  };
+  function launch(view = 'front', time = 0, match = false) {
+    if (panel.hidden || lifetime.aborted) return;
+    reveal = true;
+    camera = view;
+    seconds = time;
+    el('match').hidden = !match;
+    el('return').textContent = match ? 'Back to recording' : 'Back to settings';
+    if (panel.open) show(true);
+    else panel.open = true;
+  }
+  open.onclick = () => launch();
+  el('return').onclick = () => {
+    const target = el('match').hidden ? open : el('compare');
+    close();
+    target.focus();
   };
   lifetime.addEventListener('abort', close, {once:true});
   let first = true;
-  return {close, offer(visible) {
-    panel.hidden = !visible;
+  return {close, launch, offer(visible) {
+    panel.hidden = open.hidden = !visible;
     const query = new URLSearchParams(location.search);
     const requested = query.get('athlete');
     if (first && visible && requested !== null) {
-      reveal = true;
-      if (cameras.some(b => b.value === requested)) camera = requested;
       const index = query.get('frame');
-      if (/^\d{1,2}$/.test(index) && Number(index) <= 4 * fps) seconds = Number(index) / fps;
-      panel.open = true;
+      launch(cameras.some(b => b.value === requested) ? requested : 'front',
+        /^\d{1,2}$/.test(index) && Number(index) <= 4 * fps ? Number(index) / fps : 0);
     }
     first = false;
   }};

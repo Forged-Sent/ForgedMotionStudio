@@ -126,9 +126,24 @@ print cameras follow the spine and neck. Technical skin comparisons return
 to the corresponding full-body view. Direct athlete links accept a camera
 name and a 24 fps frame index from 0 through 96. Stepping and phase selection
 share the preview clock. Frame 96 is the endpoint, outside the MP4.
-Graphics loss suspends the controls until recovery. A stale outfit is removed
-from the selector without switching away from a working technical view.
-Generated ZIPs, recording clocks and loaded exercise verdicts stay separate.
+**Preview athlete** opens the comparison on demand. The [local installer](../../studio/athlete_proof.py)
+checks the private v5 archive and installed files and copies only the manifest
+and five reports to a separate proof folder. [Appearance selection](../../studio/athlete_evidence.js)
+checks the exact source, motion, model, notices and linked measurements at
+open and on each selection. A hash cache lasts one operation. Only a complete
+render with the expected textures and skinned layers can become the clothed
+default. Debug skins require a separate choice. A failed switch removes
+the stale option and retains a working comparison where possible.
+
+For the exact timed Counterbalance parent, **Preview athlete at this frame**
+pauses the recording and opens the comparison at the same seconds. It keeps
+the recording's own model, camera and clock. A hand view uses the current
+knuckle plus a saved orbit offset so repeated seeks have the same target.
+Graphics loss retires the old GPU bindings and keeps decoded images for
+redraw. Closing the preview aborts pending work and releases owned resources.
+The [selection check](../../studio/athlete_selection_smoke.mjs) exercises
+corrupt inputs, recovery, return to the ZIP and delayed scene disposal.
+Generated ZIPs and loaded exercise verdicts stay separate.
 
 The [athlete viewer](../../studio/viewer.js) checks for graphics loss on both
 sides of a candidate's first draw. An interruption pauses the clock and keeps

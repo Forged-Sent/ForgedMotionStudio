@@ -33,6 +33,22 @@ Start `python studio/serve.py --port 8765`, then open
 follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
 Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
 
+For a local appearance review, choose **Air squat → Preview athlete** or
+[inspect the back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&frame=48#air-squat).
+The four-second squat opens with **Clothed grayscale athlete** when the
+installed v5 model, measurements, notices and render pass. On a prepared
+owner workstation, `python studio/athlete_proof.py` verifies the existing
+private Cycle 004 archive and installs its six JSON records once. Missing or
+changed files withhold the outfit. Use **Recheck files** after restoring them
+or deliberately choose **Show skin for debugging** if a measured skin is available.
+
+The matching four-second Counterbalance review also offers **Preview athlete
+at this frame**. It pauses the recording. **Back to recording** returns to
+the original ZIP and pose. The [review model](../docs/knowledge/handoffs/ASTRA63-ATHLETE-APPAREL.md)
+has separate wrist corrections and owner-reserved prototype artwork. Building
+or downloading a workout never adds the outfit. Appearance, movement and
+public use await review.
+
 | Selection | Available action | Review limit |
 | --- | --- | --- |
 | Air squat | Generate Low arm or Counterbalance at 3 or 4 seconds per rep | Synthetic MPFB. Hip and knee appearance and movement review remain open. |
