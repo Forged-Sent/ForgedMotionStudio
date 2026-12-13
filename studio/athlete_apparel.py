@@ -12,10 +12,11 @@ import scipy
 import athlete_graphite as gray
 import athlete_insets as insets
 from animation_recipe import ROOT, fingerprint
+from athlete_fabric import angular_normals, local_normals, split_folds
 from athlete_garments import garment, skin_matrices
 from athlete_prints import FABRIC, PRINTS, SIZE, panels, verify_prints
 from hand_capabilities_validate import Clip, body
-from hand_lab_export import add, normals
+from hand_lab_export import add
 from hand_reusable_export import sparse
 from heatsy_gltf import load, save
 
@@ -65,19 +66,6 @@ def shorts_fabric():
     return result.getvalue()
 
 
-def surface_frame(points, faces, operators):
-    """Fit normals on the welded, posed cloth before splitting the UV seams."""
-    linear = operators[:, :3, :3]
-    posed = np.einsum('nij,nj->ni', linear, points) + operators[:, :3, 3]
-    # The Studio shader applies the same blended linear operator to each
-    # morphed normal. Undo it here, after computing the actual surface normal.
-    local = np.linalg.solve(linear, normals(posed, faces)[:, :, None])[:, :, 0]
-    lengths = np.linalg.norm(local, axis=1)
-    if not np.all(np.isfinite(lengths) & (lengths > 0)):
-        raise ValueError('Invalid garment normal')
-    return posed, local / lengths[:, None]
-
-
 def append_garment(doc, blob, data, shirt):
     name = 'Training tee' if shirt else 'Gym shorts'
     clip = Clip(doc,blob)
@@ -86,23 +74,32 @@ def append_garment(doc, blob, data, shirt):
     # glTF reserves index zero for unused influence slots. Clear padding
     # after fitting, without touching any active weights or body accessors.
     joints[weights.astype('<f4') == 0] = 0
-    frames = [surface_frame(pose, faces, np.einsum('nk,nkij->nij', weights, skin_matrices(data, clip, t)[joints]))
-              for pose,t in zip(poses,times,strict=True)]
-    standing, normal = frames[0]
+    operators = [np.einsum('nk,nkij->nij', weights, skin_matrices(data, clip, t)[joints]) for t in times]
+    frames = [np.einsum('nij,nj->ni', op[:, :3, :3], pose) + op[:, :3, 3]
+              for pose, op in zip(poses, operators, strict=True)]
     pbr = dict(roughnessFactor=.82, metallicFactor=0)
     attrs = {}
     if shirt:
         texture = gray.append_png(doc, blob, 'Private prototype - ' + RIGHTS, atlas())
-        corners = panels(standing, faces, corners)
+        corners = panels(frames[0], faces, corners)
     else:
         texture = gray.append_png(doc, blob, 'Gym shorts knit', shorts_fabric())
-    # Only duplicate rows where a welded point has distinct UV corners.
+    # Split UV islands first, then make a fixed set of smoothing fans.
     values = np.column_stack((faces.ravel(),corners.reshape(-1,2).astype('<f4')))
     table, indices = np.unique(values, axis=0, return_inverse=True)
     rows, uv = table[:,0].astype(int), table[:,1:]
     indices = indices.reshape(-1,3)
     if not (np.all((uv>=0)&(uv<=1)) and np.all(np.linalg.det(uv[indices[:,1:]]-uv[indices[:,:1]])<0)):
         raise ValueError(f'Invalid, reversed or collapsed UV on {name}')
+    split, indices, creases = split_folds(indices, [p[rows] for p in [points, *frames]])
+    rows, uv = rows[split], uv[split]
+    if not np.array_equal(rows[indices], faces):
+        raise ValueError('Changed fabric triangle correspondence')
+    # The default import consumes bind normals. Give the standing pose its
+    # own normal delta with zero displacement, just like the other keys.
+    normal, _ = angular_normals(points[rows], indices)
+    samples = [local_normals(frame[rows], indices, op[rows, :3, :3])
+               for frame, op in zip(frames, operators, strict=True)]
     pbr['baseColorTexture'] = dict(index=texture)
     attrs['TEXCOORD_0'] = add(doc, blob, uv, 'VEC2')
     # Ribbed trim follows each cut, including the two separate leg hems.
@@ -112,7 +109,8 @@ def append_garment(doc, blob, data, shirt):
         x,y,z = points.T
         side = np.clip((abs(x)-.12)/.04,0,1)
         trim *= 1 - .40*side*np.clip((.046-abs(z-.013-.08*(1-y)))/.022,0,1)
-    for key, array, kind in (('POSITION', points, 'VEC3'), ('NORMAL', normal, 'VEC3'),
+    attrs['NORMAL'] = add(doc, blob, normal, 'VEC3')
+    for key, array, kind in (('POSITION', points, 'VEC3'),
                             ('JOINTS_0', joints, 'VEC4'), ('WEIGHTS_0', weights, 'VEC4'),
                             ('COLOR_0', np.repeat(trim[:,None],3,axis=1), 'VEC3')):
         attrs[key] = add(doc,blob,array[rows],kind,5123 if key == 'JOINTS_0' else 5126)
@@ -124,20 +122,20 @@ def append_garment(doc, blob, data, shirt):
     doc['materials'].append(dict(name=name, doubleSided=True, pbrMetallicRoughness=pbr))
     doc['scenes'][doc['scene']]['nodes'].append(len(doc['nodes']))
     doc['nodes'].append(dict(name=name, skin=0, mesh=len(doc['meshes'])))
-    targets = [dict(POSITION=sparse(doc,blob,(pose-points)[rows]),
-                    NORMAL=sparse(doc,blob,(n-normal)[rows]))
-               for pose,(_,n) in zip(poses[1:],frames[1:],strict=True)]
+    targets = [dict(POSITION=sparse(doc,blob,(pose-points)[rows]), NORMAL=sparse(doc,blob,n-normal))
+               for pose,n in zip(poses,samples,strict=True)]
     primitive['targets'] = targets
-    doc['meshes'].append(dict(name=name, primitives=[primitive], weights=[0.]*len(targets)))
+    doc['meshes'].append(dict(name=name, primitives=[primitive], weights=[1.] + [0.]*(len(targets)-1)))
     animation, = doc['animations']
     sequence = np.r_[np.arange(len(times)),np.arange(len(times)-2,-1,-1)]
-    values = np.eye(len(times))[sequence,1:]
+    values = np.eye(len(times))[sequence]
     keys = times + [4.-t for t in reversed(times[:-1])]
     animation['channels'].append(dict(sampler=len(animation['samplers']),
         target=dict(node=len(doc['nodes'])-1,path='weights')))
     animation['samplers'].append(dict(input=add(doc,blob,keys,'SCALAR'),
                                        output=add(doc,blob,values.ravel(),'SCALAR'), interpolation='LINEAR'))
     return dict(name=name, vertices=len(rows), welded=len(points), triangles=len(faces),
+                crease_edges=creases, split_rows=len(rows)-len(table), normal_keys=len(samples),
                 rim_vertices=rim_count, open_loops=4 if shirt else 3)
 
 
@@ -145,7 +143,7 @@ def build(run, *, verify=False):
     if not re.fullmatch('apparel-[a-z0-9]+(?:-[a-z0-9]+)*',run):
         raise ValueError('Use a fresh apparel-* revision')
     out = gray.LANE / run
-    reserved = {f'apparel-v{i}' for i in range(1,11)}
+    reserved = {f'apparel-v{i}' for i in range(1,12)}
     if run in reserved or (out.exists() and not verify) or out.resolve() != out:
         raise ValueError('Preserve the existing revision')
     debug = insets.build('graphite-v3',verify=True)
@@ -181,13 +179,14 @@ def build(run, *, verify=False):
     notices = gray.notices(out, review, '\nGraphite luma skin and two locally generated garments '
                            'derived from the CC0 MPFB bind mesh. Neutral procedural eye inserts '
                            'match graphite-v3.\n\n' + RIGHTS + '\n', not verify)
-    record = dict(schema='fms-athlete-apparel/4', variation='air-squat', duration_s=4,
+    record = dict(schema='fms-athlete-apparel/5', variation='air-squat', duration_s=4,
                   model=fingerprint(model,out), source=fingerprint(SOURCE), source_binary_sha256=gray.digest(original),
                   parent=fingerprint(debug_model), parent_record=fingerprint(debug_model.with_name('provenance.json')),
                   inserts=eyes,
                   source_record=fingerprint(gray.OUT/'provenance.json'), notices=notices,
                   generators=[fingerprint(ROOT/s) for s in
                               ('studio/athlete_apparel.py','studio/athlete_garments.py','studio/athlete_prints.py',
+                               'studio/athlete_fabric.py',
                                'studio/athlete_insets.py','studio/hand_lab_export.py',
                                'studio/hand_reusable_export.py','studio/hand_capabilities_validate.py',
                                'pipeline/qa_glb.py','studio/heatsy_gltf.py')],
