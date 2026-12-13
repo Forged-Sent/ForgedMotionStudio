@@ -81,20 +81,36 @@ def print_probes(part):
             raise ValueError('Ambiguous or missing shirt print projection')
         k = hits[0]
         return triangles[valid[k]],bary[k]
-    return {name:[probe(x-d,y),probe(x+d,y),probe(x,y-d),probe(x,y+d)]
-            for name,x,y,d in [('chest',628,351,30),('back',1536,435,125)]}
+    panels = {}
+    for name,x,y,d,w,h in [('chest',628,351,30,64,40),('back',1536,435,125,192,187)]:
+        marks = [probe(x-d,y),probe(x+d,y),probe(x,y-d),probe(x,y+d)]
+        # Conservative superset, including every triangle whose UV bounds
+        # touch even a transparent part of the original print rectangle.
+        hits = ((uv.min(1) <= [x+w,y+h]) & (uv.max(1) >= [x-w,y-h])).all(axis=1)
+        panels[name] = marks, triangles[hits], np.linalg.inv(basis[hits].transpose(0,2,1))
+    return panels
 
 
 def orientation(probes, points):
     record = {}
-    for name, samples in probes.items():
+    for name, (samples, faces, inverse) in probes.items():
         left,right,top,bottom = [weights @ points[face] for face,weights in samples]
         sign = 1 if name=='chest' else -1
         outward = np.cross(right-left,top-bottom)
         if (sign*(right[0]-left[0])<=0 or top[1]<=bottom[1] or sign*outward[2]<=0
                 or name=='chest' and left[0]<=0):
             raise ValueError('Reversed artwork or wrong chest side')
-        record[name] = dict(center_m=((left+right)*.5).tolist(),dx_m=float(right[0]-left[0]),
+        corners = points[faces]
+        edges = corners[:,1:]-corners[:,:1]
+        normal = np.cross(edges[:,0],edges[:,1])
+        directions = inverse @ edges
+        minima = dict(outward_z=float(np.min(sign*normal[:,2]/np.linalg.norm(normal,axis=1))),
+                      right_mm_per_texel=float(1000*np.min(sign*directions[:,0,0])),
+                      up_mm_per_texel=float(-1000*np.max(directions[:,1,1])))
+        if name == 'chest':
+            minima['left_of_midline_mm'] = float(1000*corners[:,:,0].min())
+        record[name] = dict(triangles=len(faces), minima=minima,
+                            center_m=((left+right)*.5).tolist(),dx_m=float(right[0]-left[0]),
                             dy_m=float(top[1]-bottom[1]),normal_z=float(outward[2]/np.linalg.norm(outward)))
     return record
 
@@ -213,12 +229,14 @@ def measure(model, intervals):
     maximum = max(max(row['surface_error_m']) for row in rows)
     closure = [float(np.linalg.norm(a-z,axis=1).max()) for a,z in zip(standing,points)]
     worst = {k:max(row['pairs'][k] for row in rows) for k in pairs}
+    upright = all(min(p['minima'].values())>0 for row in rows for p in row['prints'].values())
     knee_margin = min(min(row['above_knee_mm'].values()) for row in rows)
     return dict(blender=bpy.app.version_string, glb_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
                 surface_order=[o.name for o in meshes], max_error_m=maximum, loop_error_m=closure,
                 native='PASS' if max(maximum,*closure)<1e-5 else 'FAIL', max_pairs=worst,
                 depth_witnesses=depth, min_above_knee_mm=knee_margin,
-                fit='PARTIAL' if any(worst.values()) or knee_margin<=0 or not all(r['covered'] for r in depth)
+                panel_orientation='PASS' if upright else 'PARTIAL',
+                fit='PARTIAL' if not upright or any(worst.values()) or knee_margin<=0 or not all(r['covered'] for r in depth)
                     else 'No sampled BVH overlap and both depth witnesses covered',
                 scope='Unmasked evaluated triangle pairs. Self counts exclude shared bind vertices. '
                       'No continuous, containment or coplanar guarantee. Unsigned vertex-to-body distances '

@@ -1,5 +1,6 @@
 """Local asset checks for the actual skinned, owner-branded squat derivative."""
 import json
+from io import BytesIO
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -7,19 +8,45 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 import athlete_apparel as outfit
 from athlete_garments import cut, turn_edge
 from athlete_graphite import LANE, digest, image_bytes
+from athlete_prints import texel_faces, verify_prints
 from heatsy_gltf import accessor, load
 
 
 OUT = LANE / 'apparel-v1'
-CURRENT = LANE / 'apparel-v3'
+PRIOR = LANE / 'apparel-v3'
+CURRENT = LANE / 'apparel-v4'
 
 
 class ApparelTests(unittest.TestCase):
+    def test_texel_centres_on_a_diagonal_have_one_owner(self):
+        # A half-open rule is required for all four centres on this seam.
+        tri = np.array([[[0,0],[0,4],[4,4]],[[4,4],[4,0],[0,0]]],float)
+        owners = texel_faces(tri, (2,2), (4,4), margin=0)
+        self.assertEqual(sorted(np.bincount(owners.ravel())),[6,10])
+        for invalid in (tri[:1],tri[[0,1,1]],tri[:,::-1]):
+            with self.assertRaisesRegex(ValueError,'Missing or duplicated'):
+                texel_faces(invalid, (2,2), (4,4), margin=0)
+
+    def test_normals_follow_the_skinned_surface_at_the_key(self):
+        # A spatially varying translation tilts this triangle without
+        # rotating the bind normal. A single normal matrix cannot fix it.
+        points = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.]])
+        operators = np.tile(np.eye(4),(3,1,1))
+        operators[1,2,3] = 1
+        operators[2,0,0] = .6
+        posed, local = outfit.surface_frame(points, np.array([[0,1,2]]), operators)
+        actual = np.einsum('nij,nj->ni',operators[:,:3,:3],local)
+        actual /= np.linalg.norm(actual,axis=1)[:,None]
+        np.testing.assert_allclose(actual,np.tile([-1,0,1],(3,1))/np.sqrt(2))
+        np.testing.assert_allclose(np.linalg.norm(local,axis=1),1.)
+        self.assertEqual(posed[1,2],1.)
+
     def test_clipped_shared_edge_retains_both_uvs_and_interpolates_skin(self):
         # Two triangles share a diagonal but sit in different UV islands.
         pos = np.array([[0,0,0],[1,0,0],[1,1,0],[0,0,0],[1,1,0],[0,1,0]],float)
@@ -100,7 +127,13 @@ class ApparelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Preserve'):
             outfit.build(folder.name)
 
-    @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v3 export')
+    @unittest.skipUnless((PRIOR/outfit.MODEL).exists(),'Requires the owner-local v3 export')
+    def test_preserve_previous_crew_neck_export(self):
+        self.assertEqual(digest((PRIOR/outfit.MODEL).read_bytes()),
+                         'f3bf8e24574c9ceccea4b3d7bfd73f73ece3550752bac32e36cd3a3d0f194f6e')
+        self.check_parent(PRIOR, (14990,8237))
+
+    @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v4 export')
     def test_studio_export_and_turns_preserve_welded_skin_and_uv_seams(self):
         self.check_parent(CURRENT, (14990,8237))
         manifest = CURRENT/'provenance.json'
@@ -108,7 +141,7 @@ class ApparelTests(unittest.TestCase):
         preview = (Path(outfit.__file__).parent/'athlete_preview.js').read_text(encoding='utf8')
         model = CURRENT/outfit.MODEL
         self.assertEqual(record['model']['sha256'],digest(model.read_bytes()))
-        self.assertIn("folder:'apparel-v3/'",preview)
+        self.assertIn(f"folder:'{CURRENT.name}/'",preview)
         self.assertIn(digest(manifest.read_bytes()),preview)
         self.assertIn(record['model']['sha256'],preview)
         self.assertFalse(record['public_ready'])
@@ -135,12 +168,35 @@ class ApparelTests(unittest.TestCase):
             self.assertEqual(record['garments'][i-1]['rim_vertices'],expected_rim)
             pbr = doc['materials'][primitive['material']]['pbrMetallicRoughness']
             png = image_bytes(doc,binary,pbr['baseColorTexture']['index'])
+            self.assertTrue(np.all(np.linalg.det(uv[tri[:,1:]]-uv[tri[:,:1]])<0))
             if i==2:
-                self.assertTrue(np.all(np.linalg.det(uv[tri[:,1:]]-uv[tri[:,:1]])<0))
                 self.assertEqual(digest(png),record['shorts_fabric_sha256'])
                 self.assertEqual(png,outfit.shorts_fabric())
             elif outfit.ART.exists():
                 self.assertEqual(png,outfit.atlas())
+
+    @unittest.skipUnless((CURRENT/outfit.MODEL).exists() and outfit.ART.exists(),'Requires private art and v4')
+    def test_embedded_prints_match_the_supplied_alpha_and_standing_projection(self):
+        doc,blob = load(CURRENT/outfit.MODEL)
+        result = verify_prints(doc,blob,outfit.atlas())
+        record = json.loads((CURRENT/'provenance.json').read_bytes())
+        self.assertEqual(record['print_readback'],result)
+        self.assertEqual(record['atlas_sha256'],'91c8d51c299343513c863e8bbf5b631f91cfcff75ad5926d123fa0998c0a821b')
+        rgb = np.asarray(Image.open(BytesIO(image_bytes(doc,blob,3))))
+        for name,x,y,w,h,count,center in [('chest',564,311,128,80,1501,[.09,1.339]),
+                                           ('back',1344,248,384,374,76564,[0.,1.269])]:
+            src = Image.open(outfit.ART/(name+'.png')).convert('RGBA')
+            rgba = np.asarray(src.resize((w,h),Image.Resampling.LANCZOS),int)
+            alpha = rgba[:,:,3:]
+            ref = (rgba[:,:,:3]*alpha + (255-alpha)*[36,37,39] + 127)//255
+            np.testing.assert_array_equal(rgb[y:y+h,x:x+w],ref)
+            panel = result['panels'][name]
+            self.assertEqual(panel['changed_texels'],count)
+            self.assertEqual(list(panel['standing_center_m']),center)
+            self.assertLess(panel['max_xy_error_m'],1e-6)
+        doc['materials'][1]['pbrMetallicRoughness']['baseColorFactor'] = [1,.7,1,1]
+        with self.assertRaisesRegex(ValueError,'albedo'):
+            verify_prints(doc,blob,outfit.atlas())
 
     @unittest.skipUnless((OUT/outfit.MODEL).exists(),'Requires the owner-local apparel export')
     def test_embedded_fabric_and_rights(self):

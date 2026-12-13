@@ -102,13 +102,19 @@ distal wrist benchmark. The [apparel exporter](../../studio/athlete_apparel.py)
 adds two meshes on the same skin and two fabric-only weight channels to the
 four-second Counterbalance clip. The [garment cut](../../studio/athlete_garments.py)
 keeps the shorts' MPFB UV seams while welding positions, then stitches in a
-turned cuff on each leg. The tee has a bound neckline and separate print panels.
-Its owner-reserved atlas stays local. The [native audit](../../studio/athlete_apparel_native.py)
-checks unmasked triangles, cuff height and the original depth rays. The
+turned cuff on each leg. The tee uses the cut UVs outside two [print panels](../../studio/athlete_prints.py)
+laid out once on the standing skinned surface. Export checks unique texel
+coverage, orientation, vertex colour and embedded albedo. The owner-reserved
+atlas stays local. The exporter relaxes stretched seams and solves the posed
+cloth normals back into the existing morph keys. The [native audit](../../studio/athlete_apparel_native.py)
+checks unmasked triangles, cuff height, the original depth rays and the
+directions of the print triangles through motion. The
 [browser coverage check](../../studio/athlete_coverage_smoke.mjs) compares
 the same marked body with garments off and on, including under the sleeves.
 The athlete comparison uses a 50 mm near plane for depth precision and has
-its own clock, camera and resource lifetime.
+its own clock, camera and resource lifetime. The clothed-only chest and rear
+print cameras follow the spine and neck. Technical skin comparisons return
+to the corresponding full-body view.
 Generated ZIPs, recording clocks and loaded exercise verdicts stay separate.
 
 The [athlete viewer](../../studio/viewer.js) checks for graphics loss on both

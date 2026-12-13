@@ -96,6 +96,46 @@ def smooth(matrix, value, steps, rate=.45):
     return value
 
 
+def relax_seam(bind, faces, matrix, standing, posed, shirt):
+    """Spread excess edge extension over the adjacent fabric at a pose key."""
+    x,y,z = bind.T
+    if shirt:
+        region = (np.clip((.065-abs(abs(x)-.199))/.035,0,1) *
+                  np.clip((.067-abs(y-1.322))/.033,0,1) * np.clip((-.002-z)/.032,0,1))
+        ratio, steps = 2., 20
+    else:
+        region = (np.clip((.090-abs(x))/.045,0,1) * np.clip((.97-y)/.067,0,1) *
+                  np.clip((y-.70)/.060,0,1) * np.clip((z+.025)/.012,0,1))
+        ratio, steps = 2.6, 50
+    edges = np.vstack([faces[:,[i,(i+1)%3]] for i in range(3)])
+    edges = edges[(region[edges]>0).any(axis=1)]
+    u,v = np.unique(np.sort(edges,axis=1),axis=0).T
+    rest = np.linalg.norm(standing[u]-standing[v],axis=1)
+    if not np.all(rest > 0):
+        raise ValueError('Collapsed standing seam')
+    # Short edges get more influence. The targets start relaxation, they
+    # are not hard strain bounds. Keep the narrow inner thigh gap in X.
+    stiffness = rest**(-.7)
+    total = np.bincount(np.r_[u,v], weights=np.tile(stiffness,2), minlength=len(bind))
+    gain = (.8*region/np.maximum(total,1e-12))[:,None]
+    if not shirt:
+        gain = gain * [0.,1.,1.]
+    target = np.minimum(ratio*rest,rest+.018)
+    q = posed.copy()
+    for _ in range(steps):
+        diff = q[v]-q[u]
+        length = np.linalg.norm(diff,axis=1)
+        stretch = np.maximum(0,1-target/np.maximum(length,1e-12))
+        if not stretch.any():
+            break
+        pull = diff*(stiffness*stretch)[:,None]
+        update = np.zeros_like(q)
+        np.add.at(update,u,pull)
+        np.add.at(update,v,-pull)
+        q += gain*update
+    return smooth(matrix,q-posed,1,.25)
+
+
 def skin_matrices(data, clip, t):
     world = clip.world(t)
     return np.asarray([world[i] for i in data['joints']]) @ data['ibm']
@@ -117,24 +157,24 @@ def fold_clearance(points, faces):
     return direction
 
 
-def cuff_uv(points, rim, count):
-    """Unroll each new leg facing by arc length below the MPFB UV islands."""
+def trim_uv(points, rim, count, collar):
+    """Unroll the collar or two leg facings below their MPFB UV islands."""
     next_id = dict(rim)
     u = np.zeros(len(points))
-    for sign in (-1,1):
-        ids = rim[points[rim[:,0],0]*sign>0,0]
-        first = ids[np.argmin(sign*points[ids,0])]
+    for sign in ((0,) if collar else (-1,1)):
+        ids = rim[:,0] if collar else rim[points[rim[:,0],0]*sign>0,0]
+        first = ids[np.argmin(points[ids,2] if collar else sign*points[ids,0])]
         loop = [first]
         for _ in ids:
             loop.append(next_id[loop[-1]])
         if loop[-1]!=first or set(loop)!=set(ids):
-            raise ValueError('Expected one complete facing on each thigh')
+            raise ValueError('Incomplete trim loop')
         length = np.linalg.norm(np.diff(points[loop],axis=0),axis=1)
         u[loop[1:-1]] = np.cumsum(length)[:-1]/length.sum()
     a,b = rim.T
     left = .02+.96*u[a]
     right = .02+.96*np.where(u[b]==0,1.,u[b])
-    v = np.where(points[a,0]>0,.87,.75)
+    v = np.full(len(a),.75) if collar else np.where(points[a,0]>0,.87,.75)
     strips = []
     for _ in range(count):
         low = v+.08/count
@@ -146,7 +186,7 @@ def cuff_uv(points, rim, count):
     return np.vstack(strips)
 
 
-def turn_edge(poses, faces, joints, weights, edge, ids, rings, uv):
+def turn_edge(poses, faces, joints, weights, edge, ids, rings, uv, *, collar=False):
     """Sew a profile onto complete oriented boundary loops, sharing the seam.
 
     Each ring is a bind-space displacement from the outer edge. Keep its
@@ -161,8 +201,8 @@ def turn_edge(poses, faces, joints, weights, edge, ids, rings, uv):
         raise ValueError('Expected closed trim loops')
     if uv is not None:
         if uv[:,:,1].max()>=.75:
-            raise ValueError('Cuff UV would overlap the shorts')
-        uv = np.vstack((uv,cuff_uv(poses[0],rim,len(rings))))
+            raise ValueError('Trim UV would overlap the garment')
+        uv = np.vstack((uv,trim_uv(poses[0],rim,len(rings),collar)))
     n = len(poses[0])
     a,b = rim.T
     strips = [faces]
@@ -279,6 +319,12 @@ def garment(data, shirt, clip):
             surface = posed_vertices(data,clip.world(time))
             refit = drape(p, pose, matrix, surface, data, operators)
             adjusted = cloth + np.linalg.solve(linear,(refit-pose)[:,:,None])[:,:,0]
+        posed = np.einsum('nij,nj->ni', linear, adjusted) + transform[:,:3,3]
+        if time == 0:
+            rest = posed
+        else:
+            delta_seam = relax_seam(p, faces, matrix, rest, posed, shirt)
+            adjusted += np.linalg.solve(linear,delta_seam[:,:,None])[:,:,0]
         variants.append(adjusted)
     border = np.arange(len(p)) >= start
     if shirt:
@@ -297,7 +343,7 @@ def garment(data, shirt, clip):
         rings = [.0015*down+.04*tuck, .002*down+.12*tuck, .90*tuck,
                  tuck+.002*down, tuck+.012*down]
     variants, faces, joints, weights, edge, uv = turn_edge(
-        variants, faces, joints, weights, edge, ids, rings, None if shirt else uv)
+        variants, faces, joints, weights, edge, ids, rings, uv, collar=shirt)
     return variants, times, faces, joints, weights, int(border.sum()), edge, uv
 
 

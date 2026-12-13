@@ -21,13 +21,32 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
   host.append(renderer.domElement);
   const context = watchPreviewContext(renderer, () => renderer.render(scene, camera), onAvailability);
   const {draw, available} = context;
-  controls.addEventListener('change', draw);
   let model, mixer, action, center, depth;
   // MPFB faces +Z. Aim from the outside at the base of the middle
   // finger, between the wrist and fingertips, on the exported skeleton.
   const hands = new Map();
   const anchor = new THREE.Vector3(), delta = new THREE.Vector3();
-  let focus;
+  const lateral = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3();
+  const localEye = new THREE.Vector3(), localTarget = new THREE.Vector3();
+  let spine, neck, pitch, focus;
+  const followingPrint = () => focus === 'chest' || focus === 'back-print';
+  function framePrint() {
+    // Absolute torso-relative offsets make a scrub and a played frame
+    // identical, independent of the number or order of preceding seeks.
+    spine.getWorldPosition(anchor);
+    neck.getWorldPosition(up).sub(anchor);
+    pitch = Math.atan2(up.z, up.y);
+    camera.position.copy(localEye).applyAxisAngle(lateral, pitch).add(anchor);
+    controls.target.copy(localTarget).applyAxisAngle(lateral, pitch).add(anchor);
+    camera.lookAt(controls.target);
+  }
+  controls.addEventListener('change', () => {
+    if (followingPrint()) {
+      localEye.copy(camera.position).sub(anchor).applyAxisAngle(lateral, -pitch);
+      localTarget.copy(controls.target).sub(anchor).applyAxisAngle(lateral, -pitch);
+    }
+    draw();
+  });
   const resize = () => {
     if (!host.clientWidth || !host.clientHeight) return;
     renderer.setSize(host.clientWidth, host.clientHeight, false);
@@ -42,6 +61,13 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
       const angle = {front:0, rear:Math.PI, side:Math.PI/2, three:Math.PI/4}[name];
       controls.target.set(0, .87, center + .06);
       camera.position.set(3.15 * Math.sin(angle), 1, center + .06 + 3.15 * Math.cos(angle));
+    } else if (name === 'chest' || name === 'back-print') {
+      // Track the actual Counterbalance torso so the full rear print stays
+      // visible when the athlete leans forward. Units are metres.
+      const front = name === 'chest';
+      localTarget.set(front ? .065 : 0, front ? .045 : -.036, 0);
+      localEye.copy(localTarget);
+      localEye.z = front ? .78 : -1.04;
     } else if (name === 'body') {
       controls.target.set(0, .85, center);
       camera.position.set(2.8, 1.15, center + 2.1);
@@ -51,7 +77,8 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
       camera.position.set(name === 'left' ? .46 : -.46, -.055, .085).add(anchor);
     }
     focus = name;
-    controls.update();
+    if (followingPrint()) framePrint();
+    else controls.update();
     draw();
   }
   function clear() {
@@ -60,6 +87,7 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
     mixer?.uncacheRoot(model);
     scene.remove(model);
     hands.clear();
+    spine = neck = null;
     focus = null;
     releaseModel(model);
     depth?.dispose();
@@ -77,7 +105,7 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
       anchor.add(delta);
       controls.target.add(delta);
       camera.position.add(delta);
-    }
+    } else if (followingPrint()) framePrint();
     draw();
   }
   async function load(bytes, review, signal) {
@@ -95,6 +123,8 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
         const name = node.userData.name || node.name;
         if (node.isBone && name === 'finger3-1.L') hands.set('left', node);
         if (node.isBone && name === 'finger3-1.R') hands.set('right', node);
+        if (neutral && node.isBone && name === 'spine01') spine = node;
+        if (neutral && node.isBone && name === 'neck01') neck = node;
         if (node.isMesh) {
           node.customDepthMaterial = depth;
           node.castShadow = node.receiveShadow = true;
@@ -102,6 +132,7 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
         if (node.isSkinnedMesh) node.frustumCulled = false;
       });
       if (hands.size !== 2) throw Error('The model is missing the MPFB hand joints.');
+      if (neutral && (!spine || !neck)) throw Error('The model is missing the torso camera joints.');
       mixer = new THREE.AnimationMixer(model);
       action = mixer.clipAction(asset.animations[0]).setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;

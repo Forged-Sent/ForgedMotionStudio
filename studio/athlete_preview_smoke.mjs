@@ -54,8 +54,15 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       },time);
       const {model,...pose} = shot.pose;
       const key = view + '-' + time;
+      assert.equal(pose.focus,view);
       assert.equal(Object.keys(pose.joints).length,163);
       assert.equal(pose.time,time);
+      if (view === 'chest' || view === 'back-print') {
+        const [x,y,z] = pose.joints.spine01;
+        const [cx,cy,cz] = pose.camera;
+        assert.ok(Math.abs(cy-y)<.55);
+        assert.ok(view === 'chest' ? cx>x && cz>z : Math.abs(cx-x)<1e-6 && cz<z);
+      }
       if (poses.has(key)) assert.deepEqual(pose,poses.get(key));
       else poses.set(key,pose);
       const file = frame == null ? id + '-' + key + '-' + width + '.png' :
@@ -64,19 +71,30 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       assert.equal(data.readUInt32BE(16),width);
       assert.equal(data.readUInt32BE(20),width);
       await writeFile(join(out,file),data,{flag:'wx'});
-      info.captures.push({file,view,time,model,sha256:createHash('sha256').update(data).digest('hex')});
+      info.captures.push({file,view,time,model,camera:pose.camera,target:pose.target,
+        sha256:createHash('sha256').update(data).digest('hex')});
     };
     for (const id of modes) {
       if (id !== current) await pick(id);
-      for (const view of ['front','rear','side','three','left','right']) {
+      const views = ['front','rear','side','three','left','right'];
+      if (id === 'clothed') views.push('chest','back-print');
+      assert.equal(await page.locator('#athlete-cameras [data-print]:visible').count(),id === 'clothed' ? 2 : 0);
+      if (id === 'gray') assert.equal((await seek(0)).focus,'rear');
+      for (const view of views) {
         await seek(0);
         await camera(view);
         for (const time of [0,1.25,2,2.75,4]) await capture(id,view,time);
+        if (view === 'chest' || view === 'back-print') {
+          await seek(.721);
+          const {model,...scrubbed} = await seek(1.25);
+          assert.deepEqual(scrubbed,poses.get(view + '-1.25'));
+          await seek(4);
+        }
       }
     }
     if (width === 960 && process.argv.includes('--loop')) {
       await pick(current);
-      for (const view of ['three','rear']) {
+      for (const view of ['three','rear','chest','back-print']) {
         await camera(view);
         for (let i=0;i<96;i++) await capture(current,view,Math.round(1000*i/24)/1000,i);
       }
@@ -114,12 +132,14 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     await page.close();
     const offline = await browser.newPage({viewport:{width,height:1060}});
     await offline.route('**/apparel.glb', r => r.fulfill({status:404}));
-    await offline.goto(origin + route);
+    await offline.goto(origin + route.replace('?athlete','?athlete=back-print'));
     await offline.locator('#athlete-fallback').waitFor();
     assert.equal(await offline.locator('#athlete-mode option[value="clothed"], #athlete-view canvas').count(),0);
     await offline.locator('#athlete-fallback').click();
     await offline.waitForFunction(() => window.athleteReview?.snapshot().model);
     assert.equal(await offline.locator('#athlete-mode').inputValue(),'gray');
+    assert.equal(await offline.locator('#athlete-cameras [data-print]:visible').count(),0);
+    assert.equal((await offline.evaluate(() => window.athleteReview.snapshot())).focus,'rear');
     for (const id of ['farmers-carry-two-dumbbells','standing-single-arm-dumbbell-supinated-biceps-curl','high-bar-barbell-back-squat']) {
       await offline.locator('#variations button[value="'+id+'"]').click();
       assert.ok(await offline.locator('#athlete').isHidden());

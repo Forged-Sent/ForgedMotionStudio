@@ -3,9 +3,9 @@ import {sha256} from './review/packet.js';
 
 const base = '../outputs/realistic-athlete/';
 const variants = [
-  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v3/', file:'apparel.glb',
-    sha:'f3bf8e24574c9ceccea4b3d7bfd73f73ece3550752bac32e36cd3a3d0f194f6e',
-    record:'provenance.json', pin:'4dd735745172bfd7c0909b0ac703a25d95f0ba554f7aec058feda1448ad84395'},
+  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v4/', file:'apparel.glb',
+    sha:'220786bdf5b0ef9b05fc62baf59728d9d19d858323b1dffa107d73ee98c980e4',
+    record:'provenance.json', pin:'8f7f3fabcf6c154f2208e9ba8d3d04620cfb61c323c1cbde86796d05244fa739'},
   {id:'gray', label:'Graphite · technical skin', folder:'graphite-v1/', file:'graphite.glb',
     sha:'f32405d1fdfcfea2a80015f0e34ba4b38667914a4bd1e1953edc792116cdd52d',
     record:'provenance.json', pin:'056aa682882f69198748e9ea35f7b4c05b1c850fe10956b1ced14d2c10bdda92'},
@@ -43,6 +43,7 @@ export function athletePreview(lifetime) {
   const mode = el('mode'), tools = el('tools'), status = el('status');
   const slider = el('time'), play = el('play'), host = el('view');
   const cameras = [...el('cameras').querySelectorAll('button')];
+  const prints = cameras.filter(button => button.hasAttribute('data-print'));
   let preview, pending, selected, tick, seconds = 0, camera = 'front';
   function pause() {
     cancelAnimationFrame(tick);
@@ -112,6 +113,9 @@ export function athletePreview(lifetime) {
       await preview.load(bytes, {parameters:{duration_s:4},travel_m:0}, signal);
       if (signal.aborted) return;
       seek(seconds);
+      for (const button of prints) button.hidden = asset.id !== 'clothed';
+      if (prints.some(b => b.hidden && b.value === camera))
+        camera = camera === 'back-print' ? 'rear' : 'front';
       view(camera);
       selected = asset;
       window.athleteReview = {snapshot:() => ({model:selected.sha, ...preview.pose()})};
@@ -157,7 +161,11 @@ export function athletePreview(lifetime) {
   let first = true;
   return {close, offer(visible) {
     panel.hidden = !visible;
-    if (first && visible && new URLSearchParams(location.search).has('athlete')) panel.open = true;
+    const requested = new URLSearchParams(location.search).get('athlete');
+    if (first && visible && requested !== null) {
+      if (prints.some(b => b.value === requested)) camera = requested;
+      panel.open = true;
+    }
     first = false;
   }};
 }
