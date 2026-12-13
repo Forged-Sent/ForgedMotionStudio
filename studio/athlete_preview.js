@@ -24,6 +24,8 @@ export function athletePreview(lifetime) {
   const fps = 24;
   const cameras = [...el('cameras').querySelectorAll('button')];
   const prints = cameras.filter(button => button.hasAttribute('data-print'));
+  const inspector = el('print'), detail = el('detail'), unlit = el('unlit');
+  let measurements, zoom = false, flat = false;
   let preview, pending, selected, tick, seconds = 0, camera = 'front';
   let reveal = false;
   function pause() {
@@ -36,6 +38,10 @@ export function athletePreview(lifetime) {
     delete window.athleteReview;
     preview?.dispose();
     preview = selected = null;
+    measurements = null;
+    inspector.hidden = true;
+    flat = false;
+    el('swatches').replaceChildren();
     fallback.hidden = retry.hidden = true;
     transport.hidden = tools.hidden = true;
     for (const link of tools.querySelectorAll('a')) link.removeAttribute('href');
@@ -54,6 +60,7 @@ export function athletePreview(lifetime) {
     el('return').textContent = 'Back to settings';
     seconds = 0;
     camera = 'front';
+    zoom = false;
   }
   function seek(t) {
     preview.seek(t);
@@ -66,7 +73,30 @@ export function athletePreview(lifetime) {
     next.disabled = t >= 4;
   }
   function view(id) {
-    preview.view(id);
+    const atPrint = measurements && prints.some(b => b.value === id);
+    inspector.hidden = !atPrint;
+    if (atPrint) {
+      const front = id === 'chest';
+      const panel = measurements.panels[front ? 'chest' : 'back'];
+      const size = panel.size_mm.map(n=>Math.round(n*10)/10).join(' × ');
+      el('placement').textContent = (front ? 'Left chest' : 'Center back') +
+        ' · ' + size + ' mm panel at rest · Median sRGB';
+      const swatches = {Fabric:measurements.fabric, Orange:panel.inks.orange};
+      if (!front) swatches.Cream = panel.inks.cream;
+      el('swatches').replaceChildren(...Object.entries(swatches).map(([label,sample]) => {
+        const hex = '#' + sample.median_srgb.map(n=>Math.round(n).toString(16).padStart(2,'0')).join('').toUpperCase();
+        const key = document.createElement('span');
+        key.style.setProperty('--ink-color',hex);
+        key.textContent = label + ' ' + hex;
+        return key;
+      }));
+    } else {
+      if (flat) preview.unlitShirt(false);
+      zoom = flat = false;
+    }
+    detail.setAttribute('aria-pressed',String(zoom));
+    unlit.setAttribute('aria-pressed',String(flat));
+    preview.view(id,zoom);
     camera = id;
     for (const b of cameras) b.setAttribute('aria-pressed', String(b.value === id));
   }
@@ -100,7 +130,7 @@ export function athletePreview(lifetime) {
     try {
       const {createPreview} = await import('./exercise_preview.js');
       if (signal.aborted) return;
-      let bytes;
+      let file;
       // Discover installed models only on explicit preview. Recheck every switch.
       if (initial) {
         const available = await Promise.allSettled(variants.map(read));
@@ -110,16 +140,18 @@ export function athletePreview(lifetime) {
         });
         if (!mode.length) throw Error('No verified athlete installed.');
         if (available[0].status === 'rejected') throw available[0].reason;
-        bytes = available[0].value;
+        file = available[0].value;
       }
       asset = variants.find(item => item.id === requested);
-      bytes ??= await read(asset);
+      file ??= await read(asset);
       if (signal.aborted) return;
       preview ??= createPreview(host, availability, {neutral:true});
-      await preview.load(bytes, {parameters:{duration_s:4}, travel_m:0, appearance:asset.id,
+      await preview.load(file.bytes, {parameters:{duration_s:4}, travel_m:0, appearance:asset.id,
         insets:asset.id!=='before'}, signal);
       if (signal.aborted) return;
       replaced = true;
+      measurements = file.prints;
+      flat = false;
       seek(seconds);
       for (const button of prints) button.hidden = asset.id !== 'clothed';
       if (prints.some(b => b.hidden && b.value === camera))
@@ -166,6 +198,16 @@ export function athletePreview(lifetime) {
     }
   }
   for (const button of cameras) button.onclick = () => view(button.value);
+  detail.onclick = () => {
+    zoom = !zoom;
+    detail.setAttribute('aria-pressed',String(zoom));
+    preview.view(camera,zoom);
+  };
+  unlit.onclick = () => {
+    flat = !flat;
+    unlit.setAttribute('aria-pressed',String(flat));
+    preview.unlitShirt(flat);
+  };
   slider.oninput = () => { pause(); seek(slider.valueAsNumber); };
   // Step to the adjacent recording instant even after a free scrub between
   // frames. The closed endpoint is inspectable but is not a 97th video frame.
@@ -222,6 +264,7 @@ export function athletePreview(lifetime) {
       const index = query.get('frame');
       launch(cameras.some(b => b.value === requested) ? requested : 'front',
         /^\d{1,2}$/.test(index) && Number(index) <= 4 * fps ? Number(index) / fps : 0);
+      zoom = query.get('detail') === '1' && prints.some(b => b.value === requested);
     }
     first = false;
   }};

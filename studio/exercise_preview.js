@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {lightAthleteScene, parseAthleteModel, releaseModel, releaseRenderer, watchPreviewContext} from './athlete_appearance.js';
+import {inspectShirt} from './athlete_shirt.js';
 
 export function createPreview(host, onAvailability, {neutral = false} = {}) {
   const renderer = new THREE.WebGLRenderer({antialias:true});
@@ -19,11 +20,12 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
     scene.background.set(0xd1d3d5);
   }
   host.append(renderer.domElement);
-  let model, mixer, action, center, depth;
+  let model, mixer, action, center, depth, shirt, detail;
   function retireBindings() {
     // Remove the old GL dispose listeners before Three creates a new
     // context. The paused pose and decoded images are needed for redraw.
     releaseModel(scene, {keepImages:true});
+    shirt?.retireInactive();
     depth?.dispose();
   }
   function render() {
@@ -56,6 +58,12 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
     spine.getWorldPosition(anchor);
     neck.getWorldPosition(up).sub(anchor);
     pitch = Math.atan2(up.z, up.y);
+    if (detail) {
+      // The mixer just changed the pose. Update all bone matrices before
+      // reading the tee, even if no render has happened since the seek.
+      model.updateMatrixWorld(true);
+      shirt.center(focus === 'chest', anchor);
+    }
     camera.position.copy(localEye).applyAxisAngle(lateral, pitch).add(anchor);
     controls.target.copy(localTarget).applyAxisAngle(lateral, pitch).add(anchor);
     camera.lookAt(controls.target);
@@ -79,7 +87,8 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
   };
   const observer = new ResizeObserver(resize);
   observer.observe(host);
-  function view(name = 'body') {
+  function view(name = 'body', closeUp = false) {
+    detail = closeUp && !!shirt;
     if (['front','rear','three','side'].includes(name)) {
       const angle = {front:0, rear:Math.PI, side:Math.PI/2, three:Math.PI/4}[name];
       controls.target.set(0, .87, center + .06);
@@ -88,9 +97,10 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
       // Track the actual Counterbalance torso so the full rear print stays
       // visible when the athlete leans forward. Units are metres.
       const front = name === 'chest';
-      localTarget.set(front ? .065 : 0, front ? .045 : -.036, 0);
+      if (detail) localTarget.set(0,0,0);
+      else localTarget.set(front ? .065 : 0, front ? .045 : -.036, 0);
       localEye.copy(localTarget);
-      localEye.z = front ? .78 : -1.04;
+      localEye.z = detail ? (front ? .235 : -.60) : (front ? .78 : -1.04);
     } else if (name === 'body') {
       controls.target.set(0, .85, center);
       camera.position.set(2.8, 1.15, center + 2.1);
@@ -113,6 +123,8 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
     spine = neck = null;
     focus = null;
     releaseModel(model);
+    shirt?.retireInactive();
+    shirt = null;
     depth?.dispose();
     model = mixer = action = depth = null;
     if (redraw) draw();
@@ -127,6 +139,20 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
   }
   async function load(bytes, review, signal) {
     const asset = await parseAthleteModel(bytes, signal);
+    const clothed = review.appearance === 'clothed';
+    let inspected;
+    if (neutral && clothed) {
+      try {
+        let surface;
+        asset.scene.traverse(node => {
+          if (node.isSkinnedMesh && node.material.name === 'Training tee') surface = node;
+        });
+        inspected = await inspectShirt(surface);
+      } catch (error) {
+        releaseModel(asset.scene);
+        throw error;
+      }
+    }
     // A page close can run between the parser resolving and this continuation.
     // Never transfer a late scene to a retired renderer.
     if (signal.aborted || (neutral && renderer.getContext().isContextLost())) {
@@ -136,6 +162,7 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
     }
     clear(false);
     model = asset.scene;
+    shirt = inspected;
     try {
       if (asset.animations.length !== 1 || Math.abs(asset.animations[0].duration - review.parameters.duration_s) > 1e-5)
         throw Error('The GLB clock differs from the package.');
@@ -164,7 +191,6 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
       });
       if (hands.size !== 2) throw Error('The model is missing the MPFB hand joints.');
       if (neutral && (!spine || !neck)) throw Error('The model is missing the torso camera joints.');
-      const clothed = review.appearance === 'clothed';
       if (neutral && (!layers.has(review.appearance === 'before' ? 'MPFB athlete skin v1' : 'MPFB graphite v1') ||
           layers.has('Graphite eyes') !== !!review.insets ||
           layers.size !== (clothed ? 3 : 1) + (review.insets ? 1 : 0) ||
@@ -198,7 +224,11 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
     });
     return {time:action.time, joints, focus, target:controls.target.toArray(), camera:camera.position.toArray()};
   }
-  return {clear, view, seek, load, pose, available, dispose() {
+  function unlitShirt(enabled) {
+    shirt?.unlit(enabled);
+    draw();
+  }
+  return {clear, view, seek, load, pose, available, unlitShirt, dispose() {
     context.dispose();
     renderer.domElement.removeEventListener('webglcontextlost',retireBindings);
     clear();

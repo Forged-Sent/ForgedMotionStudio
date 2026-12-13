@@ -36,11 +36,20 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
 For a local appearance review, choose **Air squat → Preview athlete** or
 [inspect the back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&frame=48#air-squat).
 The four-second squat opens with **Clothed grayscale athlete** when the
-installed v5 model, measurements, notices and render pass. On a prepared
+installed v11 model, measurements, notices and render pass. On a prepared
 owner workstation, `python studio/athlete_proof.py` verifies the existing
-private Cycle 004 archive and installs its six JSON records once. Missing or
+private Cycle 008 archive and installs its manifest and eight reports once. Missing or
 changed files withhold the outfit. Use **Recheck files** after restoring them
 or deliberately choose **Show skin for debugging** if a measured skin is available.
+
+**Left chest** and **Back print** follow the moving shirt. **Zoom to print**
+tracks the center of the embedded design. **Unlit shirt** removes scene
+lighting from the tee so you can compare the fabric and ink with the median
+sRGB swatches. Dimensions describe the standing projection of the full
+mockup rectangle, including transparent margins. Open the
+[left badge](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=chest&detail=1#air-squat)
+or [rear lettering](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&detail=1&frame=48#air-squat)
+at review scale. **Back** returns to the full athlete with normal shading.
 
 The matching four-second Counterbalance review also offers **Preview athlete
 at this frame**. It pauses the recording. **Back to recording** returns to

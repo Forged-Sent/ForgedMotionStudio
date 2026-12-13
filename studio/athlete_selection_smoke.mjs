@@ -80,6 +80,21 @@ async function faults(page, row) {
   assert.match(row.decode,/NOT VERIFIED.*textures/);
   assert.equal(await page.locator('#athlete-view canvas,#athlete-mode option[value="clothed"]').count(),0);
   await page.waitForFunction(() => Object.values(live).every(n => n === 0));
+  // Even a resolved, correctly sized bitmap can lack the owner's artwork.
+  await page.evaluate(() => {
+    const create = window.createImageBitmap;
+    window.createImageBitmap = async (blob,...rest) => {
+      if (blob.size !== 179879) return create(blob,...rest);
+      window.createImageBitmap = create;
+      return create(new ImageData(2048,1024));
+    };
+  });
+  await page.click('#athlete-retry');
+  await page.locator('#athlete-fallback').waitFor();
+  row.substitution = await page.innerText('#athlete-status');
+  assert.match(row.substitution,/NOT VERIFIED.*decoded shirt albedo/);
+  assert.equal(await page.locator('#athlete-view canvas,#athlete-mode option[value="clothed"]').count(),0);
+  await page.waitForFunction(() => Object.values(live).every(n => n === 0));
   await page.locator('#athlete').screenshot({path:join(out,'fallback-' + row.width + '.png')});
   await page.click('#athlete-fallback');
   await ready(page,'gray');
@@ -110,11 +125,19 @@ await studioJourney(out, async ({browser,origin,report}) => {
     const baseline = await live();
     const canvas = page.locator('#athlete-view canvas');
     for (let i=0; i<3; i++) {
+      await page.click('#athlete-cameras [value="back-print"]');
+      await page.click('#athlete-detail');
+      await page.click('#athlete-unlit');
+      const before = await page.evaluate(() => athleteReview.snapshot());
       await interrupt(canvas,false);
       await interrupt(canvas,true);
+      assert.deepEqual(await page.evaluate(() => athleteReview.snapshot()),before);
+      assert.equal(await page.locator('#athlete-unlit').getAttribute('aria-pressed'),'true');
+      if (i===1) await page.click('#athlete-unlit');
       for (const choice of ['gray','clothed']) {
         await page.selectOption('#athlete-mode',choice);
         await ready(page,choice);
+        assert.ok(await page.locator('#athlete-print').isHidden());
       }
       assert.deepEqual(await live(),baseline);
     }

@@ -1,6 +1,53 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkFabric, checkNative, checkCoverage, checkOpenings, checkRays, openingViews} from '../studio/athlete_evidence.js';
+import {checkFabric, checkNative, checkCoverage, checkOpenings, checkPrints, checkRays, openingViews} from '../studio/athlete_evidence.js';
+import {BufferGeometry, Float32BufferAttribute} from 'three';
+import {locatePrint} from '../studio/athlete_shirt.js';
+
+test('print focus interpolates the indexed UV triangle and refuses ambiguous artwork', () => {
+  const g = new BufferGeometry();
+  g.setAttribute('uv',new Float32BufferAttribute([0,0, 2/2048,0, 0,2/1024],2));
+  g.setIndex([2,1,0]);
+  assert.deepEqual(locatePrint(g,0,0),[[2,.25],[1,.25],[0,.5]]);
+  assert.throws(() => locatePrint(g,1,1),/Missing/);
+  g.setIndex([2,1,0, 1,0,2]);
+  assert.throws(() => locatePrint(g,0,0),/Overlapping/);
+  g.setIndex([1,1,1]);
+  assert.throws(() => locatePrint(g,0,0),/Missing/);
+});
+
+test('ink measurements and every native panel must agree with the physical placement', () => {
+  const color = (median_srgb,median_linear_y) => ({texels:100,median_srgb,median_linear_y});
+  const panel = x => ({standing_center_m:[x,1.3],size_mm:[100,60],max_xy_error_m:1e-7,
+    triangles:25,inks:{orange:color([232,84,24],.23)}});
+  const panels = {chest:panel(.09),back:panel(0)};
+  panels.back.inks.cream = color([236,204,168],.64);
+  const print_readback = {fabric:color([36,37,39],.018),panels};
+  const posed = sign => ({triangles:26,center_m:[sign>0 ? .09 : 0,1.3,.08*sign],
+    dx_m:sign*.03,dy_m:.04,normal_z:sign*.8,
+    minima:{outward_z:.2,right_mm_per_texel:.6,up_mm_per_texel:.5,left_of_midline_mm:30}});
+  const native = {samples:[0,1.25,2,2.75,4].map(seconds =>
+    ({seconds,prints:{chest:posed(1),back:posed(-1)}}))};
+  assert.doesNotThrow(() => checkPrints({print_readback},native));
+  for (const change of [
+    p => {p.fabric.median_srgb[2]=256}, p => {p.panels.back.inks.cream.texels=0},
+    p => {p.panels.chest.inks.orange.median_linear_y=.01}, p => {p.panels.chest.standing_center_m[0]=-.09},
+    p => {p.panels.back.max_xy_error_m=.001}, p => {p.panels.chest.size_mm[0]=0}
+  ]) {
+    const copy = structuredClone(print_readback);
+    change(copy);
+    assert.throws(() => checkPrints({print_readback:copy},native),/shirt/);
+  }
+  for (const change of [
+    r => {r[0].prints.chest.center_m[0]=0}, r => {r[1].prints.chest.minima.left_of_midline_mm=0},
+    r => {r[2].prints.back.minima.outward_z=-.1}, r => {r[2].prints.back.normal_z=.5},
+    r => {r[3].prints.back.dx_m=.05}, r => {r[4].prints.chest.minima.up_mm_per_texel=NaN}
+  ]) {
+    const copy = structuredClone(native);
+    change(copy.samples);
+    assert.throws(() => checkPrints({print_readback},copy),/shirt/);
+  }
+});
 
 // Synthetic measurements keep the negative cases independent of private art.
 test('a closer cloth hit must cover the same body face for every prior ray', () => {

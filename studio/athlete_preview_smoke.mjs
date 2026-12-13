@@ -88,6 +88,8 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       return window.athleteReview.snapshot();
     },t);
     const camera = id => page.locator('#athlete-cameras button[value="' + id + '"]').click();
+    const inspector = page.locator('#athlete-print');
+    const zoom = page.locator('#athlete-detail'), flat = page.locator('#athlete-unlit');
     await page.locator('#athlete-view').evaluate((host,width) => {
       host.style.width = width + 'px';
       host.style.height = width + 'px';
@@ -95,12 +97,12 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     await page.waitForFunction(w => document.querySelector('#athlete-view canvas')?.width === w,width);
     const poses = new Map();
     const reference = [];
-    const capture = async (id, view, time, frame) => {
-      const probe = frame != null && view === 'front';
-      const pixels = frame == null || (id === current && frame < 96);
+    const capture = async (id, view, time, frame, study) => {
+      const probe = !study && frame != null && view === 'front';
+      const pixels = !!study || frame == null || (id === current && frame < 96);
       const shot = await canvas.evaluate(readCanvas,{time,step:frame>0,probe,pixels});
       const {model,...pose} = shot.pose;
-      const key = view + '-' + time;
+      const key = (study && study!=='normal' ? 'detail-' : '') + view + '-' + time;
       assert.equal(pose.focus,view);
       assert.equal(Object.keys(pose.joints).length,163);
       assert.equal(pose.time,time);
@@ -108,7 +110,8 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
         const [x,y,z] = pose.joints.spine01;
         const [cx,cy,cz] = pose.camera;
         assert.ok(Math.abs(cy-y)<.55);
-        assert.ok(view === 'chest' ? cx>x && cz>z : Math.abs(cx-x)<1e-6 && cz<z);
+        const tolerance = study && study!=='normal' ? .001 : 1e-6;
+        assert.ok(view === 'chest' ? cx>x && cz>z : Math.abs(cx-x)<tolerance && cz<z);
       }
       if (poses.has(key)) assert.deepEqual(pose,poses.get(key));
       else poses.set(key,pose);
@@ -138,14 +141,17 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
         }
       }
       if (!pixels) return;
-      const file = frame == null ? id + '-' + key + '-' + width + '.png' :
+      const file = study ? [study,view,width,String(frame).padStart(3,'0')].join('-')+'.png' :
+        frame == null ? id + '-' + key + '-' + width + '.png' :
         view + '-frame-' + String(frame).padStart(3,'0') + '.png';
       const data = Buffer.from(shot.pixels,'base64');
       assert.equal(data.readUInt32BE(16),width);
       assert.equal(data.readUInt32BE(20),width);
       await writeFile(join(out,file),data,{flag:'wx'});
-      info.captures.push({file,view,time,model,camera:pose.camera,target:pose.target,
-        sha256:digest(data)});
+      const entry = {file,view,time,model,camera:pose.camera,target:pose.target,sha256:digest(data)};
+      if (study) info.prints.push({...entry,study});
+      else info.captures.push(entry);
+      return entry.sha256;
     };
     for (const id of modes) {
       if (id !== current) await pick(id);
@@ -180,6 +186,45 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
         for (let i=0;i<=96;i++) await capture(current,view,i/24,i);
       }
       assert.equal(report.surfaces.length,97);
+    }
+    if (process.argv.includes('--prints')) {
+      info.prints = [];
+      await pick(current);
+      // The regular loop already records these at 960.
+      if (width===320 || !process.argv.includes('--loop')) {
+        for (const view of ['front','rear','chest','back-print']) {
+          await camera(view);
+          for (let i=0;i<=96;i++) await capture(current,view,i/24,i,'normal');
+        }
+      }
+      await camera('chest');
+      await zoom.click();
+      for (const view of ['chest','back-print']) {
+        await camera(view);
+        assert.equal(await inspector.isVisible(),true);
+        assert.equal(await zoom.getAttribute('aria-pressed'),'true');
+        assert.equal(await page.locator('#athlete-swatches span').count(),view==='chest'?2:3);
+        let lit;
+        for (const study of ['detail','albedo']) {
+          if (study==='albedo') await flat.click();
+          const frames = [];
+          for (let i=0;i<=96;i++) frames.push(await capture(current,view,i/24,i,study));
+          assert.equal(frames[96],frames[0]);
+          if (study==='detail') lit = frames;
+          else assert.ok(frames.every((hash,i) => hash !== lit[i]),'Lighting control did not change the shirt');
+          await seek(.721);
+          const {model,...scrubbed} = await seek(1.25);
+          assert.deepEqual(scrubbed,poses.get('detail-'+view+'-1.25'));
+          if (study==='albedo') await flat.click();
+        }
+      }
+      await flat.click();
+      await pick('gray');
+      assert.ok(await inspector.isHidden());
+      assert.equal((await seek(2)).focus,'rear');
+      await pick(current);
+      await camera('back-print');
+      for (const button of [zoom,flat]) assert.equal(await button.getAttribute('aria-pressed'),'false');
     }
     await camera('front');
     await pick(current);

@@ -21,15 +21,14 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 
 **FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
 Choose **Preview athlete** under Air squat or open the
-[v9 squat at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=rear&frame=48#air-squat).
-The verified v9 render opens first. Graphite-v3 is an explicit debug choice.
+[v11 back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&detail=1&frame=48#air-squat).
+The verified v11 render opens first. Graphite-v3 is an explicit debug choice.
 Both preserve the distal wrist control. The matching four-second Counterbalance
-recording can open the same instant in this preview. The raised waistband,
-turned cuffs and separate head-skinned eyes passed the original 5,175 views.
-An additional 44 of 2,288 oblique views exposed marked skin. Prioritize the
-14 inner thigh rays at depth, then the collar and waist. Repeat both coverage
-runs and check local strain before any new loaded fit.
-Keep loaded fits private. The carry tee still intersects the underarm.
+recording can open the same instant in this preview. The v11 cut cleared the
+standard, oblique and extended coverage checks. **Zoom to print** and
+**Unlit shirt** expose fit and color on the skinned tee. Compare the Blender
+normal controls before changing the garment. Investigate the remaining
+folds and cuff strain. Both loaded transfers intersect the body and stay private.
 Human appearance, movement, final artwork and redistribution reviews remain pending.
 
 | ID | Task | State | Done when | Next action |

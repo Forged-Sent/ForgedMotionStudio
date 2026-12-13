@@ -14,6 +14,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 import athlete_apparel as outfit
 import athlete_proof as proof
 import athlete_frame_check as frame_check
+import athlete_print_check as print_check
 from athlete_garments import cut, relax_seam, seam_allowance, shorten_diagonals, turn_edge
 from athlete_graphite import LANE, digest, image_bytes
 from athlete_prints import texel_faces, verify_prints
@@ -31,6 +32,29 @@ CURRENT = LANE / 'apparel-v11'
 
 
 class ApparelTests(unittest.TestCase):
+    def test_unlit_ink_cannot_be_replaced_by_shaded_or_missing_samples(self):
+        colors = np.array([[36,37,39], [232,84,24], [236,204,168]], dtype=np.uint8)
+        masks = {name:np.arange(3)==k for k,name in enumerate(('fabric','orange','cream'))}
+        result = print_check.check_albedo(colors-1,colors,masks)
+        self.assertEqual(result['orange']['mean_abs_error'],1)
+        for index,name in enumerate(masks):
+            lit = colors.copy()
+            lit[index] -= 19
+            with self.assertRaisesRegex(ValueError,name):
+                print_check.check_albedo(lit,colors,masks)
+            with self.assertRaisesRegex(ValueError,'No interior'):
+                print_check.check_albedo(colors,colors,{**masks,name:np.zeros(3,bool)})
+
+    def test_rear_camera_reverses_world_x_but_keeps_vertical_and_rejects_points_behind(self):
+        points = np.array([[-.1,1,0],[.1,1,0],[0,1.1,0]])
+        for side in (-1,1):
+            shot = dict(camera=[0,1,side],target=[0,1,0])
+            left,right,top = print_check.project(points,shot,320)
+            self.assertGreater(side*(right[0]-left[0]),0)
+            self.assertLess(top[1],left[1])
+            with self.assertRaisesRegex(ValueError,'camera plane'):
+                print_check.project(points+[0,0,side],shot,320)
+
     def test_proof_rejects_unknown_archive_before_opening_files(self):
         with self.assertRaisesRegex(ValueError,'pinned private'):
             proof.evidence(b'unreviewed', None)
@@ -378,6 +402,9 @@ class ApparelTests(unittest.TestCase):
         self.assertEqual(record['print_readback'],result)
         self.assertEqual(record['atlas_sha256'],'91c8d51c299343513c863e8bbf5b631f91cfcff75ad5926d123fa0998c0a821b')
         rgb = np.asarray(Image.open(BytesIO(image_bytes(doc,blob,3))))
+        decoded = Image.open(BytesIO(image_bytes(doc,blob,3))).convert('RGBA')
+        reader = (outfit.ROOT/'studio/athlete_shirt.js').read_text(encoding='utf8')
+        self.assertIn(digest(decoded.tobytes()), reader)
         for name,x,y,w,h,count,center in [('chest',564,311,128,80,1501,[.09,1.339]),
                                            ('back',1344,248,384,374,76564,[0.,1.269])]:
             src = Image.open(outfit.ART/(name+'.png')).convert('RGBA')

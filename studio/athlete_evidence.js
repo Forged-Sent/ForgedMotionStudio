@@ -7,6 +7,35 @@ export const proof = base + 'apparel-v11-proof/';
 const manifest = 'a553ee4aef51444509fa6cd83ae238efb87ed1f1406ef72a5d68894f16e6ff9c';
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes));
 
+// Check the measurements behind the swatches and the physical panel, not
+// just the native summary or the orientation of a cropped screenshot.
+export function checkPrints({print_readback:print}, native) {
+  const positive = n => Number.isFinite(n) && n > 0;
+  const measured = sample => Number.isInteger(sample.texels) && sample.texels > 0 &&
+    sample.median_srgb.length === 3 && sample.median_srgb.every(n => Number.isFinite(n) && n>=0 && n<=255) &&
+    positive(sample.median_linear_y) && sample.median_linear_y <= 1;
+  if (!measured(print.fabric)) throw Error('Missing shirt albedo.');
+  for (const [name,sign] of [['chest',1],['back',-1]]) {
+    const panel = print.panels[name];
+    const [x,y] = panel.standing_center_m;
+    const {orange, cream} = panel.inks;
+    const brighter = ink => measured(ink) && ink.median_linear_y > print.fabric.median_linear_y;
+    if (!brighter(orange) || (sign<0 && !brighter(cream)) || !(sign>0 ? positive(x) : x===0) ||
+        !positive(y) || !positive(panel.triangles) || panel.size_mm.length!==2 ||
+        !panel.size_mm.every(positive) || !Number.isFinite(panel.max_xy_error_m) ||
+        !(panel.max_xy_error_m>=0 && panel.max_xy_error_m<=1e-6))
+      throw Error('Invalid shirt print measurement.');
+    for (const {seconds,prints} of native.samples) {
+      const {minima:m,center_m:center,dx_m,dy_m,normal_z,triangles} = prints[name];
+      if (!(triangles >= panel.triangles) || !positive(sign*dx_m) || !positive(dy_m) ||
+          !positive(sign*normal_z) || !positive(m.outward_z) || !positive(m.right_mm_per_texel) ||
+          !positive(m.up_mm_per_texel) || (sign>0 && !positive(m.left_of_midline_mm)) ||
+          (seconds===0 && !(Math.hypot(x-center[0],y-center[1]) < 1e-5)))
+        throw Error('Misplaced or reversed shirt panel.');
+    }
+  }
+}
+
 // A matching model hash alone says nothing about the scope or outcome of
 // the measurements. Check the complete video clock and both print cameras.
 export function checkFabric(record, quality, screens) {
@@ -163,6 +192,7 @@ async function measuredSquat(checked, source, asset, record) {
     await Promise.all(reports.map(async name => decode(await checked(proof + name, member('checks/' + name)))));
   checkFabric(record, quality, screens);
   checkNative(asset.sha, native);
+  checkPrints(record, native);
   checkCoverage(asset.sha, coverage);
   checkOpenings(asset.sha, openings);
   checkRays(asset.sha, witness);
@@ -226,6 +256,6 @@ export function athleteFiles(signal) {
         await Promise.all(wrist.references.filter(r => r.path.startsWith(parent)).map(source));
       }
     }
-    return checked(folder + asset.file, asset.sha);
+    return {bytes:await checked(folder + asset.file, asset.sha), prints:record.print_readback};
   };
 }

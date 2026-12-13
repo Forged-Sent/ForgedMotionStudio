@@ -110,7 +110,8 @@ support across the back and seat and folds the lower tee into a separate
 UV strip. It fits garment normals on each posed surface and solves them
 back into the pre-skin morph keys. The [presentation exporter](../../studio/athlete_insets.py)
 appends a separate neutral eye mesh bound to the existing head joint for
-graphite-v3 and apparel-v9. Orbital cups block oblique sight lines through
+graphite-v3. The v11 garment exporter verifies the same eye payload and
+adds inner facings at the collar, sleeves and leg openings. Orbital cups block oblique sight lines through
 the hollow head. Verification reconstructs the additions from the pinned
 parent and checks every original buffer byte, the complete glTF document,
 the final file hash, notices and provenance. The [native audit](../../studio/athlete_apparel_native.py)
@@ -124,17 +125,26 @@ buffer against the wrist control and retains four clothed surfaces and
 two graphite surfaces. Blender and decoded glTF verify the same posed
 geometry. The [browser coverage check](../../studio/athlete_coverage_smoke.mjs) compares
 the marked body alone against the fully dressed model with eye inserts,
-including under the sleeves and through oblique views from above.
+including under the sleeves and through oblique views from above. The oblique
+and extended runs keep the eyes on both sides of the comparison.
 These pixel comparisons complement the unmasked triangle checks.
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
-print cameras follow the spine and neck. Technical skin comparisons return
+print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)
+checks the actual decoded RGBA texture before mounting a replacement.
+Detail mode (`detail=1`) targets a UV texel on the morphed, skinned triangle.
+The optional unlit material shares the same map, vertex colors and geometry.
+Both materials retire on context loss or replacement. The [print audit](../../studio/athlete_print_check.py)
+projects the private source samples through the captured mesh and cameras
+at both widths. The [Cycles comparison](../../studio/athlete_shirt_blender.py)
+isolates custom tee normals in an unsaved Blender scene after the standard
+native audit. Technical skin comparisons return
 to the corresponding full-body view. Direct athlete links accept a camera
 name and a 24 fps frame index from 0 through 96. Stepping and phase selection
 share the preview clock. Frame 96 is the endpoint, outside the MP4.
 **Preview athlete** opens the comparison on demand. The [local installer](../../studio/athlete_proof.py)
-checks the private v9 archive and installed files and copies only the manifest
-and six reports to a separate proof folder. [Appearance selection](../../studio/athlete_evidence.js)
+checks the private v11 archive and installed files and copies only the manifest
+and eight reports to a separate proof folder. [Appearance selection](../../studio/athlete_evidence.js)
 checks the exact source, motion, model, notices and linked measurements at
 open and on each selection. A hash cache lasts one operation. Only a complete
 render with the expected textures and skinned layers can become the clothed
