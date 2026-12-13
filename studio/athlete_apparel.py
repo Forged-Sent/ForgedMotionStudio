@@ -1,0 +1,164 @@
+"""Export a local, squat-only, independently skinned MPFB tee and shorts."""
+import argparse
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+
+import numpy as np
+from PIL import Image, __version__ as pillow_version
+import scipy
+
+import athlete_graphite as gray
+from animation_recipe import ROOT, fingerprint
+from athlete_garments import garment
+from hand_capabilities_validate import Clip, body
+from hand_lab_export import add, normals
+from hand_reusable_export import sparse
+from heatsy_gltf import load, save
+
+
+SOURCE = gray.OUT / gray.MODEL
+SOURCE_SHA = 'f32405d1fdfcfea2a80015f0e34ba4b38667914a4bd1e1953edc792116cdd52d'
+ART = ROOT / 'work/overnight/astra63-apparel-20261212/source-art'
+ARTWORK = {
+    'chest': ('6bea6fa2d5aec3aa357a08bea0ef8ae0f2d2beb4d0381840a95c0354c59a25fc', (128,80)),
+    'back': ('9bf7ce7eca7868682b782820951e345748599b7e863573152407c6600f91d38e', (160,156)),
+}
+RIGHTS = ('User-contributed Forged & Sent mockup graphics, all rights reserved by the owner. '
+          'Prototype for private local review only. No redistribution permission. '
+          'The artwork is excluded from the CC0 and MIT grants. Final print artwork pending.')
+MODEL = 'apparel.glb'
+
+
+def atlas():
+    # Two planar panels, 1280 texels/metre. The source PNGs stay untouched.
+    fabric = Image.new('RGB', (2048,1024), (28,29,31))
+    for name, (sha, size) in ARTWORK.items():
+        raw = (ART / (name + '.png')).read_bytes()
+        if gray.digest(raw) != sha:
+            raise ValueError(f'Unverified owner artwork: {name}')
+        art = Image.open(BytesIO(raw))
+        if art.format != 'PNG' or art.size != size or 'transparency' not in art.info:
+            raise ValueError('Expected the supplied alpha-masked PNG')
+        art = art.convert('RGBA')
+        if name == 'chest':
+            center = (512+116, 351)
+        else:
+            center = (1536, 435)
+            art = art.resize((384,374), Image.Resampling.LANCZOS)
+        fabric.paste(art, (center[0]-art.width//2, center[1]-art.height//2), art)
+    result = BytesIO()
+    fabric.save(result, format='PNG')
+    return result.getvalue()
+
+
+def panels(p, faces):
+    # +X is the athlete's left. The rear camera sees -X to its right.
+    rear = p[faces,2].mean(axis=1) < .025
+    rows, indices = np.unique(faces + rear[:,None]*len(p), return_inverse=True)
+    front = rows < len(p)
+    rows %= len(p)
+    u = np.where(front, .25 + p[rows,0]/1.6, .75 - p[rows,0]/1.6)
+    v = (1.60 - p[rows,1])/.8
+    return rows, indices.reshape(-1,3), np.column_stack((u,v))
+
+
+def append_garment(doc, blob, data, shirt):
+    name = 'Training tee' if shirt else 'Gym shorts'
+    poses, times, faces, joints, weights, start, edge = garment(data, shirt, Clip(doc,blob))
+    points = poses[0]
+    # glTF reserves index zero for unused influence slots. Clear padding
+    # after fitting, without touching any active weights or body accessors.
+    joints[weights.astype('<f4') == 0] = 0
+    normal = normals(points, faces)
+    pbr = dict(roughnessFactor=.87, metallicFactor=0)
+    attrs = {}
+    if shirt:
+        texture = gray.append_png(doc, blob, 'Private prototype - ' + RIGHTS, atlas())
+        pbr['baseColorTexture'] = dict(index=texture)
+        rows, indices, uv = panels(points, faces)
+        attrs['TEXCOORD_0'] = add(doc, blob, uv, 'VEC2')
+    else:
+        pbr['baseColorFactor'] = [.012, .013, .016, 1.]
+        rows, indices = np.arange(len(points)), faces
+    # Ribbed trim follows each cut, including the two separate leg hems.
+    trim = 1 - .38 * np.clip((.017-edge)/.007,0,1)
+    for key, array, kind in (('POSITION', points, 'VEC3'), ('NORMAL', normal, 'VEC3'),
+                            ('JOINTS_0', joints, 'VEC4'), ('WEIGHTS_0', weights, 'VEC4'),
+                            ('COLOR_0', np.repeat(trim[:,None],3,axis=1), 'VEC3')):
+        attrs[key] = add(doc,blob,array[rows],kind,5123 if key == 'JOINTS_0' else 5126)
+    for index in attrs.values():
+        doc['bufferViews'][doc['accessors'][index]['bufferView']]['target'] = 34962
+    element = add(doc,blob,indices.ravel(),'SCALAR',5123)
+    doc['bufferViews'][doc['accessors'][element]['bufferView']]['target'] = 34963
+    primitive = dict(attributes=attrs, indices=element, material=len(doc['materials']))
+    doc['materials'].append(dict(name=name, doubleSided=True, pbrMetallicRoughness=pbr))
+    doc['scenes'][doc['scene']]['nodes'].append(len(doc['nodes']))
+    doc['nodes'].append(dict(name=name, skin=0, mesh=len(doc['meshes'])))
+    targets = [dict(POSITION=sparse(doc,blob,(pose-points)[rows]),
+                    NORMAL=sparse(doc,blob,(normals(pose,faces)-normal)[rows])) for pose in poses[1:]]
+    primitive['targets'] = targets
+    doc['meshes'].append(dict(name=name, primitives=[primitive], weights=[0.]*len(targets)))
+    animation, = doc['animations']
+    sequence = np.r_[np.arange(len(times)),np.arange(len(times)-2,-1,-1)]
+    values = np.eye(len(times))[sequence,1:]
+    keys = times + [4.-t for t in reversed(times[:-1])]
+    animation['channels'].append(dict(sampler=len(animation['samplers']),
+        target=dict(node=len(doc['nodes'])-1,path='weights')))
+    animation['samplers'].append(dict(input=add(doc,blob,keys,'SCALAR'),
+                                       output=add(doc,blob,values.ravel(),'SCALAR'), interpolation='LINEAR'))
+    return dict(name=name, vertices=len(rows), welded=len(points), triangles=len(faces),
+                rim_vertices=len(points)-start, open_loops=4 if shirt else 3)
+
+
+def build(run):
+    if not re.fullmatch('apparel-[a-z0-9]+(?:-[a-z0-9]+)*',run):
+        raise ValueError('Use a fresh apparel-* revision')
+    out = gray.LANE / run
+    if out.exists() or out.resolve() != out:
+        raise ValueError('Preserve the existing revision')
+    if gray.build(verify=True)['model']['sha256'] != SOURCE_SHA:
+        raise ValueError('Wrong graphite benchmark')
+    parent, original = load(SOURCE)
+    doc, blob = load(SOURCE)
+    blob = bytearray(blob)
+    data = body(doc, blob)
+    doc['asset']['copyright'] += ' ' + RIGHTS
+    garments = [append_garment(doc, blob, data, shirt) for shirt in (True,False)]
+    out.mkdir()
+    (out/'licenses').mkdir()
+    model = out / MODEL
+    save(model, doc, blob)
+    saved, binary = load(model)
+    if (saved != doc or binary != blob + bytes(-len(blob) % 4)
+            or binary[:len(original)] != original or saved['skins'] != parent['skins']
+            or any(saved['animations'][0][k][:len(v)] != v for k,v in parent['animations'][0].items()
+                   if k in ('channels','samplers')) or any(
+                saved[key][:len(parent[key])] != parent[key] for key in
+                ('nodes','meshes','materials','images','textures','accessors','bufferViews'))):
+        raise ValueError('Changed body, skin, joints, source material or motion')
+    review, _ = gray.inputs()
+    notices = gray.notices(out, review, '\nGraphite luma skin and two locally generated garments '
+                           'derived from the CC0 MPFB bind mesh.\n\n' + RIGHTS + '\n', True)
+    record = dict(schema='fms-athlete-apparel/1', variation='air-squat', duration_s=4,
+                  model=fingerprint(model,out), source=fingerprint(SOURCE), source_binary_sha256=gray.digest(original),
+                  source_record=fingerprint(gray.OUT/'provenance.json'), notices=notices,
+                  generators=[fingerprint(ROOT/s) for s in
+                              ('studio/athlete_apparel.py','studio/athlete_garments.py','studio/hand_lab_export.py',
+                               'studio/hand_reusable_export.py','studio/hand_capabilities_validate.py',
+                               'pipeline/qa_glb.py','studio/heatsy_gltf.py')],
+                  numpy=np.__version__, scipy=scipy.__version__, pillow=pillow_version, garments=garments,
+                  atlas_sha256=gray.digest(gray.image_bytes(saved,binary,3)), rights=RIGHTS,
+                  artwork=[fingerprint(ART/(name+'.png')) for name in ARTWORK],
+                  art_quality='PARTIAL', engineering='PARTIAL', **gray.PENDING)
+    with (out/'provenance.json').open('x',encoding='utf8',newline='\n') as stream:
+        json.dump(record,stream,indent=2)
+        stream.write('\n')
+    return record
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('run')
+    print(json.dumps(build(parser.parse_args().run),indent=2))

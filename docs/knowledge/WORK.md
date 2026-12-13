@@ -19,6 +19,12 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 
 ## Waiting for review or input
 
+**FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
+Review the branded four-second Counterbalance squat in Exercise Studio.
+Keep the prototype local. Resolve coverage at depth, the flared hem and the
+loaded fit failures before expanding to another variation. Human appearance,
+movement, final artwork and redistribution reviews remain pending.
+
 | ID | Task | State | Done when | Next action |
 | --- | --- | --- | --- | --- |
 | FMS-03 | Anatomical and movement acceptance | **Waiting** | Named reviewer approves representative poses and complete playback, with recorded caveats | Review the four-second squat at 1.433 s and 2.000 s in both camera views. Inspect the knee retreat, continuing pelvic descent and arm path in the [Cycle 10 handoff](handoffs/ASTRA-RECORDED-SHAPE.md). |

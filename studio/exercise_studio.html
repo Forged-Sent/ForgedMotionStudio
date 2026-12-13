@@ -90,6 +90,34 @@
       <p id="status" role="status" aria-live="polite">Loading supported exercises… Open this page through the local Studio server.</p>
     </div>
   </div>
+  <details id="athlete" hidden>
+    <summary>Athlete preview · 4 s Counterbalance</summary>
+    <div class="athlete-layout">
+      <div id="athlete-view" aria-label="Air squat appearance comparison"></div>
+      <div>
+        <h2>Air squat</h2>
+        <p>Compare appearances on the wrist support benchmark. Your build settings and review ZIP stay unchanged.</p>
+        <p id="athlete-status" role="status"></p>
+        <button id="athlete-fallback" type="button" hidden>Open technical skin comparison</button>
+        <div id="athlete-tools" hidden>
+          <label>Appearance <select id="athlete-mode"></select></label>
+          <div id="athlete-cameras" role="group" aria-label="Athlete camera">
+            <button value="front">Front</button><button value="three">¾ view</button>
+            <button value="side">Side</button><button value="rear">Back</button>
+            <button value="left">Left hand</button><button value="right">Right hand</button>
+          </div>
+          <div class="athlete-clock">
+            <button id="athlete-play">Play</button>
+            <input id="athlete-time" type="range" aria-label="Squat time" min="0" max="4" step="0.001" value="0">
+            <output id="athlete-seconds" for="athlete-time"></output>
+          </div>
+          <small>Squat prototype only. Fit and artwork are partial. Hip and knee intersections persist at depth. Appearance, movement and public use await review.</small>
+          <p id="athlete-owner" hidden>Forged &amp; Sent graphics supplied by the owner. Local review only. Final artwork pending.</p>
+          <p><a id="athlete-record">Source record</a> · <a id="athlete-rights">Attribution</a></p>
+        </div>
+      </div>
+    </div>
+  </details>
   <section id="result" hidden aria-labelledby="review-title">
     <div class="heading">
       <h2 id="review-title" tabindex="-1">Review</h2>

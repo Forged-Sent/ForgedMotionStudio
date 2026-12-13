@@ -1,5 +1,18 @@
 * {box-sizing:border-box}
 [hidden] {display:none!important}
+#athlete {margin-top:20px;background:white;border:1px solid var(--line);border-radius:14px;padding:16px}
+#athlete summary {font-weight:650;cursor:pointer;color:var(--green)}
+.athlete-layout {display:grid;grid-template-columns: minmax(0,1.45fr) minmax(300px,1fr);gap:22px;align-items:center;margin-top:16px}
+#athlete-view {aspect-ratio:1;background:#d1d3d5;border-radius:9px;overflow:hidden}
+#athlete p,#athlete small {font-size:.88rem;margin:12px 0;color:var(--muted)}
+#athlete-status {color:var(--green);font-weight:600}
+#athlete-mode {display:block;max-width:100%;width:100%;font:inherit;padding:9px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:white}
+#athlete-cameras,.athlete-clock {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:14px 0}
+#athlete button {font-size:.86rem;padding:8px 10px}
+#athlete button:is([aria-pressed=true],#athlete-play) {background:var(--ink);color:white}
+#athlete-time {flex:1;min-width:65px;accent-color:var(--green)}
+#athlete-seconds {font-variant-numeric:tabular-nums}
+@media(max-width:720px) {.athlete-layout {grid-template-columns:minmax(0,1fr);gap:14px}}
 :root {--ink:#142c32;--muted:#4e6368;--line:#ccd7d7;--green:#086659;--soft:#def4ea;color:var(--ink);background:#f3f6f5;font:16px/1.5 system-ui,sans-serif;accent-color:var(--green)}
 body,figure,h1,h2,p {margin:0}
 header {background:var(--ink);color:white}

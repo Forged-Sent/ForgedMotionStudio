@@ -1,0 +1,197 @@
+"""Blender readback of the actual unmasked body, garment surfaces and print panels."""
+import hashlib
+import json
+import math
+from pathlib import Path
+import sys
+
+import bpy
+from mathutils.bvhtree import BVHTree
+import numpy as np
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from hand_capabilities_validate import Clip, body, posed_vertices
+from heatsy_gltf import accessor, load
+
+
+def vertices(obj, deps):
+    evaluated = obj.evaluated_get(deps)
+    points = np.empty((len(evaluated.data.vertices),3),np.float32)
+    evaluated.data.vertices.foreach_get('co',points.ravel())
+    m = np.asarray(evaluated.matrix_world)
+    return (points @ m[:3,:3].T + m[:3,3])[:,[0,2,1]] * [1.,1.,-1.]
+
+
+def surface(doc, binary, index):
+    # Preserve all node indices for the existing single-skin decoder.
+    nodes = [n if n.get('mesh',index) == index else {} for n in doc['nodes']]
+    part = body({**doc,'nodes':nodes},binary)
+    primitive, = doc['meshes'][index]['primitives']
+    rest = part['attributes']['POSITION']
+    _, labels = np.unique(rest,axis=0,return_inverse=True)
+    part['weld'] = labels.ravel()[part['tri']]
+    if 'targets' in primitive:
+        deltas = np.array([accessor(doc,binary,t['POSITION']) for t in primitive['targets']])
+        animation, = doc['animations']
+        channel, = [c for c in animation['channels'] if c['target']['path']=='weights'
+                    and doc['nodes'][c['target']['node']]['mesh']==index]
+        sampler = animation['samplers'][channel['sampler']]
+        times = accessor(doc,binary,sampler['input']).ravel()
+        weights = accessor(doc,binary,sampler['output']).reshape(len(times),len(deltas))
+        if sampler['interpolation']!='LINEAR' or not np.array_equal(weights[0],weights[-1]):
+            raise ValueError('Unexpected garment clock')
+        part['morph'] = (times,weights,deltas)
+    return part
+
+
+def expected(part, world, t):
+    if 'morph' in part:
+        times, weights, deltas = part['morph']
+        values = np.array([np.interp(t,times,column) for column in weights.T])
+        rest = part['attributes']['POSITION']
+        moved = rest + np.einsum('i,ijk->jk',values,deltas)
+        part = {**part,'attributes':{**part['attributes'],'POSITION':moved}}
+    return posed_vertices(part,world)
+
+
+def rims(part, shirt):
+    weld = part['weld']
+    edges = np.vstack([weld[:,[i,(i+1)%3]] for i in range(3)])
+    unique, count = np.unique(np.sort(edges,axis=1),axis=0,return_counts=True)
+    rest = part['attributes']['POSITION']
+    _, first = np.unique(rest,axis=0,return_index=True)
+    ids = first[np.unique(unique[count==1])]
+    x,y,_ = rest[ids].T
+    if shirt:
+        return {'collar':ids[y>1.39], 'sleeves':ids[(y<=1.39)&(y>1.14)], 'hem':ids[y<=1.14]}
+    return {'waist':ids[y>.85], 'leg_hems':ids[y<.85]}
+
+
+def print_probes(part):
+    # Interpolate positions at known texels, independent of the exporter.
+    triangles = part['tri']
+    uv = part['attributes']['TEXCOORD_0'][triangles]*[2048,1024]
+    basis = np.transpose(uv[:,1:]-uv[:,:1],(0,2,1))
+    valid = np.where(abs(np.linalg.det(basis))>1e-9)[0]
+    def probe(x,y):
+        weights = np.linalg.solve(basis[valid],([x,y]-uv[valid,0])[:,:,None])[:,:,0]
+        bary = np.column_stack((1-weights.sum(axis=1),weights))
+        hits = np.flatnonzero(bary.min(axis=1)>=-1e-7)
+        if len(hits)!=1:
+            raise ValueError('Ambiguous or missing shirt print projection')
+        k = hits[0]
+        return triangles[valid[k]],bary[k]
+    return {name:[probe(x-d,y),probe(x+d,y),probe(x,y-d),probe(x,y+d)]
+            for name,x,y,d in [('chest',628,351,30),('back',1536,435,125)]}
+
+
+def orientation(probes, points):
+    record = {}
+    for name, samples in probes.items():
+        left,right,top,bottom = [weights @ points[face] for face,weights in samples]
+        sign = 1 if name=='chest' else -1
+        outward = np.cross(right-left,top-bottom)
+        if (sign*(right[0]-left[0])<=0 or top[1]<=bottom[1] or sign*outward[2]<=0
+                or name=='chest' and left[0]<=0):
+            raise ValueError('Reversed artwork or wrong chest side')
+        record[name] = dict(center_m=((left+right)*.5).tolist(),dx_m=float(right[0]-left[0]),
+                            dy_m=float(top[1]-bottom[1]),normal_z=float(outward[2]/np.linalg.norm(outward)))
+    return record
+
+
+def coverage_probes(part):
+    """Fixed front and back torso and hip triangles in the original bind mesh."""
+    x,y,z = part['attributes']['POSITION'][part['tri']].mean(axis=1).T
+    areas = {'torso':(abs(x)<.125)&(y>1.085)&(y<1.37),
+             'hip':(abs(x)<.13)&(y>.81)&(y<.99)}
+    return {name:part['tri'][region & ((z>.085)|(z<-.035))] for name,region in areas.items()}
+
+
+def coverage(points, probes, trees):
+    result = {}
+    for name, faces in probes.items():
+        triangles = points[faces]
+        normal = np.cross(triangles[:,1]-triangles[:,0],triangles[:,2]-triangles[:,0])
+        normal /= np.linalg.norm(normal,axis=1)[:,None]
+        misses = sum(all(tree.ray_cast(p,n,.12)[2] is None for tree in trees)
+                     for p,n in zip(triangles.mean(axis=1),normal))
+        result[name] = dict(probes=len(faces),misses=misses)
+    return result
+
+
+def measure(model, intervals):
+    doc, binary = load(model)
+    clip = Clip(doc,binary)
+    parts = [surface(doc,binary,i) for i in range(3)]
+    marks = print_probes(parts[1])
+    probes = coverage_probes(parts[0])
+    edges = [None,rims(parts[1],True),rims(parts[2],False)]
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.fps = 30
+    bpy.ops.import_scene.gltf(filepath=str(model.resolve()),bone_heuristic='BLENDER',
+                              merge_vertices=False,disable_bone_shape=True)
+    rig, = [o for o in scene.objects if o.type=='ARMATURE']
+    meshes = [scene.objects[name] for name in ('Human','Training tee','Gym shorts')]
+    if len(rig.pose.bones)!=163 or any(o.find_armature()!=rig for o in meshes):
+        raise ValueError('Garments must share the existing skeleton')
+    for mesh,part in zip(meshes,parts):
+        indices = np.empty((len(mesh.data.polygons),3),np.int32)
+        mesh.data.polygons.foreach_get('vertices',indices.ravel())
+        if not np.array_equal(indices,part['tri']):
+            raise ValueError('Native triangle order changed')
+    rows, baseline = [], {}
+    for t in np.linspace(0.,4.,intervals+1):
+        frame = t*scene.render.fps
+        scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame))
+        deps = bpy.context.evaluated_depsgraph_get()
+        points = [vertices(obj,deps) for obj in meshes]
+        world = clip.world(t)
+        errors = [float(np.linalg.norm(p-expected(part,world,t),axis=1).max())
+                  for p,part in zip(points,parts)]
+        trees = [BVHTree.FromPolygons(p,part['tri'],all_triangles=True) for p,part in zip(points,parts)]
+        pairs, witnesses, gaps, drift = {}, {}, {}, {}
+        for i,j,key in ((1,0,'tee_body'),(2,0,'shorts_body'),(1,2,'tee_shorts'),
+                        (1,1,'tee_self'),(2,2,'shorts_self')):
+            hits = trees[i].overlap(trees[j])
+            if i==j:
+                weld = parts[i]['weld']
+                hits = [(a,b) for a,b in hits if a<b and set(weld[a]).isdisjoint(weld[b])]
+            pairs[key] = len(hits)
+            witnesses[key] = hits[:5]
+        for i in (1,2):
+            distances = np.array([trees[0].find_nearest(p)[3] for p in points[i]])
+            gaps[meshes[i].name] = np.percentile(distances*1000,[0,5,50,95,100]).tolist()
+            for name,ids in edges[i].items():
+                initial = baseline.setdefault(name,distances[ids])
+                drift[name] = float(1000*abs(distances[ids]-initial).max())
+        rows.append(dict(seconds=float(t),surface_error_m=errors,pairs=pairs,witnesses=witnesses,
+                         outward_rays_120mm=coverage(points[0],probes,trees[1:]),
+                         vertex_gap_mm=gaps,rim_gap_change_mm=drift,prints=orientation(marks,points[1])))
+        if len(rows)==1:
+            standing = points
+    maximum = max(max(row['surface_error_m']) for row in rows)
+    closure = [float(np.linalg.norm(a-z,axis=1).max()) for a,z in zip(standing,points)]
+    worst = {k:max(row['pairs'][k] for row in rows) for k in pairs}
+    return dict(blender=bpy.app.version_string, glb_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+                surface_order=[o.name for o in meshes], max_error_m=maximum, loop_error_m=closure,
+                native='PASS' if max(maximum,*closure)<1e-5 else 'FAIL', max_pairs=worst,
+                fit='PARTIAL' if any(worst.values()) else 'No sampled BVH overlap',
+                scope='Unmasked evaluated triangle pairs. Self counts exclude shared bind vertices. '
+                      'No continuous, containment or coplanar guarantee. Unsigned vertex-to-body distances '
+                      'in mm at min, p05, median, p95 and max. Rim drift measures clearance change only.',
+                samples=rows, human_review='pending',public_ready=False)
+
+
+if __name__=='__main__':
+    model, report, intervals = sys.argv[sys.argv.index('--')+1:]
+    if int(intervals)<4:
+        raise ValueError('Include at least five poses')
+    result = measure(Path(model),int(intervals))
+    with Path(report).open('x',encoding='utf8') as out:
+        json.dump(result,out,indent=2,allow_nan=False)
+    print({k:v for k,v in result.items() if k!='samples'})
+    if result['native']!='PASS':
+        raise ValueError('Blender parity failed')
+    if any(result['max_pairs'].values()):
+        sys.exit(2)

@@ -3,9 +3,11 @@ import {archiveName, recordingPlayer, reviewChecksum, reviewLink, savedChecksum}
 import {inputsMatch, recordedInputs, recoveryFor, sourceChecksFor, toolRecovery} from './exercise_sources.js';
 import {buildSnapshot, compareBuilds, sameRequest, sameSettings, supportedSettings, tabRuns} from './exercise_runs.js';
 import {groupDownloads, matchDownloads} from './exercise_downloads.js';
+import {athletePreview} from './athlete_preview.js';
 
 const $ = id => document.getElementById(id);
 const lifetime = new AbortController();
+const athlete = athletePreview(lifetime.signal);
 const player = recordingPlayer(time => preview?.seek(time), fail);
 const runPath = '/api/exercise-runs';
 const fingerprint = /^[a-f0-9]{64}$/;
@@ -151,6 +153,7 @@ async function checkSources() {
 }
 
 function clear() {
+  athlete.close();
   current = null;
   $('repeat').hidden = $('comparison').hidden = true;
   $('comparison-result').textContent = '';
@@ -193,6 +196,7 @@ function choose(variation, point = null) {
   clear();
   selected = variation;
   target = point;
+  athlete.offer(!target && selected.variation_id === 'air-squat');
   $('downloads').hidden = !!target;
   if (!target) history.replaceState(history.state, '', '#' + selected.variation_id);
   for (const button of $('variations').querySelectorAll('button'))
@@ -907,6 +911,7 @@ function followLink() {
   } catch (error) {
     fail(error);
     selected = target = null;
+    athlete.offer(false);
     $('editor').hidden = true;
     for (const button of $('variations').querySelectorAll('button')) button.setAttribute('aria-pressed', 'false');
   }

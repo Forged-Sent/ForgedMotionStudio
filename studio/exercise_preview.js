@@ -3,12 +3,19 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {lightAthleteScene, parseAthleteModel, releaseModel, releaseRenderer, watchPreviewContext} from './athlete_appearance.js';
 
-export function createPreview(host, onAvailability) {
+export function createPreview(host, onAvailability, {neutral = false} = {}) {
   const renderer = new THREE.WebGLRenderer({antialias:true});
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, .006, 30);
   const controls = new OrbitControls(camera, renderer.domElement);
   lightAthleteScene(THREE, renderer, scene);
+  if (neutral) {
+    scene.traverse(light => {
+      if (light.isLight) light.color.set(0xffffff);
+      if (light.isHemisphereLight) light.groundColor.set(0xb0b0b0);
+    });
+    scene.background.set(0xd1d3d5);
+  }
   host.append(renderer.domElement);
   const context = watchPreviewContext(renderer, () => renderer.render(scene, camera), onAvailability);
   const {draw, available} = context;
@@ -29,7 +36,11 @@ export function createPreview(host, onAvailability) {
   const observer = new ResizeObserver(resize);
   observer.observe(host);
   function view(name = 'body') {
-    if (name === 'body') {
+    if (['front','rear','three','side'].includes(name)) {
+      const angle = {front:0, rear:Math.PI, side:Math.PI/2, three:Math.PI/4}[name];
+      controls.target.set(0, .87, center + .06);
+      camera.position.set(3.15 * Math.sin(angle), 1, center + .06 + 3.15 * Math.cos(angle));
+    } else if (name === 'body') {
       controls.target.set(0, .85, center);
       camera.position.set(2.8, 1.15, center + 2.1);
     } else {
@@ -68,8 +79,8 @@ export function createPreview(host, onAvailability) {
     draw();
   }
   async function load(bytes, review, signal) {
-    clear();
     const asset = await parseAthleteModel(bytes, signal);
+    clear();
     model = asset.scene;
     try {
       if (asset.animations.length !== 1 || Math.abs(asset.animations[0].duration - review.parameters.duration_s) > 1e-5)

@@ -95,6 +95,16 @@ returns a scene. The appearance selector stages its download before replacing
 the current model. [Browser checks](../knowledge/handoffs/ASTRA63-EXERCISE-RESOURCES.md)
 measure live WebGL objects, bitmaps and URLs across changes and faults.
 
+The [air-squat athlete preview](../knowledge/handoffs/ASTRA63-ATHLETE-APPAREL.md)
+loads an optional hash-pinned local comparison inside Exercise Studio.
+[Graphite](../../studio/athlete_graphite.py) appends a neutral albedo to the
+distal wrist benchmark. The [apparel exporter](../../studio/athlete_apparel.py)
+adds two meshes on the same skin and two fabric-only weight channels to the
+four-second Counterbalance clip. Its owner-reserved print atlas stays local.
+The [native audit](../../studio/athlete_apparel_native.py) evaluates unmasked
+triangles. This comparison has its own clock, camera and resource lifetime.
+Generated ZIPs, recording clocks and loaded exercise verdicts stay separate.
+
 The [athlete viewer](../../studio/viewer.js) checks for graphics loss on both
 sides of a candidate's first draw. An interruption pauses the clock and keeps
 the previous model and download together. Restoration redraws the stored pose

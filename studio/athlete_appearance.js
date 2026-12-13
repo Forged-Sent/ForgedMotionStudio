@@ -148,8 +148,9 @@ export async function parseAthleteModel(bytes, signal) {
   // URL allocation itself can fail before the image loader is notified.
   // The muscle overlay and timed squat have no skin maps.
   asset.scene.traverse(node => {
-    if (node.material?.name === 'MPFB athlete skin v1' &&
+    if (['MPFB athlete skin v1', 'MPFB graphite v1'].includes(node.material?.name) &&
         (!node.material.map?.image || !node.material.roughnessMap?.image)) failed = true;
+    if (node.material?.name === 'Training tee' && !node.material.map?.image) failed = true;
   });
   // The browser may finish decoding embedded images after the review page
   // has closed. Discard them before a retired player can acquire a scene.
