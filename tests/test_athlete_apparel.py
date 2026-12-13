@@ -14,7 +14,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 import athlete_apparel as outfit
 import athlete_proof as proof
 import athlete_frame_check as frame_check
-from athlete_garments import cut, relax_seam, turn_edge
+from athlete_garments import cut, relax_seam, seam_allowance, shorten_diagonals, turn_edge
 from athlete_graphite import LANE, digest, image_bytes
 from athlete_prints import texel_faces, verify_prints
 from heatsy_gltf import accessor, load
@@ -26,7 +26,8 @@ PRINTS = LANE / 'apparel-v4'
 TURNED = LANE / 'apparel-v5'
 PANEL = LANE / 'apparel-v6'
 LINED = LANE / 'apparel-v7'
-CURRENT = LANE / 'apparel-v9'
+EYES = LANE / 'apparel-v9'
+CURRENT = LANE / 'apparel-v11'
 
 
 class ApparelTests(unittest.TestCase):
@@ -34,7 +35,7 @@ class ApparelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'pinned private'):
             proof.evidence(b'unreviewed', None)
 
-    @unittest.skipUnless(proof.ARCHIVE.exists() and CURRENT.exists(),'Requires the owner-local v9 review')
+    @unittest.skipUnless(proof.ARCHIVE.exists() and CURRENT.exists(),'Requires the owner-local v11 review')
     def test_studio_proof_is_only_pinned_measurements(self):
         files = proof.evidence(proof.ARCHIVE.read_bytes(),CURRENT)
         manifest = files.pop('manifest.json')
@@ -58,7 +59,7 @@ class ApparelTests(unittest.TestCase):
             archive.read_bytes.return_value = b'private'
             read.return_value = {'geometry.json':b'measured','manifest.json':b'proof'}
             self.assertEqual(proof.install(),digest(b'proof'))
-            folder = proof.LANE/'apparel-v9-proof'
+            folder = proof.LANE/'apparel-v11-proof'
             (folder/'geometry.json').write_bytes(b'stale')
             with self.assertRaisesRegex(ValueError,'Preserve'):
                 proof.install()
@@ -180,8 +181,38 @@ class ApparelTests(unittest.TestCase):
 
     def test_previous_turned_hem_revision_is_reserved_even_if_absent(self):
         with TemporaryDirectory() as temp, patch.object(outfit.gray,'LANE',Path(temp).resolve()):
-            with self.assertRaisesRegex(ValueError,'Preserve'):
-                outfit.build('apparel-v5')
+            for n in range(1,11):
+                with self.assertRaisesRegex(ValueError,'Preserve'):
+                    outfit.build('apparel-v'+str(n))
+
+    def test_allowance_uses_peak_across_keys_and_preserves_remote_vertices(self):
+        faces = np.array([[0,1,2],[1,3,2]])
+        for shirt,origin in [(True,[.197,1.325,-.050]),(False,[0.,.84,.01])]:
+            rest = origin + np.array([[0.,0.,0.],[0.,.005,0.],[0.,0.,.005],[.22,.005,.005]])
+            peak = rest.copy()
+            peak[1,1] += .007
+            keys = np.array([rest,peak,rest])
+            original = keys.copy()
+            shift = seam_allowance(rest,faces,keys,shirt)
+            np.testing.assert_array_equal(keys,original)
+            np.testing.assert_array_equal(shift[3],0.)
+            self.assertGreater(shift[1,1]-shift[0,1],0.)
+            np.testing.assert_array_equal(seam_allowance(rest,faces,keys[[0,2]],shirt),0.)
+            keys[1,1] = rest[0]
+            with self.assertRaisesRegex(ValueError,'Invalid edge'):
+                seam_allowance(rest,faces,keys,shirt)
+
+    def test_facing_diagonal_shortens_without_moving_seams_or_flipping_uvs(self):
+        p = np.array([[0.,0.,0.],[3.,0.,0.],[5.,1.,0.],[2.,1.,0.]])
+        f = np.array([[0,1,2],[0,2,3]])
+        uv = np.array([[0.,0.],[1.,0.],[1.,1.],[0.,1.]])
+        corners = uv[f]
+        shorten_diagonals(p,f,corners,1,1)
+        np.testing.assert_array_equal(f,[[0,1,3],[1,2,3]])
+        np.testing.assert_array_equal(corners,uv[f])
+        self.assertTrue((np.linalg.det(corners[:,1:]-corners[:,:1])>0).all())
+        with self.assertRaisesRegex(ValueError,'facing triangles'):
+            shorten_diagonals(p,f,corners,1,1)
 
     @unittest.skipUnless((OUT/outfit.MODEL).exists(),'Requires the owner-local apparel export')
     def test_preserve_complete_parent_and_add_only_cloth_tracks(self):
@@ -196,7 +227,7 @@ class ApparelTests(unittest.TestCase):
         for key in ('nodes','meshes','materials','accessors','bufferViews','textures','images'):
             self.assertEqual(doc[key][:len(parent[key])],parent[key])
         self.assertEqual(doc['skins'],parent['skins'])
-        layers = [166,167,168] if folder==CURRENT else [166,167]
+        layers = [166,167,168] if folder in (EYES,CURRENT) else [166,167]
         self.assertEqual(doc['scenes'][0]['nodes'],parent['scenes'][0]['nodes']+layers)
         clip, = doc['animations']
         for key in ('channels','samplers'):
@@ -256,9 +287,15 @@ class ApparelTests(unittest.TestCase):
                          '25b764d62b5e092edc6ae1e53b993cb68c528cc3dd7b40269da01a4cf5738f5d')
         self.check_parent(LINED, (19518,11597))
 
-    @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v9 export')
+    @unittest.skipUnless((EYES/outfit.MODEL).exists(),'Requires the owner-local v9 export')
+    def test_preserve_prior_dressed_export(self):
+        self.assertEqual(digest((EYES/outfit.MODEL).read_bytes()),
+                         '513853ab9bbc27ccc815256af68b955e915d4ba1e804e5a6745629ea8848a56d')
+        self.check_parent(EYES, (19518,11597))
+
+    @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v11 export')
     def test_studio_export_and_turns_preserve_welded_skin_and_uv_seams(self):
-        self.check_parent(CURRENT, (19518,11597))
+        self.check_parent(CURRENT, (21118,11597))
         manifest = CURRENT/'provenance.json'
         record = json.loads(manifest.read_bytes())
         preview = (Path(outfit.__file__).parent/'athlete_preview.js').read_text(encoding='utf8')
@@ -280,6 +317,10 @@ class ApparelTests(unittest.TestCase):
             tri = accessor(doc,binary,primitive['indices']).reshape(-1,3)
             self.assertEqual(len(primitive['targets']),7 if i==1 else 13)
             if i==1:
+                # Each 80-edge sleeve has three turned rows plus five fitted rows.
+                for lo,hi in [(.52,.60),(.64,.72)]:
+                    sleeves = ((uv[:,0]<.22)&(uv[:,1]>=lo)&(uv[:,1]<=hi))[tri].all(axis=1)
+                    self.assertEqual(sleeves.sum(),8*80*2)
                 # Four bands of 176 quads. The material seam must be clear
                 # of both the neckline binding and the two printed panels.
                 strip = ((uv[:,0]<.22)&(uv[:,1]>.86))[tri].all(axis=1)
@@ -309,7 +350,7 @@ class ApparelTests(unittest.TestCase):
             elif outfit.ART.exists():
                 self.assertEqual(png,outfit.atlas())
 
-    @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v9 export')
+    @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v11 export')
     def test_owner_art_and_notices_are_identified_separately_from_mpfb(self):
         doc,_ = load(CURRENT/outfit.MODEL)
         record = json.loads((CURRENT/'provenance.json').read_bytes())
@@ -329,7 +370,7 @@ class ApparelTests(unittest.TestCase):
             self.assertTrue(data.startswith((outfit.gray.PARENT.parent/n['path']).read_bytes()))
         self.assertFalse(any(CURRENT.rglob('*.png')))
 
-    @unittest.skipUnless((CURRENT/outfit.MODEL).exists() and outfit.ART.exists(),'Requires private art and v9')
+    @unittest.skipUnless((CURRENT/outfit.MODEL).exists() and outfit.ART.exists(),'Requires private art and v11')
     def test_embedded_prints_match_the_supplied_alpha_and_standing_projection(self):
         doc,blob = load(CURRENT/outfit.MODEL)
         result = verify_prints(doc,blob,outfit.atlas())

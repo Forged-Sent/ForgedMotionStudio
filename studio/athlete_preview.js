@@ -2,9 +2,9 @@
 import {athleteFiles, base, proof} from './athlete_evidence.js';
 
 const variants = [
-  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v9/', file:'apparel.glb',
-    sha:'513853ab9bbc27ccc815256af68b955e915d4ba1e804e5a6745629ea8848a56d',
-    record:'provenance.json', pin:'5aead95903cc71b7ba3c4051ad4f682ad4f9849fe6dcfebbe9ab4f0ec7d3ea3a'},
+  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v11/', file:'apparel.glb',
+    sha:'1d8627330bf8adf70d9ab67a2344f8258b0370d127474b6ce528b1d7fe5f7eaa',
+    record:'provenance.json', pin:'98cda273e2f375e43213c9b19a9edfc939a1c709ffe884f078a8571fac843913'},
   {id:'gray', label:'Debug · graphite skin', folder:'graphite-v3/', file:'graphite.glb',
     sha:'d8adfbb7fb20b83e89972f16fd7c912e46495fed9c62b8d617992476bde42acc',
     record:'provenance.json', pin:'9940bd1f4ee59255a01f20fce9ca643fe49c6ecf2501cddaa9cf4513ec972b45'},

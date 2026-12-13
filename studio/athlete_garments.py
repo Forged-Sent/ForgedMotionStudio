@@ -275,6 +275,23 @@ def turn_edge(poses, faces, joints, weights, edge, ids, rings, uv, *, single=Fal
     return poses, np.vstack(strips), joints[rows], weights[rows], edge[rows], uv
 
 
+def shorten_diagonals(points, faces, uv, width, rows):
+    """Retriangulate skewed quads in the last sewn strips, including their UVs."""
+    # The facing follows the rounded shoulder. A long diagonal can cut
+    # through it between otherwise clear vertices during interpolation.
+    first = (len(faces)-2*rows*width + 2*width*np.arange(rows)[:,None] + np.arange(width)).ravel()
+    a,b,c = faces[first].T
+    d = faces[first+width,2]
+    if not np.array_equal(faces[first+width,:2],np.column_stack((a,c))):
+        raise ValueError('Unexpected facing triangles')
+    long = np.linalg.norm(points[c]-points[a],axis=1) > 2*np.linalg.norm(points[d]-points[b],axis=1)
+    i = first[long]
+    # ABC, ACD -> ABD, BCD. Preserve the perimeter and winding of the strip.
+    for corners in (faces,uv):
+        corners[i,2] = corners[i+width,2]
+        corners[i+width,0] = corners[i,1]
+
+
 def facing_rows(data, clip, variants, times, joints, weights, ids,
                 origin, outward, travel, fractions, gap):
     """Project the facing onto the bind surface and follow the same triangles at every key."""
@@ -310,6 +327,53 @@ def facing_rows(data, clip, variants, times, joints, weights, ids,
         posed = np.einsum('nk,tnki->tni',bary,skins[:,tri])
         local = np.linalg.solve(operators[:,:,:3,:3],(posed-operators[:,:,:3,3])[...,None])[...,0]
         yield local+gap*outward-edge
+
+
+def seam_allowance(bind, faces, keys, shirt):
+    """Put extra length into the standing cut where the rep pulls on the seam."""
+    x,y,z = bind.T
+    if shirt:
+        region = (ramp((.045-abs(abs(x)-.197))/.020) * ramp((.050-abs(y-1.325))/.024)
+                  * ramp((-.012-z)/.024))
+        limit, steps, lateral = 1.91, 55, 1.
+    else:
+        inseam = ramp((.075-abs(x))/.038)*ramp((y-.745)/.060)*ramp((.951-y)/.063)
+        seat = ramp((.15-abs(x))/.025)*ramp((y-.95)/.043)*ramp((1.052-y)/.024)
+        region = np.maximum(inseam*ramp((z+.080)/.025),seat*ramp((-z-.015)/.024))
+        limit, steps, lateral = 1.82, 300, .50
+    edges = np.vstack([faces[:,[j,(j+1)%3]] for j in range(3)])
+    edges = edges[(region[edges]>0).any(axis=1)]
+    a,b = np.unique(np.sort(edges,axis=1),axis=0).T
+    # Work in posed metres after skinning. Project onto the original grain
+    # so a seam can't satisfy the length request by growing a sharp wrinkle.
+    lengths = np.linalg.norm(keys[:,b]-keys[:,a],axis=2)
+    if not np.all(np.isfinite(lengths) & (lengths > 0)):
+        raise ValueError('Invalid edge in garment seam')
+    # Resist shortening neighbouring edges as the new cloth spreads.
+    desired = np.maximum(lengths.max(axis=0)/limit, .95*lengths[0])
+    direction = (keys[0,b]-keys[0,a])/lengths[0,:,None]
+    gain = region[:,None]*[lateral,1.,1.]
+    n = len(bind)
+    indices = np.r_[a,b]
+    degree = np.bincount(indices,minlength=n)
+    adj = coo_matrix((1./degree[indices],(indices,np.r_[b,a])),shape=(n,n)).tocsr()
+    shift = np.zeros_like(bind)
+    for _ in range(steps):
+        along = np.sum((shift[b]-shift[a])*direction,axis=1)
+        demand = desired-lengths[0]-along
+        active = demand>0
+        if not active.any():
+            break
+        u,v = a[active],b[active]
+        push = demand[active,None]*direction[active]
+        delta = np.zeros_like(shift)
+        np.add.at(delta,u,-push)
+        np.add.at(delta,v,push)
+        count = np.bincount(np.r_[u,v],minlength=n)
+        delta *= (.6/np.maximum(1,count+.15*degree))[:,None]
+        delta += .02*(adj@shift-shift)
+        shift += gain*(.5*delta+.5*(adj@delta))
+    return shift
 
 
 def garment(data, shirt, clip):
@@ -401,7 +465,7 @@ def garment(data, shirt, clip):
         # The folded shorts change surface direction rapidly during these
         # intervals. Refit geometry and normals at the intermediate poses.
         times = sorted(times + [.8, 1.075, 1.325, 1.575, 1.85, 1.925])
-    variants = []
+    variants, keys = [], []
     for time in times:
         operators = skin_matrices(data, clip, time)
         transform = np.einsum('nk,nkij->nij', weights, operators[joints])
@@ -446,13 +510,21 @@ def garment(data, shirt, clip):
             if not shirt:
                 # Lift the anterior waistband under the rising tee. This is
                 # world up in the flexed pose, before inverting the skin.
-                panel[:,1] += .004*band*ramp((time-1.2)/.6)
+                panel[:,1] += .012*band*ramp((time-1.2)/.6)
         adjusted += np.linalg.solve(linear,panel[:,:,None])[:,:,0]
         if time == 0:
             rest = posed + panel
+            standing_linear = linear
             if not shirt:
                 band = ramp((adjusted[:,1]-.966)/.078)*ramp((adjusted[:,2]+.005)/.065)
         variants.append(adjusted)
+        keys.append(np.einsum('nij,nj->ni',linear,adjusted)+transform[:,:3,3])
+    # Use every fitted key to cut the standing seam. Release the extra
+    # length before the tightest fold, preserving the deeper poses.
+    reserve = seam_allowance(variants[0],faces,np.array(keys),shirt)
+    local = np.linalg.solve(standing_linear,reserve[:,:,None])[:,:,0]
+    for t,variant in zip(times,variants,strict=True):
+        variant += (1-ramp((t-.1)/1.10))*local
     border = np.arange(len(p)) >= start
     if shirt:
         sleeves = np.flatnonzero(border & (y>1.14) & (y<=1.39))
@@ -463,6 +535,20 @@ def garment(data, shirt, clip):
         width += .0038*front*ramp((.316-ax[sleeves])/.022)
         inside = -direction[sleeves]*width[:,None]
         turns = [.001*out+.08*inside, .0014*out+.24*inside, inside]
+        # Roll just past the lip before turning up the inside of the sleeve.
+        # The front facing follows the arm. Fade into a narrow return at
+        # the back and in the very tight fold against the ribs.
+        start = variants[0][sleeves]+inside
+        blend = ramp((start[:,2]-.025)/.018)*ramp((.326-abs(start[:,0]))/.025)
+        use = blend>0
+        rows = facing_rows(data,clip,variants,times,joints,weights,sleeves[use],
+                           start[use],direction[sleeves[use]],-.018*out[use],
+                           (-.12,.12,.36,.65,1.),.00050)
+        for j,row in enumerate(rows):
+            tip = inside-.00015*(j+1)*out
+            target = np.broadcast_to(tip,(len(times),*tip.shape)).copy()
+            target[:,use] += blend[use,None]*(row-tip[use])
+            turns.append(target)
         variants, faces, joints, weights, edge, uv = turn_edge(
             variants, faces, joints, weights, edge, sleeves, turns, uv, top=.52)
         ids = np.flatnonzero(border & (y>1.39))
@@ -470,20 +556,22 @@ def garment(data, shirt, clip):
         inward = ([0.,0.,.025] - variants[0][ids])*[1.,0.,1.]
         inward /= np.linalg.norm(inward,axis=1)[:,None]
         rings = [.0016*up+.0016*inward, .002*up+.0027*inward, .0017*up+.0035*inward]
-        # Tuck a facing under the back neck and over the shoulder slope.
+        # Follow the shoulder slope, turning down at the front of the neck.
+        # Keep the facing short over the ridge where the shoulder folds.
         start = variants[0][ids]+rings[-1]
         n = direction[ids]
         along = -inward-n*np.sum(-inward*n,axis=1)[:,None]
         along /= np.linalg.norm(along,axis=1)[:,None]
-        back = ramp((.040-start[:,2])/.040)
         shoulder = ramp((abs(start[:,0])-.048)/.032)
-        reach = .028-.023*shoulder
-        lip = rings[-1]
-        for j,row in enumerate(facing_rows(data,clip,variants,times,joints,weights,ids,
-                                           start,n,(reach*back)[:,None]*along,
-                                           (0.,.2,.4,.6,.8,1.),(.00085+.0016*shoulder)[:,None])):
-            tip = lip-.00008*(j+1)*up
-            rings.append(tip+back[:,None]*(row-tip))
+        reach = .028-shoulder*(.023-.014*ramp((start[:,2]-.002)/.014))
+        gap = .00085+(.0016-.0008*ramp((start[:,2]-.011)/.008))*shoulder
+        front = ramp((start[:,2]-.038)/.030)
+        along = along*(1-front[:,None])-up*front[:,None]
+        reach = reach*(1-front)+.008*front
+        gap = gap*(1-front)+.00038*front
+        fractions = (0.,.2,.4,.6,.8,1.)
+        rings.extend(facing_rows(data,clip,variants,times,joints,weights,ids,
+                                 start,n,reach[:,None]*along,fractions,gap[:,None]))
     else:
         # A turned-under hem and close inner thigh band. Fit the return
         # to the actual clipped section of each thigh, not its bounding box.
@@ -509,13 +597,17 @@ def garment(data, shirt, clip):
         start = variants[0][ids]+rings[-1]
         n = direction[ids]*[1.,0.,1.]
         n /= np.linalg.norm(n,axis=1)[:,None]
-        travel = .019+.045*ramp((.163-ax[ids])/.034)*ramp((z[ids]+.025)/.05)
+        # The inner return needs to reach past the tangent of the flexed
+        # thigh. Keep the shorter outer return clear of the hand and seat.
+        travel = .019+.045*ramp((.163-ax[ids])/.034)*ramp((z[ids]+.052)/.04)
+        travel += .032*ramp((.102-ax[ids])/.022)*ramp((z[ids]+.058)/.025)
         rings.extend(facing_rows(data,clip,variants,times,joints,weights,ids,
                                  start,n,-travel[:,None]*down,
                                  (0.,.10,.23,.38,.57,.78,1.),.00085))
     variants, faces, joints, weights, edge, uv = turn_edge(
         variants, faces, joints, weights, edge, ids, rings, uv, single=shirt)
     if shirt:
+        shorten_diagonals(variants[0],faces,uv,len(ids),len(fractions)-1)
         # A small rolled return softens the free edge without widening the
         # silhouette. Keep a separate UV strip below the neckline binding.
         ids = np.flatnonzero(border & (y<1.14))

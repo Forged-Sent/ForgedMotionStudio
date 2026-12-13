@@ -1,8 +1,28 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkFabric, checkNative, checkCoverage} from '../studio/athlete_evidence.js';
+import {checkFabric, checkNative, checkCoverage, checkOpenings, checkRays, openingViews} from '../studio/athlete_evidence.js';
 
 // Synthetic measurements keep the negative cases independent of private art.
+test('a closer cloth hit must cover the same body face for every prior ray', () => {
+  const poses = Array.from({length:11},(_,k) => ({seconds:k/4,error_m:[0,0,0,0],pairs:Array(9).fill(0)}));
+  const rays = [];
+  for (const [region,n,layer] of [['collar',92,1],['sleeves',56,1],['leg_hems',91,2],['waist',6,2]]) {
+    for (let k=0;k<n;k++) rays.push({region,layer,index:rays.length,seconds:k%11/4,
+      body_face:k,original_face:k,cloth_face:k+10,body_m:2,cloth_m:1.98});
+  }
+  const control = {model:'glb',poses,rays};
+  assert.doesNotThrow(()=>checkRays('glb',control));
+  for (const damage of [
+    d=>d.rays.pop(), d=>{d.rays[100].index=0}, d=>{d.rays[0].original_face++},
+    d=>{d.rays[11].cloth_m=2}, d=>{d.rays[100].layer=2}, d=>{d.rays[242].region='collar'},
+    d=>{d.poses[2].pairs[1]=1}, d=>{d.poses[3].error_m[2]=1e-5}, d=>{d.model='other'}
+  ]) {
+    const trial = structuredClone(control);
+    damage(trial);
+    assert.throws(()=>checkRays('glb',trial),/ray/);
+  }
+});
+
 function reports() {
   const model = 'a'.repeat(64);
   const garments = ['Training tee','Gym shorts'].map((name,i) =>
@@ -112,4 +132,33 @@ test('even one marked pixel in the 1920 holdout blocks the clothed preview', () 
   witness.control.hips=1;
   samples[2]=samples[3];
   assert.throws(check,/coverage/);
+});
+
+test('both opening sweeps require exact angles, controls, times and zero exposed pixels', () => {
+  const samples = [];
+  for (const {times,widths,angles,elevations} of Object.values(openingViews)) {
+    for (const seconds of times) for (const width of widths)
+      for (const angle of angles) for (const elevation of elevations)
+        samples.push({seconds,width,angle,elevation,control:{hips:123,torso:234},dressed:{hips:0,torso:0}});
+  }
+  const report = {model:'athlete',near:.05,samples};
+  assert.doesNotThrow(() => checkOpenings('athlete', report));
+  for (const [seconds,angle,elevation,band] of [[1.96875,5.625,-16.5,'hips'],[1.99,21,-17,'torso']]) {
+    const r = samples.find(row => row.seconds===seconds && row.angle===angle &&
+      row.elevation===elevation && row.width===1440);
+    assert.ok(r);
+    for (const [target,key,value] of [[r.dressed,band,1],[r.control,band,0],[r,'angle',angle+.1],
+      [r,'seconds',String(seconds)],[r,'width',960]]) {
+      const old = target[key];
+      target[key] = value;
+      assert.throws(() => checkOpenings('athlete',report),/opening/);
+      target[key] = old;
+    }
+  }
+  assert.throws(() => checkOpenings('different', report),/opening/);
+  assert.throws(() => checkOpenings('athlete', {...report,near:.1}),/opening/);
+  samples[0] = samples[1];
+  assert.throws(() => checkOpenings('athlete',report),/opening/);
+  samples.pop();
+  assert.throws(() => checkOpenings('athlete',report),/opening/);
 });

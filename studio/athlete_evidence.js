@@ -3,8 +3,8 @@
 import {sha256} from './review/packet.js';
 
 export const base = '../outputs/realistic-athlete/';
-export const proof = base + 'apparel-v9-proof/';
-const manifest = 'cec854f00a625af046feffbc96d48861d97eaa6b3dcfae71c2caab8cd400d6ca';
+export const proof = base + 'apparel-v11-proof/';
+const manifest = 'a553ee4aef51444509fa6cd83ae238efb87ed1f1406ef72a5d68894f16e6ff9c';
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes));
 
 // A matching model hash alone says nothing about the scope or outcome of
@@ -63,6 +63,67 @@ export function checkCoverage(sha, coverage) {
     throw Error('Incomplete athlete coverage sweep.');
 }
 
+// Both of these sweeps keep the eyes in the control. Low angles look
+// through the sleeves and thigh openings where level views miss the fold.
+export const openingViews = {
+  oblique: {
+    times:[.9375,1.5625,1.8125,1.96875,2.03125,2.1875,2.4375,3.0625],
+    widths:[1440,320],
+    elevations:[-16.5,-9.5,10.5,26.5,34.5,36.5,37.5,38.5,39.5,41.5,49.5],
+    angles:[1.875,5.625,9.375,13.125,57,83.5,134,184,243,276.5,305,346.875,354.375]
+  },
+  extended: {
+    times:[4/3,77/48,1.76,1.86,1.92,1.99,2],
+    widths:[1440],
+    elevations:[-18,-17,-16,-15,-13,-7,0,8,11,14,19,25,31,34,36,39,43,47,50],
+    angles:[0,3,4.5,6,7,8,10,12,15,21,27,42,60,72,80,82,84,86,88,95,108,116,126,135,
+      144,170,192,220,234,245,252,260,270,274,276,278,280,292,302,324,338,345,350,352,353,354,355.5,357]
+  }
+};
+
+export function checkOpenings(sha, report) {
+  if (report.model!==sha || report.near!==.05 || report.samples.length!==2288+6384)
+    throw Error('Incomplete garment opening measurements.');
+  const expected = new Set();
+  for (const grid of Object.values(openingViews)) {
+    for (const t of grid.times) for (const w of grid.widths)
+      for (const e of grid.elevations) for (const a of grid.angles)
+        expected.add([t,w,e,a].join('/'));
+  }
+  for (const {seconds,width,elevation,angle,control,dressed} of report.samples) {
+    const view = [seconds,width,elevation,angle];
+    if (!view.every(Number.isFinite) || !expected.delete(view.join('/')) ||
+        ![control.torso,control.hips].every(n => Number.isInteger(n) && n>0) ||
+        dressed.torso!==0 || dressed.hips!==0)
+      throw Error('Failed garment opening view.');
+  }
+  if (expected.size) throw Error('Missing garment opening view.');
+}
+
+// Replay each previously exposed pixel against the original, unmasked
+// triangle, then require the appropriate garment in front of it.
+export function checkRays(sha, witness) {
+  const remaining = new Map([['collar',92],['sleeves',56],['leg_hems',91],['waist',6]]);
+  const poses = new Set(witness.poses.map(p => p.seconds));
+  const seen = new Set();
+  if (witness.model!==sha || witness.rays.length!==245 || poses.size!==11 ||
+      witness.poses.length!==11 || witness.poses.some(p => !Number.isFinite(p.seconds) ||
+        p.error_m.length!==4 || p.error_m.some(v => !(v>=0 && v<1e-5)) ||
+        Object.values(p.pairs).length!==9 || Object.values(p.pairs).some(v => v!==0)))
+    throw Error('Incomplete garment ray measurements.');
+  for (const r of witness.rays) {
+    const layer = r.region==='collar' || r.region==='sleeves' ? 1 : 2;
+    if (!poses.has(r.seconds) || !Number.isInteger(r.index) || r.index<0 || r.index>=245 ||
+        seen.has(r.index) || !remaining.get(r.region) || r.layer!==layer ||
+        !Number.isInteger(r.body_face) || r.body_face<0 || r.body_face!==r.original_face ||
+        !Number.isInteger(r.cloth_face) || r.cloth_face<0 ||
+        ![r.cloth_m,r.body_m].every(Number.isFinite) || !(r.cloth_m>0 && r.cloth_m<r.body_m))
+      throw Error('Failed garment ray replay.');
+    seen.add(r.index);
+    remaining.set(r.region,remaining.get(r.region)-1);
+  }
+}
+
 export function checkNative(sha, native) {
   const pairs = ['tee_body','shorts_body','tee_shorts','tee_self','shorts_self',
     'eyes_body','eyes_self','eyes_tee','eyes_shorts'];
@@ -96,14 +157,19 @@ async function measuredSquat(checked, source, asset, record) {
       review.artwork !== record.art_quality || review.rights !== record.rights ||
       record.notices.some(r => member(r.path) !== r.sha256))
     throw Error('Wrong clothed squat review.');
-  const reports = ['v9-native.json','geometry.json','quality.json','screens.json','v9.glb.gltf.json','coverage.json'];
-  const [native, geometry, quality, screens, validation, coverage] = await Promise.all(reports.map(async name =>
-    decode(await checked(proof + name, member('checks/' + name)))));
+  const reports = ['v11-native.json','geometry.json','quality.json','screens.json',
+    'v11.glb.gltf.json','coverage.json','openings.json','witness.json'];
+  const [native, geometry, quality, screens, validation, coverage, openings, witness] =
+    await Promise.all(reports.map(async name => decode(await checked(proof + name, member('checks/' + name)))));
   checkFabric(record, quality, screens);
   checkNative(asset.sha, native);
   checkCoverage(asset.sha, coverage);
+  checkOpenings(asset.sha, openings);
+  checkRays(asset.sha, witness);
   const {control, dressed} = geometry.coverage;
-  if (geometry.parent !== record.parent.sha256 || geometry.v7_matching_buffers !== 291 ||
+  if (geometry.parent !== record.parent.sha256 || geometry.graphite_matching_buffers !== 194 ||
+      geometry.wrist_matching_buffers !== 97 || geometry.changed_garment_buffers !== 194 ||
+      geometry.replayed_rays !== 245 || geometry.oblique.views !== 2288 || geometry.extended.views !== 6384 ||
       geometry.model !== asset.sha || geometry.graphite !== record.source.sha256 ||
       geometry.unchanged_from_wrist !== 489 || !(control.torso > 0 && control.hips > 0) ||
       dressed.torso !== 0 || dressed.hips !== 0 ||

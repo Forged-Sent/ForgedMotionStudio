@@ -1,6 +1,7 @@
 // Test sightlines independently of BVH crossings, shadows and fabric colour.
 import assert from 'node:assert/strict';
 import {studioJourney} from './capture_evidence.mjs';
+import {openingViews} from './athlete_evidence.js';
 
 await studioJourney(process.argv[2], async ({browser, origin, report}) => {
   const page = await browser.newPage({viewport:{width:960,height:960}});
@@ -8,8 +9,10 @@ await studioJourney(process.argv[2], async ({browser, origin, report}) => {
   await page.goto(origin + '/studio/exercise_studio.html?athlete#air-squat');
   await page.waitForFunction(() => window.athleteReview &&
     document.querySelector('#athlete-mode').value === 'clothed');
-  const oblique = process.argv.includes('--oblique');
-  report.data = await page.evaluate(async oblique => {
+  const sweep = process.argv[3];
+  const grid = sweep==='--oblique' ? openingViews.oblique : sweep==='--extended' ? openingViews.extended : null;
+  if (sweep && !grid) throw Error('Expected --oblique or --extended');
+  report.data = await page.evaluate(async grid => {
     const THREE = await import('three');
     const {parseAthleteModel, releaseModel, releaseRenderer} = await import('./athlete_appearance.js');
     const {sha256} = await import('./review/packet.js');
@@ -56,23 +59,22 @@ await studioJourney(process.argv[2], async ({browser, origin, report}) => {
     const offsetTimes = [.5,.875,1.375,1.625,1.875,2,2.125,2.375,3.5];
     // Intermediate times and steeper sight lines expose small paths through
     // the collar, waist and leg openings. Keep the eyes in both renders here.
-    const times = oblique ? [.9375,1.5625,1.8125,1.96875,2.03125,2.1875,2.4375,3.0625] :
-      new Set([...originalTimes,...offsetTimes]);
+    const times = grid ? grid.times : new Set([...originalTimes,...offsetTimes]);
     const eyes = meshes[original.findIndex(m => m.name === 'Graphite eyes')];
     for (const seconds of times) {
       action.reset().play();
       mixer.setTime(seconds);
       const orbital = [1.875,2,2.125].includes(seconds);
-      const widths = oblique ? [1440,320] : [1.5,1.75,2].includes(seconds) ? [960,320,1440,1920] :
+      const widths = grid ? grid.widths : [1.5,1.75,2].includes(seconds) ? [960,320,1440,1920] :
         orbital ? [960,320,1920] : [960,320];
       for (const width of widths) {
         renderer.setSize(width,width);
         const pixels = new Uint8Array(width*width*4);
         function count(dressed) {
-          for (const mesh of meshes) mesh.visible = mesh===body || dressed || (oblique && mesh===eyes);
+          for (const mesh of meshes) mesh.visible = mesh===body || dressed || Boolean(grid && mesh===eyes);
           renderer.render(asset.scene,camera);
           gl.readPixels(0,0,width,width,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-          if (gl.isContextLost() || gl.getError() || renderer.info.render.calls !== (dressed ? 4 : oblique ? 2 : 1))
+          if (gl.isContextLost() || gl.getError() || renderer.info.render.calls !== (dressed ? 4 : grid ? 2 : 1))
             throw Error('Incomplete coverage render');
           let torso = 0, hips = 0;
           const witnesses = [];
@@ -84,7 +86,7 @@ await studioJourney(process.argv[2], async ({browser, origin, report}) => {
           }
           return witnesses.length ? {torso, hips, witnesses} : {torso, hips};
         }
-        if (originalTimes.includes(seconds)) for (const angle of angles) {
+        if (!grid && originalTimes.includes(seconds)) for (const angle of angles) {
           const a = angle*Math.PI/180;
           camera.position.set(3.15*Math.sin(a),1,.06+3.15*Math.cos(a));
           camera.lookAt(0,.87,.06);
@@ -104,9 +106,8 @@ await studioJourney(process.argv[2], async ({browser, origin, report}) => {
             }
           }
         }
-        if (oblique) {
-          orbit([-16.5,-9.5,10.5,26.5,34.5,36.5,37.5,38.5,39.5,41.5,49.5],
-            [1.875,5.625,9.375,13.125,57,83.5,134,184,243,276.5,305,346.875,354.375]);
+        if (grid) {
+          orbit(grid.elevations,grid.angles);
           continue;
         }
         if (width<=960 && [0,.75,1.25,1.5,1.75,2,2.25,2.75,4].includes(seconds))
@@ -123,13 +124,13 @@ await studioJourney(process.argv[2], async ({browser, origin, report}) => {
     releaseModel(asset.scene);
     releaseRenderer(renderer);
     return {model,revision:THREE.REVISION,near:camera.near,samples};
-  }, oblique);
+  }, grid);
   const {samples} = report.data;
-  if (oblique) {
-    assert.equal(samples.length,2288);
+  if (grid) {
+    assert.equal(samples.length,sweep==='--oblique' ? 2288 : 6384);
     assert.ok(samples.every(s => s.control.torso && s.control.hips), 'Missing positive control');
     const hits = samples.filter(s => s.dressed.torso || s.dressed.hips);
-    assert.equal(hits.length,0,'Oblique views with visible covered skin');
+    assert.equal(hits.length,0,'Views through garment openings with visible covered skin');
     return;
   }
   assert.equal(samples.filter(s => s.elevation === undefined).length,1584);

@@ -9,7 +9,7 @@ import {holdImage,interrupt,checkTeardown} from './preview_lifecycle_checks.mjs'
 
 const [out, counterbalance, other] = process.argv.slice(2);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const model = '513853ab9bbc27ccc815256af68b955e915d4ba1e804e5a6745629ea8848a56d';
+const model = '1d8627330bf8adf70d9ab67a2344f8258b0370d127474b6ce528b1d7fe5f7eaa';
 async function ready(page, id = 'clothed') {
   await page.waitForFunction(id => {
     const mode = document.querySelector('#athlete-mode:enabled');
@@ -34,15 +34,16 @@ async function faults(page, row) {
   row.refused = [];
   const mode = page.locator('#athlete-mode');
   const cases = [
-    ['apparel-v9-proof/manifest.json'], ['apparel-v9-proof/v9-native.json'],
-    ['apparel-v9-proof/geometry.json'], ['apparel-v9-proof/quality.json'],
-    ['apparel-v9-proof/screens.json'], ['apparel-v9-proof/v9.glb.gltf.json'],
-    ['apparel-v9-proof/coverage.json'], ['apparel-v7/apparel.glb'], ['apparel-v7/provenance.json'],
-    ['apparel-v9/provenance.json'], ['apparel-v9/ATTRIBUTION.md'],
-    ['apparel-v9/licenses/MPFB-ASSETS-CC0.md'], ['apparel-v9/apparel.glb'],
+    ['apparel-v11-proof/manifest.json'], ['apparel-v11-proof/v11-native.json'],
+    ['apparel-v11-proof/geometry.json'], ['apparel-v11-proof/quality.json'],
+    ['apparel-v11-proof/screens.json'], ['apparel-v11-proof/v11.glb.gltf.json'],
+    ['apparel-v11-proof/coverage.json'], ['apparel-v11-proof/openings.json'], ['apparel-v11-proof/witness.json'],
+    ['graphite-v3/graphite.glb','before'], ['graphite-v3/provenance.json','before'],
+    ['apparel-v11/provenance.json'], ['apparel-v11/ATTRIBUTION.md'],
+    ['apparel-v11/licenses/MPFB-ASSETS-CC0.md'], ['apparel-v11/apparel.glb'],
     ['squat-counterbalance.json'], ['squat-technical.glb'],
     ['graphite-v1/graphite.glb','before'],
-    ['apparel-v9/apparel.glb','none','wrist-distal-cycle011/geometry.json']
+    ['apparel-v11/apparel.glb','none','wrist-distal-cycle011/geometry.json']
   ];
   for (const [file, expected = 'gray', second] of cases) {
     const damaged = [file,second].filter(Boolean).map(path => '**/' + path);

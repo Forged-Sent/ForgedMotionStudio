@@ -10,6 +10,7 @@ from PIL import Image, __version__ as pillow_version
 import scipy
 
 import athlete_graphite as gray
+import athlete_insets as insets
 from animation_recipe import ROOT, fingerprint
 from athlete_garments import garment, skin_matrices
 from athlete_prints import FABRIC, PRINTS, SIZE, panels, verify_prints
@@ -140,25 +141,34 @@ def append_garment(doc, blob, data, shirt):
                 rim_vertices=rim_count, open_loops=4 if shirt else 3)
 
 
-def build(run):
+def build(run, *, verify=False):
     if not re.fullmatch('apparel-[a-z0-9]+(?:-[a-z0-9]+)*',run):
         raise ValueError('Use a fresh apparel-* revision')
     out = gray.LANE / run
-    reserved = {'apparel-v1','apparel-v2','apparel-v3','apparel-v4','apparel-v5','apparel-v6'}
-    if run in reserved or out.exists() or out.resolve() != out:
+    reserved = {f'apparel-v{i}' for i in range(1,11)}
+    if run in reserved or (out.exists() and not verify) or out.resolve() != out:
         raise ValueError('Preserve the existing revision')
-    if gray.build(verify=True)['model']['sha256'] != SOURCE_SHA:
+    debug = insets.build('graphite-v3',verify=True)
+    if debug['parent']['sha256'] != SOURCE_SHA:
         raise ValueError('Wrong graphite benchmark')
+    debug_model = gray.LANE/'graphite-v3'/gray.MODEL
     parent, original = load(SOURCE)
     doc, blob = load(SOURCE)
     blob = bytearray(blob)
     data = body(doc, blob)
     doc['asset']['copyright'] += ' ' + RIGHTS
     garments = [append_garment(doc, blob, data, shirt) for shirt in (True,False)]
-    out.mkdir()
-    (out/'licenses').mkdir()
+    # Keep the same order as the previous clothed GLB for both readers.
+    # Compare the complete insert payload with the verified debug skin.
+    start = len(blob)
+    eyes = insets.append(doc,blob)
+    if eyes != debug['inserts'] or blob[start:] != load(debug_model)[1][len(original):]:
+        raise ValueError('Changed graphite eye inserts')
     model = out / MODEL
-    save(model, doc, blob)
+    if not verify:
+        out.mkdir()
+        (out/'licenses').mkdir()
+        save(model, doc, blob)
     saved, binary = load(model)
     if (saved != doc or binary != blob + bytes(-len(blob) % 4)
             or binary[:len(original)] != original or saved['skins'] != parent['skins']
@@ -169,13 +179,16 @@ def build(run):
         raise ValueError('Changed body, skin, joints, source material or motion')
     review, _ = gray.inputs()
     notices = gray.notices(out, review, '\nGraphite luma skin and two locally generated garments '
-                           'derived from the CC0 MPFB bind mesh.\n\n' + RIGHTS + '\n', True)
-    record = dict(schema='fms-athlete-apparel/3', variation='air-squat', duration_s=4,
+                           'derived from the CC0 MPFB bind mesh. Neutral procedural eye inserts '
+                           'match graphite-v3.\n\n' + RIGHTS + '\n', not verify)
+    record = dict(schema='fms-athlete-apparel/4', variation='air-squat', duration_s=4,
                   model=fingerprint(model,out), source=fingerprint(SOURCE), source_binary_sha256=gray.digest(original),
+                  parent=fingerprint(debug_model), parent_record=fingerprint(debug_model.with_name('provenance.json')),
+                  inserts=eyes,
                   source_record=fingerprint(gray.OUT/'provenance.json'), notices=notices,
                   generators=[fingerprint(ROOT/s) for s in
                               ('studio/athlete_apparel.py','studio/athlete_garments.py','studio/athlete_prints.py',
-                               'studio/hand_lab_export.py',
+                               'studio/athlete_insets.py','studio/hand_lab_export.py',
                                'studio/hand_reusable_export.py','studio/hand_capabilities_validate.py',
                                'pipeline/qa_glb.py','studio/heatsy_gltf.py')],
                   numpy=np.__version__, scipy=scipy.__version__, pillow=pillow_version, garments=garments,
@@ -184,13 +197,19 @@ def build(run):
                   shorts_fabric_sha256=gray.digest(gray.image_bytes(saved,binary,4)),
                   artwork=[fingerprint(ART/(name+'.png')) for name in ARTWORK],
                   art_quality='PARTIAL', engineering='PARTIAL', **gray.PENDING)
-    with (out/'provenance.json').open('x',encoding='utf8',newline='\n') as stream:
-        json.dump(record,stream,indent=2)
-        stream.write('\n')
+    manifest = out/'provenance.json'
+    if not verify:
+        with manifest.open('x',encoding='utf8',newline='\n') as stream:
+            json.dump(record,stream,indent=2)
+            stream.write('\n')
+    if json.loads(manifest.read_bytes()) != record:
+        raise ValueError('Changed apparel provenance')
     return record
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run')
-    print(json.dumps(build(parser.parse_args().run),indent=2))
+    parser.add_argument('--verify',action='store_true',help='Recompute the export without writing')
+    args = parser.parse_args()
+    print(json.dumps(build(args.run,verify=args.verify),indent=2))
