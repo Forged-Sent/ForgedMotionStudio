@@ -12,6 +12,7 @@ from PIL import Image
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 import athlete_apparel as outfit
+import athlete_frame_check as frame_check
 from athlete_garments import cut, turn_edge
 from athlete_graphite import LANE, digest, image_bytes
 from athlete_prints import texel_faces, verify_prints
@@ -20,10 +21,48 @@ from heatsy_gltf import accessor, load
 
 OUT = LANE / 'apparel-v1'
 PRIOR = LANE / 'apparel-v3'
-CURRENT = LANE / 'apparel-v4'
+PRINTS = LANE / 'apparel-v4'
+CURRENT = LANE / 'apparel-v5'
 
 
 class ApparelTests(unittest.TestCase):
+    def test_matched_frames_require_complete_clock_and_unchanged_wrist(self):
+        rows = [dict(frame=i,seconds=i/24,model='outfit',before=dict(model='wrist',hash='body'),
+                     files=[dict(hash='body'),{},{}]) for i in range(97)]
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            def read(samples):
+                (folder/'journey.json').write_text(json.dumps(dict(status='PASS',errors=[],surfaces=samples)))
+                return frame_check.frames(folder,'outfit','wrist')
+            self.assertEqual(read(rows)[4]['frame'],96)
+            with self.assertRaisesRegex(ValueError,'Incomplete'):
+                read(rows[:-1])
+            for field,wrong in [('seconds',.042),('model','other'),('before',dict(model='wrist',hash='moved'))]:
+                with self.subTest(field=field),self.assertRaisesRegex(ValueError,'Unmatched'):
+                    read([rows[0],{**rows[1],field:wrong},*rows[2:]])
+
+    def test_frame_comparison_rejects_swaps_corruption_and_nonfinite_positions(self):
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            raw = np.eye(3,dtype='<f4')
+            file = dict(file='surface-0-0.f32',vertices=3,hash=digest(raw.tobytes()))
+            row = dict(frame=0,files=[file])
+            def compare():
+                return frame_check.compare(folder,row,[raw+.001],[raw])
+            path = folder/file['file']
+            path.write_bytes(raw.tobytes())
+            self.assertGreater(compare()['blender_m'][0],1e-5)
+            self.assertEqual(compare()['decoded_m'],[0.])
+            with self.assertRaisesRegex(ValueError,'Unexpected'):
+                frame_check.compare(folder,{**row,'frame':1},[raw],[raw])
+            raw[1,1] = np.nan
+            path.write_bytes(raw.tobytes())
+            with self.assertRaisesRegex(ValueError,'Changed'):
+                compare()
+            file['hash'] = digest(raw.tobytes())
+            with self.assertRaisesRegex(ValueError,'Non-finite'):
+                compare()
+
     def test_texel_centres_on_a_diagonal_have_one_owner(self):
         # A half-open rule is required for all four centres on this seam.
         tri = np.array([[[0,0],[0,4],[4,4]],[[4,4],[4,0],[0,0]]],float)
@@ -133,9 +172,15 @@ class ApparelTests(unittest.TestCase):
                          'f3bf8e24574c9ceccea4b3d7bfd73f73ece3550752bac32e36cd3a3d0f194f6e')
         self.check_parent(PRIOR, (14990,8237))
 
-    @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v4 export')
+    @unittest.skipUnless((PRINTS/outfit.MODEL).exists(),'Requires the owner-local v4 export')
+    def test_preserve_first_print_panel_export(self):
+        self.assertEqual(digest((PRINTS/outfit.MODEL).read_bytes()),
+                         '220786bdf5b0ef9b05fc62baf59728d9d19d858323b1dffa107d73ee98c980e4')
+        self.check_parent(PRINTS, (14990,8237))
+
+    @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v5 export')
     def test_studio_export_and_turns_preserve_welded_skin_and_uv_seams(self):
-        self.check_parent(CURRENT, (14990,8237))
+        self.check_parent(CURRENT, (16398,8237))
         manifest = CURRENT/'provenance.json'
         record = json.loads(manifest.read_bytes())
         preview = (Path(outfit.__file__).parent/'athlete_preview.js').read_text(encoding='utf8')
@@ -155,6 +200,13 @@ class ApparelTests(unittest.TestCase):
             uv = attrs['TEXCOORD_0']
             self.assertTrue(((uv>=0)&(uv<=1)).all())
             tri = accessor(doc,binary,primitive['indices']).reshape(-1,3)
+            self.assertEqual(len(primitive['targets']),7 if i==1 else 10)
+            if i==1:
+                # Four bands of 176 quads. The material seam must be clear
+                # of both the neckline binding and the two printed panels.
+                strip = ((uv[:,0]<.22)&(uv[:,1]>.86))[tri].all(axis=1)
+                self.assertEqual(strip.sum(),4*176*2)
+                self.assertLess(attrs['POSITION'][tri[strip],1].max(),1.03)
             _,first,labels = np.unique(attrs['POSITION'],axis=0,return_index=True,return_inverse=True)
             # UV splits must stay sewn even between morph keys.
             for values in [attrs['WEIGHTS_0'],attrs['JOINTS_0'],attrs['NORMAL']] + [
@@ -175,7 +227,7 @@ class ApparelTests(unittest.TestCase):
             elif outfit.ART.exists():
                 self.assertEqual(png,outfit.atlas())
 
-    @unittest.skipUnless((CURRENT/outfit.MODEL).exists() and outfit.ART.exists(),'Requires private art and v4')
+    @unittest.skipUnless((CURRENT/outfit.MODEL).exists() and outfit.ART.exists(),'Requires private art and v5')
     def test_embedded_prints_match_the_supplied_alpha_and_standing_projection(self):
         doc,blob = load(CURRENT/outfit.MODEL)
         result = verify_prints(doc,blob,outfit.atlas())

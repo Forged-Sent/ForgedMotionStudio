@@ -12,6 +12,10 @@
 #athlete button:is([aria-pressed=true],#athlete-play) {background:var(--ink);color:white}
 #athlete-time {flex:1;min-width:65px;accent-color:var(--green)}
 #athlete-seconds {font-variant-numeric:tabular-nums}
+.athlete-steps {display:flex;gap:6px;margin-top:-5px}
+#athlete .athlete-steps button:disabled {cursor:default}
+.athlete-steps select {flex:1;min-width:0;font:inherit;font-size:.86rem;color:var(--ink);background:white;border:1px solid var(--line);border-radius:7px;padding:4px}
+#athlete .athlete-steps button {padding-inline:7px}
 @media(max-width:720px) {.athlete-layout {grid-template-columns:minmax(0,1fr);gap:14px}}
 :root {--ink:#142c32;--muted:#4e6368;--line:#ccd7d7;--green:#086659;--soft:#def4ea;color:var(--ink);background:#f3f6f5;font:16px/1.5 system-ui,sans-serif;accent-color:var(--green)}
 body,figure,h1,h2,p {margin:0}

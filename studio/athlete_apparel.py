@@ -144,7 +144,7 @@ def build(run):
     if not re.fullmatch('apparel-[a-z0-9]+(?:-[a-z0-9]+)*',run):
         raise ValueError('Use a fresh apparel-* revision')
     out = gray.LANE / run
-    if run in ('apparel-v1','apparel-v2','apparel-v3') or out.exists() or out.resolve() != out:
+    if run in ('apparel-v1','apparel-v2','apparel-v3','apparel-v4') or out.exists() or out.resolve() != out:
         raise ValueError('Preserve the existing revision')
     if gray.build(verify=True)['model']['sha256'] != SOURCE_SHA:
         raise ValueError('Wrong graphite benchmark')

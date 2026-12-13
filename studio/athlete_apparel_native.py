@@ -10,6 +10,7 @@ from mathutils.bvhtree import BVHTree
 import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+import athlete_frame_check
 from hand_capabilities_validate import Clip, body, posed_vertices
 from heatsy_gltf import accessor, load
 
@@ -170,13 +171,33 @@ def above_knee(part, ids, points, world):
     return margins
 
 
-def measure(model, intervals):
+def hem_band(part, ids):
+    """Follow the return from its free rim through four sewn rows, across UV splits."""
+    _, first, labels = np.unique(part['attributes']['POSITION'],axis=0,
+                                 return_index=True,return_inverse=True)
+    weld = part['weld']
+    rows = labels.ravel()[ids]
+    for _ in range(4):
+        touched = np.isin(weld,rows).any(axis=1)
+        rows = np.unique(weld[touched])
+    return first[rows],first[weld[touched]]
+
+
+def measure(model, intervals, browser=None):
     doc, binary = load(model)
+    model_sha = hashlib.sha256(model.read_bytes()).hexdigest()
+    frames = {}
+    if browser is not None:
+        wrist = Path(__file__).resolve().parents[1]/'outputs/realistic-athlete/wrist-distal-cycle011/wrist-supported.glb'
+        frames = athlete_frame_check.frames(browser,model_sha,hashlib.sha256(wrist.read_bytes()).hexdigest())
     clip = Clip(doc,binary)
     parts = [surface(doc,binary,i) for i in range(3)]
     marks = print_probes(parts[1])
     probes = coverage_probes(parts[0])
     edges = [None,rims(parts[1],True),rims(parts[2],False)]
+    hem = edges[1]['hem']
+    band, band_faces = hem_band(parts[1],hem)
+    waist = edges[2]['waist']
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.fps = 30
@@ -192,14 +213,15 @@ def measure(model, intervals):
         if not np.array_equal(indices,part['tri']):
             raise ValueError('Native triangle order changed')
     rows, baseline = [], {}
-    for t in np.union1d(np.linspace(0.,4.,intervals+1),[2.]):
+    for t in np.union1d(np.linspace(0.,4.,intervals+1),[2.,*frames]):
         frame = t*scene.render.fps
         scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame))
         deps = bpy.context.evaluated_depsgraph_get()
         points = [vertices(obj,deps) for obj in meshes]
         world = clip.world(t)
-        errors = [float(np.linalg.norm(p-expected(part,world,t),axis=1).max())
-                  for p,part in zip(points,parts)]
+        decoded = [expected(part,world,t) for part in parts]
+        errors = [float(np.linalg.norm(p-q,axis=1).max()) for p,q in zip(points,decoded)]
+        cross = athlete_frame_check.compare(browser,frames[t],points,decoded) if t in frames else None
         trees = [BVHTree.FromPolygons(p,part['tri'],all_triangles=True) for p,part in zip(points,parts)]
         if t==2.:
             depth = depth_witnesses(trees)
@@ -218,8 +240,18 @@ def measure(model, intervals):
             for name,ids in edges[i].items():
                 initial = baseline.setdefault(name,distances[ids])
                 drift[name] = float(1000*abs(distances[ids]-initial).max())
-        hem_gaps = [trees[2].find_nearest(p)[3]*1000 for p in points[1][edges[1]['hem']]]
+        hem_gaps = [trees[2].find_nearest(p)[3]*1000 for p in points[1][hem]]
+        band_points = np.vstack((points[1][band],points[1][band_faces].mean(axis=1)))
+        band_gaps = [trees[2].find_nearest(p)[3]*1000 for p in band_points]
+        if not rows:
+            # Pair each shirt rim vertex with its nearest waistband station
+            # in the standing horizontal plane. Keep these identities fixed.
+            delta = points[1][hem,None]-points[2][waist]
+            stations = waist[np.argmin(delta[:,:,0]**2+delta[:,:,2]**2,axis=1)]
+        overlap = (points[2][stations,1]-points[1][hem,1])*1000
         rows.append(dict(seconds=float(t),surface_error_m=errors,pairs=pairs,witnesses=witnesses,
+                         chromium=cross,waist_overlap_mm=np.percentile(overlap,[0,50,100]).tolist(),
+                         hem_band_to_shorts_mm=np.percentile(band_gaps,[0,50,100]).tolist(),
                          hem_to_shorts_mm=np.percentile(hem_gaps,[0,50,100]).tolist(),
                          above_knee_mm=above_knee(parts[2],edges[2]['leg_hems'],points[2],world),
                          outward_rays_120mm=coverage(points[0],probes,trees[1:]),
@@ -231,24 +263,32 @@ def measure(model, intervals):
     worst = {k:max(row['pairs'][k] for row in rows) for k in pairs}
     upright = all(min(p['minima'].values())>0 for row in rows for p in row['prints'].values())
     knee_margin = min(min(row['above_knee_mm'].values()) for row in rows)
-    return dict(blender=bpy.app.version_string, glb_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+    overlap_min = min(row['waist_overlap_mm'][0] for row in rows)
+    comparisons = [r['chromium'] for r in rows if r['chromium'] is not None]
+    browser_max = max((max(*r['blender_m'],*r['decoded_m']) for r in comparisons),default=None)
+    return dict(blender=bpy.app.version_string, glb_sha256=model_sha,
                 surface_order=[o.name for o in meshes], max_error_m=maximum, loop_error_m=closure,
-                native='PASS' if max(maximum,*closure)<1e-5 else 'FAIL', max_pairs=worst,
+                chromium_frames=len(comparisons),chromium_max_error_m=browser_max,
+                native='PASS' if max(maximum,*closure,browser_max or 0)<1e-5 else 'FAIL', max_pairs=worst,
                 depth_witnesses=depth, min_above_knee_mm=knee_margin,
+                min_waist_overlap_mm=overlap_min,hem_band_samples=len(band_points),
                 panel_orientation='PASS' if upright else 'PARTIAL',
-                fit='PARTIAL' if not upright or any(worst.values()) or knee_margin<=0 or not all(r['covered'] for r in depth)
+                fit='PARTIAL' if not upright or any(worst.values()) or min(knee_margin,overlap_min)<=0 or not all(r['covered'] for r in depth)
                     else 'No sampled BVH overlap and both depth witnesses covered',
                 scope='Unmasked evaluated triangle pairs. Self counts exclude shared bind vertices. '
                       'No continuous, containment or coplanar guarantee. Unsigned vertex-to-body distances '
-                      'in mm at min, p05, median, p95 and max. Rim drift measures clearance change only.',
+                      'in mm at min, p05, median, p95 and max. Rim drift measures clearance change only. '
+                      'Hem band samples vertices and triangle centres. Waist overlap is vertical at fixed standing pairs.',
                 samples=rows, human_review='pending',public_ready=False)
 
 
 if __name__=='__main__':
-    model, report, intervals = sys.argv[sys.argv.index('--')+1:]
+    model, report, intervals, *extra = sys.argv[sys.argv.index('--')+1:]
+    if len(extra)>1:
+        raise ValueError('Expected model, report, intervals and optionally a Studio --loop folder')
     if int(intervals)<4:
         raise ValueError('Include at least five poses')
-    result = measure(Path(model),int(intervals))
+    result = measure(Path(model),int(intervals),Path(extra[0]) if extra else None)
     with Path(report).open('x',encoding='utf8') as out:
         json.dump(result,out,indent=2,allow_nan=False)
     print({k:v for k,v in result.items() if k!='samples'})

@@ -3,9 +3,9 @@ import {sha256} from './review/packet.js';
 
 const base = '../outputs/realistic-athlete/';
 const variants = [
-  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v4/', file:'apparel.glb',
-    sha:'220786bdf5b0ef9b05fc62baf59728d9d19d858323b1dffa107d73ee98c980e4',
-    record:'provenance.json', pin:'8f7f3fabcf6c154f2208e9ba8d3d04620cfb61c323c1cbde86796d05244fa739'},
+  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v5/', file:'apparel.glb',
+    sha:'f9b4e3292e695cc141527678d34c7d8f7666dbb6de64a7b3fd2421eeab36bfcf',
+    record:'provenance.json', pin:'74f62ad14b02c08c9776b005c14bcf9116413447fd40931e670f3f5f05dc48e1'},
   {id:'gray', label:'Graphite · technical skin', folder:'graphite-v1/', file:'graphite.glb',
     sha:'f32405d1fdfcfea2a80015f0e34ba4b38667914a4bd1e1953edc792116cdd52d',
     record:'provenance.json', pin:'056aa682882f69198748e9ea35f7b4c05b1c850fe10956b1ced14d2c10bdda92'},
@@ -42,9 +42,13 @@ export function athletePreview(lifetime) {
   const fallback = el('fallback');
   const mode = el('mode'), tools = el('tools'), status = el('status');
   const slider = el('time'), play = el('play'), host = el('view');
+  const transport = el('transport'), phase = el('phase'), previous = el('prev'), next = el('next');
+  const phases = new Set([...phase.options].map(o => o.value));
+  const fps = 24;
   const cameras = [...el('cameras').querySelectorAll('button')];
   const prints = cameras.filter(button => button.hasAttribute('data-print'));
   let preview, pending, selected, tick, seconds = 0, camera = 'front';
+  let reveal = false;
   function pause() {
     cancelAnimationFrame(tick);
     tick = null;
@@ -57,7 +61,8 @@ export function athletePreview(lifetime) {
     preview?.dispose();
     preview = selected = null;
     fallback.hidden = true;
-    tools.hidden = true;
+    transport.hidden = tools.hidden = true;
+    reveal = false;
     panel.open = false;
     mode.replaceChildren();
     seconds = 0;
@@ -68,6 +73,10 @@ export function athletePreview(lifetime) {
     seconds = t;
     slider.value = t;
     el('seconds').textContent = t.toFixed(2) + ' s';
+    const frame = String(t * fps);
+    phase.value = phases.has(frame) ? frame : '';
+    previous.disabled = t <= 0;
+    next.disabled = t >= 4;
   }
   function view(id) {
     preview.view(id);
@@ -77,8 +86,12 @@ export function athletePreview(lifetime) {
   function availability() {
     if (!preview?.available()) {
       pause();
+      transport.hidden = tools.hidden = true;
       status.textContent = '3D interrupted. Waiting for graphics recovery.';
-    } else if (selected) status.textContent = selected.label + ' · Review pending';
+    } else if (selected) {
+      transport.hidden = tools.hidden = false;
+      status.textContent = selected.label + ' · Review pending';
+    }
   }
   async function show(initial) {
     pause();
@@ -117,18 +130,26 @@ export function athletePreview(lifetime) {
       if (prints.some(b => b.hidden && b.value === camera))
         camera = camera === 'back-print' ? 'rear' : 'front';
       view(camera);
+      if (!preview.available()) throw Error('Graphics interrupted during the first draw.');
       selected = asset;
-      window.athleteReview = {snapshot:() => ({model:selected.sha, ...preview.pose()})};
+      window.athleteReview = {snapshot:() => {
+        const pose = preview.pose();
+        return pose && {model:selected.sha, ...pose};
+      }};
       el('record').href = base + asset.folder + asset.record;
       el('rights').href = base + asset.folder + 'ATTRIBUTION.md';
       el('owner').hidden = asset.id !== 'clothed';
-      tools.hidden = false;
       availability();
     } catch (error) {
       if (signal.aborted) return;
-      if (selected && preview?.pose()) mode.value = selected.id;
-      else {
-        tools.hidden = true;
+      if (selected && preview?.pose()) {
+        if (mode.value === 'clothed' && selected.id !== 'clothed')
+          mode.querySelector('option[value="clothed"]').remove();
+        mode.value = selected.id;
+      } else {
+        preview?.dispose();
+        preview = selected = null;
+        transport.hidden = tools.hidden = true;
         delete window.athleteReview;
         mode.querySelector('option[value="clothed"]')?.remove();
         fallback.hidden = !mode.length;
@@ -136,11 +157,26 @@ export function athletePreview(lifetime) {
       status.textContent = 'NOT VERIFIED. ' + error.message + (tools.hidden ? ' Close and reopen to retry.' :
         ' Still showing ' + selected.label + '.');
     } finally {
-      if (!signal.aborted) mode.disabled = false;
+      if (!signal.aborted) {
+        mode.disabled = false;
+        // Direct athlete links start below the authoring form. Reveal the
+        // loaded controls once, without moving the page during comparisons.
+        if (reveal) panel.scrollIntoView({block:'start'});
+        reveal = false;
+      }
     }
   }
   for (const button of cameras) button.onclick = () => view(button.value);
   slider.oninput = () => { pause(); seek(slider.valueAsNumber); };
+  // Step to the adjacent recording instant even after a free scrub between
+  // frames. The closed endpoint is inspectable but is not a 97th video frame.
+  function frame(index) {
+    pause();
+    seek(Math.max(0, Math.min(4, index / fps)));
+  }
+  previous.onclick = () => frame(Math.ceil(seconds * fps) - 1);
+  next.onclick = () => frame(Math.floor(seconds * fps) + 1);
+  phase.onchange = () => frame(Number(phase.value));
   play.onclick = () => {
     if (tick != null) return pause();
     const start = performance.now() - seconds * 1000;
@@ -161,9 +197,13 @@ export function athletePreview(lifetime) {
   let first = true;
   return {close, offer(visible) {
     panel.hidden = !visible;
-    const requested = new URLSearchParams(location.search).get('athlete');
+    const query = new URLSearchParams(location.search);
+    const requested = query.get('athlete');
     if (first && visible && requested !== null) {
-      if (prints.some(b => b.value === requested)) camera = requested;
+      reveal = true;
+      if (cameras.some(b => b.value === requested)) camera = requested;
+      const index = query.get('frame');
+      if (/^\d{1,2}$/.test(index) && Number(index) <= 4 * fps) seconds = Number(index) / fps;
       panel.open = true;
     }
     first = false;

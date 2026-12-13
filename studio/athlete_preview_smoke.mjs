@@ -4,9 +4,53 @@ import {createHash} from 'node:crypto';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {studioJourney, trackResources} from './capture_evidence.mjs';
-import {checkTeardown, holdImage} from './preview_lifecycle_checks.mjs';
+import {checkTeardown, holdImage, interrupt} from './preview_lifecycle_checks.mjs';
 
 const route = '/studio/exercise_studio.html?athlete#air-squat';
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+// Observe only the meshes the Studio actually draws on this canvas. Restore
+// the observer in the same turn, including on a failed draw. No second mixer.
+async function readCanvas(canvas, {time, step, probe, pixels}) {
+  const THREE = probe && await import('three');
+  const meshes = new Set();
+  const proto = THREE && THREE.SkinnedMesh.prototype;
+  const original = proto && proto.onAfterRender;
+  const own = proto && Object.hasOwn(proto,'onAfterRender');
+  if (proto) proto.onAfterRender = function(renderer,...args) {
+    if (renderer.domElement === canvas) meshes.add(this);
+    original.call(this,renderer,...args);
+  };
+  try {
+    if (step) document.querySelector('#athlete-next').click();
+    else {
+      const s = document.querySelector('#athlete-time');
+      s.value = time;
+      s.dispatchEvent(new Event('input'));
+    }
+  } finally {
+    if (own) proto.onAfterRender = original;
+    else if (proto) delete proto.onAfterRender;
+  }
+  const shot = {pose:window.athleteReview.snapshot()};
+  if (pixels) shot.pixels = canvas.toDataURL().split(',')[1];
+  if (probe) {
+    const v = new THREE.Vector3();
+    shot.revision = THREE.REVISION;
+    shot.surfaces = [...meshes].map(mesh => {
+      const vertices = mesh.geometry.attributes.position.count;
+      const xyz = new Float32Array(3*vertices);
+      for (let k=0;k<vertices;k++)
+        mesh.getVertexPosition(k,v).applyMatrix4(mesh.matrixWorld).toArray(xyz,3*k);
+      const raw = new Uint8Array(xyz.buffer);
+      let bytes = '';
+      for (let k=0;k<raw.length;k+=16384) bytes += String.fromCharCode(...raw.subarray(k,k+16384));
+      return {material:mesh.material.name, vertices, bytes:btoa(bytes)};
+    }).sort((a,b) => b.vertices-a.vertices);
+  }
+  return shot;
+}
+
 await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
   report.route = route;
   report.views = [];
@@ -28,6 +72,11 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     const current = modes[0];
     await ready(current);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),width);
+    info.viewport = await page.evaluate(() => ['view','play','phase'].map(id => {
+      const {top,bottom} = document.getElementById('athlete-'+id).getBoundingClientRect();
+      return {id,top,bottom};
+    }));
+    assert.ok(info.viewport.every(r => r.top >= 0 && r.bottom <= 1060 && r.top < r.bottom));
     await page.locator('#athlete').screenshot({path:join(out,'panel-' + width + '.png')});
     const pick = async id => {
       await mode.selectOption(id);
@@ -45,13 +94,11 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     },width);
     await page.waitForFunction(w => document.querySelector('#athlete-view canvas')?.width === w,width);
     const poses = new Map();
+    const reference = [];
     const capture = async (id, view, time, frame) => {
-      const shot = await canvas.evaluate((c,t) => {
-        const s = document.querySelector('#athlete-time');
-        s.value = t;
-        s.dispatchEvent(new Event('input'));
-        return {pose:window.athleteReview.snapshot(), pixels:c.toDataURL().split(',')[1]};
-      },time);
+      const probe = frame != null && view === 'front';
+      const pixels = frame == null || (id === current && frame < 96);
+      const shot = await canvas.evaluate(readCanvas,{time,step:frame>0,probe,pixels});
       const {model,...pose} = shot.pose;
       const key = view + '-' + time;
       assert.equal(pose.focus,view);
@@ -65,6 +112,25 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       }
       if (poses.has(key)) assert.deepEqual(pose,poses.get(key));
       else poses.set(key,pose);
+      if (probe) {
+        assert.equal(shot.surfaces.length,id === 'before' ? 1 : 3);
+        const files = [];
+        for (const [i,{material,vertices,bytes}] of shot.surfaces.entries()) {
+          const raw = Buffer.from(bytes,'base64');
+          assert.equal(raw.length,12*vertices);
+          const hash = digest(raw);
+          if (id === 'before') reference.push({hash,model});
+          else {
+            if (!i) assert.equal(hash,reference[frame].hash,'Wrist benchmark moved');
+            const file = 'surface-' + frame + '-' + i + '.f32';
+            await writeFile(join(out,file),raw,{flag:'wx'});
+            files.push({file,hash,vertices,material});
+          }
+        }
+        if (id === current) report.surfaces.push({frame,seconds:time,model,revision:shot.revision,
+          before:reference[frame],files});
+      }
+      if (!pixels) return;
       const file = frame == null ? id + '-' + key + '-' + width + '.png' :
         view + '-frame-' + String(frame).padStart(3,'0') + '.png';
       const data = Buffer.from(shot.pixels,'base64');
@@ -72,7 +138,7 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       assert.equal(data.readUInt32BE(20),width);
       await writeFile(join(out,file),data,{flag:'wx'});
       info.captures.push({file,view,time,model,camera:pose.camera,target:pose.target,
-        sha256:createHash('sha256').update(data).digest('hex')});
+        sha256:digest(data)});
     };
     for (const id of modes) {
       if (id !== current) await pick(id);
@@ -93,14 +159,27 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       }
     }
     if (width === 960 && process.argv.includes('--loop')) {
+      report.surfaces = [];
+      await camera('front');
+      assert.equal(await mode.inputValue(),'before');
+      for (let i=0;i<=96;i++) await capture('before','front',i/24,i);
       await pick(current);
-      for (const view of ['three','rear','chest','back-print']) {
+      for (const view of ['front','side','three','rear','chest','back-print']) {
         await camera(view);
-        for (let i=0;i<96;i++) await capture(current,view,Math.round(1000*i/24)/1000,i);
+        for (let i=0;i<=96;i++) await capture(current,view,i/24,i);
       }
+      assert.equal(report.surfaces.length,97);
     }
     await camera('front');
     await pick(current);
+    await page.locator('#athlete-phase').selectOption('48');
+    const clock = () => page.evaluate(() => window.athleteReview.snapshot().time);
+    assert.equal(await clock(),2);
+    await page.locator('#athlete-prev').click();
+    assert.equal(await clock(),47/24);
+    await seek(1.987);
+    await page.locator('#athlete-next').click();
+    assert.equal(await clock(),2);
     const live = () => page.evaluate(() => ({...window.live}));
     info.baseline = await live();
     for (let i=0;i<4;i++) {
@@ -131,6 +210,7 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     info.teardown = await checkTeardown(page, resume);
     await page.close();
     const offline = await browser.newPage({viewport:{width,height:1060}});
+    offline.on('pageerror', error => report.errors.push(error.message));
     await offline.route('**/apparel.glb', r => r.fulfill({status:404}));
     await offline.goto(origin + route.replace('?athlete','?athlete=back-print'));
     await offline.locator('#athlete-fallback').waitFor();
@@ -147,6 +227,33 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       assert.equal(await offline.locator('#generate').isVisible(),id==='farmers-carry-two-dumbbells');
     }
     info.fallback = 'Explicit technical skin. Missing apparel hidden. Other exercises unchanged.';
+    await offline.unroute('**/apparel.glb');
+    await offline.goto(origin + route.replace('?athlete','?athlete=side&frame=48'));
+    await offline.waitForFunction(() => window.athleteReview?.snapshot()?.time === 2);
+    const pose = () => offline.evaluate(() => window.athleteReview.snapshot());
+    const linked = await pose();
+    assert.equal(linked.focus,'side');
+    const surface = offline.locator('#athlete-view canvas');
+    await interrupt(surface,false);
+    assert.equal(await pose(),null);
+    assert.ok(await offline.locator('#athlete-tools').isHidden());
+    assert.ok(await offline.locator('#athlete-transport').isHidden());
+    await interrupt(surface,true);
+    assert.deepEqual(await pose(),linked);
+    assert.ok(await offline.locator('#athlete-transport').isVisible());
+    const selector = offline.locator('#athlete-mode');
+    await selector.selectOption('gray');
+    await offline.waitForFunction(() => !document.querySelector('#athlete-mode').disabled);
+    const technical = await pose();
+    assert.equal(technical.time,2);
+    assert.deepEqual(technical.joints,linked.joints);
+    await offline.route('**/apparel.glb', r => r.fulfill({status:200,body:'stale model'}));
+    await selector.selectOption('clothed');
+    await offline.waitForFunction(() => document.querySelector('#athlete-status').textContent.includes('NOT VERIFIED'));
+    assert.deepEqual(await pose(),technical);
+    assert.equal(await selector.inputValue(),'gray');
+    assert.equal(await selector.locator('option[value="clothed"]').count(),0);
+    info.recovery = {camera:linked.focus, seconds:linked.time, contextRestored:true, staleOutfitRemoved:true};
     await offline.close();
   }
 });

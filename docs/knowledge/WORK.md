@@ -20,13 +20,13 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 ## Waiting for review or input
 
 **FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
-Review the v4 four-second Counterbalance squat with **Left chest** and
-**Back print** in Exercise Studio. Print placement, sampled crossings and
-browser coverage pass. Reduce residual seam strain, loosen the seat and
-round the hem tips without losing the inside-leg coverage at depth.
-Keep the isolated curl sleeve correction local and
-resolve loaded carry collisions before expanding the selector. Human
-appearance, movement, final artwork and redistribution reviews remain pending.
+Review the [v5 squat at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=rear&frame=48#air-squat)
+and step the front, side and back views. The seat spans more of the rear
+recess. Direct Blender and Chromium frame comparisons, sampled crossings
+and coverage pass. Increase the small front waistband overlap, soften the
+turned cuffs and reduce the remaining inner seam and underarm stretch.
+Keep loaded fits private. The carry tee still intersects the underarm.
+Human appearance, movement, final artwork and redistribution reviews remain pending.
 
 | ID | Task | State | Done when | Next action |
 | --- | --- | --- | --- | --- |

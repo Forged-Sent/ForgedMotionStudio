@@ -96,6 +96,49 @@ def smooth(matrix, value, steps, rate=.45):
     return value
 
 
+def ramp(t):
+    a = np.clip(t, 0, 1)
+    return a*a*(3-2*a)
+
+
+def back_panel(bind, posed, matrix, root, shirt):
+    """Bridge the centre recess between lateral supports in each posed cut."""
+    x,y,z = bind.T
+    ax = abs(x)
+    change = np.zeros_like(posed)
+    if shirt:
+        # Ease the back of the shirt over the new seat. A vertical section
+        # works here because the lower back never turns under like a thigh.
+        region = ramp((.129-ax)/.07)*ramp((1.106-y)/.078)*ramp((-.004-z)/.035)
+        i = np.flatnonzero(region>0)
+        j = np.flatnonzero((ax>.045)&(ax<.095)&(z<-.035)&(y<1.124))
+        target = (posed[j,2]+35*(posed[i,None,1]-posed[j,1])**2).min(axis=1)
+        change[i,2] = -(.9*np.maximum(posed[i,2]-target,0)+.0025)*region[i]
+        # Relax the upward pucker over the middle seam.
+        change[i,1] = -.005*region[i]*np.exp(-(x[i]/.045)**2)
+    else:
+        # Sample the posterior arc around the translating hip in the sagittal
+        # plane. Penalize angular distance so the seat can turn under at depth.
+        region = (ramp((.122-ax)/.055)*ramp((y-.810)/.046)*
+                  ramp((1.020-y)/.070)*ramp((-.002-z)/.042))
+        i = np.flatnonzero(region>0)
+        j = np.flatnonzero((ax>.045)&(ax<.108)&(y>.855)&(y<1.025)&(z<-.021))
+        yz = posed[:,1:]-root[1:]-[.935,.030]
+        radius = np.linalg.norm(yz,axis=1)
+        radial = yz/np.maximum(radius[:,None],1e-9)
+        target = (radius[j]-.85*(1-radial[i] @ radial[j].T)).max(axis=1)
+        gain = .004+.93*np.clip(target-radius[i],0,.031)
+        change[i,1:] = radial[i]*(gain*region[i])[:,None]
+        # Cut extra length into the standing gusset. Release it over the
+        # existing descent, leaving the depth pose and leg openings alone.
+        ease = np.exp(-((x/.035)**2+((y-.847)/.075)**2+((z-.022)/.055)**2))
+        ease *= np.clip(1+root[1]/.395,0,1)
+        width = .12*x*ramp((.024-ax)/.012)
+        change += ease[:,None]*np.column_stack((width,np.full(len(x),-.003),
+                                                .004+.007*np.tanh((z-.020)/.019)))
+    return smooth(matrix,change,4)
+
+
 def relax_seam(bind, faces, matrix, standing, posed, shirt):
     """Spread excess edge extension over the adjacent fabric at a pose key."""
     x,y,z = bind.T
@@ -157,13 +200,13 @@ def fold_clearance(points, faces):
     return direction
 
 
-def trim_uv(points, rim, count, collar):
-    """Unroll the collar or two leg facings below their MPFB UV islands."""
+def trim_uv(points, rim, count, single, top):
+    """Unroll a single binding or two leg facings below the MPFB UV islands."""
     next_id = dict(rim)
     u = np.zeros(len(points))
-    for sign in ((0,) if collar else (-1,1)):
-        ids = rim[:,0] if collar else rim[points[rim[:,0],0]*sign>0,0]
-        first = ids[np.argmin(points[ids,2] if collar else sign*points[ids,0])]
+    for sign in ((0,) if single else (-1,1)):
+        ids = rim[:,0] if single else rim[points[rim[:,0],0]*sign>0,0]
+        first = ids[np.argmin(points[ids,2] if single else sign*points[ids,0])]
         loop = [first]
         for _ in ids:
             loop.append(next_id[loop[-1]])
@@ -174,7 +217,7 @@ def trim_uv(points, rim, count, collar):
     a,b = rim.T
     left = .02+.96*u[a]
     right = .02+.96*np.where(u[b]==0,1.,u[b])
-    v = np.full(len(a),.75) if collar else np.where(points[a,0]>0,.87,.75)
+    v = np.full(len(a),top) if single else np.where(points[a,0]>0,.87,.75)
     strips = []
     for _ in range(count):
         low = v+.08/count
@@ -186,7 +229,7 @@ def trim_uv(points, rim, count, collar):
     return np.vstack(strips)
 
 
-def turn_edge(poses, faces, joints, weights, edge, ids, rings, uv, *, collar=False):
+def turn_edge(poses, faces, joints, weights, edge, ids, rings, uv, *, single=False, top=.75):
     """Sew a profile onto complete oriented boundary loops, sharing the seam.
 
     Each ring is a bind-space displacement from the outer edge. Keep its
@@ -200,9 +243,9 @@ def turn_edge(poses, faces, joints, weights, edge, ids, rings, uv, *, collar=Fal
     if not all(np.array_equal(np.sort(col),ids) for col in rim.T):
         raise ValueError('Expected closed trim loops')
     if uv is not None:
-        if uv[:,:,1].max()>=.75:
+        if uv[:,:,1].max()>=top:
             raise ValueError('Trim UV would overlap the garment')
-        uv = np.vstack((uv,trim_uv(poses[0],rim,len(rings),collar)))
+        uv = np.vstack((uv,trim_uv(poses[0],rim,len(rings),single,top)))
     n = len(poses[0])
     a,b = rim.T
     strips = [faces]
@@ -249,6 +292,12 @@ def garment(data, shirt, clip):
         loose = np.clip((.94-y)/.30,0,1)
         ease = .013 + .016*loose
         folds = .0023*loose*np.sin(99*x + 26*z + 5*y)
+        # A pair of shallow diagonal folds between the side panel and
+        # the lifted front. Keep the hand corridor and cuff binding clear.
+        panel = ramp((.159-ax)/.047)*ramp((ax-.035)/.047)*ramp((z-.047)/.050)
+        bias = y+.54*ax
+        folds += panel*(.004*np.exp(-((bias-.869)/.019)**2)
+                       +.003*np.exp(-((bias-.921)/.016)**2))
         ease *= .24 + .76*np.clip((ax-.018)/.055,0,1)
         # Reserve room for the unloaded thumb as it passes the outer thigh.
         ease *= 1-.54*np.clip((ax-.14)/.035,0,1)*np.clip((.96-y)/.105,0,1)
@@ -294,7 +343,11 @@ def garment(data, shirt, clip):
     weights /= weights.sum(axis=1)[:,None]
     # Sample the symmetric rep once on descent. Corrections live exclusively
     # on fabric and are baked in pre-skin space for ordinary glTF players.
-    times = [0., .65, .95, 1.2, 1.45, 1.7, 2.]
+    times = [0., .35, .65, .95, 1.2, 1.45, 1.7, 2.]
+    if not shirt:
+        # The folded shorts change surface direction rapidly during these
+        # intervals. Refit geometry and normals at the intermediate poses.
+        times = sorted(times + [.8, 1.075, 1.85])
     variants = []
     for time in times:
         operators = skin_matrices(data, clip, time)
@@ -325,6 +378,9 @@ def garment(data, shirt, clip):
         else:
             delta_seam = relax_seam(p, faces, matrix, rest, posed, shirt)
             adjusted += np.linalg.solve(linear,delta_seam[:,:,None])[:,:,0]
+            posed += delta_seam
+        panel = back_panel(p,posed,matrix,operators[0,:3,3],shirt)
+        adjusted += np.linalg.solve(linear,panel[:,:,None])[:,:,0]
         variants.append(adjusted)
     border = np.arange(len(p)) >= start
     if shirt:
@@ -340,10 +396,23 @@ def garment(data, shirt, clip):
         target = smooth(matrix,p,7)[ids] + .0035*direction[ids]
         tuck = target - variants[0][ids]
         down = np.array([0.,-1.,0.])
+        # Retain the longer sightline guard inside the legs. Taper it where
+        # it would otherwise hang below the outside and rear of the cuff.
+        lining = .003+.009*ramp((.086-ax[ids])/.044)
         rings = [.0015*down+.04*tuck, .002*down+.12*tuck, .90*tuck,
-                 tuck+.002*down, tuck+.012*down]
+                 tuck+.002*down, tuck+lining[:,None]*down]
     variants, faces, joints, weights, edge, uv = turn_edge(
-        variants, faces, joints, weights, edge, ids, rings, uv, collar=shirt)
+        variants, faces, joints, weights, edge, ids, rings, uv, single=shirt)
+    if shirt:
+        # A small rolled return softens the free edge without widening the
+        # silhouette. Keep a separate UV strip below the neckline binding.
+        ids = np.flatnonzero(border & (y<1.14))
+        inward = ([0.,0.,.025]-variants[0][ids])*[1.,0.,1.]
+        inward /= np.linalg.norm(inward,axis=1)[:,None]
+        rings = [-.0014*up+.0006*inward, -.002*up+.0016*inward,
+                 -.0014*up+.0026*inward, .0005*up+.003*inward]
+        variants, faces, joints, weights, edge, uv = turn_edge(
+            variants, faces, joints, weights, edge, ids, rings, uv, single=True, top=.87)
     return variants, times, faces, joints, weights, int(border.sum()), edge, uv
 
 

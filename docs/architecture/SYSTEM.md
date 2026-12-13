@@ -105,16 +105,29 @@ keeps the shorts' MPFB UV seams while welding positions, then stitches in a
 turned cuff on each leg. The tee uses the cut UVs outside two [print panels](../../studio/athlete_prints.py)
 laid out once on the standing skinned surface. Export checks unique texel
 coverage, orientation, vertex colour and embedded albedo. The owner-reserved
-atlas stays local. The exporter relaxes stretched seams and solves the posed
-cloth normals back into the existing morph keys. The [native audit](../../studio/athlete_apparel_native.py)
-checks unmasked triangles, cuff height, the original depth rays and the
-directions of the print triangles through motion. The
+atlas stays local. The exporter relaxes stretched seams, samples lateral
+support across the back and seat and folds the lower tee into a separate
+UV strip. It fits garment normals on each posed surface and solves them
+back into the pre-skin morph keys. The [native audit](../../studio/athlete_apparel_native.py)
+checks unmasked triangles, cuff height, standing waistband pairs, distances
+along the turned shirt hem, the original depth rays and print orientation.
+With the [Studio loop capture](../../studio/athlete_preview_smoke.mjs) it
+also [compares indexed world positions](../../studio/athlete_frame_check.py)
+from the same 96 recording instants and the closed endpoint. The capture
+reads the Three.js objects drawn on the live canvas, checks every body
+buffer against the wrist control and retains all three surfaces for
+comparison with Blender and decoded glTF. Raster coverage remains separate.
+The
 [browser coverage check](../../studio/athlete_coverage_smoke.mjs) compares
 the same marked body with garments off and on, including under the sleeves.
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. Technical skin comparisons return
-to the corresponding full-body view.
+to the corresponding full-body view. Direct athlete links accept a camera
+name and a 24 fps frame index from 0 through 96. Stepping and phase selection
+share the preview clock. Frame 96 is the endpoint, outside the MP4.
+Graphics loss suspends the controls until recovery. A stale outfit is removed
+from the selector without switching away from a working technical view.
 Generated ZIPs, recording clocks and loaded exercise verdicts stay separate.
 
 The [athlete viewer](../../studio/viewer.js) checks for graphics loss on both
