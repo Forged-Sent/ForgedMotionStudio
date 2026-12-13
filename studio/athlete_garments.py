@@ -15,20 +15,29 @@ def cut(data, field):
     faces = inverse.ravel()[data['tri']]
     distance = field(*points.T)
     keep = distance[faces] > 0
-    inside = faces[keep.all(axis=1)]
-    border = faces[keep.any(axis=1) & ~keep.all(axis=1)]
-    seams, new = {}, []
-    for face in border:
-        polygon = []
-        for a, b in zip(face, np.roll(face, -1)):
+    inside = keep.all(axis=1)
+    border = np.flatnonzero(keep.any(axis=1) & ~inside)
+    # Weld positions, never UV corners. The two sides of a source seam can
+    # give the very same hem vertex two different texture coordinates.
+    uv = attrs['TEXCOORD_0'][data['tri']].astype(float)
+    seams, new, corners = {}, [], []
+    for index in border:
+        polygon, tex = [], []
+        for i, a in enumerate(faces[index]):
+            j = (i+1)%3
+            b = faces[index,j]
             if distance[a] > 0:
                 polygon.append(a)
+                tex.append(uv[index,i])
             if (distance[a] > 0) != (distance[b] > 0):
                 edge = (min(a,b), max(a,b))
                 polygon.append(seams.setdefault(edge, len(points) + len(seams)))
+                t = distance[a] / (distance[a]-distance[b])
+                tex.append(uv[index,i]*(1-t) + uv[index,j]*t)
         for k in range(1, len(polygon)-1):
             new.append([polygon[0], polygon[k], polygon[k+1]])
-    ids, indices = np.unique(np.vstack((inside, new)), return_inverse=True)
+            corners.append([tex[0], tex[k], tex[k+1]])
+    ids, indices = np.unique(np.vstack((faces[inside], new)), return_inverse=True)
     triangles = indices.reshape(-1, 3)
     a, b = np.array(list(seams)).T
     t = distance[a] / (distance[a]-distance[b])
@@ -41,7 +50,7 @@ def cut(data, field):
     wa, wb = np.split(values[len(original):], 2)
     weights = np.vstack((values[:len(original)], wa + t[:,None]*(wb-wa)))
     coords = np.vstack((points[original], points[a] + t[:,None]*(points[b]-points[a]))).astype(float)
-    return coords, triangles, weights, len(original)
+    return coords, triangles, weights, len(original), np.vstack((uv[inside], corners))
 
 
 def averages(faces, n, start, loops):
@@ -65,10 +74,15 @@ def averages(faces, n, start, loops):
     return matrix.multiply(1 / matrix.sum(axis=1)).tocsr()
 
 
+def neckline(x,y,z):
+    # A shallow crew neck with a smooth transition over the trapezius.
+    drop = .031 - .024*np.minimum((x/.082)**2,1.)
+    return np.maximum(1.473 - drop*np.clip((z+.005)/.090,0,1) - y, abs(x)-.115)
+
+
 def shirt_field(x,y,z):
     sleeve = .155 - (.58 * (abs(x)-.20) - .815 * (y-1.386))
-    collar = 1.478 - .050 * np.clip((z-.02)/.073,0,1) - y
-    return np.minimum.reduce([y-.997, np.maximum(collar, abs(x)-.115),
+    return np.minimum.reduce([y-.997, neckline(x,y,z),
                               np.maximum(.203-abs(x), sleeve)])
 
 
@@ -103,8 +117,67 @@ def fold_clearance(points, faces):
     return direction
 
 
+def cuff_uv(points, rim, count):
+    """Unroll each new leg facing by arc length below the MPFB UV islands."""
+    next_id = dict(rim)
+    u = np.zeros(len(points))
+    for sign in (-1,1):
+        ids = rim[points[rim[:,0],0]*sign>0,0]
+        first = ids[np.argmin(sign*points[ids,0])]
+        loop = [first]
+        for _ in ids:
+            loop.append(next_id[loop[-1]])
+        if loop[-1]!=first or set(loop)!=set(ids):
+            raise ValueError('Expected one complete facing on each thigh')
+        length = np.linalg.norm(np.diff(points[loop],axis=0),axis=1)
+        u[loop[1:-1]] = np.cumsum(length)[:-1]/length.sum()
+    a,b = rim.T
+    left = .02+.96*u[a]
+    right = .02+.96*np.where(u[b]==0,1.,u[b])
+    v = np.where(points[a,0]>0,.87,.75)
+    strips = []
+    for _ in range(count):
+        low = v+.08/count
+        # Winding matches (b,a,c), (b,c,d) in turn_edge.
+        s,t = np.column_stack((left,v)),np.column_stack((right,v))
+        q,r = np.column_stack((left,low)),np.column_stack((right,low))
+        strips.extend((np.stack((t,s,q),axis=1),np.stack((t,q,r),axis=1)))
+        v = low
+    return np.vstack(strips)
+
+
+def turn_edge(poses, faces, joints, weights, edge, ids, rings, uv):
+    """Sew a profile onto complete oriented boundary loops, sharing the seam.
+
+    Each ring is a bind-space displacement from the outer edge. Keep its
+    skin operator and every fabric correction in sync with the parent rim.
+    """
+    directed = np.vstack([faces[:,[i,(i+1)%3]] for i in range(3)])
+    _, inverse, count = np.unique(np.sort(directed,axis=1), axis=0,
+                                  return_inverse=True, return_counts=True)
+    rim = directed[count[inverse.ravel()]==1]
+    rim = rim[np.isin(rim[:,0],ids)]
+    if not all(np.array_equal(np.sort(col),ids) for col in rim.T):
+        raise ValueError('Expected closed trim loops')
+    if uv is not None:
+        if uv[:,:,1].max()>=.75:
+            raise ValueError('Cuff UV would overlap the shorts')
+        uv = np.vstack((uv,cuff_uv(poses[0],rim,len(rings))))
+    n = len(poses[0])
+    a,b = rim.T
+    strips = [faces]
+    for _ in rings:
+        c,d = n + np.searchsorted(ids,rim).T
+        strips.extend((np.column_stack((b,a,c)), np.column_stack((b,c,d))))
+        a,b = c,d
+        n += len(ids)
+    poses = [np.vstack([p]+[p[ids]+delta for delta in rings]) for p in poses]
+    rows = np.r_[np.arange(len(edge)),np.tile(ids,len(rings))]
+    return poses, np.vstack(strips), joints[rows], weights[rows], edge[rows], uv
+
+
 def garment(data, shirt, clip):
-    p, faces, w, start = cut(data, shirt_field if shirt else shorts_field)
+    p, faces, w, start, uv = cut(data, shirt_field if shirt else shorts_field)
     matrix = averages(faces, len(p), start, 4 if shirt else 3)
     x,y,z = p.T
     ax = abs(x)
@@ -120,8 +193,18 @@ def garment(data, shirt, clip):
         pocket = ((ax-.21)/.084)**2 + ((y-1.281)/.088)**2 + ((z-.009)/.066)**2
         conform = np.clip((1.65-pocket)/.83,0,1)
         band = np.minimum(np.maximum(.203-ax, .155-(.58*(ax-.20)-.815*(y-1.386))), y-.997)
-        neck = np.maximum(1.478-.05*np.clip((z-.02)/.073,0,1)-y, ax-.115)
+        neck = neckline(x,y,z)
         edge = np.minimum(band, neck)
+        # Taper the sides over the waistband. Keep more room over the
+        # thigh crease, where the front lifts during flexion.
+        taper = np.clip((1.09-y)/.093,0,1)
+        ease -= taper**2*(.0035+.005*np.clip((ax-.112)/.04,0,1))
+        # The rib binding resists the bias folds of the main fabric.
+        # Carrying those folds into the neckline opens one side on flexion.
+        binding = np.clip((.036-neck)/.036,0,1)
+        folds *= 1-binding
+        facing = np.clip((z-.032)/.032,0,1)
+        ease -= (.004+.00375*facing)*binding
     else:
         loose = np.clip((.94-y)/.30,0,1)
         ease = .013 + .016*loose
@@ -144,7 +227,10 @@ def garment(data, shirt, clip):
         transforms = (w @ skin_matrices(data, clip, 0).reshape(-1,16)).reshape(-1,4,4)
         standing = np.einsum('nij,nj->ni', transforms, np.c_[p,np.ones(len(p))])[:,:3]
         delta = np.linalg.solve(transforms[:,:3,:3], fold_clearance(standing,faces)[:,:,None])[:,:,0]
-        allowance = (.00012+.00018*np.clip(pocket,0,1))[:,None]
+        # Only the apex of the fold needs a near-contact fit. Restore
+        # thickness on either side to keep the sleeve clear of the arm.
+        sides = np.clip((abs(ax-.204)-.016)/.028,0,1)
+        allowance = (.00012+.00018*np.clip(pocket,0,1)+.0007*sides)[:,None]
         cloth += (p + allowance*delta - cloth)*conform[:,None]
         w += (smooth(matrix, w, 2, .23) - w)*(1-conform[:,None])
         w += (smooth(matrix, w, 35) - w)*center[:,None]
@@ -153,6 +239,11 @@ def garment(data, shirt, clip):
         cloth += (smooth(matrix,cloth,8)-cloth)*lower[:,None]
         cloth[:,1] += (y-cloth[:,1])*lower*.8
         w += (smooth(matrix,w,18)-w)*lower[:,None]
+        # The cut crosses a shoulder influence transition. Even a short
+        # rim edge can otherwise span a large change of skin operator.
+        collar = np.clip((.034-neck)/.034,0,1)[:,None]
+        w += (smooth(matrix,w,16)-w)*collar
+        cloth += (smooth(matrix,cloth,8)-cloth)*collar
     else:
         front = np.clip((z-.01)/.05,0,1)*np.clip((y-.725)/.08,0,1)*np.clip((1.03-y)/.06,0,1)
         cloth += (smooth(matrix,cloth,16) - cloth)*front[:,None]
@@ -179,6 +270,9 @@ def garment(data, shirt, clip):
             hem = np.einsum('nij,nj->ni', linear, adjusted) + transform[:,:3,3]
             relaxed = (smooth(matrix,hem,12)-hem)*lower[:,None]
             relaxed += (smooth(matrix,hem,4)-hem)*chest[:,None]
+            # Relax after the four-slot projection as well. Where a fifth
+            # influence drops out, smoothing dense weights alone leaves a kink.
+            relaxed += (smooth(matrix,hem,12)-hem)*collar
             adjusted += np.linalg.solve(linear,relaxed[:,:,None])[:,:,0]
         else:
             pose = np.einsum('nij,nj->ni', linear, cloth) + transform[:,:3,3]
@@ -186,7 +280,25 @@ def garment(data, shirt, clip):
             refit = drape(p, pose, matrix, surface, data, operators)
             adjusted = cloth + np.linalg.solve(linear,(refit-pose)[:,:,None])[:,:,0]
         variants.append(adjusted)
-    return variants, times, faces, joints, weights, start, edge
+    border = np.arange(len(p)) >= start
+    if shirt:
+        ids = np.flatnonzero(border & (y>1.39))
+        up = np.array([0.,1.,0.])
+        inward = ([0.,0.,.025] - variants[0][ids])*[1.,0.,1.]
+        inward /= np.linalg.norm(inward,axis=1)[:,None]
+        rings = [.0016*up+.0016*inward, .002*up+.0027*inward, .0017*up+.0035*inward]
+    else:
+        # A turned-under hem and close inner thigh band. Fit the return
+        # to the actual clipped section of each thigh, not its bounding box.
+        ids = np.flatnonzero(border & (y<.70))
+        target = smooth(matrix,p,7)[ids] + .0035*direction[ids]
+        tuck = target - variants[0][ids]
+        down = np.array([0.,-1.,0.])
+        rings = [.0015*down+.04*tuck, .002*down+.12*tuck, .90*tuck,
+                 tuck+.002*down, tuck+.012*down]
+    variants, faces, joints, weights, edge, uv = turn_edge(
+        variants, faces, joints, weights, edge, ids, rings, None if shirt else uv)
+    return variants, times, faces, joints, weights, int(border.sum()), edge, uv
 
 
 def drape(bind, posed, matrix, skin, data, operators):

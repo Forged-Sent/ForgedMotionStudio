@@ -100,9 +100,15 @@ loads an optional hash-pinned local comparison inside Exercise Studio.
 [Graphite](../../studio/athlete_graphite.py) appends a neutral albedo to the
 distal wrist benchmark. The [apparel exporter](../../studio/athlete_apparel.py)
 adds two meshes on the same skin and two fabric-only weight channels to the
-four-second Counterbalance clip. Its owner-reserved print atlas stays local.
-The [native audit](../../studio/athlete_apparel_native.py) evaluates unmasked
-triangles. This comparison has its own clock, camera and resource lifetime.
+four-second Counterbalance clip. The [garment cut](../../studio/athlete_garments.py)
+keeps the shorts' MPFB UV seams while welding positions, then stitches in a
+turned cuff on each leg. The tee has a bound neckline and separate print panels.
+Its owner-reserved atlas stays local. The [native audit](../../studio/athlete_apparel_native.py)
+checks unmasked triangles, cuff height and the original depth rays. The
+[browser coverage check](../../studio/athlete_coverage_smoke.mjs) compares
+the same marked body with garments off and on, including under the sleeves.
+The athlete comparison uses a 50 mm near plane for depth precision and has
+its own clock, camera and resource lifetime.
 Generated ZIPs, recording clocks and loaded exercise verdicts stay separate.
 
 The [athlete viewer](../../studio/viewer.js) checks for graphics loss on both

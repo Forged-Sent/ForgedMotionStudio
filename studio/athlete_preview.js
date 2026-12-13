@@ -3,9 +3,9 @@ import {sha256} from './review/packet.js';
 
 const base = '../outputs/realistic-athlete/';
 const variants = [
-  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v1/', file:'apparel.glb',
-    sha:'d0c70e45703649954195cbbd124a20a69f7c371a8e90c6d612effad5bbcfa669',
-    record:'provenance.json', pin:'cbc00e99dfa5d0d5db965323987d079acd5297456ba4ab433320dd9f38029862'},
+  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v3/', file:'apparel.glb',
+    sha:'f3bf8e24574c9ceccea4b3d7bfd73f73ece3550752bac32e36cd3a3d0f194f6e',
+    record:'provenance.json', pin:'4dd735745172bfd7c0909b0ac703a25d95f0ba554f7aec058feda1448ad84395'},
   {id:'gray', label:'Graphite · technical skin', folder:'graphite-v1/', file:'graphite.glb',
     sha:'f32405d1fdfcfea2a80015f0e34ba4b38667914a4bd1e1953edc792116cdd52d',
     record:'provenance.json', pin:'056aa682882f69198748e9ea35f7b4c05b1c850fe10956b1ced14d2c10bdda92'},

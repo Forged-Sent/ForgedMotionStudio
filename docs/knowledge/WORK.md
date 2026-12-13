@@ -20,10 +20,12 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 ## Waiting for review or input
 
 **FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
-Review the branded four-second Counterbalance squat in Exercise Studio.
-Keep the prototype local. Resolve coverage at depth, the flared hem and the
-loaded fit failures before expanding to another variation. Human appearance,
-movement, final artwork and redistribution reviews remain pending.
+Review the branded v3 four-second Counterbalance squat in Exercise Studio.
+Sampled crossing and browser coverage checks pass. Reduce the 11.74×
+inner seam and 4.98× underarm edge stretch. Inspect the seat and hem tips.
+Keep the isolated curl sleeve correction local and
+resolve loaded carry collisions before expanding the selector. Human
+appearance, movement, final artwork and redistribution reviews remain pending.
 
 | ID | Task | State | Done when | Next action |
 | --- | --- | --- | --- | --- |

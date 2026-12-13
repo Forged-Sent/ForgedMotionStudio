@@ -31,9 +31,9 @@ RIGHTS = ('User-contributed Forged & Sent mockup graphics, all rights reserved b
 MODEL = 'apparel.glb'
 
 
-def atlas():
+def atlas(fabric_color=(36,37,39)):
     # Two planar panels, 1280 texels/metre. The source PNGs stay untouched.
-    fabric = Image.new('RGB', (2048,1024), (28,29,31))
+    fabric = Image.new('RGB', (2048,1024), fabric_color)
     for name, (sha, size) in ARTWORK.items():
         raw = (ART / (name + '.png')).read_bytes()
         if gray.digest(raw) != sha:
@@ -53,6 +53,19 @@ def atlas():
     return result.getvalue()
 
 
+def shorts_fabric():
+    # Low-contrast interlock knit and a darker return with a fine welt.
+    y,x = np.indices((1024,1024))
+    value = 36 + 2*((x+y)%4<2) - 2*((x-y)%4<2)
+    for start in (.75,.87):
+        v = y/1024-start
+        value[(v>.025)&(v<.09)] -= 6
+        value[(v>.015)&(v<.018)] += 9
+    result = BytesIO()
+    Image.fromarray(np.stack((value,value+1,value+4),axis=2).astype('uint8')).save(result,format='PNG')
+    return result.getvalue()
+
+
 def panels(p, faces):
     # +X is the athlete's left. The rear camera sees -X to its right.
     rear = p[faces,2].mean(axis=1) < .025
@@ -66,24 +79,35 @@ def panels(p, faces):
 
 def append_garment(doc, blob, data, shirt):
     name = 'Training tee' if shirt else 'Gym shorts'
-    poses, times, faces, joints, weights, start, edge = garment(data, shirt, Clip(doc,blob))
+    poses, times, faces, joints, weights, rim_count, edge, corners = garment(data, shirt, Clip(doc,blob))
     points = poses[0]
     # glTF reserves index zero for unused influence slots. Clear padding
     # after fitting, without touching any active weights or body accessors.
     joints[weights.astype('<f4') == 0] = 0
     normal = normals(points, faces)
-    pbr = dict(roughnessFactor=.87, metallicFactor=0)
+    pbr = dict(roughnessFactor=.82, metallicFactor=0)
     attrs = {}
     if shirt:
         texture = gray.append_png(doc, blob, 'Private prototype - ' + RIGHTS, atlas())
-        pbr['baseColorTexture'] = dict(index=texture)
         rows, indices, uv = panels(points, faces)
-        attrs['TEXCOORD_0'] = add(doc, blob, uv, 'VEC2')
     else:
-        pbr['baseColorFactor'] = [.012, .013, .016, 1.]
-        rows, indices = np.arange(len(points)), faces
+        texture = gray.append_png(doc, blob, 'Gym shorts knit', shorts_fabric())
+        # Only duplicate rows where a welded point has distinct UV corners.
+        values = np.column_stack((faces.ravel(),corners.reshape(-1,2).astype('<f4')))
+        table, indices = np.unique(values, axis=0, return_inverse=True)
+        rows, uv = table[:,0].astype(int), table[:,1:]
+        indices = indices.reshape(-1,3)
+        if np.any(np.linalg.det(uv[indices[:,1:]]-uv[indices[:,:1]])>=0):
+            raise ValueError('Reversed or collapsed shorts UV')
+    pbr['baseColorTexture'] = dict(index=texture)
+    attrs['TEXCOORD_0'] = add(doc, blob, uv, 'VEC2')
     # Ribbed trim follows each cut, including the two separate leg hems.
-    trim = 1 - .38 * np.clip((.017-edge)/.007,0,1)
+    trim = 1 - .52 * np.clip((.017-edge)/.007,0,1)
+    if not shirt:
+        # Tonal side panels follow the outer thigh down to the folded cuff.
+        x,y,z = points.T
+        side = np.clip((abs(x)-.12)/.04,0,1)
+        trim *= 1 - .40*side*np.clip((.046-abs(z-.013-.08*(1-y)))/.022,0,1)
     for key, array, kind in (('POSITION', points, 'VEC3'), ('NORMAL', normal, 'VEC3'),
                             ('JOINTS_0', joints, 'VEC4'), ('WEIGHTS_0', weights, 'VEC4'),
                             ('COLOR_0', np.repeat(trim[:,None],3,axis=1), 'VEC3')):
@@ -109,14 +133,14 @@ def append_garment(doc, blob, data, shirt):
     animation['samplers'].append(dict(input=add(doc,blob,keys,'SCALAR'),
                                        output=add(doc,blob,values.ravel(),'SCALAR'), interpolation='LINEAR'))
     return dict(name=name, vertices=len(rows), welded=len(points), triangles=len(faces),
-                rim_vertices=len(points)-start, open_loops=4 if shirt else 3)
+                rim_vertices=rim_count, open_loops=4 if shirt else 3)
 
 
 def build(run):
     if not re.fullmatch('apparel-[a-z0-9]+(?:-[a-z0-9]+)*',run):
         raise ValueError('Use a fresh apparel-* revision')
     out = gray.LANE / run
-    if out.exists() or out.resolve() != out:
+    if run in ('apparel-v1','apparel-v2') or out.exists() or out.resolve() != out:
         raise ValueError('Preserve the existing revision')
     if gray.build(verify=True)['model']['sha256'] != SOURCE_SHA:
         raise ValueError('Wrong graphite benchmark')
@@ -141,7 +165,7 @@ def build(run):
     review, _ = gray.inputs()
     notices = gray.notices(out, review, '\nGraphite luma skin and two locally generated garments '
                            'derived from the CC0 MPFB bind mesh.\n\n' + RIGHTS + '\n', True)
-    record = dict(schema='fms-athlete-apparel/1', variation='air-squat', duration_s=4,
+    record = dict(schema='fms-athlete-apparel/2', variation='air-squat', duration_s=4,
                   model=fingerprint(model,out), source=fingerprint(SOURCE), source_binary_sha256=gray.digest(original),
                   source_record=fingerprint(gray.OUT/'provenance.json'), notices=notices,
                   generators=[fingerprint(ROOT/s) for s in
@@ -150,6 +174,7 @@ def build(run):
                                'pipeline/qa_glb.py','studio/heatsy_gltf.py')],
                   numpy=np.__version__, scipy=scipy.__version__, pillow=pillow_version, garments=garments,
                   atlas_sha256=gray.digest(gray.image_bytes(saved,binary,3)), rights=RIGHTS,
+                  shorts_fabric_sha256=gray.digest(gray.image_bytes(saved,binary,4)),
                   artwork=[fingerprint(ART/(name+'.png')) for name in ARTWORK],
                   art_quality='PARTIAL', engineering='PARTIAL', **gray.PENDING)
     with (out/'provenance.json').open('x',encoding='utf8',newline='\n') as stream:

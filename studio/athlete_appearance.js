@@ -151,6 +151,8 @@ export async function parseAthleteModel(bytes, signal) {
     if (['MPFB athlete skin v1', 'MPFB graphite v1'].includes(node.material?.name) &&
         (!node.material.map?.image || !node.material.roughnessMap?.image)) failed = true;
     if (node.material?.name === 'Training tee' && !node.material.map?.image) failed = true;
+    if (node.material?.name === 'Gym shorts' && node.geometry.attributes.uv &&
+        !node.material.map?.image) failed = true;
   });
   // The browser may finish decoding embedded images after the review page
   // has closed. Discard them before a retired player can acquire a scene.

@@ -6,7 +6,9 @@ import {lightAthleteScene, parseAthleteModel, releaseModel, releaseRenderer, wat
 export function createPreview(host, onAvailability, {neutral = false} = {}) {
   const renderer = new THREE.WebGLRenderer({antialias:true});
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(35, 1, .006, 30);
+  // Preserve sub-millimetre depth separation at the sleeves in the
+  // athlete comparison. Package previews retain their original near plane.
+  const camera = new THREE.PerspectiveCamera(35, 1, neutral ? .05 : .006, 30);
   const controls = new OrbitControls(camera, renderer.domElement);
   lightAthleteScene(THREE, renderer, scene);
   if (neutral) {

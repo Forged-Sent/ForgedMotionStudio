@@ -119,6 +119,41 @@ def coverage(points, probes, trees):
     return result
 
 
+def depth_witnesses(trees):
+    """Replay the two original 960 px exposures with the Studio perspective."""
+    hits = []
+    for angle, x, y, face in [(0,476,655,48631), (45,502,626,48525)]:
+        a = math.radians(angle)
+        eye = np.array([3.15*math.sin(a),1.,.06+3.15*math.cos(a)])
+        forward = [0.,.87,.06] - eye
+        forward /= np.linalg.norm(forward)
+        right = np.array([math.cos(a),0.,-math.sin(a)])
+        up = np.cross(right,forward)
+        ray = forward + math.tan(math.radians(17.5))*(
+            ((2*x+1)/960-1)*right + (1-(2*y+1)/960)*up)
+        body_hit, _, shorts = [tree.ray_cast(eye,ray) for tree in trees]
+        if body_hit[2]!=face:
+            raise ValueError('Unmasked body or depth witness camera changed')
+        hits.append(dict(angle=angle, pixel=[x,y], body_face=face, shorts_face=shorts[2],
+                         body_m=body_hit[3], shorts_m=shorts[3],
+                         covered=shorts[2] is not None and shorts[3]<body_hit[3]))
+    return hits
+
+
+def above_knee(part, ids, points, world):
+    """Minimum axial distance of each finished cuff above its knee joint."""
+    def joint(name):
+        return np.asarray(world[part['joints'][part['names'].index(name)]])[:3,3]
+
+    margins = {}
+    for sign, side in ((1,'L'),(-1,'R')):
+        knee = joint('lowerleg01.'+side)
+        thigh = joint('upperleg01.'+side) - knee
+        leg = ids[sign*part['attributes']['POSITION'][ids,0]>0]
+        margins[side] = float(1000*((points[leg]-knee) @ (thigh/np.linalg.norm(thigh))).min())
+    return margins
+
+
 def measure(model, intervals):
     doc, binary = load(model)
     clip = Clip(doc,binary)
@@ -141,7 +176,7 @@ def measure(model, intervals):
         if not np.array_equal(indices,part['tri']):
             raise ValueError('Native triangle order changed')
     rows, baseline = [], {}
-    for t in np.linspace(0.,4.,intervals+1):
+    for t in np.union1d(np.linspace(0.,4.,intervals+1),[2.]):
         frame = t*scene.render.fps
         scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame))
         deps = bpy.context.evaluated_depsgraph_get()
@@ -150,6 +185,8 @@ def measure(model, intervals):
         errors = [float(np.linalg.norm(p-expected(part,world,t),axis=1).max())
                   for p,part in zip(points,parts)]
         trees = [BVHTree.FromPolygons(p,part['tri'],all_triangles=True) for p,part in zip(points,parts)]
+        if t==2.:
+            depth = depth_witnesses(trees)
         pairs, witnesses, gaps, drift = {}, {}, {}, {}
         for i,j,key in ((1,0,'tee_body'),(2,0,'shorts_body'),(1,2,'tee_shorts'),
                         (1,1,'tee_self'),(2,2,'shorts_self')):
@@ -165,7 +202,10 @@ def measure(model, intervals):
             for name,ids in edges[i].items():
                 initial = baseline.setdefault(name,distances[ids])
                 drift[name] = float(1000*abs(distances[ids]-initial).max())
+        hem_gaps = [trees[2].find_nearest(p)[3]*1000 for p in points[1][edges[1]['hem']]]
         rows.append(dict(seconds=float(t),surface_error_m=errors,pairs=pairs,witnesses=witnesses,
+                         hem_to_shorts_mm=np.percentile(hem_gaps,[0,50,100]).tolist(),
+                         above_knee_mm=above_knee(parts[2],edges[2]['leg_hems'],points[2],world),
                          outward_rays_120mm=coverage(points[0],probes,trees[1:]),
                          vertex_gap_mm=gaps,rim_gap_change_mm=drift,prints=orientation(marks,points[1])))
         if len(rows)==1:
@@ -173,10 +213,13 @@ def measure(model, intervals):
     maximum = max(max(row['surface_error_m']) for row in rows)
     closure = [float(np.linalg.norm(a-z,axis=1).max()) for a,z in zip(standing,points)]
     worst = {k:max(row['pairs'][k] for row in rows) for k in pairs}
+    knee_margin = min(min(row['above_knee_mm'].values()) for row in rows)
     return dict(blender=bpy.app.version_string, glb_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
                 surface_order=[o.name for o in meshes], max_error_m=maximum, loop_error_m=closure,
                 native='PASS' if max(maximum,*closure)<1e-5 else 'FAIL', max_pairs=worst,
-                fit='PARTIAL' if any(worst.values()) else 'No sampled BVH overlap',
+                depth_witnesses=depth, min_above_knee_mm=knee_margin,
+                fit='PARTIAL' if any(worst.values()) or knee_margin<=0 or not all(r['covered'] for r in depth)
+                    else 'No sampled BVH overlap and both depth witnesses covered',
                 scope='Unmasked evaluated triangle pairs. Self counts exclude shared bind vertices. '
                       'No continuous, containment or coplanar guarantee. Unsigned vertex-to-body distances '
                       'in mm at min, p05, median, p95 and max. Rim drift measures clearance change only.',
@@ -193,5 +236,5 @@ if __name__=='__main__':
     print({k:v for k,v in result.items() if k!='samples'})
     if result['native']!='PASS':
         raise ValueError('Blender parity failed')
-    if any(result['max_pairs'].values()):
+    if result['fit']=='PARTIAL':
         sys.exit(2)
