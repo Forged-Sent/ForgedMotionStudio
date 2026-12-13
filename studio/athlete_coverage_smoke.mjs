@@ -76,6 +76,20 @@ await studioJourney(process.argv[2], async ({browser, origin, report}) => {
           camera.lookAt(0,.87,.06);
           samples.push({seconds,width,angle,control:count(false),dressed:count(true)});
         }
+        // Level views miss lines of sight into the collar, sleeves and
+        // inner leg openings. Orbit about the same target and keep both
+        // the exposed positive control and the clothed depth buffer.
+        if (width<=960 && [0,.75,1.25,1.5,1.75,2,2.25,2.75,4].includes(seconds)) {
+          for (const elevation of [-12,15,30,45]) {
+            const e = elevation*Math.PI/180, r = 3.15*Math.cos(e);
+            for (let angle=0;angle<360;angle+=15) {
+              const a = angle*Math.PI/180;
+              camera.position.set(r*Math.sin(a),.87+3.15*Math.sin(e),.06+r*Math.cos(a));
+              camera.lookAt(0,.87,.06);
+              samples.push({seconds,width,angle,elevation,control:count(false),dressed:count(true)});
+            }
+          }
+        }
       }
     }
     for (const [i,mesh] of meshes.entries()) {
@@ -87,7 +101,8 @@ await studioJourney(process.argv[2], async ({browser, origin, report}) => {
     return {model,revision:THREE.REVISION,near:camera.near,samples};
   });
   const {samples} = report.data;
-  assert.equal(samples.length,1584);
+  assert.equal(samples.filter(s => s.elevation === undefined).length,1584);
+  assert.equal(samples.filter(s => s.elevation !== undefined).length,1728);
   assert.ok(samples.every(s => s.control.torso && s.control.hips), 'Missing positive control');
   assert.ok(samples.every(s => !s.dressed.torso && !s.dressed.hips), 'Visible covered skin');
 });

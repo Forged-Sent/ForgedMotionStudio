@@ -54,7 +54,7 @@ def atlas(fabric_color=FABRIC):
 def shorts_fabric():
     # Low-contrast interlock knit and a darker return with a fine welt.
     y,x = np.indices((1024,1024))
-    value = 36 + 2*((x+y)%4<2) - 2*((x-y)%4<2)
+    value = 43 + 2*((x+y)%4<2) - 2*((x-y)%4<2)
     for start in (.75,.87):
         v = y/1024-start
         value[(v>.025)&(v<.09)] -= 6
@@ -144,7 +144,8 @@ def build(run):
     if not re.fullmatch('apparel-[a-z0-9]+(?:-[a-z0-9]+)*',run):
         raise ValueError('Use a fresh apparel-* revision')
     out = gray.LANE / run
-    if run in ('apparel-v1','apparel-v2','apparel-v3','apparel-v4') or out.exists() or out.resolve() != out:
+    reserved = {'apparel-v1','apparel-v2','apparel-v3','apparel-v4','apparel-v5','apparel-v6'}
+    if run in reserved or out.exists() or out.resolve() != out:
         raise ValueError('Preserve the existing revision')
     if gray.build(verify=True)['model']['sha256'] != SOURCE_SHA:
         raise ValueError('Wrong graphite benchmark')

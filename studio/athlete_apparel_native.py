@@ -157,6 +157,35 @@ def depth_witnesses(trees):
     return hits
 
 
+# Frozen 960 px rays from the unlined hems, shoulder, sleeves and collar.
+# The forward sleeve gaps are visible during travel but gone at depth.
+TILTED = {
+    1.625: [(22.5,-14,570,468,63191,1), (337.5,-14,389,468,10858,1)],
+    2.: [(15,-12,494,642,84092,2), (30,-12,502,625,31744,2),
+         (0,-12,607,499,63097,1), (60,45,549,400,9779,1), (120,30,550,393,8314,1)],
+}
+
+
+def tilted_witnesses(trees, seconds):
+    """Confirm the original body triangle and a nearer garment surface."""
+    hits = []
+    for angle, elevation, x, y, face, layer in TILTED[seconds]:
+        a,e = math.radians(angle),math.radians(elevation)
+        forward = -np.array([math.sin(a)*math.cos(e),math.sin(e),math.cos(a)*math.cos(e)])
+        eye = [0.,.87,.06] - 3.15*forward
+        right = np.array([math.cos(a),0.,-math.sin(a)])
+        up = np.cross(right,forward)
+        ray = forward + math.tan(math.radians(17.5))*(
+            ((2*x+1)/960-1)*right + (1-(2*y+1)/960)*up)
+        body_hit, cloth = [trees[k].ray_cast(eye,ray) for k in (0,layer)]
+        if body_hit[2] != face:
+            raise ValueError(f'Changed tilted witness {face} at {angle}, {elevation}')
+        hits.append(dict(seconds=float(seconds),angle=angle,elevation=elevation,pixel=[x,y],body_face=face,
+                         layer=layer,cloth_face=cloth[2],body_m=body_hit[3],cloth_m=cloth[3],
+                         covered=cloth[2] is not None and cloth[3]<body_hit[3]))
+    return hits
+
+
 def above_knee(part, ids, points, world):
     """Minimum axial distance of each finished cuff above its knee joint."""
     def joint(name):
@@ -198,6 +227,9 @@ def measure(model, intervals, browser=None):
     hem = edges[1]['hem']
     band, band_faces = hem_band(parts[1],hem)
     waist = edges[2]['waist']
+    # The lining now turns back up the leg. Its free edge alone would
+    # overstate the clearance of the lowest visible point of the cuff.
+    cuffs = np.flatnonzero(parts[2]['attributes']['POSITION'][:,1]<.75)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.fps = 30
@@ -212,8 +244,8 @@ def measure(model, intervals, browser=None):
         mesh.data.polygons.foreach_get('vertices',indices.ravel())
         if not np.array_equal(indices,part['tri']):
             raise ValueError('Native triangle order changed')
-    rows, baseline = [], {}
-    for t in np.union1d(np.linspace(0.,4.,intervals+1),[2.,*frames]):
+    rows, baseline, tilted = [], {}, []
+    for t in np.union1d(np.linspace(0.,4.,intervals+1),[*TILTED,*frames]):
         frame = t*scene.render.fps
         scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame))
         deps = bpy.context.evaluated_depsgraph_get()
@@ -225,6 +257,8 @@ def measure(model, intervals, browser=None):
         trees = [BVHTree.FromPolygons(p,part['tri'],all_triangles=True) for p,part in zip(points,parts)]
         if t==2.:
             depth = depth_witnesses(trees)
+        if t in TILTED:
+            tilted.extend(tilted_witnesses(trees,t))
         pairs, witnesses, gaps, drift = {}, {}, {}, {}
         for i,j,key in ((1,0,'tee_body'),(2,0,'shorts_body'),(1,2,'tee_shorts'),
                         (1,1,'tee_self'),(2,2,'shorts_self')):
@@ -253,7 +287,7 @@ def measure(model, intervals, browser=None):
                          chromium=cross,waist_overlap_mm=np.percentile(overlap,[0,50,100]).tolist(),
                          hem_band_to_shorts_mm=np.percentile(band_gaps,[0,50,100]).tolist(),
                          hem_to_shorts_mm=np.percentile(hem_gaps,[0,50,100]).tolist(),
-                         above_knee_mm=above_knee(parts[2],edges[2]['leg_hems'],points[2],world),
+                         above_knee_mm=above_knee(parts[2],cuffs,points[2],world),
                          outward_rays_120mm=coverage(points[0],probes,trees[1:]),
                          vertex_gap_mm=gaps,rim_gap_change_mm=drift,prints=orientation(marks,points[1])))
         if len(rows)==1:
@@ -270,11 +304,11 @@ def measure(model, intervals, browser=None):
                 surface_order=[o.name for o in meshes], max_error_m=maximum, loop_error_m=closure,
                 chromium_frames=len(comparisons),chromium_max_error_m=browser_max,
                 native='PASS' if max(maximum,*closure,browser_max or 0)<1e-5 else 'FAIL', max_pairs=worst,
-                depth_witnesses=depth, min_above_knee_mm=knee_margin,
+                depth_witnesses=depth, tilted_witnesses=tilted, min_above_knee_mm=knee_margin,
                 min_waist_overlap_mm=overlap_min,hem_band_samples=len(band_points),
                 panel_orientation='PASS' if upright else 'PARTIAL',
-                fit='PARTIAL' if not upright or any(worst.values()) or min(knee_margin,overlap_min)<=0 or not all(r['covered'] for r in depth)
-                    else 'No sampled BVH overlap and both depth witnesses covered',
+                fit='PARTIAL' if not upright or any(worst.values()) or min(knee_margin,overlap_min)<=0 or not all(r['covered'] for r in depth+tilted)
+                    else 'No sampled BVH overlap and all nine depth witnesses covered',
                 scope='Unmasked evaluated triangle pairs. Self counts exclude shared bind vertices. '
                       'No continuous, containment or coplanar guarantee. Unsigned vertex-to-body distances '
                       'in mm at min, p05, median, p95 and max. Rim drift measures clearance change only. '

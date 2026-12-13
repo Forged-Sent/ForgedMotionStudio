@@ -7,6 +7,39 @@ export const proof = base + 'apparel-v5-proof/';
 const manifest = 'c929c0b9714cb2f8180cc391db7f68722276a5592374e82f0f696f160a1ea1bc';
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes));
 
+// A matching model hash alone says nothing about the scope or outcome of
+// the measurements. Check the complete video clock and both print cameras.
+export function checkFabric(record, quality, screens) {
+  const sha = record.model.sha256;
+  if (quality.model !== sha || screens.model !== sha ||
+      quality.garments.length !== 2 || record.garments.length !== 2)
+    throw Error('Wrong garment measurements.');
+  for (const [i, name] of ['Training tee','Gym shorts'].entries()) {
+    const g = quality.garments[i], cut = record.garments[i];
+    if (g.mesh !== name || cut.name !== name || g.welded !== cut.welded ||
+        g.triangles !== cut.triangles || g.boundary_edges !== cut.rim_vertices ||
+        g.uv_collapsed !== 0 || g.uv_reverse_winding !== 0 ||
+        g.samples.length !== 97 || g.samples.some((r,k) => r.seconds !== k/24 ||
+          !Number.isFinite(r.min_area_mm2) || r.min_area_mm2 <= 0))
+      throw Error('Incomplete or damaged ' + name + ' surface.');
+  }
+  const seen = new Set();
+  for (const r of screens.samples) {
+    if (![r.upright,r.mirrored,r.flipped,r.min_right_px,r.min_down_px,r.min_border_px].every(Number.isFinite) ||
+        Math.min(r.min_right_px,r.min_down_px,r.min_border_px) <= 0 ||
+        r.upright <= Math.max(0,r.mirrored,r.flipped))
+      throw Error('Clipped or reversed shirt print.');
+    seen.add([r.view,r.width,r.time].join('/'));
+  }
+  for (const view of ['chest','back-print']) {
+    for (let k=0;k<=96;k++) {
+      if (!seen.has([view,960,k/24].join('/')) ||
+          ([0,30,48,66,96].includes(k) && !seen.has([view,320,k/24].join('/'))))
+        throw Error('Incomplete shirt print comparison.');
+    }
+  }
+}
+
 async function measuredSquat(checked, source, asset, record) {
   const review = decode(await checked(proof + 'manifest.json', manifest));
   const member = name => review.members[name].sha256;
@@ -21,14 +54,17 @@ async function measuredSquat(checked, source, asset, record) {
   const reports = ['v5-native.json','geometry.json','quality.json','screens.json','v5.glb.gltf.json'];
   const [native, geometry, quality, screens, validation] = await Promise.all(reports.map(async name =>
     decode(await checked(proof + name, member('checks/' + name)))));
+  checkFabric(record, quality, screens);
   const {control, dressed} = geometry.coverage;
+  const pairs = ['tee_body','shorts_body','tee_shorts','tee_self','shorts_self'];
   if (native.glb_sha256 !== asset.sha || native.native !== 'PASS' || native.chromium_frames !== 97 ||
-      native.panel_orientation !== 'PASS' || native.loop_error_m.some(v => v !== 0) ||
+      native.panel_orientation !== 'PASS' || native.loop_error_m.length !== 3 || native.loop_error_m.some(v => v !== 0) ||
       !(native.min_waist_overlap_mm > 0 && native.min_above_knee_mm > 0) ||
-      Object.values(native.max_pairs).some(v => v !== 0) || !native.depth_witnesses.every(w => w.covered) ||
+      pairs.some(key => native.max_pairs[key] !== 0) || native.depth_witnesses.length !== 2 ||
+      !native.depth_witnesses.every(w => w.covered === true) ||
       geometry.model !== asset.sha || geometry.graphite !== record.source.sha256 ||
-      geometry.unchanged_from_wrist !== 489 || !control.torso || !control.hips || dressed.torso || dressed.hips ||
-      quality.model !== asset.sha || screens.model !== asset.sha ||
+      geometry.unchanged_from_wrist !== 489 || !(control.torso > 0 && control.hips > 0) ||
+      dressed.torso !== 0 || dressed.hips !== 0 ||
       validation.glb_sha256 !== asset.sha || validation.issues.numErrors !== 0)
     throw Error('Incomplete clothed squat measurements.');
   await Promise.all([geometry.motion, geometry.source, geometry.wrist].map(source));
