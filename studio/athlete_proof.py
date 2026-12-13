@@ -1,4 +1,4 @@
-"""Install only the measured JSON evidence from the owner-local v5 squat review."""
+"""Install only the measured JSON evidence from the owner-local v9 squat review."""
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -8,14 +8,14 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 LANE = ROOT / 'outputs/realistic-athlete'
-ARCHIVE = ROOT / 'work/overnight/astra63-apparel-20261212/cycle-004/Review-v5.zip'
-ZIP_SHA = '04a4e9e0b7d9f950a67989bcec229299f7cd038c853b84aa348dbde9d556573b'
-CHECKS = ('v5-native.json', 'geometry.json', 'quality.json', 'screens.json', 'v5.glb.gltf.json')
+ARCHIVE = ROOT / 'work/overnight/astra63-apparel-20261212/cycle-007/v9/Review-v9.zip'
+ZIP_SHA = 'e9083c152384f71867c87e4bee22f391fd4fa225a72768624ed03f9f3bfaa50b'
+CHECKS = ('v9-native.json', 'geometry.json', 'quality.json', 'screens.json', 'v9.glb.gltf.json', 'coverage.json')
 
 
 def evidence(raw, model):
     if sha256(raw).hexdigest() != ZIP_SHA:
-        raise ValueError('Expected the pinned private v5 review ZIP')
+        raise ValueError('Expected the pinned private v9 review ZIP')
     with ZipFile(BytesIO(raw)) as archive:
         manifest = archive.read('manifest.json')
         members = json.loads(manifest)['members']
@@ -31,8 +31,8 @@ def evidence(raw, model):
 
 
 def install():
-    folder = LANE/'apparel-v5-proof'
-    files = evidence(ARCHIVE.read_bytes(), LANE/'apparel-v5')
+    folder = LANE/'apparel-v9-proof'
+    files = evidence(ARCHIVE.read_bytes(), LANE/'apparel-v9')
     if folder.resolve() != folder:
         raise ValueError('Expected a local proof directory')
     if not folder.exists():
@@ -48,4 +48,4 @@ def install():
 
 
 if __name__ == '__main__':
-    print('Verified local v5 measurement manifest', install())
+    print('Verified local v9 measurement manifest', install())

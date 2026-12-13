@@ -9,7 +9,7 @@ import {holdImage,interrupt,checkTeardown} from './preview_lifecycle_checks.mjs'
 
 const [out, counterbalance, other] = process.argv.slice(2);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const model = 'f9b4e3292e695cc141527678d34c7d8f7666dbb6de64a7b3fd2421eeab36bfcf';
+const model = '513853ab9bbc27ccc815256af68b955e915d4ba1e804e5a6745629ea8848a56d';
 async function ready(page, id = 'clothed') {
   await page.waitForFunction(id => {
     const mode = document.querySelector('#athlete-mode:enabled');
@@ -34,14 +34,15 @@ async function faults(page, row) {
   row.refused = [];
   const mode = page.locator('#athlete-mode');
   const cases = [
-    ['apparel-v5-proof/manifest.json'], ['apparel-v5-proof/v5-native.json'],
-    ['apparel-v5-proof/geometry.json'], ['apparel-v5-proof/quality.json'],
-    ['apparel-v5-proof/screens.json'], ['apparel-v5-proof/v5.glb.gltf.json'],
-    ['apparel-v5/provenance.json'], ['apparel-v5/ATTRIBUTION.md'],
-    ['apparel-v5/licenses/MPFB-ASSETS-CC0.md'], ['apparel-v5/apparel.glb'],
+    ['apparel-v9-proof/manifest.json'], ['apparel-v9-proof/v9-native.json'],
+    ['apparel-v9-proof/geometry.json'], ['apparel-v9-proof/quality.json'],
+    ['apparel-v9-proof/screens.json'], ['apparel-v9-proof/v9.glb.gltf.json'],
+    ['apparel-v9-proof/coverage.json'], ['apparel-v7/apparel.glb'], ['apparel-v7/provenance.json'],
+    ['apparel-v9/provenance.json'], ['apparel-v9/ATTRIBUTION.md'],
+    ['apparel-v9/licenses/MPFB-ASSETS-CC0.md'], ['apparel-v9/apparel.glb'],
     ['squat-counterbalance.json'], ['squat-technical.glb'],
     ['graphite-v1/graphite.glb','before'],
-    ['apparel-v5/apparel.glb','none','wrist-distal-cycle011/geometry.json']
+    ['apparel-v9/apparel.glb','none','wrist-distal-cycle011/geometry.json']
   ];
   for (const [file, expected = 'gray', second] of cases) {
     const damaged = [file,second].filter(Boolean).map(path => '**/' + path);
@@ -69,7 +70,7 @@ async function faults(page, row) {
     window.createImageBitmap = async (blob,...rest) => {
       if (blob.size !== 179879) return create(blob,...rest);
       window.createImageBitmap = create;
-      throw Error('Injected v5 tee decode failure');
+      throw Error('Injected tee decode failure');
     };
   });
   await page.click('#athlete-retry');

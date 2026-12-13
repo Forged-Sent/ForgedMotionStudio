@@ -108,18 +108,24 @@ coverage, orientation, vertex colour and embedded albedo. The owner-reserved
 atlas stays local. The exporter relaxes stretched seams, samples lateral
 support across the back and seat and folds the lower tee into a separate
 UV strip. It fits garment normals on each posed surface and solves them
-back into the pre-skin morph keys. The [native audit](../../studio/athlete_apparel_native.py)
+back into the pre-skin morph keys. The [presentation exporter](../../studio/athlete_insets.py)
+appends a separate neutral eye mesh bound to the existing head joint for
+graphite-v3 and apparel-v9. Orbital cups block oblique sight lines through
+the hollow head. Verification reconstructs the additions from the pinned
+parent and checks every original buffer byte, the complete glTF document,
+the final file hash, notices and provenance. The [native audit](../../studio/athlete_apparel_native.py)
 checks unmasked triangles, cuff height, standing waistband pairs, distances
 along the turned shirt hem, the original depth rays and print orientation.
 With the [Studio loop capture](../../studio/athlete_preview_smoke.mjs) it
 also [compares indexed world positions](../../studio/athlete_frame_check.py)
 from the same 96 recording instants and the closed endpoint. The capture
 reads the Three.js objects drawn on the live canvas, checks every body
-buffer against the wrist control and retains all three surfaces for
-comparison with Blender and decoded glTF. Raster coverage remains separate.
-The
-[browser coverage check](../../studio/athlete_coverage_smoke.mjs) compares
-the same marked body with garments off and on, including under the sleeves.
+buffer against the wrist control and retains four clothed surfaces and
+two graphite surfaces. Blender and decoded glTF verify the same posed
+geometry. The [browser coverage check](../../studio/athlete_coverage_smoke.mjs) compares
+the marked body alone against the fully dressed model with eye inserts,
+including under the sleeves and through oblique views from above.
+These pixel comparisons complement the unmasked triangle checks.
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. Technical skin comparisons return
@@ -127,8 +133,8 @@ to the corresponding full-body view. Direct athlete links accept a camera
 name and a 24 fps frame index from 0 through 96. Stepping and phase selection
 share the preview clock. Frame 96 is the endpoint, outside the MP4.
 **Preview athlete** opens the comparison on demand. The [local installer](../../studio/athlete_proof.py)
-checks the private v5 archive and installed files and copies only the manifest
-and five reports to a separate proof folder. [Appearance selection](../../studio/athlete_evidence.js)
+checks the private v9 archive and installed files and copies only the manifest
+and six reports to a separate proof folder. [Appearance selection](../../studio/athlete_evidence.js)
 checks the exact source, motion, model, notices and linked measurements at
 open and on each selection. A hash cache lasts one operation. Only a complete
 render with the expected textures and skinned layers can become the clothed

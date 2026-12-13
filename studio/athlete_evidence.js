@@ -3,8 +3,8 @@
 import {sha256} from './review/packet.js';
 
 export const base = '../outputs/realistic-athlete/';
-export const proof = base + 'apparel-v5-proof/';
-const manifest = 'c929c0b9714cb2f8180cc391db7f68722276a5592374e82f0f696f160a1ea1bc';
+export const proof = base + 'apparel-v9-proof/';
+const manifest = 'cec854f00a625af046feffbc96d48861d97eaa6b3dcfae71c2caab8cd400d6ca';
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes));
 
 // A matching model hash alone says nothing about the scope or outcome of
@@ -40,6 +40,51 @@ export function checkFabric(record, quality, screens) {
   }
 }
 
+// Every exposed control must be positive in both bands, including the
+// interleaved cameras that saw the inside of the original head.
+export function checkCoverage(sha, coverage) {
+  const seen = new Set(), counts = [0,0,0,0];
+  for (const {seconds,width,angle,elevation,control,dressed} of coverage.samples) {
+    const offset = angle%15 === 7.5;
+    const group = elevation === undefined ? 0 : width===1920 ? 3 : offset ? 2 : 1;
+    const angles = offset ? [-14,-6,23,38] : [-12,15,30,45];
+    if (![seconds,width,angle].every(Number.isFinite) || seconds<0 || seconds>4 ||
+        angle<0 || angle>=360 || ![320,960,1440,1920].includes(width) ||
+        (group===3 && (![1.875,2,2.125].includes(seconds) || ![36,37,38,39,40].includes(elevation) ||
+          ![0,3.75,7.5,11.25,15,345,348.75,352.5,356.25].includes(angle))) ||
+        ((group===1 || group===2) && (width>960 || !angles.includes(elevation) || angle%15!==(offset ? 7.5 : 0))) ||
+        ![control.torso,control.hips].every(n => Number.isInteger(n) && n>0) ||
+        dressed.torso!==0 || dressed.hips!==0) throw Error('Failed athlete coverage view.');
+    counts[group]++;
+    seen.add([seconds,width,angle,elevation].join('/'));
+  }
+  if (coverage.model!==sha || coverage.near!==.05 || seen.size!==5175 ||
+      counts[0]!==1584 || counts[1]!==1728 || counts[2]!==1728 || counts[3]!==135)
+    throw Error('Incomplete athlete coverage sweep.');
+}
+
+export function checkNative(sha, native) {
+  const pairs = ['tee_body','shorts_body','tee_shorts','tee_self','shorts_self',
+    'eyes_body','eyes_self','eyes_tee','eyes_shorts'];
+  const clear = row => pairs.every(key => row[key]===0);
+  const close = v => Number.isFinite(v) && v>=0 && v<1e-5;
+  const matches = errors => errors.length===4 && errors.every(close);
+  const compared = native.samples.filter(r => r.chromium);
+  const witnesses = [native.depth_witnesses,native.tilted_witnesses,native.socket_witnesses];
+  if (native.glb_sha256!==sha || native.native!=='PASS' || native.fit==='PARTIAL' ||
+      native.surface_order.join('/')!=='Human/Training tee/Gym shorts/Graphite eyes' ||
+      native.panel_orientation!=='PASS' || !close(native.max_error_m) || !close(native.chromium_max_error_m) ||
+      native.loop_error_m.length!==4 || native.loop_error_m.some(v => v!==0) ||
+      !(native.min_waist_overlap_mm>0 && native.min_above_knee_mm>0) || !clear(native.max_pairs) ||
+      witnesses.some((rows,i) => rows.length!==[2,7,12][i] || rows.some(w => w.covered!==true)) ||
+      native.socket_witnesses.some(w => w.layer!==3 || !(w.insert_m>0 && w.insert_m<w.body_m)) ||
+      new Set(native.samples.map(r => r.seconds.toFixed(10))).size!==433 ||
+      native.samples.some(r => !clear(r.pairs) || !matches(r.surface_error_m)) ||
+      native.chromium_frames!==97 || compared.length!==97 || compared.some(({seconds,chromium:c},i) =>
+        seconds!==i/24 || c.frame!==i || !matches(c.blender_m) || !matches(c.decoded_m)))
+    throw Error('Incomplete native athlete measurements.');
+}
+
 async function measuredSquat(checked, source, asset, record) {
   const review = decode(await checked(proof + 'manifest.json', manifest));
   const member = name => review.members[name].sha256;
@@ -51,17 +96,14 @@ async function measuredSquat(checked, source, asset, record) {
       review.artwork !== record.art_quality || review.rights !== record.rights ||
       record.notices.some(r => member(r.path) !== r.sha256))
     throw Error('Wrong clothed squat review.');
-  const reports = ['v5-native.json','geometry.json','quality.json','screens.json','v5.glb.gltf.json'];
-  const [native, geometry, quality, screens, validation] = await Promise.all(reports.map(async name =>
+  const reports = ['v9-native.json','geometry.json','quality.json','screens.json','v9.glb.gltf.json','coverage.json'];
+  const [native, geometry, quality, screens, validation, coverage] = await Promise.all(reports.map(async name =>
     decode(await checked(proof + name, member('checks/' + name)))));
   checkFabric(record, quality, screens);
+  checkNative(asset.sha, native);
+  checkCoverage(asset.sha, coverage);
   const {control, dressed} = geometry.coverage;
-  const pairs = ['tee_body','shorts_body','tee_shorts','tee_self','shorts_self'];
-  if (native.glb_sha256 !== asset.sha || native.native !== 'PASS' || native.chromium_frames !== 97 ||
-      native.panel_orientation !== 'PASS' || native.loop_error_m.length !== 3 || native.loop_error_m.some(v => v !== 0) ||
-      !(native.min_waist_overlap_mm > 0 && native.min_above_knee_mm > 0) ||
-      pairs.some(key => native.max_pairs[key] !== 0) || native.depth_witnesses.length !== 2 ||
-      !native.depth_witnesses.every(w => w.covered === true) ||
+  if (geometry.parent !== record.parent.sha256 || geometry.v7_matching_buffers !== 291 ||
       geometry.model !== asset.sha || geometry.graphite !== record.source.sha256 ||
       geometry.unchanged_from_wrist !== 489 || !(control.torso > 0 && control.hips > 0) ||
       dressed.torso !== 0 || dressed.hips !== 0 ||
@@ -100,7 +142,11 @@ export function athleteFiles(signal) {
       if (record.wrist_geometry !== 'PASS') throw Error('Missing wrist measurement.');
       await Promise.all(record.references.map(source));
     } else {
-      await Promise.all([source(record.source), ...record.notices.map(r => checked(folder + r.path, r.sha256))]);
+      if (record.inserts.name!=='Graphite eyes' || record.inserts.joint!==103 ||
+          record.inserts.vertices!==2352 || record.inserts.triangles!==4552)
+        throw Error('Wrong graphite presentation.');
+      await Promise.all([source(record.source), source(record.parent), source(record.parent_record),
+        ...record.notices.map(r => checked(folder + r.path, r.sha256))]);
       if (asset.id === 'clothed') {
         await source(record.source_record);
         await measuredSquat(checked, source, asset, record);

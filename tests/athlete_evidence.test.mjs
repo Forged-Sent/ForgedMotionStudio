@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkFabric} from '../studio/athlete_evidence.js';
+import {checkFabric, checkNative, checkCoverage} from '../studio/athlete_evidence.js';
 
 // Synthetic measurements keep the negative cases independent of private art.
 function reports() {
@@ -57,4 +57,59 @@ test('partial, clipped and mirrored shirt views fail at either resolution', () =
       assert.throws(() => checkFabric(...args), /shirt print/);
     }
   }
+});
+
+test('the native sweep includes every layer, frame, penetration check and socket ray', () => {
+  const pairs = Object.fromEntries(['tee_body','shorts_body','tee_shorts','tee_self','shorts_self',
+    'eyes_body','eyes_self','eyes_tee','eyes_shorts'].map(name => [name,0]));
+  const zero = [0,0,0,0];
+  const times = new Set([...Array.from({length:361},(_,i)=>i/90),...Array.from({length:97},(_,i)=>i/24)]);
+  const witnesses = n => Array.from({length:n},()=>({covered:true,layer:3,insert_m:2,body_m:3}));
+  const native = {glb_sha256:'model',native:'PASS',fit:'Measured',
+    surface_order:['Human','Training tee','Gym shorts','Graphite eyes'],
+    max_error_m:0,chromium_max_error_m:0,chromium_frames:97,panel_orientation:'PASS',
+    loop_error_m:zero,min_waist_overlap_mm:4,min_above_knee_mm:100,max_pairs:pairs,
+    depth_witnesses:witnesses(2),tilted_witnesses:witnesses(7),socket_witnesses:witnesses(12),
+    samples:[...times].sort((a,b)=>a-b).map(seconds => ({
+      seconds,pairs,surface_error_m:zero,chromium:Number.isInteger(seconds*24) ?
+        {frame:seconds*24,blender_m:zero,decoded_m:zero} : null
+    }))};
+  assert.doesNotThrow(()=>checkNative('model',native));
+  for (const damage of [
+    d=>d.samples.pop(), d=>d.socket_witnesses.pop(), d=>{d.socket_witnesses[1].insert_m=3},
+    d=>{d.samples[2].pairs={...pairs,eyes_body:1}},d=>{d.tilted_witnesses[3].covered=false},
+    d=>{d.samples[0].chromium.decoded_m=[0,0,0,1e-5]},d=>{d.samples[0].chromium.frame=1},
+    d=>{d.max_pairs={...pairs,shorts_body:1}},d=>{d.surface_order.pop()}
+  ]) {
+    const other = structuredClone(native);
+    damage(other);
+    assert.throws(()=>checkNative('model',other),/native athlete/);
+  }
+});
+
+test('even one marked pixel in the 1920 holdout blocks the clothed preview', () => {
+  const samples = [];
+  const add = (seconds,width,angle,elevation) => samples.push({seconds,width,angle,elevation,
+    control:{torso:200,hips:100},dressed:{torso:0,hips:0}});
+  for (const seconds of [0,.5,.75,1,1.25,1.375,1.5,1.75,1.85,1.95,2,2.05,2.15,2.25,2.625,2.75,3,3.5,4])
+    for (const width of ([1.5,1.75,2].includes(seconds) ? [960,320,1440,1920] : [960,320]))
+      for (const angle of [...Array.from({length:24},(_,i)=>i*15),70,78,80,82,85,88,272,275,278,280,282,290])
+        add(seconds,width,angle);
+  for (const offset of [0,7.5])
+    for (const seconds of (offset ? [.5,.875,1.375,1.625,1.875,2,2.125,2.375,3.5] : [0,.75,1.25,1.5,1.75,2,2.25,2.75,4]))
+      for (const width of [320,960]) for (const elevation of (offset ? [-14,-6,23,38] : [-12,15,30,45]))
+        for (let angle=offset;angle<360;angle+=15) add(seconds,width,angle,elevation);
+  for (const seconds of [1.875,2,2.125]) for (const elevation of [36,37,38,39,40])
+    for (const angle of [0,3.75,7.5,11.25,15,345,348.75,352.5,356.25]) add(seconds,1920,angle,elevation);
+  const check = () => checkCoverage('model',{model:'model',near:.05,samples});
+  assert.doesNotThrow(check);
+  const witness = samples.find(s=>s.width===1920 && s.seconds===2 && s.angle===7.5 && s.elevation===38);
+  witness.dressed.torso++;
+  assert.throws(check,/coverage/);
+  witness.dressed.torso--;
+  witness.control.hips=0;
+  assert.throws(check,/coverage/);
+  witness.control.hips=1;
+  samples[2]=samples[3];
+  assert.throws(check,/coverage/);
 });

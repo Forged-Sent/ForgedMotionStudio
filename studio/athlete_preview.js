@@ -2,12 +2,12 @@
 import {athleteFiles, base, proof} from './athlete_evidence.js';
 
 const variants = [
-  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v5/', file:'apparel.glb',
-    sha:'f9b4e3292e695cc141527678d34c7d8f7666dbb6de64a7b3fd2421eeab36bfcf',
-    record:'provenance.json', pin:'74f62ad14b02c08c9776b005c14bcf9116413447fd40931e670f3f5f05dc48e1'},
-  {id:'gray', label:'Debug · graphite skin', folder:'graphite-v1/', file:'graphite.glb',
-    sha:'f32405d1fdfcfea2a80015f0e34ba4b38667914a4bd1e1953edc792116cdd52d',
-    record:'provenance.json', pin:'056aa682882f69198748e9ea35f7b4c05b1c850fe10956b1ced14d2c10bdda92'},
+  {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v9/', file:'apparel.glb',
+    sha:'513853ab9bbc27ccc815256af68b955e915d4ba1e804e5a6745629ea8848a56d',
+    record:'provenance.json', pin:'5aead95903cc71b7ba3c4051ad4f682ad4f9849fe6dcfebbe9ab4f0ec7d3ea3a'},
+  {id:'gray', label:'Debug · graphite skin', folder:'graphite-v3/', file:'graphite.glb',
+    sha:'d8adfbb7fb20b83e89972f16fd7c912e46495fed9c62b8d617992476bde42acc',
+    record:'provenance.json', pin:'9940bd1f4ee59255a01f20fce9ca643fe49c6ecf2501cddaa9cf4513ec972b45'},
   {id:'before', label:'Debug · wrist support', folder:'wrist-distal-cycle011/', file:'wrist-supported.glb',
     sha:'60d61320385ce28406a7e4e3f7f290b3607e5c263d16b93d107482d1aa69f07c',
     record:'review.json', pin:'08517f32aeb79c82412551df9e288bf2b1b30f018035e35083f29b2ccb40fdc9'},
@@ -77,7 +77,7 @@ export function athletePreview(lifetime) {
       status.textContent = '3D interrupted. Waiting for graphics recovery.';
     } else if (selected) {
       transport.hidden = tools.hidden = false;
-      status.textContent = selected.id === 'clothed' ? 'Model and checks verified · Human review pending' :
+      status.textContent = selected.id === 'clothed' ? 'Model verified · Fit partial · Human review pending' :
         'Technical skin · Review pending';
     }
   }
@@ -116,7 +116,8 @@ export function athletePreview(lifetime) {
       bytes ??= await read(asset);
       if (signal.aborted) return;
       preview ??= createPreview(host, availability, {neutral:true});
-      await preview.load(bytes, {parameters:{duration_s:4}, travel_m:0, appearance:asset.id}, signal);
+      await preview.load(bytes, {parameters:{duration_s:4}, travel_m:0, appearance:asset.id,
+        insets:asset.id!=='before'}, signal);
       if (signal.aborted) return;
       replaced = true;
       seek(seconds);

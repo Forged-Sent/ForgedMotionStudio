@@ -148,7 +148,7 @@ def depth_witnesses(trees):
         up = np.cross(right,forward)
         ray = forward + math.tan(math.radians(17.5))*(
             ((2*x+1)/960-1)*right + (1-(2*y+1)/960)*up)
-        body_hit, _, shorts = [tree.ray_cast(eye,ray) for tree in trees]
+        body_hit, _, shorts = [tree.ray_cast(eye,ray) for tree in trees[:3]]
         if body_hit[2]!=face:
             raise ValueError('Unmasked body or depth witness camera changed')
         hits.append(dict(angle=angle, pixel=[x,y], body_face=face, shorts_face=shorts[2],
@@ -166,10 +166,20 @@ TILTED = {
 }
 
 
-def tilted_witnesses(trees, seconds):
-    """Confirm the original body triangle and a nearer garment surface."""
+# All 12 interior torso hits seen through the original eye openings in
+# the 38 degree sweep of apparel-v7. Keep them distinct from garment gaps.
+TRAVEL = [(7.5,38,499,384,62148,3), (352.5,38,459,384,9821,3), (352.5,38,460,384,9821,3)]
+SOCKETS = {
+    1.875: TRAVEL, 2.125: TRAVEL,
+    2.: [(7.5,38,498,387,62149,3), (7.5,38,499,387,62149,3), (7.5,38,500,386,62148,3),
+         (352.5,38,459,387,9839,3), (352.5,38,460,387,9820,3), (352.5,38,458,386,9821,3)],
+}
+
+
+def tilted_witnesses(trees, seconds, targets=TILTED):
+    """Confirm the original body triangle and a nearer specified surface."""
     hits = []
-    for angle, elevation, x, y, face, layer in TILTED[seconds]:
+    for angle, elevation, x, y, face, layer in targets[seconds]:
         a,e = math.radians(angle),math.radians(elevation)
         forward = -np.array([math.sin(a)*math.cos(e),math.sin(e),math.cos(a)*math.cos(e)])
         eye = [0.,.87,.06] - 3.15*forward
@@ -180,9 +190,10 @@ def tilted_witnesses(trees, seconds):
         body_hit, cloth = [trees[k].ray_cast(eye,ray) for k in (0,layer)]
         if body_hit[2] != face:
             raise ValueError(f'Changed tilted witness {face} at {angle}, {elevation}')
+        label = 'insert' if layer==3 else 'cloth'
         hits.append(dict(seconds=float(seconds),angle=angle,elevation=elevation,pixel=[x,y],body_face=face,
-                         layer=layer,cloth_face=cloth[2],body_m=body_hit[3],cloth_m=cloth[3],
-                         covered=cloth[2] is not None and cloth[3]<body_hit[3]))
+                         layer=layer,body_m=body_hit[3],covered=cloth[2] is not None and cloth[3]<body_hit[3],
+                         **{label+'_face':cloth[2],label+'_m':cloth[3]}))
     return hits
 
 
@@ -215,12 +226,18 @@ def hem_band(part, ids):
 def measure(model, intervals, browser=None):
     doc, binary = load(model)
     model_sha = hashlib.sha256(model.read_bytes()).hexdigest()
+    names = ['Human','Training tee','Gym shorts']
+    insets = len(doc['meshes'])==4
+    if insets:
+        names.append('Graphite eyes')
+    if len(doc['meshes'])!=len(names):
+        raise ValueError('Unaccounted mesh in apparel export')
     frames = {}
     if browser is not None:
         wrist = Path(__file__).resolve().parents[1]/'outputs/realistic-athlete/wrist-distal-cycle011/wrist-supported.glb'
-        frames = athlete_frame_check.frames(browser,model_sha,hashlib.sha256(wrist.read_bytes()).hexdigest())
+        frames = athlete_frame_check.frames(browser,model_sha,hashlib.sha256(wrist.read_bytes()).hexdigest(),len(names))
     clip = Clip(doc,binary)
-    parts = [surface(doc,binary,i) for i in range(3)]
+    parts = [surface(doc,binary,i) for i in range(len(names))]
     marks = print_probes(parts[1])
     probes = coverage_probes(parts[0])
     edges = [None,rims(parts[1],True),rims(parts[2],False)]
@@ -236,7 +253,7 @@ def measure(model, intervals, browser=None):
     bpy.ops.import_scene.gltf(filepath=str(model.resolve()),bone_heuristic='BLENDER',
                               merge_vertices=False,disable_bone_shape=True)
     rig, = [o for o in scene.objects if o.type=='ARMATURE']
-    meshes = [scene.objects[name] for name in ('Human','Training tee','Gym shorts')]
+    meshes = [scene.objects[name] for name in names]
     if len(rig.pose.bones)!=163 or any(o.find_armature()!=rig for o in meshes):
         raise ValueError('Garments must share the existing skeleton')
     for mesh,part in zip(meshes,parts):
@@ -244,8 +261,13 @@ def measure(model, intervals, browser=None):
         mesh.data.polygons.foreach_get('vertices',indices.ravel())
         if not np.array_equal(indices,part['tri']):
             raise ValueError('Native triangle order changed')
-    rows, baseline, tilted = [], {}, []
-    for t in np.union1d(np.linspace(0.,4.,intervals+1),[*TILTED,*frames]):
+    rows, baseline, tilted, sockets = [], {}, [], []
+    tests = [(1,0,'tee_body'),(2,0,'shorts_body'),(1,2,'tee_shorts'),
+             (1,1,'tee_self'),(2,2,'shorts_self')]
+    if insets:
+        tests.extend([(3,0,'eyes_body'),(3,3,'eyes_self'),(3,1,'eyes_tee'),(3,2,'eyes_shorts')])
+    extra = list(SOCKETS) if insets else []
+    for t in np.union1d(np.linspace(0.,4.,intervals+1),[*TILTED,*extra,*frames]):
         frame = t*scene.render.fps
         scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame))
         deps = bpy.context.evaluated_depsgraph_get()
@@ -259,19 +281,20 @@ def measure(model, intervals, browser=None):
             depth = depth_witnesses(trees)
         if t in TILTED:
             tilted.extend(tilted_witnesses(trees,t))
+        if insets and t in SOCKETS:
+            sockets.extend(tilted_witnesses(trees,t,SOCKETS))
         pairs, witnesses, gaps, drift = {}, {}, {}, {}
-        for i,j,key in ((1,0,'tee_body'),(2,0,'shorts_body'),(1,2,'tee_shorts'),
-                        (1,1,'tee_self'),(2,2,'shorts_self')):
+        for i,j,key in tests:
             hits = trees[i].overlap(trees[j])
             if i==j:
                 weld = parts[i]['weld']
                 hits = [(a,b) for a,b in hits if a<b and set(weld[a]).isdisjoint(weld[b])]
             pairs[key] = len(hits)
             witnesses[key] = hits[:5]
-        for i in (1,2):
+        for i in range(1,len(parts)):
             distances = np.array([trees[0].find_nearest(p)[3] for p in points[i]])
             gaps[meshes[i].name] = np.percentile(distances*1000,[0,5,50,95,100]).tolist()
-            for name,ids in edges[i].items():
+            for name,ids in (edges[i].items() if i<3 else []):
                 initial = baseline.setdefault(name,distances[ids])
                 drift[name] = float(1000*abs(distances[ids]-initial).max())
         hem_gaps = [trees[2].find_nearest(p)[3]*1000 for p in points[1][hem]]
@@ -288,7 +311,7 @@ def measure(model, intervals, browser=None):
                          hem_band_to_shorts_mm=np.percentile(band_gaps,[0,50,100]).tolist(),
                          hem_to_shorts_mm=np.percentile(hem_gaps,[0,50,100]).tolist(),
                          above_knee_mm=above_knee(parts[2],cuffs,points[2],world),
-                         outward_rays_120mm=coverage(points[0],probes,trees[1:]),
+                         outward_rays_120mm=coverage(points[0],probes,trees[1:3]),
                          vertex_gap_mm=gaps,rim_gap_change_mm=drift,prints=orientation(marks,points[1])))
         if len(rows)==1:
             standing = points
@@ -304,11 +327,11 @@ def measure(model, intervals, browser=None):
                 surface_order=[o.name for o in meshes], max_error_m=maximum, loop_error_m=closure,
                 chromium_frames=len(comparisons),chromium_max_error_m=browser_max,
                 native='PASS' if max(maximum,*closure,browser_max or 0)<1e-5 else 'FAIL', max_pairs=worst,
-                depth_witnesses=depth, tilted_witnesses=tilted, min_above_knee_mm=knee_margin,
+                depth_witnesses=depth, tilted_witnesses=tilted, socket_witnesses=sockets, min_above_knee_mm=knee_margin,
                 min_waist_overlap_mm=overlap_min,hem_band_samples=len(band_points),
                 panel_orientation='PASS' if upright else 'PARTIAL',
-                fit='PARTIAL' if not upright or any(worst.values()) or min(knee_margin,overlap_min)<=0 or not all(r['covered'] for r in depth+tilted)
-                    else 'No sampled BVH overlap and all nine depth witnesses covered',
+                fit='PARTIAL' if not upright or any(worst.values()) or min(knee_margin,overlap_min)<=0 or not all(r['covered'] for r in depth+tilted+sockets)
+                    else f'No sampled BVH overlap and all {len(depth+tilted+sockets)} depth witnesses covered',
                 scope='Unmasked evaluated triangle pairs. Self counts exclude shared bind vertices. '
                       'No continuous, containment or coplanar guarantee. Unsigned vertex-to-body distances '
                       'in mm at min, p05, median, p95 and max. Rim drift measures clearance change only. '

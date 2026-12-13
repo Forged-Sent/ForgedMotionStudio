@@ -1,5 +1,86 @@
 # Astra 6.3 · Graphite athlete and branded apparel
 
+## Cycle 007 · 13 Dec 2026 · FMS-07
+
+**Rig, motion and preset playback PASS for the four-second air squat. Extended coverage FAILED. Fit and artwork PARTIAL. Human appearance, movement and release review PENDING.**
+Open [Preview athlete](http://127.0.0.1:8765/studio/exercise_studio.html?athlete#air-squat) under Air squat or [inspect the rear at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=rear&frame=48#air-squat). The verified local default is **Clothed grayscale athlete**. [Quick Peek](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/Quick-Peek-v9.mp4) · [Front](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/Front-v9.mp4) · [Side](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/Side-v9.mp4) · [Back](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/Back-v9.mp4) · [Prints](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/Shirt-v9.mp4) · [Review record](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/review.json)
+
+| Matched views | Control | Current Studio |
+| --- | --- | --- |
+| Standing | [Previously selected v5](../../../work/overnight/astra63-apparel-20261212/cycle-005/final/clothed-front-0-960.png) | [Front](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/clothed-front-0-960.png) · [320](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/clothed-front-0-320.png) |
+| Descent and depth | [v7 candidate](../../../work/overnight/astra63-apparel-20261212/cycle-006/lining07g/loop/clothed-side-1.25-960.png) | [Side](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/clothed-side-1.25-960.png) · [Rear](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/clothed-rear-2-960.png) · [Rise](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/clothed-three-2.75-960.png) |
+| Head, diagnostic close camera | [Open v7 sockets](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/head/before-0-0.png) | [v9 front](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/head/now-0-0.png) · [Oblique](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/head/now-0-45.png) |
+| Left wrist at 1.25 s | [Original 320](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/before-left-1.25-320.png) | [Clothed 320](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/clothed-left-1.25-320.png) |
+| Right wrist at 2 s | [Original 960](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/before-right-2-960.png) | [Clothed 960](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/clothed-right-2-960.png) |
+| Artwork | [Athlete's left](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/clothed-chest-0-960.png) | [Rear at depth](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/clothed-back-print-2-960.png) |
+| Explicit graphite QA | [Front](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/gray-front-0-960.png) | [Side](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/gray-side-1.25-960.png) · [Rear](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/gray-rear-2-960.png) |
+
+### What changed
+
+Started at `dfaa4ef19f604a11aa8f6e47a1f1a79849be3d5d` on the existing apparel branch from `fda1d3c`. Cycle 006 had produced v6 and v7 while Studio still selected v5. Used the immutable v7 matching `cycle-006/lining07g` with its raised waistband, shaped turned cuffs, seam relaxation, collar and sleeve facings. The older `cycle-006/v7-native.json` measured a different GLB (`fffa16d5`). Its numbers cannot qualify the selected file.
+
+The [tilted camera study](../../../work/overnight/astra63-apparel-20261212/cycle-006/v7/holdout.json) exposed 12 torso pixels in six views through the hollow head. New graphite-v2 and apparel-v8 filled the sockets and cleared 5,040 views, yet [11 rays](../../../work/overnight/astra63-apparel-20261212/cycle-007/compact/extra/rays.json) still reached the inner torso in 135 additional 1920 px probes. The [new exporter](../../../studio/athlete_insets.py) adds a neutral matte eye surface with irises, outer corner inserts and shallow orbital floors. All 2,352 vertices and 4,552 triangles follow existing head joint 103. [Replaying those rays](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/replayed.json) put the added surface at least 268 mm ahead of the flagged torso. The body, facial dimensions, normals, skin weights, morphs, artwork and motion are untouched. The archived v8 writer remains in `cycle-007/insets-v8.py`.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| [Wrist control](../../../outputs/realistic-athlete/wrist-distal-cycle011/wrist-supported.glb) | `60d61320385ce28406a7e4e3f7f290b3607e5c263d16b93d107482d1aa69f07c` |
+| [Graphite parent](../../../outputs/realistic-athlete/graphite-v1/graphite.glb) | `f32405d1fdfcfea2a80015f0e34ba4b38667914a4bd1e1953edc792116cdd52d` |
+| [Clothed parent](../../../outputs/realistic-athlete/apparel-v7/apparel.glb) | `25b764d62b5e092edc6ae1e53b993cb68c528cc3dd7b40269da01a4cf5738f5d` |
+| [Graphite-v3](../../../outputs/realistic-athlete/graphite-v3/graphite.glb) · [provenance](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/graphite-v3-verified.json) | `d8adfbb7fb20b83e89972f16fd7c912e46495fed9c62b8d617992476bde42acc` |
+| [Apparel-v9](../../../outputs/realistic-athlete/apparel-v9/apparel.glb) · [provenance](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/apparel-v9-verified.json) | `513853ab9bbc27ccc815256af68b955e915d4ba1e804e5a6745629ea8848a56d` |
+| [Installed proof manifest](../../../outputs/realistic-athlete/apparel-v9-proof/manifest.json) | `cec854f00a625af046feffbc96d48861d97eaa6b3dcfae71c2caab8cd400d6ca` |
+| Owner-local [Review-v9.zip](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/Review-v9.zip), identical repeat, 100 entries | `e9083c152384f71867c87e4bee22f391fd4fa225a72768624ed03f9f3bfaa50b` |
+
+Both products retain all 8,414,336 original wrist BIN bytes, 70,325 body vertices, 163 joints and 489 original animation channels. The timed parent `1b1e1b5c` predates the 28 inherited wrist and finger changes. The [geometry record](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/geometry.json) names that source and the synthetic motion `9a765bff`. The two garment weight tracks remain confined to the tee and shorts. The exporter preserves the complete parent BIN (8,894,576 or 16,038,008 bytes), then appends 168,432 bytes per model. Verification re-creates the added mesh and compares the document, binary, file digest, records and six notices. Negative tests include rehashed mutations. The neutral albedo `56f2fd79`, original colour map `27a5bdbd`, lip and nail roughness `47fcbc6d` and muscle heat attribute survive.
+
+### Measured results
+
+- [Apparel](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/v9.glb.gltf.json) and [graphite](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/gray.glb.gltf.json) passed Khronos 2.0.0-dev.3.10 with zero errors and one inherited `NODE_SKINNED_MESH_NON_ROOT` warning each. [Blender 4.5.11 LTS](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/v9-native.json) evaluated 442 samples at 433 distinct times. All four surfaces closed exactly. Maximum deviation was 2.522 µm against decoded glTF and 1.998 µm against Three r170 in Chromium 145.0.7632.6 at 97 matching times. [Graphite alone](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/gray-native.json) closed exactly with maximum 2.003 µm against glTF.
+- Nine unmasked triangle checks found zero crossing pairs and all 21 prior witnesses cleared. Waist overlap rose from 0.964 to 4.964 mm. Cuffs stayed at least 130.64 mm above knees. Minimum shirt, shorts and eye distances to body were about 0.021, 0.387 and 0.016 mm. Hem clearance drift reached 7.58 mm. [Welded edge study](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/quality.json) found peak tee and shorts stretch of 2.11× and 2.39×, down from 3.72× at the v5 inseam. No collapsed or reversed UVs. These are sampled measurements. Self checks omit adjacent triangles and cannot certify containment or continuous clearance.
+- [Paired renders](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/official-coverage/journey.json) showed zero marked torso and hip pixels dressed, with positive controls totalling 88,848,875 and 36,235,831. The 5,175 views cover 1,584 level, 1,728 tilted, 1,728 offset and 135 high-resolution probes. The control renders only the body. The dressed render includes all four meshes. Separate 120 mm outward ray tests missed fabric on 13,078 of 2,101,268 torso probes and 91,733 of 728,416 hip probes. Openings and oblique fabric can miss these finite rays. No watertightness claim.
+- [Installed capture](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final/journey.json) and [comparison](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/installed-comparison.json) matched 388 clothed and 194 graphite surface buffers, 97 wrist control poses and all 5,175 coverage pairs. Of 716 shared PNGs, 715 matched by hash. One colour channel of one pixel differed by one level in the original control at 1.25 s. All 576 recording images matched. The five decoded movies each contain 96 frames at 24 fps. The loop endpoint is a separate sample.
+- [Selection](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/selection/journey.json) refused 17 damaged inputs and a failed tee decode at each width. The exact Counterbalance recording handed off three timestamps per width. Context recovery, repeated switching and zero live tracked resources after teardown passed. [Live 8765](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/live-loop.json) played the whole loop at 960 and 320. [Live options](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/options.json) switched v9 → graphite-v3 → v9. Two legacy v1 files still return 404 there, so the original skin comparison only appeared on fresh servers.
+
+### New oblique coverage failure
+
+[Holdout samples](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/oblique/journey.json) with the eyes present in both controls exposed **110 marked pixels in 44 of 2,288 additional views**. [Blender BVH ray replay](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/oblique/rays.json) confirmed the body was the first surface for every marked pixel. Of these, 106 were at 1440 and four at 320. The nearest opening was the collar for 90 shoulder rays, the waist for six abdominal rays and leg cuffs for 14 inner thigh rays. The latter occurred at 1.96875 and 2.03125 s viewed from below at -16.5 degrees. Prioritize those openings around cuff vertices 7303, 7304, 7216 and body faces 85439, 104528, 51304 and 51305. Then check collar vertices 11537 and 11436 and the waist. Preserve the unmasked tests. No claim of complete coverage at arbitrary angles. The installed default is confined to the local review preview. Its status now states that fit is partial.
+
+The additional regression is `node studio/athlete_coverage_smoke.mjs "$d/oblique" --oblique`. The [installed recheck](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/official-oblique2/journey.json) reproduced all 2,288 measurements exactly and exited 1 with 44 flagged views. The original proof and [cycle record](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/review.json) are immutable. [Final checks](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/final-checks.json) record subsequent changes to the status text and coverage script.
+
+### Visual and rights decisions
+
+Independent read-only inspection matched all 291 body and garment buffers to v7 and found the wrist taper, index spacing, thumb outline and nails retained on the descent and at depth. The other hand partly obscures the thumb in projection. I confirmed both sizes in Studio. The gaze is now visible but fixed. Outer eye corners and flared cuffs remain angular close up. The orange badge sits on the athlete's actual left. The rear cross and FORGED & SENT read upright. [Screenshot correlations](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/screens.json) exceeded 0.91 upright on both prints. The tee atlas `91c8d51c` uses the unchanged 128×80 chest and 160×156 back mockups. Their dark fragments and imperfect alpha remain. **ART-QUALITY PARTIAL**.
+
+The MPFB 2.0.16 assets retain CC0 provenance. Blender and MPFB authoring code remain GPL, and OpenGym and Three retain MIT notices. [Owner attribution](../../../outputs/realistic-athlete/apparel-v9/ATTRIBUTION.md) reserves all rights in both user graphics. Keep the GLBs, archive and captures private. No publication or movement approval. No loaded selection. Curl elbow and rights, carry underarm collisions and hip and knee deformation remain blocked. High-bar remains planned. Address the failed oblique checks first, then review gaze, cuff flare and local strain before any new loaded transfer.
+
+### Recheck locally
+
+First exports used `python studio/athlete_insets.py graphite-v3` and `python studio/athlete_insets.py apparel-v9` once each with NumPy 2.3.5. Existing destinations are exclusive. Use verification for installed files. The [private evidence directory](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/) holds the candidate frames in `loop`, the installed frames in `final` and the exact measurement and packaging scripts. The two native mesh audits used Blender build `4db51e9d1e1e`. The native audit originally read `loop`. Its 388 buffers are identical in `final`. Use a fresh ignored `$d` and the prepared environment and sealed curl archive from Cycle 001.
+
+```powershell
+$root = 'work/overnight/astra63-apparel-20261212'
+$lane = 'outputs/realistic-athlete'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:FMS_EVIDENCE_ROOT = $d
+$env:CHROME_LOG_FILE = "$d/chromium.log"
+python studio/athlete_graphite.py --verify
+python studio/athlete_insets.py graphite-v3 --verify
+python studio/athlete_insets.py apparel-v9 --verify
+python studio/athlete_proof.py
+Copy-Item -LiteralPath "$lane/graphite-v3/graphite.glb" -Destination "$d/gray.glb"
+Copy-Item -LiteralPath "$lane/apparel-v9/apparel.glb" -Destination "$d/v9.glb"
+node studio/validate_gltf.mjs "$d/gray.glb"
+node studio/validate_gltf.mjs "$d/v9.glb"
+node studio/athlete_preview_smoke.mjs "$d/final" --loop
+& work/toolchain/blender-4.5.11-windows-x64/blender.exe -b --factory-startup --python-exit-code 1 --python studio/athlete_apparel_native.py -- "$lane/apparel-v9/apparel.glb" "$d/v9-native.json" 360 "$d/final"
+node studio/athlete_coverage_smoke.mjs "$d/official-coverage"
+node studio/athlete_selection_smoke.mjs "$d/selection" "$root/cycle-005/builders/squat-320-front.zip" "$root/cycle-005/builders/squat-960.zip"
+python -m unittest discover -s tests -v
+node --test tests/*.test.mjs
+```
+
+[Sealed Python suite](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/python-sealed.log) passed 540 of 540. The initial [Python discovery](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/python.log) ran 540 with 11 archive skips. The [sealed curl run](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/curl.log) passed all 19 including those 11. [Node](../../../work/overnight/astra63-apparel-20261212/cycle-007/v9/node.log) passed 38 of 38. [History audit](../../../work/overnight/astra63-apparel-20261212/cycle-007/history-after.json) rechecked lengths, timestamps and hashes for 10,536 prior GLBs, movies and ZIPs with zero changes. The six owner-edited paths were excluded from this work. No staging, commits, pushes or publication.
+
 ## Cycle 005 · 13 Dec 2026 · FMS-07
 
 **Studio integration PASS on the measured squat. Appearance and artwork PARTIAL. Human review PENDING.** Open [Air squat](http://127.0.0.1:8765/studio/exercise_studio.html#air-squat) and choose **Preview athlete**, or go directly to the [clothed squat](http://127.0.0.1:8765/studio/exercise_studio.html?athlete#air-squat), [left badge](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=chest#air-squat) or [rear print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&frame=48#air-squat). The default inside this local preview is **Clothed grayscale athlete** after verification and a complete first draw. Opening the authoring form or a portable ZIP alone makes no athlete requests. Curl remains review-only, carry remains a blocked diagnostic and high-bar is planned. No outfit was added to their selectors or any ZIP.

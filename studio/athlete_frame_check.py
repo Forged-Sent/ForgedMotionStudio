@@ -5,7 +5,7 @@ import json
 import numpy as np
 
 
-def frames(folder, model_sha, wrist_sha):
+def frames(folder, model_sha, wrist_sha, surfaces=3):
     receipt = json.loads((folder/'journey.json').read_bytes())
     rows = receipt['surfaces']
     if receipt['status'] != 'PASS' or receipt['errors'] or len(rows) != 97:
@@ -14,7 +14,7 @@ def frames(folder, model_sha, wrist_sha):
     for index, row in enumerate(rows):
         time = index/24
         if (row['model'] != model_sha or row['before']['model'] != wrist_sha
-                or row['frame'] != index or row['seconds'] != time or len(row['files']) != 3
+                or row['frame'] != index or row['seconds'] != time or len(row['files']) != surfaces
                 or row['before']['hash'] != row['files'][0]['hash']):
             raise ValueError(f'Unmatched model, clock or body at frame {index}')
         result[time] = row

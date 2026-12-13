@@ -156,7 +156,9 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
         }
         if (node.isSkinnedMesh) {
           node.frustumCulled = false;
-          if (neutral && node.visible && node.material.visible && node.material.map?.image?.width &&
+          const insert = node.material.name === 'Graphite eyes' && node.material.vertexColors &&
+            node.geometry.attributes.color?.count === node.geometry.attributes.position.count;
+          if (neutral && node.visible && node.material.visible && (insert || node.material.map?.image?.width) &&
               node.skeleton.bones.length === 163) layers.add(node.material.name);
         }
       });
@@ -164,7 +166,9 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
       if (neutral && (!spine || !neck)) throw Error('The model is missing the torso camera joints.');
       const clothed = review.appearance === 'clothed';
       if (neutral && (!layers.has(review.appearance === 'before' ? 'MPFB athlete skin v1' : 'MPFB graphite v1') ||
-          layers.size !== (clothed ? 3 : 1) || (clothed && (!layers.has('Training tee') || !layers.has('Gym shorts')))))
+          layers.has('Graphite eyes') !== !!review.insets ||
+          layers.size !== (clothed ? 3 : 1) + (review.insets ? 1 : 0) ||
+          (clothed && (!layers.has('Training tee') || !layers.has('Gym shorts')))))
         throw Error('Incomplete athlete layers.');
       mixer = new THREE.AnimationMixer(model);
       action = mixer.clipAction(asset.animations[0]).setLoop(THREE.LoopOnce, 1);

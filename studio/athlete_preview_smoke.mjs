@@ -113,7 +113,10 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       if (poses.has(key)) assert.deepEqual(pose,poses.get(key));
       else poses.set(key,pose);
       if (probe) {
-        assert.equal(shot.surfaces.length,id === 'before' ? 1 : 3);
+        const expected = id === 'before' ? ['MPFB athlete skin v1'] :
+          id === 'gray' ? ['MPFB graphite v1','Graphite eyes'] :
+          ['MPFB graphite v1','Training tee','Gym shorts','Graphite eyes'];
+        assert.deepEqual(shot.surfaces.map(s => s.material),expected);
         const files = [];
         for (const [i,{material,vertices,bytes}] of shot.surfaces.entries()) {
           const raw = Buffer.from(bytes,'base64');
@@ -122,13 +125,17 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
           if (id === 'before') reference.push({hash,model});
           else {
             if (!i) assert.equal(hash,reference[frame].hash,'Wrist benchmark moved');
-            const file = 'surface-' + frame + '-' + i + '.f32';
+            const file = (id === 'gray' ? 'gray-surface-' : 'surface-') + frame + '-' + i + '.f32';
             await writeFile(join(out,file),raw,{flag:'wx'});
             files.push({file,hash,vertices,material});
           }
         }
-        if (id === current) report.surfaces.push({frame,seconds:time,model,revision:shot.revision,
-          before:reference[frame],files});
+        if (id === 'gray') report.graphite.push({frame,seconds:time,model,files});
+        if (id === current) {
+          assert.equal(files[3].hash,report.graphite[frame].files[1].hash,'Graphite eyes moved');
+          report.surfaces.push({frame,seconds:time,model,revision:shot.revision,
+            before:reference[frame],files});
+        }
       }
       if (!pixels) return;
       const file = frame == null ? id + '-' + key + '-' + width + '.png' :
@@ -163,6 +170,10 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       await camera('front');
       assert.equal(await mode.inputValue(),'before');
       for (let i=0;i<=96;i++) await capture('before','front',i/24,i);
+      await pick('gray');
+      report.graphite = [];
+      for (let i=0;i<=96;i++) await capture('gray','front',i/24,i);
+      assert.equal(report.graphite.length,97);
       await pick(current);
       for (const view of ['front','side','three','rear','chest','back-print']) {
         await camera(view);
