@@ -1,5 +1,90 @@
 # Apparel fit · 14 December 2026
 
+## Cycle 005
+
+### Trusted replay and Studio appearance · 14 December
+
+**Pinned replay PASS. Sampled v16 geometry PASS. Fresh hardware rendering and appearance PARTIAL.** V11 remains the default. Open the [v16 squat at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v16&frame=48#air-squat) for the neutral-fit correction. Work started at `f3bddbbb6274a01ec083d588840b934462ccaeed` on `codex/astra63-apparel-fit-20261214-011552`, based on `c160ebc2455bb87c50983484ec3bec7c3df60ae0`. The runner owns the next commit. This cycle changed proof, rendering and checks. No clothing, skeleton, motion, graphics, asset pins or historical reports changed.
+
+[Unchanged v16 GLB](../../../outputs/realistic-athlete/apparel-v16/apparel.glb) · [Rebuilt private ZIP](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/Fixed-v16.zip) · [Matched MP4](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/fixed/Quick-Peek-v16.mp4) · [Fresh software MP4](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/Quick-Peek-v16.mp4) · [Four-second GIF](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/Quick-Peek-v16.gif) · [960 front](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/review/clothed-front-1.25-960.png) · [960 rear](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/review/clothed-rear-2-960.png) · [320 front](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/review/clothed-front-2-320.png) · [320 rear](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/review/clothed-rear-2-320.png) · [Muscle debug](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/fit-v16/muscle-320.png)
+
+#### The four pixels
+
+The original v11 `clothed-back-print-1.25-960.png` hashes were `5b85cbc9088d56f4510f9afc13466babe56df6fc118fff7a7eb8e4d670180611` and `fc97be99efe0fa559b4e72fe37ee832d730d4188790ed30ee52390e4b32465b7`. The [isolation report](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/isolate.json) compares the two saved images to fresh WebGL readbacks. Chromium 145.0.7632.6, Three r170, WebGL2, four samples and the RTX 2070 Max-Q produced two D3D11 floor images at a fixed camera with the athlete removed. The separate mesh pass covers two of six changed channels, at (294,271) and (462,494). All four exposed changes match the original signed differences exactly, in top-left pixel coordinates.
+
+| x | y | channel | before → after |
+| ---: | ---: | --- | --- |
+| 955 | 448 | blue | 204 → 203 |
+| 938 | 645 | red | 204 → 203 |
+| 130 | 745 | blue | 203 → 202 |
+| 785 | 943 | blue | 203 → 202 |
+
+Decoded PNG pixels matched the vertically flipped raw readbacks. The variation exists before PNG and ZIP encoding. Only the first historical full v11 composite recurred in this sample. The floor isolation accounts for the other one. The exact driver instruction remains unknown. [D3D11](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/d3d11/journey.json), [Vulkan](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/vulkan/journey.json) and [SwiftShader](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/swiftshader/journey.json) each ran 312 draws across two contexts. Both hardware paths varied on v16. Software held one hash per scenario. The GL backend could not open a context.
+
+#### Trust and capture
+
+[athlete_proof.py](../../../studio/athlete_proof.py) verifies both the complete archive and its independently pinned manifest, then checks ordered inventory, lengths and SHA-256. Replay reconstructs the ZIP from the installed manifest and loose members without reading the original archive. It restores the original Windows ZIP metadata and compression, checks the resulting digest before exclusive creation and verifies disk bytes. Unexpected or reordered ZIP entries fail verification. Replay checks every listed member and ignores unrelated loose files. All five replays matched the existing pins. V11, v13, v14, v15 and v16 contain 102, 113, 115, 187 and 187 members respectively.
+
+Re-encoding from the saved v16 PNGs reproduced all six original MP4s. The [replacement-media replay](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/fixed/zip.log) matched `c22a2b942448f37f8fd75e7b797ac9de90613e69bf98d345b041553042444795`. A fresh software take [failed as required](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/fresh-rejection.log) at `stills/clothed-back-print-0-320.png`. No replacement package was issued. Software output is separate evidence. Never substitute it for the sealed hardware take.
+
+[athlete_stills.mjs](../../../studio/athlete_stills.mjs) selects the actual Studio outfit and uses the opt-in offline SwiftShader path in [capture_evidence.mjs](../../../studio/capture_evidence.mjs). The interactive renderer is unchanged. Repeating the comparison requires a prior receipt digest, matching device and camera metadata, and matching still hashes and bytes. Across eight views at 0, 1.25, 2, 2.75 and 4 seconds at 960 and 320, [v11](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/v11-b/journey.json) and [v16](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/v16-d/journey.json) each matched 80/80. [Mixing receipts](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/v16-c/journey.json) from two different harnesses failed because the full capture lacked a device-level Three revision. That check remains strict.
+
+[All 38 previously varying images](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/witnesses-step/journey.json) matched the new full software capture through Studio. Two preliminary scrubber runs stopped on decimal time and camera differences. The final check uses the next-frame button for precise 24 fps seeks and exact pose comparisons. The [byte audit](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/audit.json) independently rehashed 1,880 fresh PNGs and matched 388/388 deformed buffers against cycle 004. [Print projections](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/prints.json) passed across 1,552 views. All 80 rendered phase files and all six movie hashes differ between hardware and software. Both sets of six movies decoded to 96 frames each. The second software run covered selected stills only. **Two complete fresh software movie runs remain NOT VERIFIED.**
+
+#### Studio and export checks
+
+[Selection](../../../studio/athlete_preview.js) starts optional checks concurrently and displays the requested clothing without waiting for them. A failed fit tries verified v11 before offering an explicit debug selection. A slow v11 request can delay that recovery. [Appearance](../../../studio/athlete_appearance.js) and [preview loading](../../../studio/exercise_preview.js) expose the original muscle colors on the Graphite-v3 wrist control. The 70,325 retained RGB values hash to `e54812d4223057473fb46130dd323604221b5bd8b088cd81992d7a8b9450a643`. The overlay is a debug aid. It carries no anatomy verdict.
+
+[Fit switching](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/fit-v16/journey.json) passed 24 uninterrupted selections per width on one canvas, then context recovery and six corrupt-input fallbacks per width. V16 returned to 75 buffers, 12 textures, 10 vertex arrays, nine programs and four bitmaps. The skin and muscle choices returned to 17/8/5/4/2 and 17/6/5/3/0 respectively. All nine tracked counts reached zero at teardown. This measures resource handles only. The [older v13 study](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/fit-v13/journey.json) also passed 24 changes and four refusals per width. Additional v14 and v15 switching runs were queued and have no verdict in this cycle. [Default and refusal paths](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/default/journey.json), [skin and damaged muscle data](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/appearance/journey.json) and [legacy materials](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/legacy/journey.json) passed. Independent read-only review checked the replay source, ZIP contents, fallback receipts, repeated switching and wrist comparisons. Final review also independently rehashed all 80 v16 phase images and the 38 previously varying images.
+
+The v16 GLB remains `ee38a48ad3036c3cd7331f117fb259f7f8d740a4b3a588418716ddd9f6610fbb`. [Khronos](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/v16.glb.gltf.json) found zero errors and the inherited non-root warning. Unanimated [v11](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/bind-v11.json) still fails with 410 tee/body, 228 shorts/body and 86 tee self crossings. [V16](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/bind-v16.json) has 0/0/0. [Blender 4.5.11 LTS 4db51e9d1e1e](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/native.json) repeated 442 evaluations at 433 distinct times, zero sampled garment collisions and exact loop closure. The 163 joints, 489 original channels and source foot placement are unchanged. The same limits apply between samples.
+
+Compare the left hand [before](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/review/before-left-1.25-960.png) and [dressed](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/review/clothed-left-1.25-960.png), then the right hand [before](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/review/before-right-2-320.png) and [dressed](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/review/clothed-right-2-320.png). Both wrists retain their taper, finger gaps, overlap and visible nail contours. A faint wrist line and right index ridge remain. The orange left-chest and cream/orange rear artwork stay oriented. Fine lettering is small at 320. Software shows tiny bright sleeve and shorts edges. Shoulder facets, a thick cuff and stiff rear corners remain.
+
+#### Reproduction on the prepared workstation
+
+Use a new, existing output directory as `$fresh`. Keep the supplied curl review ZIP and SHA-256 environment variables for the full suite. The prepared workstation has the original loose proof inputs. The capture and media harnesses are local research artifacts under [cycle 005](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/).
+
+```powershell
+$d = 'work/overnight/astra63-apparel-fit-20261214/cycle-005'
+$prior = "$d/../cycle-004"
+$m = 'outputs/realistic-athlete/apparel-v16/apparel.glb'
+$b = 'work/toolchain/blender-4.5.11-windows-x64/blender.exe'
+python studio/athlete_apparel.py apparel-v16 --verify
+Copy-Item $m "$fresh/v16.glb"
+node studio/validate_gltf.mjs "$fresh/v16.glb"
+& $b -b --factory-startup -t 6 --python-exit-code 1 --python studio/athlete_apparel_bind.py -- $m "$fresh/bind-v16.json" "$prior/standalone"
+& $b -b --factory-startup -t 6 --python-exit-code 1 --python studio/athlete_apparel_native.py -- $m "$fresh/native.json" 360 "$prior/review"
+python studio/athlete_proof.py --fit v16
+python studio/athlete_proof.py --fit v16 --replay "$fresh/Replay-v16.zip"
+python studio/athlete_proof.py --fit v16 --media "$d/fixed" --replay "$fresh/Fixed-v16.zip"
+node studio/athlete_stills.mjs "$fresh/first" v16
+$pin = (Get-FileHash "$fresh/first/journey.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+node studio/athlete_stills.mjs "$fresh/second" v16 "$fresh/first" $pin
+node studio/athlete_fit_smoke.mjs "$fresh/fit-v16" v16
+node studio/athlete_preview_smoke.mjs "$fresh/appearance"
+node studio/appearance_resources_smoke.mjs "$fresh/legacy"
+python -m unittest discover -s tests -v
+node --test tests/*.test.mjs
+```
+
+For another local isolation run, place each new bench folder directly under `$d` so the harness can find cycle 004. Keep the original receipts in place. The archived [comparison script](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/isolate.py) reads the original folders. The [movie encoder](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/soft-a/media.py) reads a sibling review folder and verifies 964 inputs before encoding.
+
+```powershell
+node "$d/bench.mjs" "$d/new-d3d11" d3d11
+node "$d/bench.mjs" "$d/new-vulkan" vulkan
+node "$d/bench.mjs" "$d/new-software" swiftshader
+node "$d/witnesses-step.mjs" "$d/new-witnesses"
+node "$d/full.mjs" "$fresh/review" swiftshader
+python studio/athlete_print_check.py "$fresh/review" "$fresh/prints.json" --model $m
+Copy-Item "$d/soft-a/media.py" "$fresh/media.py"
+python "$fresh/media.py"
+```
+
+[566 Python](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/python.log) and [47 Node](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/node-final.log) passed. An earlier concurrent run timed out in a Node subprocess. Two reruns passed without changing the timeout. [Custody](../../../work/overnight/astra63-apparel-fit-20261214/cycle-005/custody-final.json) found no changes to the six owner files or backups, or to hashes and timestamps of 2,886 GLBs, 575 MP4s and 205 ZIPs.
+
+**Next** keep v16 as the reference and address yoke01's 144.13° underarm fold and 2.060× fixed-reference stretch on 3977/4096 before integration. Inspect gusset faces 2184/5496. Curl and carry remain blocked. Human appearance, movement, artwork and redistribution approval remain pending. MPFB core assets are CC0. The screenshot-derived artwork remains owner-reserved.
+
 ## Cycle 004
 
 ### Sliding front cuff and a separate shoulder study · 14 December

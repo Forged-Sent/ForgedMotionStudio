@@ -1,10 +1,10 @@
-"""Install only the measured JSON evidence from a pinned owner-local squat review."""
+"""Install measured JSON or reproduce an exact, owner-local squat review ZIP."""
 import argparse
 from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +34,16 @@ SLIDE_CHECKS = ('native.json', 'geometry.json', 'quality.json', 'screens.json',
                 'v16.glb.gltf.json', 'coverage.json', 'openings.json', 'witness.json',
                 'bind-v16.json', 'prints.json', 'profile.json', 'corners.json')
 
+# Same independent trust roots as the browser. Replay can start from the
+# installed proof and loose files even if the original ZIP is unavailable.
+MANIFESTS = {
+    'apparel-v11': 'a553ee4aef51444509fa6cd83ae238efb87ed1f1406ef72a5d68894f16e6ff9c',
+    'apparel-v13': '9ca63c96d32e899a48bd97857f5041db3cd0eb046b33fc82557ea474502e0907',
+    'apparel-v14': '331548be9710cb4488c66241ebe07e71a91b4d0a3b69b2b061b3231fcc873867',
+    'apparel-v15': 'd89e65ab4ceac7361b35ec6e0ba058fc36a4c6ab3ab097bd7d3bafdbabf47e4d',
+    'apparel-v16': 'ada5ab7fd52da3c3395fc4f547147debead1102a97d99c040c22a6dedc128d3f',
+}
+
 
 def study(fit):
     if fit is False:
@@ -49,22 +59,94 @@ def study(fit):
     raise ValueError('Unknown apparel comparison')
 
 
+def members_for(manifest, revision, checks):
+    # Never interpret paths from a caller-supplied or self-signed inventory.
+    if sha256(manifest).hexdigest() != MANIFESTS[revision]:
+        raise ValueError('Changed private review manifest')
+    members = json.loads(manifest)['members']
+    if {n for n in members if n.startswith('checks/')} != {'checks/'+n for n in checks}:
+        raise ValueError('Incomplete apparel measurement inventory')
+    return members
+
+
+def checked(data, name, entry):
+    if len(data) != entry['bytes'] or sha256(data).hexdigest() != entry['sha256']:
+        raise ValueError(f'Changed apparel evidence or model file {name}')
+    return data
+
+
 def evidence(raw, model, *, fit=False):
-    _, _, pin, checks = study(fit)
+    revision, _, pin, checks = study(fit)
     if sha256(raw).hexdigest() != pin:
         raise ValueError('Expected the pinned private review ZIP for this revision')
     with ZipFile(BytesIO(raw)) as archive:
         manifest = archive.read('manifest.json')
-        members = json.loads(manifest)['members']
-        files = {name: archive.read('checks/' + name) for name in checks}
-    for name, entry in members.items():
-        if name.startswith(('stills/', 'video/')):
-            continue
-        data = files[name.removeprefix('checks/')] if name.startswith('checks/') else (model/name).read_bytes()
-        if len(data) != entry['bytes'] or sha256(data).hexdigest() != entry['sha256']:
-            raise ValueError(f'Changed apparel evidence or model file {name}')
+        members = members_for(manifest, revision, checks)
+        if archive.namelist() != sorted(members) + ['manifest.json']:
+            raise ValueError('Unexpected review ZIP inventory or order')
+        files = {}
+        for name, entry in members.items():
+            data = checked(archive.read(name), name, entry)
+            if name.startswith('checks/'):
+                files[name.removeprefix('checks/')] = data
+            elif not name.startswith(('stills/', 'video/')):
+                checked((model/name).read_bytes(), name, entry)
     # Only the records leave the private archive. Install the manifest last.
     return {**files, 'manifest.json': manifest}
+
+
+def replay(destination, *, fit=False, media=None):
+    """Rebuild from loose, authenticated inputs. Never read or copy the sealed ZIP.
+
+    An optional take replaces ALL phase stills and movies. Independent native
+    stills, neutral poses and garment close-ups stay with the measured study.
+    No changed take may issue a new manifest or replace an installed proof.
+    """
+    revision, archive, pin, checks = study(fit)
+    model = LANE/revision
+    proof = LANE/(revision+'-proof')
+    manifest = (proof/'manifest.json').read_bytes()
+    members = members_for(manifest, revision, checks)
+    original = archive.parent
+    take = original if media is None else media
+
+    def source(name):
+        kind, _, file = name.partition('/')
+        if kind == 'checks':
+            return proof/file
+        if kind == 'video':
+            return take/file
+        if kind == 'stills':
+            if file.startswith('clothed-'):
+                return take/('loop' if revision == 'apparel-v11' else 'review')/file
+            if file.startswith('imported-'):
+                return original/'shading'/file
+            # Neutral garment crops and neutral full-body views are distinct.
+            if '-neutral-' in file and '-tee-' not in file and '-shorts-' not in file:
+                return original/'standalone'/file
+            return original/'closeups'/file
+        return model/name
+
+    # Fixed Windows ZipInfo metadata, original member order, deflate levels
+    # and exact manifest bytes. Even a valid alternative encoding fails closed.
+    buffer = BytesIO()
+    with ZipFile(buffer, 'w') as out:
+        for name in sorted(members) + ['manifest.json']:
+            info = ZipInfo(name)
+            info.create_system = 0
+            if name == 'manifest.json':
+                out.writestr(info, manifest, compress_type=ZIP_DEFLATED)
+            else:
+                data = checked(source(name).read_bytes(), name, members[name])
+                out.writestr(info, data, compress_type=ZIP_DEFLATED, compresslevel=3)
+    raw = buffer.getvalue()
+    if sha256(raw).hexdigest() != pin:
+        raise ValueError('Rebuilt ZIP differs from the pinned archive despite matching members')
+    with destination.open('xb') as stream:
+        stream.write(raw)
+    if sha256(destination.read_bytes()).hexdigest() != pin:
+        raise ValueError('Changed replay on disk')
+    return pin
 
 
 def install(*, fit=False):
@@ -89,5 +171,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fit',nargs='?',const='v13',default=False,choices=('v13','v14','v15','v16'),
                         help='Install an optional comparison. Bare --fit retains v13.')
+    parser.add_argument('--replay', type=Path, metavar='NEW_ZIP',
+                        help='Rebuild the pinned archive from the installed proof and loose files')
+    parser.add_argument('--media', type=Path, help='Check a replacement take during replay')
     args = parser.parse_args()
-    print('Verified local measurement manifest', install(fit=args.fit))
+    if args.replay:
+        print('Verified exact local ZIP', replay(args.replay, fit=args.fit, media=args.media))
+    elif args.media:
+        parser.error('--media requires --replay')
+    else:
+        print('Verified local measurement manifest', install(fit=args.fit))

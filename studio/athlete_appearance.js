@@ -1,4 +1,4 @@
-import {LoadingManager} from 'three';
+import {LoadingManager, MeshStandardMaterial} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {sha256} from './review/packet.js';
 import {evidenceReader} from './hand_review_evidence.mjs';
@@ -114,23 +114,55 @@ async function readMeasuredAsset({review, file, hash}) {
 // Only dispose owned scenes. A skeleton, material or bitmap may be shared
 // between several meshes of one parsed GLB.
 export function releaseModel(root, {keepImages = false} = {}) {
-  const resources = new Set(), images = new Set();
+  const resources = new Set(), materials = new Set();
   root.traverse(node => {
     if (node.geometry) resources.add(node.geometry);
     if (node.skeleton) resources.add(node.skeleton);
     if (node.shadow) resources.add(node.shadow);
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-      if (!material) continue;
-      resources.add(material);
-      for (const value of Object.values(material)) {
-        if (!value?.isTexture) continue;
-        resources.add(value);
-        if (value.source?.data?.close) images.add(value.source.data);
-      }
+      if (material) materials.add(material);
     }
   });
   for (const resource of resources) resource.dispose();
+  releaseMaterials(materials, keepImages);
+}
+
+function releaseMaterials(materials, keepImages) {
+  const textures = new Set(), images = new Set();
+  for (const material of materials) {
+    for (const value of Object.values(material)) {
+      if (!value?.isTexture) continue;
+      textures.add(value);
+      if (value.source?.data?.close) images.add(value.source.data);
+    }
+    material.dispose();
+  }
+  for (const texture of textures) texture.dispose();
   if (!keepImages) for (const image of images) image.close();
+}
+
+// athlete_material.py preserved the original Counterbalance COLOR_0 when
+// adding the skin maps. Use that exact paint on a fresh Graphite scene,
+// retaining the corrected wrist weights, eye inserts and animation.
+export async function showMuscleOverlay(scene) {
+  const meshes = [];
+  scene.traverse(node => { if (node.isMesh) meshes.push(node); });
+  const body = meshes.find(node => node.material.name === 'MPFB graphite v1');
+  const heat = body?.geometry.attributes._muscle_heat;
+  if (meshes.length !== 2 || !meshes.some(node => node.material.name === 'Graphite eyes') ||
+      !body?.isSkinnedMesh || !heat?.isBufferAttribute || heat.itemSize !== 3 ||
+      heat.count !== 70325 || heat.count !== body.geometry.attributes.position.count ||
+      !(heat.array instanceof Float32Array) || heat.normalized ||
+      await sha256(heat.array) !== 'e54812d4223057473fb46130dd323604221b5bd8b088cd81992d7a8b9450a643')
+    throw Error('Missing or changed muscle overlay.');
+  body.geometry.setAttribute('color',heat);
+  body.geometry.deleteAttribute('_muscle_heat');
+  const skin = body.material;
+  body.material = new MeshStandardMaterial({
+    name:'Muscle overlay', vertexColors:true, side:skin.side, metalness:0, roughness:.55
+  });
+  // The eye insert uses vertex colors only. No other mesh owns these maps.
+  releaseMaterials([skin]);
 }
 
 // The pinned GLBs embed their images. Three r170 can resolve a model with a

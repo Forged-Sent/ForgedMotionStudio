@@ -25,7 +25,10 @@ Choose **Preview athlete** under Air squat or open the
 The verified v11 render opens first. The [v16 comparison](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-004)
 keeps the separate v13 A-pose and clears the measured v15 side notch at depth.
 V13 through v15 remain available. All four keep v11 selectable and preserve the
-distal wrist control. Graphite-v3 is an explicit debug choice. The matching four-second Counterbalance
+distal wrist control. Graphite-v3 skin and muscle colors are explicit debug choices.
+[Archive replay](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-005) matched all five
+pinned ZIPs. Fresh software stills repeated at both sizes. Hardware floor pixels
+can still vary. The matching four-second Counterbalance
 recording can open the same instant in this preview. The v11 cut cleared the
 standard, oblique and extended coverage checks. **Zoom to print** and
 **Unlit shirt** expose fit and color on the skinned tee. Preserve the measured

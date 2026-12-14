@@ -1,7 +1,7 @@
 // The recording owns the presentation clock. Reuse one renderer across packages.
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {lightAthleteScene, parseAthleteModel, releaseModel, releaseRenderer, watchPreviewContext} from './athlete_appearance.js';
+import {lightAthleteScene, parseAthleteModel, releaseModel, releaseRenderer, showMuscleOverlay, watchPreviewContext} from './athlete_appearance.js';
 import {inspectShirt} from './athlete_shirt.js';
 
 export function createPreview(host, onAvailability, {neutral = false} = {}) {
@@ -140,18 +140,20 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
   async function load(bytes, review, signal) {
     const asset = await parseAthleteModel(bytes, signal);
     const clothed = review.appearance === 'clothed';
+    const muscle = review.appearance === 'muscle';
     let inspected;
-    if (neutral && clothed) {
-      try {
+    try {
+      if (neutral && muscle) await showMuscleOverlay(asset.scene);
+      if (neutral && clothed) {
         let surface;
         asset.scene.traverse(node => {
           if (node.isSkinnedMesh && node.material.name === 'Training tee') surface = node;
         });
         inspected = await inspectShirt(surface);
-      } catch (error) {
-        releaseModel(asset.scene);
-        throw error;
       }
+    } catch (error) {
+      releaseModel(asset.scene);
+      throw error;
     }
     // A page close can run between the parser resolving and this continuation.
     // Never transfer a late scene to a retired renderer.
@@ -183,15 +185,17 @@ export function createPreview(host, onAvailability, {neutral = false} = {}) {
         }
         if (node.isSkinnedMesh) {
           node.frustumCulled = false;
-          const insert = node.material.name === 'Graphite eyes' && node.material.vertexColors &&
+          const painted = (node.material.name === 'Graphite eyes' ||
+            (muscle && node.material.name === 'Muscle overlay')) && node.material.vertexColors &&
             node.geometry.attributes.color?.count === node.geometry.attributes.position.count;
-          if (neutral && node.visible && node.material.visible && (insert || node.material.map?.image?.width) &&
+          if (neutral && node.visible && node.material.visible && (painted || node.material.map?.image?.width) &&
               node.skeleton.bones.length === 163) layers.add(node.material.name);
         }
       });
       if (hands.size !== 2) throw Error('The model is missing the MPFB hand joints.');
       if (neutral && (!spine || !neck)) throw Error('The model is missing the torso camera joints.');
-      if (neutral && (!layers.has(review.appearance === 'before' ? 'MPFB athlete skin v1' : 'MPFB graphite v1') ||
+      const skin = muscle ? 'Muscle overlay' : review.appearance === 'before' ? 'MPFB athlete skin v1' : 'MPFB graphite v1';
+      if (neutral && (!layers.has(skin) ||
           layers.has('Graphite eyes') !== !!review.insets ||
           layers.size !== (clothed ? 3 : 1) + (review.insets ? 1 : 0) ||
           (clothed && (!layers.has('Training tee') || !layers.has('Gym shorts')))))

@@ -6,6 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import numpy as np
 from PIL import Image
@@ -77,6 +78,63 @@ class ApparelTests(unittest.TestCase):
             proof.evidence(b'unreviewed', None, fit='v16')
         with self.assertRaisesRegex(ValueError,'Unknown apparel'):
             proof.evidence(b'unreviewed', None, fit='unknown')
+
+    def test_review_checks_every_member_even_with_valid_outer_digest(self):
+        # Model a packaging mistake with a known outer hash, not just a
+        # damaged transport. Both inventories and all payloads must agree.
+        payload = {'checks/geometry.json':b'{}','stills/front.png':b'png','video/Front.mp4':b'video'}
+        inventory = {k:dict(bytes=len(b),sha256=digest(b)) for k,b in payload.items()}
+        manifest = json.dumps(dict(members=inventory)).encode()
+
+        def verify(files, record=manifest):
+            stream = BytesIO()
+            with ZipFile(stream,'w') as archive:
+                for name, data in sorted(files.items()):
+                    archive.writestr(ZipInfo(name),data,compress_type=ZIP_DEFLATED)
+                archive.writestr('manifest.json', record)
+            raw = stream.getvalue()
+            with patch.object(proof,'ZIP_SHA',digest(raw)), patch.object(proof,'CHECKS',('geometry.json',)), \
+                    patch.dict(proof.MANIFESTS,{'apparel-v11':digest(manifest)}):
+                return proof.evidence(raw,None)
+
+        self.assertEqual(verify(payload),{'geometry.json':b'{}','manifest.json':manifest})
+        for name in payload:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError,'Changed apparel evidence'):
+                verify({**payload,name:b'x'+payload[name][1:]})
+        with self.assertRaisesRegex(ValueError,'inventory'):
+            verify({**payload,'extra.png':b'other'})
+        with self.assertRaisesRegex(ValueError,'inventory'):
+            verify({'checks/geometry.json':b'{}'})
+        with self.assertRaisesRegex(ValueError,'manifest'):
+            verify(payload,manifest+b' ')
+
+    @unittest.skipUnless((proof.LANE/'apparel-v16-proof/manifest.json').exists() and
+                         (proof.SLIDE_ARCHIVE.parent/'review').exists(),'Requires loose local take')
+    def test_replay_without_source_zip_refuses_changed_takes_and_overwrite(self):
+        with TemporaryDirectory() as temp, patch.object(proof,'SLIDE_ARCHIVE',
+                proof.SLIDE_ARCHIVE.with_name('missing-original.zip')):
+            take = Path(temp)
+            destination = take/'review.zip'
+            self.assertFalse(proof.SLIDE_ARCHIVE.exists())
+            self.assertEqual(proof.replay(destination,fit='v16'),proof.SLIDE_SHA)
+            self.assertEqual(digest(destination.read_bytes()),proof.SLIDE_SHA)
+            with self.assertRaises(FileExistsError):
+                proof.replay(destination,fit='v16')
+            self.assertEqual(digest(destination.read_bytes()),proof.SLIDE_SHA)
+            other = take/'changed.zip'
+            (take/'review').mkdir()
+            with self.assertRaises(FileNotFoundError):
+                proof.replay(other,fit='v16',media=take)
+            self.assertFalse(other.exists())
+            first = 'clothed-back-print-0-320.png'
+            raw = (proof.SLIDE_ARCHIVE.parent/'review'/first).read_bytes()
+            (take/'review'/first).write_bytes(raw[:-1]+bytes([raw[-1]^1]))
+            with self.assertRaisesRegex(ValueError,first):
+                proof.replay(other,fit='v16',media=take)
+            self.assertFalse(other.exists())
+            with patch.object(proof,'SLIDE_SHA','0'*64), self.assertRaisesRegex(ValueError,'pinned archive'):
+                proof.replay(other,fit='v16')
+            self.assertFalse(other.exists())
 
     def test_bend_uses_interior_faces_even_when_each_corner_points_outward(self):
         faces = np.array([[0,1,2],[1,0,3]])

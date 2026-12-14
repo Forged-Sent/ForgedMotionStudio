@@ -42,6 +42,14 @@ private Cycle 008 archive and installs its manifest and eight reports once. Miss
 changed files withhold the outfit. Use **Recheck files** after restoring them
 or deliberately choose **Show skin for debugging** if a measured skin is available.
 
+**Debug · muscle overlay** uses the verified Graphite-v3 skin's original color
+data as a visual aid. Redisplaying clothing restores the printed shirt cameras.
+On the prepared workstation, `python studio/athlete_proof.py --fit v16 --replay outputs/check-v16.zip`
+rebuilds the pinned archive from installed evidence and loose media into a
+new file. Use an unused path. Any member or archive hash mismatch stops replay.
+See the [still comparison commands](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-005)
+for separate software captures and optional media verification.
+
 For the [shorts fit study](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md),
 `python studio/athlete_proof.py --fit v14` verifies the private ZIP and installs
 twelve reports. [Open the v14 comparison](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v14#air-squat)

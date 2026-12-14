@@ -193,8 +193,16 @@ and eight reports to a separate proof folder. [Appearance selection](../../studi
 checks the exact source, motion, model, notices and linked measurements at
 open and on each selection. A hash cache lasts one operation. Only a complete
 render with the expected textures and skinned layers can become the clothed
-default. Debug skins require a separate choice. A failed switch removes
+default. A requested fit can render while optional checks run. Graphite skin and
+its original muscle colors require an explicit debug choice. Both use the
+same verified wrist geometry. The overlay checks the retained color attribute
+before releasing unused textures. A failed switch removes
 the stale option and retains a working comparison where possible.
+
+[Archive replay](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-005)
+uses the pinned installed manifest, ordered loose members and original ZIP digest.
+Fresh [software stills](../../studio/athlete_stills.mjs) have a separate receipt.
+A repeat needs the same renderer, pose, encoded bytes and hashes.
 
 For the exact timed Counterbalance parent, **Preview athlete at this frame**
 pauses the recording and opens the comparison at the same seconds. It keeps

@@ -1,13 +1,15 @@
 // A separate local benchmark. No package, contact or review verdict changes.
 import {athleteFiles, base, proofFolder} from './athlete_evidence.js';
 
+const graphite = {id:'gray', label:'Debug · graphite skin', folder:'graphite-v3/', file:'graphite.glb',
+  sha:'d8adfbb7fb20b83e89972f16fd7c912e46495fed9c62b8d617992476bde42acc',
+  record:'provenance.json', pin:'9940bd1f4ee59255a01f20fce9ca643fe49c6ecf2501cddaa9cf4513ec972b45'};
 const benchmarks = [
   {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v11/', file:'apparel.glb',
     sha:'1d8627330bf8adf70d9ab67a2344f8258b0370d127474b6ce528b1d7fe5f7eaa',
     record:'provenance.json', pin:'98cda273e2f375e43213c9b19a9edfc939a1c709ffe884f078a8571fac843913'},
-  {id:'gray', label:'Debug · graphite skin', folder:'graphite-v3/', file:'graphite.glb',
-    sha:'d8adfbb7fb20b83e89972f16fd7c912e46495fed9c62b8d617992476bde42acc',
-    record:'provenance.json', pin:'9940bd1f4ee59255a01f20fce9ca643fe49c6ecf2501cddaa9cf4513ec972b45'},
+  graphite,
+  {...graphite, id:'muscle', label:'Debug · muscle overlay'},
   {id:'before', label:'Debug · wrist support', folder:'wrist-distal-cycle011/', file:'wrist-supported.glb',
     sha:'60d61320385ce28406a7e4e3f7f290b3607e5c263d16b93d107482d1aa69f07c',
     record:'review.json', pin:'08517f32aeb79c82412551df9e288bf2b1b30f018035e35083f29b2ccb40fdc9'},
@@ -45,7 +47,7 @@ export function athletePreview(lifetime) {
   const prints = cameras.filter(button => button.hasAttribute('data-print'));
   const inspector = el('print'), detail = el('detail'), unlit = el('unlit');
   let measurements, zoom = false, flat = false;
-  let preview, pending, selected, tick, seconds = 0, camera = 'front';
+  let preview, pending, discovery, selected, tick, seconds = 0, camera = 'front';
   let reveal = false;
   function pause() {
     cancelAnimationFrame(tick);
@@ -68,6 +70,7 @@ export function athletePreview(lifetime) {
     for (const button of prints) button.hidden = true;
   }
   function close() {
+    discovery?.abort();
     pending?.abort();
     release();
     reveal = false;
@@ -127,17 +130,20 @@ export function athletePreview(lifetime) {
     } else if (selected) {
       transport.hidden = tools.hidden = false;
       status.textContent = dressed(selected) ? 'Model verified · Fit partial · Human review pending' :
+        selected.id === 'muscle' ? 'Painted muscle regions · Approximate · Review pending' :
         'Technical skin · Review pending';
     }
   }
   async function show(initial) {
-    pending?.abort();
+    if (pending !== discovery) pending?.abort();
     if (initial) {
+      discovery?.abort();
       release();
       mode.replaceChildren();
     }
     pause();
     pending = new AbortController();
+    if (initial) discovery = pending;
     const {signal} = pending;
     const read = athleteFiles(signal);
     const requested = initial ? variants[0].id : mode.value;
@@ -145,21 +151,27 @@ export function athletePreview(lifetime) {
     mode.disabled = transport.inert = tools.inert = true;
     fallback.hidden = retry.hidden = true;
     status.textContent = 'Checking model and measurements…';
-    let asset, replaced = false;
+    let asset, alternatives = [], replaced = false;
     try {
       const {createPreview} = await import('./exercise_preview.js');
       if (signal.aborted) return;
       let file;
-      // Discover installed models only on explicit preview. Recheck every switch.
+      // Don't block the dressed render on optional historical assets. Add only
+      // verified choices in stable order, even if they finish out of order.
       if (initial) {
-        const available = await Promise.allSettled(variants.map(read));
+        const offer = (item, index) => {
+          const option = new Option(item.label,item.id);
+          option.dataset.order = index;
+          const next = [...mode.options].find(o => Number(o.dataset.order) > index);
+          mode.add(option,next ?? null);
+        };
+        alternatives = variants.slice(1).map((item, i) => read(item).then(() => {
+          if (!signal.aborted) offer(item,i+1);
+          return true;
+        }, () => false));
+        file = await read(variants[0]);
         if (signal.aborted) return;
-        available.forEach((result, i) => {
-          if (result.status === 'fulfilled') mode.add(new Option(variants[i].label, variants[i].id));
-        });
-        if (!mode.length) throw Error('No verified athlete installed.');
-        if (available[0].status === 'rejected') throw available[0].reason;
-        file = available[0].value;
+        offer(variants[0],0);
       }
       asset = variants.find(item => item.id === requested);
       file ??= await read(asset);
@@ -179,7 +191,7 @@ export function athletePreview(lifetime) {
       if (!preview.available()) throw Error('Graphics interrupted during the first draw.');
       selected = asset;
       mode.value = asset.id;
-      window.athleteReview = {snapshot:() => {
+      window.athleteReview = {appearance:asset.id, snapshot:() => {
         const pose = preview.pose();
         return pose && {model:selected.sha, ...pose};
       }};
@@ -190,6 +202,8 @@ export function athletePreview(lifetime) {
       else el('measurements').removeAttribute('href');
       availability();
     } catch (error) {
+      // Failure must still prefer verified v11 over any faster debug choice.
+      for (const ready of alternatives) if (signal.aborted || await ready) break;
       if (signal.aborted) return;
       if (asset) mode.querySelector('option[value="' + asset.id + '"]')?.remove();
       if (!replaced && selected && selected !== asset && preview?.pose()) {
@@ -200,7 +214,8 @@ export function athletePreview(lifetime) {
         mode.querySelector('option[value="' + requested + '"]')?.remove();
         mode.selectedIndex = 0;
         fallback.textContent = mode.value === 'clothed' ? 'Show v11 clothing' :
-          mode.value === 'fit' ? 'Show '+revision+' fit study' : 'Show skin for debugging';
+          mode.value === 'fit' ? 'Show '+revision+' fit study' :
+          mode.value === 'muscle' ? 'Show muscle overlay for debugging' : 'Show skin for debugging';
         fallback.hidden = !mode.length;
       }
       retry.hidden = false;

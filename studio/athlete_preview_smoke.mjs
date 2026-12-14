@@ -65,10 +65,12 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       document.querySelector('#athlete-status').textContent.includes('pending'), id);
     await page.goto(origin + route);
     await page.waitForFunction(() => window.athleteReview || document.querySelector('#athlete-status').textContent.includes('NOT VERIFIED'));
+    await mode.locator('option[value="before"]').waitFor({state:'attached'});
+    await mode.locator('option[value="muscle"]').waitFor({state:'attached'});
     const modes = await mode.locator('option').evaluateAll(nodes => nodes.map(n=>n.value));
     const info = {width, modes, captures:[], cycles:[]};
     report.views.push(info);
-    assert.deepEqual(modes,['clothed','gray','before'],await page.locator('#athlete-status').textContent());
+    assert.deepEqual(modes,['clothed','gray','muscle','before'],await page.locator('#athlete-status').textContent());
     const current = modes[0];
     await ready(current);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),width);
@@ -244,6 +246,29 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       info.cycles.push(await live());
       assert.deepEqual(info.cycles.at(-1),info.baseline);
     }
+    // Alter one decoded float after the GLB passed its byte check. A failed
+    // overlay must retain the previous dressed pose and release both maps.
+    const prior = await page.evaluate(()=>athleteReview.snapshot());
+    await page.evaluate(async()=>{
+      const {BufferGeometry} = await import('three');
+      const proto = BufferGeometry.prototype;
+      const original = proto.setAttribute;
+      proto.setAttribute = function(name, attribute) {
+        if (name==='_muscle_heat') {
+          proto.setAttribute = original;
+          attribute.setX(0,0);
+        }
+        return original.call(this,name,attribute);
+      };
+    });
+    await mode.selectOption('muscle');
+    await page.locator('#athlete-status').filter({hasText:'changed muscle overlay'}).waitFor();
+    info.refusedOverlay = await page.innerText('#athlete-status');
+    assert.match(info.refusedOverlay,/NOT VERIFIED/);
+    assert.equal(await mode.inputValue(),current);
+    assert.equal(await mode.locator('option[value="muscle"]').count(),0);
+    assert.deepEqual(await page.evaluate(()=>athleteReview.snapshot()),prior);
+    assert.deepEqual(await live(),info.baseline);
     await seek(3.85);
     await page.locator('#athlete-play').click();
     await page.waitForFunction(() => window.athleteReview.snapshot().time < 1);
