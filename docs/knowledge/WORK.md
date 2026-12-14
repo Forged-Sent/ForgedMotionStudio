@@ -20,8 +20,10 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 ## Waiting for review or input
 
 **FMS-07 · [Motion source intake and two MPFB diagnostics](handoffs/ASTRA63-MOTION-SCALE-20261214.md) · PARTIAL.**
-Keep the two existing generators and separate research search. The
-[contact and native comparison](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-04)
+The [source search and Add Exercise workflow](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-05)
+connect exact candidates to blocked assessments. Preserve the two builders.
+Qualify another source against an existing policy before expanding the family.
+The [contact and native comparison](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-04)
 finds two flights separated by roughly 6 ms of bilateral contact.
 The original jump fails Blender subframes. MPFB still slips. The push-up
 keeps all four sampled supports but both wrists fail strain. Check the

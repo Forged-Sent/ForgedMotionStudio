@@ -218,14 +218,22 @@
     <h2 id="research-title">Exercise research</h2>
     <button id="research-close" type="button">Close</button>
   </div>
-  <p id="research-note"><strong>Research only</strong> · Full-cycle review and human approval are pending.</p>
+  <p id="research-note"><strong>Research only</strong> · Technique and human approval are pending.</p>
   <div id="research-filters" hidden>
-    <label>Search<input type="search" id="research-query" placeholder="Name, alias or ID" autocomplete="off" autofocus></label>
+    <label>Search<input type="search" id="research-query" placeholder="Exercise, ID, clip or publisher" autocomplete="off" autofocus></label>
+    <label>Evidence<select id="research-evidence">
+      <option value="">All records</option>
+      <option value="clip">CC0 candidates</option>
+      <option value="unmapped">No CC0 candidate</option>
+      <option value="limited">Limited visuals</option>
+      <option value="unseen">No visual review</option>
+    </select></label>
     <label>Family<select id="research-family"><option value="">All</option></select></label>
     <label>Equipment<select id="research-equipment">
       <option value="">All</option><option value=":none">None listed</option>
     </select></label>
   </div>
+  <p id="research-unavailable" hidden>Motion checks unavailable. Showing reference evidence only.</p>
   <div class="research-heading">
     <p id="research-status" role="status"></p>
     <button id="research-clear" type="button" hidden>Clear filters</button>

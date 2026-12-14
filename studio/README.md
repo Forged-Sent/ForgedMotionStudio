@@ -33,9 +33,14 @@ Start `python studio/serve.py --port 8765`, then open
 follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
 Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
 
-Choose **Browse exercise research** to find a reference ID by name, alias, family
-or equipment and expand its missing evidence. This read-only search leaves the
-current exercise selected. Research entries cannot start a build.
+Choose **Browse exercise research**. Search by name, alias, variation ID, publisher,
+reference ID, asset or contact profile. Combine the family and equipment filters
+with **Evidence → CC0 candidates** to see only explicit motion matches. For example,
+`StrengthLog` plus that filter returns `push-up`. Adding **Bench** removes it.
+Open a row for the remaining evidence gaps, conflicts and inspection depth.
+The source notice covers the local animation. External reference media retain
+their own rights. **Developer recipe and hashes** shows the exact intake command.
+The research view cannot start a build or change the selected exercise.
 
 For a local appearance review, choose **Air squat → Preview athlete** or
 [inspect the back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&frame=48#air-squat).
@@ -367,6 +372,57 @@ python -m unittest discover -s tests -v
 node studio/validate_gltf.mjs
 python pipeline/validate_squat.py
 ```
+
+## Add Exercise
+
+This developer workflow prepares a **blocked research candidate**. It has no
+approval flags or Studio registration step. Use an exact catalog ID. Names,
+aliases and similar techniques are for search only. Here is a local push-up run
+with three separate, unused directory names.
+
+~~~powershell
+python reference-library/tools/lookup.py --variation push-up
+python studio/add_exercise.py prepare candidate-01 push-up
+python studio/motion_clip_source_native.py native-01 push-up
+python studio/motion_clip_review.py generate review-01 push-up
+~~~
+
+1. Read the packet and inspect available views before changing motion or contact.
+   For a new compatible input, register one exact motion asset and one
+   [profile](motion_clips.py) with its variation ID, contact policy and tests.
+   The [intake checks](add_exercise.py) pair each supported policy with an
+   editorial family, motion family, grip and required surfaces. A different
+   support pattern needs separate measurements.
+2. `prepare` exits 0 after checking the source and writing
+   `outputs/motion-clips/candidate-01/push-up/add-exercise.json`. The recipe
+   records the original clip, rig, rights notice, reference evidence and
+   normalized motion hashes. The MPFB and review steps are pending. Editing
+   the file invalidates it.
+3. Both diagnostic commands return **2** on a completed blocked run. Record the
+   review ZIP fingerprint printed by the producer. Independently retain the SHA-256
+   of `outputs/motion-clips/native-01/push-up/source-native.json` at production.
+   Keep both fingerprints outside the run directories. A traceback, missing
+   receipt or usage error is a failure. Exit code alone cannot identify success.
+4. Substitute those fingerprints below. Never derive the trusted values from a
+   package being checked. For the installed examples, use the
+   [recorded commands](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-05).
+
+~~~powershell
+python studio/add_exercise.py check candidate-01 push-up --review review-01 --sha256 'TRUSTED_ZIP_SHA256' --native native-01 --native-sha256 'TRUSTED_SOURCE_REPORT_SHA256'
+~~~
+
+The command replays the selected motion and decoded geometry, rechecks both
+archives, and compares the separate original and rotation-control probes with
+the same source plan. It writes `assessment.json` beside the recipe or compares
+an existing assessment byte for byte. Expect **integrity PASS, exercise BLOCKED**
+and exit **2**. The original Blender result, floor contact, source direction,
+strain and loop results are separate. Appearance, movement and release stay pending.
+
+After independent review, an explicit run and assessment hash in
+[STUDIES](exercise_research_sources.py) can display a historical measurement.
+Missing or changed assessments withhold the measurements. Missing source
+dependencies leave the reference library searchable. Neither receipt enables
+playback or generation. Use the existing direct viewer below for private QA.
 
 ## Add a source clip for internal review
 

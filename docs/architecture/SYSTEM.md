@@ -337,9 +337,23 @@ The shared `fms-animation-recipe/1` contract binds local review inputs, contacts
 
 The [research index](../../studio/exercise_research.py) joins the curated
 variation, family, equipment and reference records for `GET /api/exercise-research`.
-The [browser](../../studio/exercise_research.js) shows evidence gaps and inspection
-counts. Its rows have no build operation. Only the separately checked capabilities
-below authorize generation.
+The [read-only source projection](../../studio/exercise_research_sources.py)
+joins variation-owned references to publishers by source ID and URL. It omits
+media paths and remote links. A separate optional list resolves exact motion
+profiles against the local packs and rights notices. The
+[browser](../../studio/exercise_research.js) checks the combined source digest
+and shows inspection depth, evidence gaps and pinned historical measurements.
+It reloads on open. A failed motion check leaves reference search available.
+Only the separately checked capabilities below authorize generation.
+
+[Add Exercise](../../studio/README.md#add-exercise) compiles a source-only
+`fms-add-exercise/1` recipe. The [checker](../../studio/add_exercise.py) requires
+both an independent diagnostic ZIP hash and an original Blender report hash.
+It invokes the existing replay and archive checks, matches the selected source
+and its rotation control to the pack, and reads measured gates from the
+hash-checked reports. Its `fms-exercise-assessment/1` record keeps technical
+integrity, blocked exercise status and pending human decisions separate.
+The browser never reads an arbitrary run or promotes a diagnostic.
 
 The [clip intake](../../studio/motion_clips.py) resolves named assets against
 the existing asset library, checks the local CC0 notice, pack, rig and selected

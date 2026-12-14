@@ -1,5 +1,190 @@
 # Motion source intake and MPFB diagnostics | 14 December 2026
 
+## Cycle 05
+
+**PASS for research search and diagnostic intake. Both exercises remain BLOCKED.**
+Work started at `86422434ea69c2a58b7eb5bbe52f2919f6c342e1` on the runner's
+`codex/astra63-motion-scale-20261214-131213` branch above `e709740`.
+Only air squat and two-dumbbell farmer’s carry generate. The carry remains a
+blocked engineering diagnostic. The curl stays review-only and high-bar stays
+planned. No new motion, apparel transfer, instruction, anatomy, appearance or
+release approval. The runner owns Git checkpoints.
+
+### Find a source and inspect the gates
+
+Run `python studio/serve.py --port 8765`, open
+[Exercise Studio](http://127.0.0.1:8765/studio/exercise_studio.html) and choose
+**Browse exercise research → Evidence → CC0 candidates**.
+[960 px](../../../work/overnight/astra63-motion-scale-20261214/research/cycle05/jumping-jack-960.png)
+· [320 px](../../../work/overnight/astra63-motion-scale-20261214/research/cycle05/push-up-checks-320.png)
+· [Developer recipe](../../../work/overnight/astra63-motion-scale-20261214/research/cycle05/push-up-recipe-320.png).
+
+The [source projection](../../../studio/exercise_research_sources.py) connects
+139 research variations in 91 families to 170 variation-owned references and
+147 source IDs. Only 38 variations have any recorded visual inspection. Search
+`NASM`, `ref.543f04ef593d`, `palm.R` or an asset ID. Only the two exact
+[profiles](../../../studio/motion_clips.py) have motion matches. Search and
+alias matches carry no generation authority. Missing local motion inputs leave
+reference search available. Missing or changed pinned assessments suppress the
+historical measurements. No third-party media is served by this projection.
+
+The [developer workflow](../../../studio/README.md#add-exercise) requires an
+exact ID, a unique asset and clip, matching pack and notice bytes, a supported
+family and contact policy, verified motion, and pending human decisions.
+[Add Exercise](../../../studio/add_exercise.py) checks two independent hashes,
+replays the MPFB export through the dedicated receiver and verifies the
+original Blender probe separately from its rotation control. The assessment
+shows measured gates. It cannot register a Studio adapter.
+
+### Source versus MPFB
+
+[Private comparison and failure intervals](../../../outputs/motion-clips/cycle05-review/wrist-comparison.html)
+· [Loopback comparison](http://127.0.0.1:8765/outputs/motion-clips/cycle05-review/wrist-comparison.html)
+· [12 matched stills](../../../work/overnight/astra63-motion-scale-20261214/wrist-images05.json)
+· [Chromium readback](../../../work/overnight/astra63-motion-scale-20261214/wrist-browser05/journey.json).
+These links require the ignored local files. **Show source** switches bodies at the same time.
+
+| ID | Live MPFB views | Local diagnostics |
+| --- | --- | --- |
+| `jumping-jack` | [960 front](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle05-review&variation=jumping-jack&sha256=2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34&width=960&view=front&time=0.75) · [320 right wrist](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle05-review&variation=jumping-jack&sha256=2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34&width=320&view=right&time=0) | [GLB](../../../outputs/motion-clips/cycle05-review/jumping-jack/diagnostic.glb) · [MP4](../../../outputs/motion-clips/cycle05-review/jumping-jack/preview.mp4) · [Review ZIP](../../../outputs/motion-clips/cycle05-review/jumping-jack/diagnostic.zip) · [Captures ZIP](../../../outputs/motion-clips/cycle05-review/jumping-jack/captures.zip) |
+| `push-up` | [960 side](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle05-review&variation=push-up&sha256=394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3&width=960&view=side&time=0.75) · [320 left wrist](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle05-review&variation=push-up&sha256=394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3&width=320&view=left&time=0.77083333333) | [GLB](../../../outputs/motion-clips/cycle05-review/push-up/diagnostic.glb) · [MP4](../../../outputs/motion-clips/cycle05-review/push-up/preview.mp4) · [Review ZIP](../../../outputs/motion-clips/cycle05-review/push-up/diagnostic.zip) · [Captures ZIP](../../../outputs/motion-clips/cycle05-review/push-up/captures.zip) |
+
+**Jumping Jacks · index 40.** The [NASM packet](../../../work/overnight/astra63-motion-scale-20261214/packet05-jumping-jack.json)
+describes a narrow arms-down start. The clip starts wide and overhead.
+There is no inspected visual to validate the landing. The wrist camera shows
+overlapping fingers and a narrowed wrist. The frontal camera separates the
+hands. The wrists fail at both ends of the clip, 54 left and 51 right
+samples of 481, plus four of 17 extra samples per side. Every regular failure
+has the corresponding wrist above the head joint on both rigs. The left sole
+still slides 1.093 mm against a 1 mm limit. The middle landing lasts 20 ticks
+at 3,072 Hz. The surface seam is 58.53 mm.
+
+**Pushup · index 50.** The [StrengthLog packet](../../../work/overnight/astra63-motion-scale-20261214/packet05-push-up.json)
+and cached oblique frames show hands and toes on the floor. They cannot
+establish precise wrist angles or pressure. Both MPFB palms and toes pass
+all 4,737 sampled floor checks. The fingers stay spread and the wrist still
+folds into a narrow crease. Both wrists fail at 593 regular and nine extra
+samples. The side view still shows a higher hip contour. The seam is 19.72 mm.
+
+**New edge evidence.** A separate [GLB scan](../../../work/overnight/astra63-motion-scale-20261214/wrist05-decoded.py)
+reproduced each wrist report from the decoded skin. The first comparison
+found a [floating-point difference](../../../work/overnight/astra63-motion-scale-20261214/wrist05-probe.log)
+near 10⁻¹⁴. Matching the producer's numeric clock types gave exact equality
+with the original thresholds. Of 1,774 left and 1,776 right eligible edges,
+14 and 12 leave the 0.5–2× band on the jump. The push-up has 90 and 82,
+including 36 and 35 that fail at every sampled pose. The [failing edge sets](../../../work/overnight/astra63-motion-scale-20261214/wrist05.json)
+are disjoint. They [share five left and three right vertex indices](../../../work/overnight/astra63-motion-scale-20261214/boundary05.json).
+This supports testing the two regions separately with cross-clip checks.
+
+### Reproduction and custody
+
+Use the cycle 01 environment below. For fresh builds substitute unused runs
+and retain the newly produced hashes separately. For exact rechecks of the
+installed runs, keep the following hashes.
+
+~~~powershell
+python studio/motion_clips.py registry-cycle05
+# Repeat the three producer steps with push-up as the exact ID.
+python studio/add_exercise.py prepare cycle05-checked jumping-jack
+python studio/motion_clip_source_native.py native-cycle05 jumping-jack
+python studio/motion_clip_review.py generate cycle05-review jumping-jack
+python studio/add_exercise.py check cycle05-checked jumping-jack --review cycle05-review --sha256 0401bc2ba021ee45cbddd4a007f2b09599641c5a23bac921b44f2ca66cfaf474 --native native-cycle05 --native-sha256 bf93a3a2fd4f178668dc0c3e050e1c352cb288921853d7e5761778e712ca3784
+python studio/add_exercise.py check cycle05-checked push-up --review cycle05-review --sha256 f573c7533b46141ae0291a8d98802919c249c095c5ac7e70c1878b8a6b7e04e2 --native native-cycle05 --native-sha256 bc9e46231d8680d9abe0f2b902000a360c2745003569376f94fbe80197bad533
+~~~
+
+The [inventory](../../../outputs/motion-clips/registry-cycle05/inventory.json)
+matches cycle 04 byte for byte. It normalized 161/162. Base index 78 retains
+198 duplicate channel targets. The add-on pack SHA-256 is
+`a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95`.
+The local CC0-1.0 notice is
+`52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f`.
+No independent upstream byte or redistribution clearance. The
+[readback](../../../work/overnight/astra63-motion-scale-20261214/readback05.json)
+confirms unchanged 24 Hz inputs, 192 Hz bakes, MPFB geometry, GLBs, recordings,
+all stills and capture archives. The new route and validator report changed
+the browser and glTF receipts, recipes and primary ZIPs. The [final audit](../../../work/overnight/astra63-motion-scale-20261214/audit05.json)
+matched all 16 distinct hashes recorded here, both ZIP pairs and all four
+viewer routes. Tool versions match [cycle 04](#cycle-04).
+
+| SHA-256 | Jumping Jacks | Pushup |
+| --- | --- | --- |
+| Canonical motion | `38ac0c1c4792da1b581d965f27aefa8b395c9dae67313edfa025c656689de44c` | `a376b734a8b077a585328a418245aa83c403509a6daa00ddae082a96dd42dcca` |
+| MPFB GLB | `2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34` | `394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3` |
+| MP4 | `1b673316cc59f70a9a630295bc239319bd9c039531c52da2fb7d6ff009bdaac4` | `155a97e039509a687dc32cdc5675c738735837da2cf1e1b8b81006dcd9999f9d` |
+| Capture ZIP | `ebd26a42eba6ff22a4df437dad15de4e3bc3b303cee4bc229bf8cee43cf84866` | `833a58a791d1863094d2478aee9ccc2529b4cc038dd7921ad223f034a0acd055` |
+| Final assessment | [`9bed018d5df936552b0ffbe0d4c06e5879387ceda3e590478fbf4fdbcce6fe42`](../../../outputs/motion-clips/cycle05-checked/jumping-jack/assessment.json) | [`ab1cb0677260a51adadf1e367cdd7b1b21847466c3df036657946da46b623837`](../../../outputs/motion-clips/cycle05-checked/push-up/assessment.json) |
+
+[Jump](../../../work/overnight/astra63-motion-scale-20261214/checked05-jumping-jack.log)
+and [push-up](../../../work/overnight/astra63-motion-scale-20261214/checked05-push-up.log)
+both returned 2 with integrity PASS and exercise BLOCKED. Both fail strain,
+source direction agreement and looping. All six Khronos reports have zero
+errors and one warning each. Original jump Blender playback fails at 22/35
+poses, worst 149.36 µm. Original push-up passes at 6.00 µm. Both subdivided
+controls pass independently. MPFB Blender maxima were 2.743 and 3.301 µm.
+Both rigs in Chromium 960/320 remained below 0.53 µm. The limit remains
+strictly below 10 µm for both joints and skin.
+
+### Cycle 05 independent review and product checks
+
+A separate read-only reviewer matched all four ZIPs, 208 stills, 67 recorded
+frames, the original action and notices, native samples and source plans.
+The review exposed a catalog family reassignment, a second asset using the
+legacy `file#clip` spelling and a loose report swap after verification.
+[Regression tests](../../../tests/test_add_exercise.py) cover these cases.
+The final reviewer check independently rejected 16 altered registry or
+catalog inputs and both post-verification substitutions. It confirmed the
+final assessment pins and gates against the exported geometry and saved
+browser results. Use `cycle05-checked`. Earlier `intake05` and
+`cycle05-intake` files predate these checks.
+
+[Chromium research journey](../../../work/overnight/astra63-motion-scale-20261214/research/cycle05/journey.json)
+passed at 960 and 320. It rejected ten changes per width and exercised
+unavailable motion inputs and recovery. Browsing issued zero POSTs and
+zero media requests. Both diagnostic IDs failed request and job submission.
+The [first expanded probe](../../../work/overnight/astra63-motion-scale-20261214/research/cycle05-probe/journey.json)
+failed an option-state assertion. The final check inspects both option
+properties and the browser's disabled selector, including after recovery.
+[41 consumer controls](../../../work/overnight/astra63-motion-scale-20261214/consumer05/controls.json)
+include a rehashed 10 mm change rejected independently by Blender and Chromium.
+[24 archive controls](../../../work/overnight/astra63-motion-scale-20261214/seal-controls05.json)
+and [30 source and floor controls](../../../work/overnight/astra63-motion-scale-20261214/witness-controls05.json)
+also passed. No thresholds changed.
+
+[623 Python tests](../../../work/overnight/astra63-motion-scale-20261214/python05-final.log)
+and [47 Node tests](../../../work/overnight/astra63-motion-scale-20261214/node05-final.log)
+passed. [Four fresh Studio runs](../../../work/overnight/astra63-motion-scale-20261214/builders05/journey.json)
+and [independent readback](../../../work/overnight/astra63-motion-scale-20261214/receipt05/readback.json)
+covered 600 frames and four recent reopens. Peak hand difference was
+0.0821 µm. The [squat hand](../../../work/overnight/astra63-motion-scale-20261214/builders05/squat-320-left.png)
+stays open. Two [carry fingers](../../../work/overnight/astra63-motion-scale-20261214/builders05/carry-320-right.png)
+still extend below the shaft. [Curl](../../../work/overnight/astra63-motion-scale-20261214/curl05/journey.json)
+synchronized ten frames and rejected ten opens. The peak elbow remains blocked.
+The [opt-in v16 comparison](../../../work/overnight/astra63-motion-scale-20261214/fit05/journey.json)
+passed at 960 and 320 without changing the v11 squat default. Neither
+outfit was applied to the new diagnostics.
+[Custody](../../../work/overnight/astra63-motion-scale-20261214/custody05-final.json)
+matched 4,527 files including all six protected owner files and the recorded
+media timestamps. No staging, commits, pushes or publication.
+
+~~~powershell
+python -m unittest discover -s tests -v
+node --test tests/*.test.mjs
+node studio/exercise_research_smoke.mjs "$w/research/cycle05"
+node studio/exercise_studio_smoke.mjs "$w/builders05"
+python studio/exercise_journey_check.py "$w/builders05" "$w/receipt05"
+node studio/curl_review_smoke.mjs $env:FMS_CURL_REVIEW_ZIP $env:FMS_CURL_REVIEW_SHA256 "$w/curl05"
+node studio/athlete_fit_smoke.mjs "$w/fit05" v16
+~~~
+
+**Next.** Isolate the 36 and 35 persistent loaded edges against the unchanged
+palm, fingertip and toe contacts. Retest the overhead windows separately.
+Obtain independent evidence for landing timing before changing the clock.
+Toward 25, test each policy on another rights-documented source and require
+per-ID export and review evidence. Toward 50, repeat held-out checks for new
+rig and equipment configurations. Toward 100, fill the remaining source and
+contact gaps and preserve individual human decisions. Count qualified
+variations separately from references, actions and workout programming.
+
 ## Cycle 04
 
 **PARTIAL · 14 December 2026 MST.** Both exercises remain **BLOCKED**. The

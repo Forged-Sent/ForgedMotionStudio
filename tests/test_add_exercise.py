@@ -1,0 +1,187 @@
+"""Research provenance and diagnostic intake must never authorize generation."""
+
+from copy import deepcopy
+from dataclasses import replace
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
+import add_exercise as intake
+import exercise_research_sources as sources
+import motion_clips
+from exercise_research import DATA, research_index
+from exercise_variations import SQUAT, catalog, request_for, validate_request
+
+
+class ExerciseIntakeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.index = research_index()
+        cls.refs = sources.provenance(cls.index)
+        cls.recipes = {key: intake.recipe(key) for key in motion_clips.PROFILES}
+
+    def test_exact_provenance_without_third_party_media(self):
+        refs = json.loads((DATA / 'references.json').read_bytes())
+        actual = {r['id']: r for r in refs if r['owner_type'] == 'variation'}
+        self.assertEqual(self.refs.keys(), actual.keys())
+        self.assertEqual(len(self.refs), 170)
+        self.assertEqual(len({r['source_id'] for r in self.refs.values()}), 147)
+        for rid, row in self.refs.items():
+            original = actual[rid]
+            self.assertEqual(row['owner_id'], original['owner_id'])
+            self.assertEqual(row['organization'], original['organization'])
+            self.assertEqual(row['view'], original['view'] if original['visual_inspected'] else None)
+            self.assertFalse(row.keys() & {'media_url', 'source_url', 'local_path', 'preview_path', 'action'})
+        for field, value in [('owner_type', 'grip'), ('owner_id', 'jumping-jack'),
+                             ('rights', 'CC0-1.0'), ('source_url', 'unrelated'), ('visual_inspected', False)]:
+            altered = deepcopy({r['id']: r for r in refs})
+            altered['ref.543f04ef593d'][field] = value
+            with self.subTest(field=field), patch.object(sources, 'indexed', side_effect=[
+                    altered, sources.indexed((DATA / 'sources.json').read_bytes())]), self.assertRaises(ValueError):
+                sources.provenance(self.index)
+
+    def test_exact_motion_join_and_immutable_normalization(self):
+        before = catalog()
+        data = sources.with_sources(self.index)
+        self.assertEqual(data['variations'], self.index['variations'])
+        motions = {m['variation_id']: m for m in data['motions']}
+        self.assertEqual(motions.keys(), {'jumping-jack', 'push-up'})
+        cases = [
+            ('jumping-jack', 'Jumping Jacks', 40, 31, ['sole.L', 'sole.R'],
+             '38ac0c1c4792da1b581d965f27aefa8b395c9dae67313edfa025c656689de44c'),
+            ('push-up', 'Pushup', 50, 38, ['palm.L', 'palm.R', 'toe.L', 'toe.R'],
+             'a376b734a8b077a585328a418245aa83c403509a6daa00ddae082a96dd42dcca'),
+        ]
+        for key, name, index, frames, surfaces, normalized in cases:
+            row, request = motions[key], self.recipes[key]
+            self.assertEqual((row['clip'], row['index'], row['surfaces']), (name, index, surfaces))
+            self.assertEqual((request['frames'], request['normalized_sha256']), (frames, normalized))
+            self.assertEqual((row['source_sha256'], row['notice_sha256'], row['license']),
+                             (motion_clips.ADDON.sha256, motion_clips.NOTICE_SHA, 'CC0-1.0'))
+            self.assertEqual(row['generation_state'], 'diagnostic')
+            self.assertIs(row['movement_approved'], False)
+            self.assertIs(request['public_ready'], False)
+            self.assertIs(request['validated_export'], False)
+            self.assertEqual(request['human_review'], dict(movement='pending', appearance='pending'))
+            self.assertNotIn('action', row)
+            valid = request_for(SQUAT, {'arm_path': 'low-arm', 'duration_s': 3})
+            for data in (request, row, dict(valid, variation_id=key)):
+                with self.assertRaises(ValueError):
+                    validate_request(data)
+        self.assertEqual(before, catalog())
+
+    def test_source_loss_does_not_drop_references_or_disclose_paths(self):
+        for error in [ImportError('private tool'), OSError('private path'), ValueError('wrong rights')]:
+            with patch.object(intake, 'open_pack', side_effect=error):
+                data = sources.with_sources(self.index)
+            self.assertIsNone(data['motions'])
+            self.assertEqual(data['references'], self.refs)
+            self.assertNotIn(str(error), json.dumps(data))
+
+    def test_wrong_family_and_ambiguous_reverse_mapping(self):
+        key = 'jumping-jack'
+        profile = motion_clips.PROFILES[key]
+        with patch.dict(motion_clips.PROFILES, {key: replace(profile, family='push')}), \
+                self.assertRaisesRegex(ValueError, 'family'):
+            intake.source(key, self.index, self.refs, {})
+        for legacy in [True, False]:
+            raw = json.loads(intake.LIBRARY_PATH.read_bytes())
+            alias = dict(next(a for a in raw['assets'] if a['id'] == profile.asset), id='motion/cc0/second-id')
+            if legacy:
+                alias['file'] += '#' + alias.pop('clip')
+            raw['assets'].append(alias)
+            with self.subTest(legacy=legacy), patch.object(intake, 'LIBRARY_PATH') as path, \
+                    self.assertRaisesRegex(ValueError, 'ambiguous'):
+                path.read_bytes.return_value = json.dumps(raw).encode()
+                intake.source(key, self.index, self.refs, {})
+
+    def test_registry_and_catalog_cannot_promote_or_reclassify_a_clip(self):
+        read = Path.read_bytes
+        for asset_id, changes in [
+            ('motion/cc0/pack-index', {'license': 'private'}),
+            ('motion/cc0/pack-index', {'commercial_use': False}),
+            ('motion/cc0/pushup', {'commercial_use': False}),
+            ('motion/cc0/pushup', {'generation_state': 'validated export'}),
+        ]:
+            raw = json.loads(read(intake.LIBRARY_PATH))
+            next(a for a in raw['assets'] if a['id'] == asset_id).update(changes)
+            # Emulate the same edited registry in both the asset library and byte checker.
+            data = json.dumps(raw).encode()
+            with self.subTest(asset=asset_id, changes=changes), patch.object(Path, 'read_bytes',
+                    lambda p: data if p == intake.LIBRARY_PATH else read(p)), \
+                    patch.object(Path, 'read_text', return_value=data.decode()), self.assertRaises(ValueError):
+                intake.source('push-up', self.index, self.refs, {})
+
+        for changes in [{'validated_export': True}, {'family': 'jumping-jack'}]:
+            variations = json.loads(read(intake.CATALOG))
+            next(v for v in variations if v['id'] == 'push-up').update(changes)
+            families = DATA / 'exercise-families.json'
+            groups = json.loads(read(families))
+            if 'family' in changes:
+                next(g for g in groups if g['id'] == 'push-up')['variation_ids'].remove('push-up')
+                next(g for g in groups if g['id'] == changes['family'])['variation_ids'].append('push-up')
+            altered = {intake.CATALOG: json.dumps(variations).encode(), families: json.dumps(groups).encode()}
+            with self.subTest(changes=changes), patch.object(Path, 'read_bytes',
+                    lambda p: altered[p] if p in altered else read(p)), self.assertRaises(ValueError):
+                intake.source('push-up', research_index(), self.refs, {})
+
+    def test_gate_summary_is_read_from_the_exact_checked_report(self):
+        path = intake.ROOT / 'outputs' / 'example' / 'geometry.json'
+        raw = intake.encoded(dict(mpfb_contact=False))
+        expected = dict(path='outputs/example/geometry.json', sha256=sha256(raw).hexdigest())
+        with patch.object(Path, 'read_bytes', side_effect=[raw, b'{"mpfb_contact":true}']) as reader:
+            self.assertIs(intake.checked_report(path, expected)['mpfb_contact'], False)
+            reader.assert_called_once()
+            with self.assertRaisesRegex(ValueError, 'sha256'):
+                intake.checked_report(path, expected)
+
+    def test_reject_recipe_substitution_before_reading_an_export(self):
+        expected = self.recipes['push-up']
+        with TemporaryDirectory() as tmp, patch.object(intake, 'recipe', return_value=expected):
+            out, review, native = [Path(tmp) / name / 'push-up' for name in ('out', 'review', 'native')]
+            out.mkdir(parents=True)
+            for change in [
+                    {'source': self.recipes['jumping-jack']['source']}, {'validated_export': True},
+                    {'public_ready': 0}, {'action': 'generate'}, {'retarget': 'PASS'},
+                    {'human_review': {'movement': 'approved', 'appearance': 'approved'}},
+                    {'source': dict(expected['source'], license='MIT')},
+                    {'source': dict(expected['source'], notice={'sha256': '0' * 64})},
+                    {'source': dict(expected['source'], evidence={})},
+                    {'normalized_sha256': 'f' * 64}]:
+                with self.subTest(field=list(change)), self.assertRaisesRegex(ValueError, 'recipe differs'):
+                    (out / 'add-exercise.json').write_bytes(intake.encoded({**expected, **change}) + b'\n')
+                    intake.assess(out, review, 'a' * 64, native, 'b' * 64)
+            for name in ['pushup', 'Pushup', 'air-squat', 'incline-push-up', '../push-up']:
+                with self.assertRaises(ValueError):
+                    intake.folder('legal-run', name)
+            with self.assertRaises(ValueError):
+                intake.folder('../bad', 'push-up')
+
+    def test_pinned_assessment_cannot_follow_another_id_or_override_a_gate(self):
+        request = self.recipes['jumping-jack']
+        valid = dict(schema=intake.ASSESSMENT, request=request, engineering='BLOCKED', integrity='PASS',
+                     validated_export=False, human_review=request['human_review'], public_ready=False,
+                     gates={'source_blender': 'FAIL', 'rotation_control': 'PASS'})
+        with TemporaryDirectory() as tmp, patch.object(intake, 'folder', return_value=Path(tmp)):
+            path = Path(tmp) / 'assessment.json'
+            for changes in [{}, {'engineering': 'PASS'}, {'validated_export': True},
+                            {'request': self.recipes['push-up']}, {'human_review': {}}, {'public_ready': 0}]:
+                raw = intake.encoded({**valid, **changes})
+                path.write_bytes(raw)
+                with patch.dict(sources.STUDIES, {'jumping-jack': ('test', sha256(raw).hexdigest())}):
+                    result = sources.observation(request['source'])
+                    if changes:
+                        self.assertIsNone(result)
+                    else:
+                        self.assertEqual(result['gates'], valid['gates'])
+                    path.write_bytes(raw + b' ')
+                    self.assertIsNone(sources.observation(request['source']))
+
+
+if __name__ == '__main__':
+    unittest.main()

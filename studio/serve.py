@@ -380,8 +380,9 @@ class Studio(SimpleHTTPRequestHandler):
                 return self.json_response(400, {'error':'Exercise lookups do not accept extra parameters.'})
             if path == EXERCISE_RESEARCH:
                 from exercise_research import research_index
+                from exercise_research_sources import with_sources
                 try:
-                    research = research_index()
+                    research = with_sources(research_index())
                 except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
                     return self.json_response(422, {'error':'Could not verify the local research index.'})
                 return self.json_response(200, research)
