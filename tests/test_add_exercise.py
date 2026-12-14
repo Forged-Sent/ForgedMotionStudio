@@ -105,8 +105,12 @@ class ExerciseIntakeTests(unittest.TestCase):
         for asset_id, changes in [
             ('motion/cc0/pack-index', {'license': 'private'}),
             ('motion/cc0/pack-index', {'commercial_use': False}),
+            ('motion/cc0/pack-index', {'source': 'Unverified replacement pack'}),
             ('motion/cc0/pushup', {'commercial_use': False}),
             ('motion/cc0/pushup', {'generation_state': 'validated export'}),
+            ('motion/cc0/pushup', {'source': 'Different animation supplier'}),
+            ('motion/cc0/pushup', {'license_note': 'No derivatives'}),
+            ('motion/cc0/pushup', {'movement_approved': True}),
         ]:
             raw = json.loads(read(intake.LIBRARY_PATH))
             next(a for a in raw['assets'] if a['id'] == asset_id).update(changes)
@@ -114,10 +118,15 @@ class ExerciseIntakeTests(unittest.TestCase):
             data = json.dumps(raw).encode()
             with self.subTest(asset=asset_id, changes=changes), patch.object(Path, 'read_bytes',
                     lambda p: data if p == intake.LIBRARY_PATH else read(p)), \
-                    patch.object(Path, 'read_text', return_value=data.decode()), self.assertRaises(ValueError):
-                intake.source('push-up', self.index, self.refs, {})
+                    patch.object(Path, 'read_text', return_value=data.decode()):
+                with self.assertRaises(ValueError):
+                    motion_clips.candidate('push-up')
+                with self.assertRaises(ValueError):
+                    intake.source('push-up', self.index, self.refs, {})
 
-        for changes in [{'validated_export': True}, {'family': 'jumping-jack'}]:
+        for changes in [{'validated_export': True}, {'family': 'jumping-jack'}, {'full_cycle_reviewed': True},
+                        {'full_cycle_verified': True}, {'capability_sha256': 'a' * 64},
+                        {'reference_status': 'approved'}, {'missing_evidence': []}, {'reference_ids': []}]:
             variations = json.loads(read(intake.CATALOG))
             next(v for v in variations if v['id'] == 'push-up').update(changes)
             families = DATA / 'exercise-families.json'
@@ -127,8 +136,11 @@ class ExerciseIntakeTests(unittest.TestCase):
                 next(g for g in groups if g['id'] == changes['family'])['variation_ids'].append('push-up')
             altered = {intake.CATALOG: json.dumps(variations).encode(), families: json.dumps(groups).encode()}
             with self.subTest(changes=changes), patch.object(Path, 'read_bytes',
-                    lambda p: altered[p] if p in altered else read(p)), self.assertRaises(ValueError):
-                intake.source('push-up', research_index(), self.refs, {})
+                    lambda p: altered[p] if p in altered else read(p)):
+                with self.assertRaises(ValueError):
+                    motion_clips.candidate('push-up')
+                with self.assertRaises(ValueError):
+                    intake.source('push-up', research_index(), self.refs, {})
 
     def test_gate_summary_is_read_from_the_exact_checked_report(self):
         path = intake.ROOT / 'outputs' / 'example' / 'geometry.json'

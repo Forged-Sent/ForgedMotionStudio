@@ -390,7 +390,11 @@ python studio/motion_clip_review.py generate review-01 push-up
 1. Read the packet and inspect available views before changing motion or contact.
    For a new compatible input, register one exact motion asset and one
    [profile](motion_clips.py) with its variation ID, contact policy and tests.
-   The [intake checks](add_exercise.py) pair each supported policy with an
+   After independently reviewing the source and its rights, record the SHA-256
+   of the complete asset row serialized with `motion_clips.encoded` as
+   `Profile.asset_sha256`. The pack index is pinned separately. Resolve any
+   second ID for the same file and clip, including a legacy `file#clip` entry.
+   The [shared intake checks](motion_clips.py) pair each supported policy with an
    editorial family, motion family, grip and required surfaces. A different
    support pattern needs separate measurements.
 2. `prepare` exits 0 after checking the source and writing
@@ -405,7 +409,7 @@ python studio/motion_clip_review.py generate review-01 push-up
    receipt or usage error is a failure. Exit code alone cannot identify success.
 4. Substitute those fingerprints below. Never derive the trusted values from a
    package being checked. For the installed examples, use the
-   [recorded commands](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-05).
+   [recorded commands](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-06).
 
 ~~~powershell
 python studio/add_exercise.py check candidate-01 push-up --review review-01 --sha256 'TRUSTED_ZIP_SHA256' --native native-01 --native-sha256 'TRUSTED_SOURCE_REPORT_SHA256'
@@ -423,6 +427,29 @@ After independent review, an explicit run and assessment hash in
 Missing or changed assessments withhold the measurements. Missing source
 dependencies leave the reference library searchable. Neither receipt enables
 playback or generation. Use the existing direct viewer below for private QA.
+
+### Recheck several reviews together
+
+Run [exercise_review_check.py](exercise_review_check.py) with one argument group
+per review. Take each fingerprint from a separate trusted record. For a clip use
+the SHA-256 of the completed `assessment.json` printed by `add_exercise.py check`.
+It binds both the original Blender result and the diagnostic ZIP. The assessment
+replay needs the original checkout, inputs, output folders and encoder.
+
+~~~powershell
+python studio/exercise_review_check.py --zip farmers-carry-two-dumbbells outputs/animation-recipes/carry-cycle005-review/review.zip 011f39190f28d1a34ae06ea521ab0a4b043509f94001d5a01c7b5d643b0fa263 --zip standing-single-arm-dumbbell-supinated-biceps-curl $env:FMS_CURL_REVIEW_ZIP $env:FMS_CURL_REVIEW_SHA256
+python studio/exercise_review_check.py --assessment push-up candidate-01 'TRUSTED_ASSESSMENT_SHA256'
+~~~
+
+Use `--zip air-squat` with either timed camera ZIP and its digest. A diagnostic
+clip requires `--assessment`. The generic animation archive command checks the
+envelope and cannot establish exercise identity from a caller-supplied label.
+The batch reader applies the exercise-specific checks. Its JSON separates
+verified records, distinct IDs and blocked records. Two cameras or two clocks
+for one variation count as one ID. A failed entry has no engineering verdict.
+Exit 1 means at least one entry failed verification. Exit 2 with a complete
+report means verified evidence includes a blocked study. Exit 0 covers only
+the reported technical checks. None grants approval or enables a builder.
 
 ## Add a source clip for internal review
 

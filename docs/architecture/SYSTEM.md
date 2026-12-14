@@ -355,6 +355,21 @@ hash-checked reports. Its `fms-exercise-assessment/1` record keeps technical
 integrity, blocked exercise status and pending human decisions separate.
 The browser never reads an arbitrary run or promotes a diagnostic.
 
+The [batch checker](../../studio/exercise_review_check.py) dispatches by exact
+variation to the timed squat, carry or curl reader. A clip requires a separately
+pinned assessment and full replay. The generic ZIP manifest alone cannot
+establish movement identity. The checker reports per-review integrity, source
+evidence and technical gates, counting distinct verified IDs separately.
+It has no registration, publication or human approval path.
+
+Direct source builds, inventory and Add Exercise use the same research
+validation, unique reverse lookup and pinned pack-index and asset records.
+The timed squat builder and receiver compare the same inherited provenance
+against the selected parent. The carry receiver verifies the motion, Walk
+reference, geometry and actual recordings for all four stride versions.
+The v1 control has four poses and the later controls have five. Only v3
+and v4 open in Exercise Studio. [Regression evidence](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-06)
+
 The [clip intake](../../studio/motion_clips.py) resolves named assets against
 the existing asset library, checks the local CC0 notice, pack, rig and selected
 channels, then calls `pipeline/motion.py`. Its timestamped canonical output

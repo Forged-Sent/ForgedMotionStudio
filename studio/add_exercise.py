@@ -7,34 +7,21 @@ import sys
 
 from animation_recipe import ROOT, fingerprint, verify_file
 from animation_recipe_archive import digest
-from exercise_research import indexed, research_index
+from exercise_research import research_index
 from exercise_research_sources import provenance
-from motion_clips import (CATALOG, LIBRARY_PATH, OUTPUT, PROFILES, candidate, checked_profile,
+from motion_clips import (CATALOG, LIBRARY_PATH, LICENSE, OUTPUT, PROFILES, candidate, checked_profile,
                           directory, encoded, open_pack, selected, structure, write)
 from squat_portable import MAX_BYTES, fields, json_record, require
 
 
 SCHEMA = 'fms-add-exercise/1'
 ASSESSMENT = 'fms-exercise-assessment/1'
-STATUS_FIELDS = {'action', 'generation_state', 'movement_approved', 'appearance_approved', 'human_approved',
-                 'public_ready', 'validated_export', 'engineering', 'human_review', 'technique_match'}
-
-# An editorial family and a retarget policy are different vocabularies.
-# Neither a catalog edit nor a similar animation title can select a policy.
-POLICIES = {
-    'stance-flight': ('jumping-jack', 'jump', 'no-hand-load', ['sole.L', 'sole.R']),
-    'palm-toe-support': ('push-up', 'push', 'palm-support', ['palm.L', 'palm.R', 'toe.L', 'toe.R']),
-}
-
-
-def asset_reference(asset):
-    path = asset.get('file')
-    return f"{path}#{asset['clip']}" if asset.get('clip') else path
 
 
 def source(key, research, references, packs):
     """Resolve by exact variation, then verify the reverse file + clip lookup too."""
-    profile = candidate(key)
+    raw = LIBRARY_PATH.read_bytes()
+    profile = candidate(key, registry=raw)
     spec = checked_profile(profile)
     fields(profile, variation_id=key, generation_state='diagnostic', technique_match='unverified',
            movement_approved=False, public_ready=False)
@@ -42,42 +29,18 @@ def source(key, research, references, packs):
     require(len(rows) == 1, 'Expected one exact research variation')
     reference, = rows
     fields(reference, family=profile['reference_family'], equipment=[], review_status='unreviewed')
-    require((reference['family'], spec.family, spec.grip, profile['required_surfaces']) == POLICIES.get(spec.contact),
-            'Unsupported reference family, motion family or support policy')
-    variation = indexed(CATALOG.read_bytes())[key]
-    require(not variation.keys() & STATUS_FIELDS and digest(encoded(variation)) == profile['reference_sha256'],
-            'Unexpected variation or supplied exercise status')
-
-    # Library.motion_for_ref returns the first match. Reject ambiguous aliases
-    # and duplicate JSON keys before accepting a source for developer intake.
-    raw = LIBRARY_PATH.read_bytes()
-    library = json_record(raw)
-    fields(library, format='opengym3d-asset-library/1')
-    assets = library['assets']
-    pack_index, = [a for a in assets if a['id'] == 'motion/cc0/pack-index']
-    fields(pack_index, type='reference', license='CC0-1.0', commercial_use=True)
-    path = spec.pack.path.relative_to(ROOT / 'motions').as_posix()
-    matches = [a for a in assets if a['id'] == spec.asset or
-               (a['type'] == 'motion' and asset_reference(a) == path + '#' + spec.clip)]
-    require(len(matches) == 1 and digest(encoded(matches[0])) == profile['asset_record_sha256'],
-            'Missing or ambiguous motion asset')
-    asset, = matches
-    fields(asset, type='motion', id=spec.asset, file=path, clip=spec.clip, format='glb',
-           license='CC0-1.0', commercial_use=True)
-    require(not (asset.keys() | pack_index.keys()) & (STATUS_FIELDS | {'approval'}),
-            'An asset cannot supply exercise status')
-    require(isinstance(asset['source'], str) and asset['source'].strip(), 'Missing source provenance')
     if spec.pack not in packs:
         packs[spec.pack] = open_pack(spec.pack)
     g, b, pack = packs[spec.pack]
-    fields(pack, license=asset['license'], rig=asset['rig'], rig_sha256=profile['rig_sha256'])
+    fields(pack, license=LICENSE, rig='ue-mannequin', rig_sha256=profile['rig_sha256'])
     fields(pack['notice'], sha256=profile['notice_sha256'])
     fields(pack['source'], sha256=profile['source_sha256'])
     (index, animation), = [(i, a) for i, a in enumerate(g['animations']) if a['name'] == spec.clip]
     info = structure(g, b, animation)
     catalog = fingerprint(CATALOG)
     fields(catalog, sha256=research['variations_sha256'])
-    return dict(profile=profile, license=asset['license'], pack=pack['source'], notice=pack['notice'],
+    fields(fingerprint(LIBRARY_PATH), sha256=digest(raw))
+    return dict(profile=profile, license=LICENSE, pack=pack['source'], notice=pack['notice'],
                 index=index, animation_sha256=digest(encoded(animation)), fps=info['fps'],
                 duration_s=info['duration_s'], targets=info['targets'], rig=pack['rig'],
                 mapping_sha256=pack['mapping_sha256'], catalog=catalog, registry_sha256=digest(raw),

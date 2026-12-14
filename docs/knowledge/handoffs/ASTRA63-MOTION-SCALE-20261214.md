@@ -1,5 +1,233 @@
 # Motion source intake and MPFB diagnostics | 14 December 2026
 
+## Cycle 06
+
+**PARTIAL · independent regression, 14 December 2026 MST.** From runner checkpoint
+`c3f77ade4c78392be4fc80dffec1ed796b3a88b2` on
+`codex/astra63-motion-scale-20261214-131213`, based on `e709740`.
+Air squat and two-dumbbell carry retain Generate. Carry remains a blocked
+diagnostic. Curl remains review-only and high-bar planned. Jump and push-up
+remain **BLOCKED**. No changes to movement, mesh, skin weights, clothing,
+source media or approvals. Only the runner checkpoints safe source files.
+
+### What the regression found
+
+- A reissued squat could change the upstream revision, license roles and
+  reference limits. [Builder](../../../studio/squat_timed_build.py) and
+  [receiver](../../../studio/squat_portable.py) now bind the same inherited
+  record to each arm path, including the v1 low-arm packages.
+- Early carry packages could replace Walk with Jog, change source rights or
+  claim public readiness. [Carry review](../../../studio/carry_review.py) now
+  binds all four versions to measured motion, model, geometry and recordings.
+  The comparison removes only the validated run path and its dependent hash
+  fields for v1–v3. V4 keeps full file digests. The nine carry poses and four
+  original or five later control poses must match the recorded schedule in
+  both consumers. [Fresh 1.6 and 2 s rebuilds](../../../work/overnight/astra63-motion-scale-20261214/legacy06-replay.json)
+  reproduced the two historical v1 studies with the exact current archive
+  tool revision. Both returned 2 with gait control failure and grip and
+  lower-body deformation blocked. The new digests retain that tool difference.
+- The direct source commands had fewer checks than Add Exercise.
+  [Shared intake](../../../studio/motion_clips.py) validates catalog status
+  and reference ownership, exact file and clip uniqueness, commercial-use
+  flags and pinned pack-index and individual asset records before sampling.
+  Keep the local rights record separate from upstream redistribution review.
+  [Initial failures](../../../work/overnight/astra63-motion-scale-20261214/rights06-before.log) ·
+  [early stride failures](../../../work/overnight/astra63-motion-scale-20261214/legacy06-before.log) ·
+  [final controls](../../../work/overnight/astra63-motion-scale-20261214/rights06-final.log).
+- Use the [batch checker](../../../studio/README.md#recheck-several-reviews-together)
+  for exact exercise checks. [Seven packages](../../../work/overnight/astra63-motion-scale-20261214/batch06.json) verified
+  across three distinct IDs, five blocked reviews, exit 2.
+  [Two wrong IDs](../../../work/overnight/astra63-motion-scale-20261214/batch06-cross.json) failed without hiding a valid curl,
+  exit 1. A [reissued curl labeled as squat](../../../tests/test_exercise_review_check.py)
+  passes generic envelope checks and fails the batch reader. The pinned
+  generic packer is unchanged. Its integrity result alone cannot verify
+  exercise identity. A missing optional scientific dependency affects only
+  the corresponding batch entry.
+
+The independent [historical sweep](../../../work/overnight/astra63-motion-scale-20261214/historical06.json) checked 162 timed
+squat ZIPs (142 indexed, 20 content-only) and 66 carry ZIPs with receipts.
+All preserved their technical verdicts. Eight of 18 curl studies remained
+readable with movement blocked and rights pending. Seven failed coverage,
+two failed engineering and one lacked fold recording provenance. Only the
+documented curl used its independent handoff hash. A local index or a digest
+of the supplied bytes alone does not authenticate the original author.
+
+### Private playback and independent measurements
+
+Run `python studio/serve.py --port 8765`. Use **Show source** to retain the
+same camera and time. [Matched wrists](../../../outputs/motion-clips/cycle06-proof/wrist-comparison.html)
+· [Loopback](http://127.0.0.1:8765/outputs/motion-clips/cycle06-proof/wrist-comparison.html)
+· [960/320 link checks](../../../work/overnight/astra63-motion-scale-20261214/wrist-browser06/journey.json).
+These are local, ignored artifacts.
+
+| Variation | Live viewer | Private files |
+| --- | --- | --- |
+| `jumping-jack` | [960 body](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle06-jump&variation=jumping-jack&sha256=2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34&width=960&view=front&time=0.75) · [320 wrist](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle06-jump&variation=jumping-jack&sha256=2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34&width=320&view=right&time=0) | [GLB](../../../outputs/motion-clips/cycle06-jump/jumping-jack/diagnostic.glb) · [MP4](../../../outputs/motion-clips/cycle06-jump/jumping-jack/preview.mp4) · [review ZIP](../../../outputs/motion-clips/cycle06-jump/jumping-jack/diagnostic.zip) · [captures](../../../outputs/motion-clips/cycle06-jump/jumping-jack/captures.zip) |
+| `push-up` | [960 body](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle06-proof&variation=push-up&sha256=394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3&width=960&view=side&time=0.75) · [320 wrist](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle06-proof&variation=push-up&sha256=394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3&width=320&view=left&time=0.77083333333) | [GLB](../../../outputs/motion-clips/cycle06-proof/push-up/diagnostic.glb) · [MP4](../../../outputs/motion-clips/cycle06-proof/push-up/preview.mp4) · [review ZIP](../../../outputs/motion-clips/cycle06-proof/push-up/diagnostic.zip) · [captures](../../../outputs/motion-clips/cycle06-proof/push-up/captures.zip) |
+
+The [jump packet](../../../work/overnight/astra63-motion-scale-20261214/packet06-jumping-jack.json) describes arms down and
+feet together. No local visual establishes landing timing. The clip starts
+overhead with feet apart. Fingers overlap from the lateral camera while the
+front shows separated hands. The gray wrist narrows before the palm. Strain
+fails at 54 left and 51 right of 481 samples, plus four of 17 extra poses
+per side. All failing wrist edges shorten. The middle contact is 20 ticks
+at 3,072 Hz. Left slip is 1.093 mm against 1 mm. Loop gap is 58.53 mm.
+
+The [push-up packet](../../../work/overnight/astra63-motion-scale-20261214/packet06-push-up.json) and its six oblique preview
+frames support qualitative hand and toe placement only. The MPFB fingers
+spread along the floor. The loaded wrist forms an angular crease and the
+side view shows a raised hip. All four target patches pass 4,737 readings
+with peak gap 0.102 mm. Both wrists fail all 593 regular and nine extra
+poses. Loop gap is 19.72 mm. Both original clips fail their source contact
+and loop checks. Both constrained exports fail original-direction agreement.
+
+**New wrist evidence.** An [independent skin decode](../../../work/overnight/astra63-motion-scale-20261214/wrist06.py)
+reproduced every wrist measurement. Of the persistently failing push-up
+edges, 23 left and 21 right stay below half their bind length, 13 left and
+14 right stay above twice it. Decomposing each posed edge into the transform
+shared by its endpoints and the contribution from their different joint
+weights reproduced the vectors to within 1.4 × 10⁻¹⁵ m per component.
+[The shared term alone](../../../work/overnight/astra63-motion-scale-20261214/wrist06.json) stayed inside the length band
+for both clips. Each edge has its own average. These averages do not define
+a coherent replacement mesh or demonstrate a working correction.
+
+### Source and export identity
+
+[Inventory](../../../outputs/motion-clips/registry06-proof/inventory.json)
+· [Independent hash and consumer audit](../../../work/overnight/astra63-motion-scale-20261214/audit06.json)
+· [Decoded readback](../../../work/overnight/astra63-motion-scale-20261214/readback06.json).
+The 75 add-on and 87 base entries, families and normalized hashes match cycle
+05. The inventory tool hash changed. 161 clips normalize. Base index 78 still
+fails with 198 duplicate targets. The original 101-key Walk reimport at 60 Hz
+matched all 16 direction tracks in the historical and fresh v1 packages.
+The 24 Hz source keys and 192 Hz bakes, MPFB geometry, GLBs, recordings and
+capture ZIPs reproduced. Fresh run paths, reports and tool fingerprints
+changed the recipes and primary ZIPs. The [audit script](../../../work/overnight/astra63-motion-scale-20261214/audit06.py)
+checked both ZIP pairs against disk, 208 stills and 67 video inputs.
+
+The add-on pack is `a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95`.
+Base is `406eb0a8dc4ab366e623b79b6e3005a4951392e1bda78ae39c1099d31147733c`.
+The local CC0-1.0 notice is `52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f`.
+The plain 163-joint MPFB input is `3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da`.
+No independent upstream clearance, branded outfit transfer, human movement,
+appearance, anatomy or commercial approval.
+
+| SHA-256 | Jumping Jacks · 40 | Pushup · 50 |
+| --- | --- | --- |
+| Selected animation | `34654ea26139ecb04a050f0a06dde6a5bfa70f35c76573a051579af97ae75306` | `0d2d88617fc7f2a9e77ecce010a6dbd1e7cf6237eebf5a39ed17830678355bb8` |
+| motion.json | `38ac0c1c4792da1b581d965f27aefa8b395c9dae67313edfa025c656689de44c` | `a376b734a8b077a585328a418245aa83c403509a6daa00ddae082a96dd42dcca` |
+| diagnostic.glb | `2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34` | `394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3` |
+| preview.mp4 | `1b673316cc59f70a9a630295bc239319bd9c039531c52da2fb7d6ff009bdaac4` | `155a97e039509a687dc32cdc5675c738735837da2cf1e1b8b81006dcd9999f9d` |
+| captures.zip | `ebd26a42eba6ff22a4df437dad15de4e3bc3b303cee4bc229bf8cee43cf84866` | `833a58a791d1863094d2478aee9ccc2529b4cc038dd7921ad223f034a0acd055` |
+| diagnostic.zip | `836da61daba1b278a48e134a9fc9b9cbd15ad201aa38141e2775a2fb5578b9e7` | `43c6830abe564998bf12dc7d614198e137cd16620fc372e35947bc5207855a11` |
+| Original Blender report | `e6918d3ca3fa7e1dd803255e1128386f0c1333a090e9289f694f55ecd605bd62` | `5f6c488f1c4b565919694efacc0fc409af506e5bd82d1d9bb5944baaf8b74c0a` |
+
+Python 3.13.7, Node 22.19.0, Khronos 2.0.0-dev.3.10, Blender 4.5.11 LTS
+`4db51e9d1e1e`, Chromium 145.0.7632.6, Three r170 and FFmpeg
+`2025-10-01-git-1a02412170`. All six glTF reports had zero errors and
+one warning each. Original jump Blender failed 22/35 poses at 149.36 µm.
+Push-up passed 19/19 at 6.00 µm. Rotation controls passed independently.
+Target Blender maxima were 2.743 and 3.301 µm. Both rigs in Chromium 960/320
+were below 0.53 µm for joints and skin. The threshold remains strictly below
+10 µm. [41 consumer controls](../../../work/overnight/astra63-motion-scale-20261214/consumer06/controls.json) include a
+rehashed 10 mm surface change. These controls and the wrist decomposition
+used `cycle06-final`. I compared both GLBs, normalized inputs, geometry
+reports and MP4s byte for byte with the final runs. All matched.
+[30 witness controls](../../../work/overnight/astra63-motion-scale-20261214/witness-final06.json) and [24 archive controls](../../../work/overnight/astra63-motion-scale-20261214/seal-controls06.json)
+rejected altered evidence on the final runs.
+
+Two jump captures failed exact first-frame equality. The
+[first comparison](../../../work/overnight/astra63-motion-scale-20261214/mismatch06.json) and [second](../../../work/overnight/astra63-motion-scale-20261214/mismatch06-second.log)
+each isolate one red-channel level at pixel (413, 440) of the opening 960 px
+still. Independent fresh renders of the same export passed and reproduced
+the previous film. The cause remains unresolved. Failed attempts are retained.
+Use `cycle06-jump` for jump and `cycle06-proof` for push-up. The earlier
+`cycle06-final` and `cycle06-checked` folders predate the last catalog guard.
+
+### Reproduction and review order
+
+Use the cycle 01 environment below, including the curl archive and external
+digest. Select fresh names for new work. The installed evidence uses the
+following runs. The two `check` commands verify existing assessments without
+overwriting them. They both returned 2 with integrity PASS and exercise BLOCKED.
+The direct builder commands for new runs are in the [developer workflow](../../../studio/README.md#add-exercise).
+The final captures used fresh directories containing the already measured
+inputs and GLBs, then the same Khronos, native, Chromium and `seal` steps.
+Sealing rebuilt the solve and compared the exported geometry byte for byte.
+
+~~~powershell
+python studio/add_exercise.py check intake06-proof jumping-jack --review cycle06-jump --sha256 836da61daba1b278a48e134a9fc9b9cbd15ad201aa38141e2775a2fb5578b9e7 --native native06-final --native-sha256 e6918d3ca3fa7e1dd803255e1128386f0c1333a090e9289f694f55ecd605bd62
+python studio/add_exercise.py check intake06-proof push-up --review cycle06-proof --sha256 43c6830abe564998bf12dc7d614198e137cd16620fc372e35947bc5207855a11 --native native06-final --native-sha256 5f6c488f1c4b565919694efacc0fc409af506e5bd82d1d9bb5944baaf8b74c0a
+python studio/exercise_review_check.py --assessment jumping-jack intake06-proof 6c4d6cb0fd53cea2516abff677e704259d2d66c3d90b3e42e0803f2aefcdb2f9
+python studio/exercise_review_check.py --assessment push-up intake06-proof a91a8a9ed373ed7fae2251d31ae48ca374a0505143894af33f05fb11c12855a6
+python -m unittest discover -s tests -v
+node --test tests/*.test.mjs
+node studio/exercise_research_smoke.mjs "$w/research/new-run"
+node studio/exercise_studio_smoke.mjs "$w/new-run"
+python studio/exercise_journey_check.py "$w/new-run" "$w/new-receipt"
+node studio/curl_review_smoke.mjs $env:FMS_CURL_REVIEW_ZIP $env:FMS_CURL_REVIEW_SHA256 "$w/new-curl-run"
+node studio/athlete_fit_smoke.mjs "$w/new-fit-run" v16
+~~~
+
+[Jump assessment](../../../outputs/motion-clips/intake06-proof/jumping-jack/assessment.json)
+· [Push-up assessment](../../../outputs/motion-clips/intake06-proof/push-up/assessment.json)
+· [Jump producer](../../../work/overnight/astra63-motion-scale-20261214/replay06-jumping-jack-production.log)
+· [Push-up producer](../../../work/overnight/astra63-motion-scale-20261214/proof06-push-up-production.log).
+Studio continues to show the pinned cycle 05 observations as historical
+measurements. No new menu actions were registered.
+
+[628 Python](../../../work/overnight/astra63-motion-scale-20261214/python06-final.log) and [47 Node](../../../work/overnight/astra63-motion-scale-20261214/node06.log)
+tests passed. The [research journey](../../../work/overnight/astra63-motion-scale-20261214/research/proof06/journey.json)
+retained 139 research IDs, two exact diagnostic candidates and four action
+boundaries at 960/320. The [curl journey](../../../work/overnight/astra63-motion-scale-20261214/curl06/journey.json) synchronized
+ten frames and rejected ten opens. The [peak view](../../../work/overnight/astra63-motion-scale-20261214/curl06/palm-peak-320.png)
+shows fingertips curved over the shaft and the thumb along its underside.
+Elbow appearance and rights remain pending. [V16 comparison](../../../work/overnight/astra63-motion-scale-20261214/fit06/journey.json)
+passed with v11 still the default. The [custody check](../../../work/overnight/astra63-motion-scale-20261214/custody06.json)
+matched 4,527 prior files including the six protected files and all recorded
+media timestamps. No staging, commits, pushes or publication.
+
+The new receiver independently replayed [jump](../../../work/overnight/astra63-motion-scale-20261214/batch06-jumping-jack.json)
+and [push-up](../../../work/overnight/astra63-motion-scale-20261214/batch06-push-up.json) from their assessment hashes.
+Both returned 2 with verified integrity and blocked engineering. A separate
+read-only review rejected 36 changed catalog records and confirmed that
+missing analysis dependencies leave the affected assessments unverified.
+
+The [fresh Studio runs](../../../work/overnight/astra63-motion-scale-20261214/builders06/journey.json) covered counterbalance
+squat at 3 s and carry at 1.6 s on the 960 px layout, then low-arm squat at
+4 s and carry at 2 s on the 320 px layout. [Independent readback](../../../work/overnight/astra63-motion-scale-20261214/receipt06/readback.json)
+passed 600 frames and four recent-run reopens. Peak hand difference was
+0.083 µm or less. The [low-arm hand](../../../work/overnight/astra63-motion-scale-20261214/builders06/squat-320-left.png)
+stays open. Two fingers extend below the handle in the
+[carry close-up](../../../work/overnight/astra63-motion-scale-20261214/builders06/carry-960-right.png). Agreement between
+players does not establish a secure grip. The [product batch](../../../work/overnight/astra63-motion-scale-20261214/batch06-product.json)
+rechecked all eight downloaded packages and the pinned curl ZIP. Nine
+integrity checks passed across three distinct IDs. The four squat downloads
+passed engineering. Both downloads per carry clock and the curl stayed
+blocked. Each carry clock uses one ZIP for both views. Exit 2 was expected.
+
+### Priorities for 25, 50 and 100 variations
+
+1. **Before expanding**, test a single consistent four-weight solution per
+   vertex on the 36 left and 35 right persistent loaded edges. Preserve
+   palm, fingertip and toe support and inspect the same edges on the jump,
+   carry and curl. Seek independent landing evidence and diagnose the
+   original Blender interpolation failure before retiming the jump.
+2. **Toward 25**, qualify a second independently sourced clip for each
+   contact policy before reusing it. Prioritize families with exact
+   documented inputs, inspected phases and no missing supports. Reject
+   name-only matches. Require one source profile, measured exports and
+   negative controls per new ID. Resolve the one-pixel recording discrepancy
+   before relying on unattended captures.
+3. **Toward 50**, use mixed review batches with held-out clocks, rigs,
+   grips and equipment placements. Keep original, control and exported
+   results separate. Track failed and missing receipts for each ID.
+4. **Toward 100**, close gaps in source rights, complementary visual views
+   and unsupported family constraints before growing the list. Count only
+   distinct variations that clear every technical gate. Record separate
+   human and distribution decisions. Cameras, clocks, sets and reps do not
+   add variations. No new variation cleared all gates this cycle.
+
 ## Cycle 05
 
 **PASS for research search and diagnostic intake. Both exercises remain BLOCKED.**

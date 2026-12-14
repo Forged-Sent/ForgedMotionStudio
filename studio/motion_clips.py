@@ -13,8 +13,9 @@ import sys
 import numpy as np
 
 from animation_recipe import ROOT, fingerprint
-from exercise_research import indexed
+from exercise_research import indexed, research_index
 from heatsy_gltf import accessor, load
+from squat_portable import fields, json_record, require
 
 sys.path.insert(0, str(ROOT / 'pipeline'))
 import motion
@@ -28,6 +29,7 @@ CATALOG = ROOT / 'reference-library/data/exercise-variations.json'
 OUTPUT = ROOT / 'outputs/motion-clips'
 FPS = 24  # Measured source clock. The add-on's first key is at 1/24, not zero.
 LICENSE = 'CC0-1.0'
+PACK_INDEX_SHA = '872be3b2421f1cdb3c577ad681b3e84b682de6abd6a6c98c5b71a891cbdd95a0'
 # The pack digest cannot catch an edit to the importer's endpoint table.
 MAPPING_SHA = '01f6a77f874a699226d2989703827ed7e4ab11438f678c9750460d9617986cff'
 
@@ -56,19 +58,31 @@ class Profile:
     family: str
     contact: str
     grip: str
+    asset_sha256: str
     forearm_twist_share: float = 0.
     constraint: str | None = None
     toe_extension_limit_deg: float = 36.
     free_finger_rays: bool = False
 
 
-# Exact authored candidates only. Library.motion_for_ref resolves the asset.
+# Pin only the reviewed asset rows, so an unrelated library addition is harmless.
 PROFILES = {
     'jumping-jack': Profile('motion/cc0/jumping-jacks', ADDON, 'Jumping Jacks',
-                            'jump', 'stance-flight', 'no-hand-load', .75, 'rolling-sole',
+                            'jump', 'stance-flight', 'no-hand-load',
+                            '1014e2477ec2a612af9ce810d4441337017b01d8539f168a0a8e73ab515cd0fd',
+                            forearm_twist_share=.75, constraint='rolling-sole',
                             free_finger_rays=True),
     'push-up': Profile('motion/cc0/pushup', ADDON, 'Pushup',
-                       'push', 'palm-toe-support', 'palm-support', constraint='stationary-palm-toe'),
+                       'push', 'palm-toe-support', 'palm-support',
+                       'bf16a4ba372209a33156525df060217efd7df84b14aa4e2e2b28f636037a5e12',
+                       constraint='stationary-palm-toe'),
+}
+STATUS_FIELDS = {'action', 'generation_state', 'movement_approved', 'appearance_approved', 'human_approved',
+                 'public_ready', 'validated_export', 'engineering', 'human_review', 'technique_match'}
+# Editorial family, motion family, grip and solver must agree on every entry path.
+POLICIES = {
+    'stance-flight': ('jumping-jack', 'jump', 'no-hand-load', 'rolling-sole'),
+    'palm-toe-support': ('push-up', 'push', 'palm-support', 'stationary-palm-toe'),
 }
 CONTACTS = {
     'stance-flight': ('sole.L', 'sole.R'),
@@ -306,27 +320,58 @@ def normalize(pack, name, g, b, channel_info, fps=FPS):
 
 
 def references():
-    return indexed(CATALOG.read_bytes())
+    # Direct builds, the inventory and Studio must all reject an altered
+    # approval, empty evidence or a reference that belongs to another ID.
+    raw = CATALOG.read_bytes()
+    fields(research_index(), variations_sha256=sha256(raw).hexdigest())
+    return indexed(raw)
 
 
-def candidate(variation):
+def checked_asset(raw, profile):
+    """Resolve both registry spellings against one strict snapshot, including rights."""
+    registry = json_record(raw)
+    fields(registry, format='opengym3d-asset-library/1')
+    assets = registry['assets']
+    require(len({a['id'] for a in assets}) == len(assets), 'Duplicate asset ID')
+    index, = [a for a in assets if a['id'] == 'motion/cc0/pack-index']
+    fields(index, type='reference', license=LICENSE, commercial_use=True)
+    require(sha256(encoded(index)).hexdigest() == PACK_INDEX_SHA, 'Changed pack provenance')
+    path = profile.pack.path.relative_to(ROOT / 'motions').as_posix()
+
+    def matches(a):
+        # Library.motion_for_ref selects the first match, including legacy file#clip.
+        ref = f"{a.get('file')}#{a['clip']}" if a.get('clip') else a.get('file')
+        return a['id'] == profile.asset or (a['type'] == 'motion' and ref == path + '#' + profile.clip)
+
+    found = [a for a in assets if matches(a)]
+    require(len(found) == 1, 'Missing or ambiguous motion asset')
+    asset, = found
+    fields(asset, id=profile.asset, type='motion', file=path, clip=profile.clip, format='glb',
+           rig='ue-mannequin', license=LICENSE, commercial_use=True)
+    require(not (asset.keys() | index.keys()) & (STATUS_FIELDS | {'approval'}),
+            'An asset cannot supply exercise status')
+    require(isinstance(asset['source'], str) and asset['source'].strip(), 'Missing source provenance')
+    require(sha256(encoded(asset)).hexdigest() == profile.asset_sha256, 'Changed motion asset provenance')
+    return asset
+
+
+def candidate(variation, *, registry=None):
     if not isinstance(variation, str) or variation not in PROFILES:
         raise ValueError('No exact motion profile')
     p = PROFILES[variation]
     row = references()[variation]
-    asset = Library().by_id(p.asset)
-    if (asset.type != 'motion' or asset.license != LICENSE or asset['rig'] != 'ue-mannequin'
-            or asset['file'] != p.pack.path.relative_to(ROOT / 'motions').as_posix()
-            or asset['clip'] != p.clip or row['grip_id'] != p.grip or row['equipment']
+    asset = checked_asset(LIBRARY_PATH.read_bytes() if registry is None else registry, p)
+    require((row['family'], p.family, p.grip, p.constraint) == POLICIES.get(p.contact),
+            'Unsupported reference family, motion family or support policy')
+    if (row['grip_id'] != p.grip or row['equipment'] or row.keys() & STATUS_FIELDS
             or row['review_status'] != 'unreviewed' or row.get('approval', 'unreviewed') != 'unreviewed'
-            or p.constraint != {'palm-toe-support': 'stationary-palm-toe', 'stance-flight': 'rolling-sole'}.get(p.contact)
             or not 0 <= p.forearm_twist_share <= 1 or not 0 <= p.toe_extension_limit_deg <= 36
             or (p.free_finger_rays and p.grip != 'no-hand-load')
             or not CONTACTS.get(p.contact)):
         raise ValueError('Incompatible asset, license, grip or contact profile')
     return dict(variation_id=variation, family=p.family, reference_family=row['family'],
                 reference_sha256=sha256(encoded(row)).hexdigest(), asset=p.asset, clip=p.clip,
-                asset_record_sha256=sha256(encoded(asset)).hexdigest(), asset_source=asset['source'],
+                asset_record_sha256=p.asset_sha256, asset_source=asset['source'],
                 source_sha256=p.pack.sha256, notice_sha256=NOTICE_SHA, rig_sha256=p.pack.rig_sha256,
                 contact=p.contact, required_surfaces=list(CONTACTS[p.contact]), generation_state='diagnostic',
                 forearm_twist_share=p.forearm_twist_share, constraint=p.constraint,
@@ -342,6 +387,7 @@ def checked_profile(request):
 
 
 def selected(request):
+    registry, catalog = fingerprint(LIBRARY_PATH), fingerprint(CATALOG)
     profile = checked_profile(request)
     g, b, record = open_pack(profile.pack)
     (index, anim), = [(i, a) for i, a in enumerate(g['animations']) if a['name'] == profile.clip]
@@ -349,19 +395,21 @@ def selected(request):
     data = normalize(profile.pack, profile.clip, g, b, info)
     pinned(profile.pack.path, profile.pack.sha256)
     pinned(NOTICE, NOTICE_SHA)
+    pinned(LIBRARY_PATH, registry['sha256'])
+    pinned(CATALOG, catalog['sha256'])
     return data, dict(schema='fms-source-clip/2', **record, **info, profile=request,
                       index=index, animation_sha256=sha256(encoded(anim)).hexdigest(),
-                      registry=fingerprint(LIBRARY_PATH), catalog=fingerprint(CATALOG))
+                      registry=registry, catalog=catalog)
 
 
 def inventory(run):
-    library = Library()
-    if library.by_id('motion/cc0/pack-index').license != LICENSE:
-        raise ValueError('Incompatible pack license')
+    registry, catalog = fingerprint(LIBRARY_PATH), fingerprint(CATALOG)
     profiles = {p.asset: candidate(key) for key, p in PROFILES.items()}
+    require(len(profiles) == len(PROFILES), 'Repeated profile asset')
+    library = Library()
     rows = references()
-    report = dict(schema='fms-source-inventory/1', library=fingerprint(LIBRARY_PATH),
-                  catalog=fingerprint(CATALOG), variations=sorted(rows),
+    report = dict(schema='fms-source-inventory/1', library=registry,
+                  catalog=catalog, variations=sorted(rows),
                   families=sorted({row['family'] for row in rows.values()}),
                   canonical_bones=motion.DIR_BONES, packs=[], public_ready=False)
     folder = directory(run)
@@ -392,6 +440,9 @@ def inventory(run):
             entry['clips'].append(item)
         pinned(pack.path, pack.sha256)
         report['packs'].append(entry)
+    pinned(LIBRARY_PATH, registry['sha256'])
+    pinned(CATALOG, catalog['sha256'])
+    pinned(NOTICE, NOTICE_SHA)
     report['tools'] = [fingerprint(Path(path)) for path in
                        (__file__, motion.__file__, motion.qa_glb.__file__, ROOT / 'studio/heatsy_gltf.py')]
     write(folder / 'inventory.json', report)

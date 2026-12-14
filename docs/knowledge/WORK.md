@@ -20,6 +20,9 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 ## Waiting for review or input
 
 **FMS-07 · [Motion source intake and two MPFB diagnostics](handoffs/ASTRA63-MOTION-SCALE-20261214.md) · PARTIAL.**
+Use the [batch replay](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-06)
+for exact source, rights and consumer regressions. Test a coherent change to
+loaded wrist weights against both clips and the preserved grip studies.
 The [source search and Add Exercise workflow](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-05)
 connect exact candidates to blocked assessments. Preserve the two builders.
 Qualify another source against an existing policy before expanding the family.
