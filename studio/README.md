@@ -47,10 +47,21 @@ For the [shorts fit study](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-202612
 twelve reports. [Open the v14 comparison](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v14#air-squat)
 and switch between **Shorts fit study · v14** and **Clothed grayscale athlete** (v11).
 The earlier [v13 comparison](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v13#air-squat)
-still uses `python studio/athlete_proof.py --fit` and its ten reports. Both studies
+still uses `python studio/athlete_proof.py --fit` and its ten reports. All studies
 keep a separate neutral cut before playback. The four-second rep starts with the
 arms lowered. Ordinary Studio links still use v11. The studies remain private,
 with visual and movement review pending.
+
+For the [v15 front panel study](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v15&frame=48#air-squat),
+run `python studio/athlete_proof.py --fit v15` on the prepared workstation.
+**Cuff strain study · v15** reduces compression but shows a larger step on
+the front thigh in side view. Switch to **Clothed grayscale athlete** to
+compare with v11 at the same instant. The private
+[cycle 003 comparison](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-003)
+also includes the unanimated A-pose. To capture both garments from three
+directions on all five pinned exports, run
+`node studio/athlete_fit_views.mjs outputs/realistic-athlete/fit-views-review-01`
+with an unused output directory.
 
 **Left chest** and **Back print** follow the moving shirt. **Zoom to print**
 tracks the center of the embedded design. **Unlit shirt** removes scene

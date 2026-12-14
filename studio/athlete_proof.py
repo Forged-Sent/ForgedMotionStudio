@@ -23,6 +23,11 @@ PANEL_SHA = '1f8f12761b1e9ab9c4dbbd446b6f695eafe2742079d036a29997a2a6a36b667f'
 PANEL_CHECKS = ('native.json', 'geometry.json', 'quality.json', 'screens.json',
                 'v14.glb.gltf.json', 'coverage.json', 'openings.json', 'witness.json',
                 'bind-v14.json', 'prints.json', 'panel.json', 'corners.json')
+CUFF_ARCHIVE = ROOT / 'work/overnight/astra63-apparel-fit-20261214/cycle-003/Review-v15.zip'
+CUFF_SHA = '3d0e8a50965b39f6b1117d9fd5afb3ea7abd248cfc279ceb9d447b55c7a066cf'
+CUFF_CHECKS = ('native.json', 'geometry.json', 'quality.json', 'screens.json',
+               'v15.glb.gltf.json', 'coverage.json', 'openings.json', 'witness.json',
+               'bind-v15.json', 'prints.json', 'paired.json', 'corners.json')
 
 
 def study(fit):
@@ -32,6 +37,8 @@ def study(fit):
         return 'apparel-v13', FIT_ARCHIVE, FIT_SHA, FIT_CHECKS
     if fit=='v14':
         return 'apparel-v14', PANEL_ARCHIVE, PANEL_SHA, PANEL_CHECKS
+    if fit=='v15':
+        return 'apparel-v15', CUFF_ARCHIVE, CUFF_SHA, CUFF_CHECKS
     raise ValueError('Unknown apparel comparison')
 
 
@@ -73,7 +80,7 @@ def install(*, fit=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--fit',nargs='?',const='v13',default=False,choices=('v13','v14'),
+    parser.add_argument('--fit',nargs='?',const='v13',default=False,choices=('v13','v14','v15'),
                         help='Install an optional comparison. Bare --fit retains v13.')
     args = parser.parse_args()
     print('Verified local measurement manifest', install(fit=args.fit))

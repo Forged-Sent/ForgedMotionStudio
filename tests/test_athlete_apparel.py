@@ -16,11 +16,11 @@ from athlete_apparel_bind import components, piercings
 import athlete_proof as proof
 import athlete_frame_check as frame_check
 import athlete_print_check as print_check
-from athlete_garments import (balance_panel, cut, panel_clearance, relax_seam, seam_allowance,
+from athlete_garments import (balance_panel, cut, distribute_cuff_strain, panel_clearance, relax_seam, seam_allowance,
                               settle_cuffs, shorten_diagonals, turn_edge)
 from athlete_graphite import LANE, digest, image_bytes
 from athlete_prints import texel_faces, verify_prints
-from athlete_shorts_check import CONTROL_SHA, strain
+from athlete_shorts_check import CONTROL_SHA, SETTLED_SHA, panel_strain, strain
 from heatsy_gltf import accessor, load
 
 
@@ -35,6 +35,7 @@ CURRENT = LANE / 'apparel-v11'
 CREASES = LANE / 'apparel-v12'
 NEUTRAL = LANE / 'apparel-v13'
 SETTLED = LANE / 'apparel-v14'
+RELIEVED = LANE / 'apparel-v15'
 
 
 class ApparelTests(unittest.TestCase):
@@ -68,8 +69,43 @@ class ApparelTests(unittest.TestCase):
             proof.evidence(b'unreviewed', None, fit=True)
         with self.assertRaisesRegex(ValueError,'pinned private'):
             proof.evidence(b'unreviewed', None, fit='v14')
-        with self.assertRaisesRegex(ValueError,'Unknown apparel'):
+        with self.assertRaisesRegex(ValueError,'pinned private'):
             proof.evidence(b'unreviewed', None, fit='v15')
+        with self.assertRaisesRegex(ValueError,'Unknown apparel'):
+            proof.evidence(b'unreviewed', None, fit='unknown')
+
+    @unittest.skipUnless(proof.CUFF_ARCHIVE.exists() and RELIEVED.exists(),'Requires local v15 proof')
+    def test_cuff_study_preserves_controls_and_reports_v14_losses(self):
+        self.check_parent(RELIEVED,(21118,11597))
+        files = proof.evidence(proof.CUFF_ARCHIVE.read_bytes(),RELIEVED,fit='v15')
+        manifest = files.pop('manifest.json')
+        review = json.loads(manifest)
+        self.assertEqual(set(files),set(proof.CUFF_CHECKS))
+        stage = Path(proof.__file__).parent
+        self.assertIn(digest(manifest),(stage/'athlete_evidence.js').read_text(encoding='utf8'))
+        self.assertIn(digest((RELIEVED/'provenance.json').read_bytes()),
+                      (stage/'athlete_preview.js').read_text(encoding='utf8'))
+        model = digest((RELIEVED/outfit.MODEL).read_bytes())
+        self.assertEqual(review['model'],model)
+        for name,raw in files.items():
+            r = json.loads(raw)
+            self.assertEqual(r.get('glb_sha256',r.get('model')),model)
+            self.assertEqual(digest(raw),review['members']['checks/'+name]['sha256'])
+        measured = json.loads(files['paired.json'])
+        self.assertEqual(measured['new_below_half'],0)
+        self.assertEqual(measured['control'],CONTROL_SHA)
+        cuffs = measured['cuffs']
+        self.assertEqual(cuffs['control'],SETTLED_SHA)
+        self.assertEqual(cuffs['previous']['below_half'],371)
+        self.assertEqual(cuffs['current']['below_half'],336)
+        self.assertEqual(len(cuffs['new_vs_previous']),6)
+        self.assertEqual(cuffs['recovered_vs_previous'],41)
+        witnesses = cuffs['prior_regressions']
+        self.assertEqual(len(witnesses),11)
+        self.assertTrue(all(r['minimum'][1]<.5<=r['minimum'][2] for r in witnesses))
+        self.assertTrue({(5830,5831),(2508,2509)}.issubset({tuple(r['faces']) for r in witnesses}))
+        self.assertEqual(len([k for k in review['members'] if k.startswith('stills/v15-')
+                              and ('-tee-' in k or '-shorts-' in k)]),72)
 
     @unittest.skipUnless(proof.PANEL_ARCHIVE.exists() and SETTLED.exists(),'Requires local v14 proof')
     def test_v14_proof_binds_panel_and_normals_to_the_measured_model(self):
@@ -355,10 +391,51 @@ class ApparelTests(unittest.TestCase):
         field = settle_cuffs(bind,matrix,2,[2,3],tuck,up)
         np.testing.assert_array_equal(field[[0,2]],0.)
         np.testing.assert_array_equal(field[:,[1,3]],0.)
-        np.testing.assert_allclose(field[1,2],[0,.003,-.010])
+        np.testing.assert_allclose(field[1,2],[0,.00276,-.0092],atol=1e-12,rtol=0)
         np.testing.assert_array_equal(field[1,0],field[1,2])
         with self.assertRaisesRegex(ValueError,'width'):
             settle_cuffs(bind,matrix,2,[2,3],tuck*0,up)
+
+    def test_cuff_response_respects_rotated_grain_pins_and_support(self):
+        # The panel rotated by a quarter turn. Its compressed direction
+        # now lies out of the original plane and the sewn lip must stay put.
+        bind = np.array([[.1,.663,.08],[.12,.663,.08],[.1,.703,.08],[.12,.703,.08]])
+        faces = np.array([[0,1,2],[1,3,2]])
+        rotated = bind[:,[0,2,1]].copy()
+        rotated[:,1] *= -1
+        posed = rotated.copy()
+        posed[2:,2] -= .030
+        frames = np.stack((bind,rotated,posed))
+        def response(gap):
+            return distribute_cuff_strain(bind,faces,frames,frames,np.full(len(bind),gap))
+        change = response(.015)
+        np.testing.assert_array_equal(change[0],0)
+        np.testing.assert_array_equal(change[:,:2],0)
+        np.testing.assert_allclose(change[1],0,atol=1e-12)
+        np.testing.assert_allclose(change[2,:,1],0,atol=1e-12)
+        self.assertTrue((change[2,2:,2]>0).all())
+        self.assertLess(np.linalg.norm(response(.001)),np.linalg.norm(change))
+        after = panel_strain(frames+change,faces)
+        self.assertGreater(after['minimum_stretch'][2],.25)
+        frames[0,2] = frames[0,0]
+        with self.assertRaisesRegex(ValueError,'standing cuff'):
+            response(.015)
+
+    def test_principal_stretch_finds_bias_compression_missed_by_edge_lengths(self):
+        points = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.]])
+        tilted = points @ np.array([[.6,-.4,0.],[-.4,.6,0.],[0.,0.,1.]])
+        faces = np.array([[0,1,2]])
+        edges = np.array([[0,1],[1,2],[0,2]])
+        frames = np.array([points,tilted,points])
+        self.assertEqual(strain(frames,edges,faces,edges[0])[0]['below_half'],0)
+        report = panel_strain(frames,faces)
+        self.assertEqual(report['faces_below_half'],1)
+        np.testing.assert_allclose(report['minimum_stretch'],[1,.2,1])
+        np.testing.assert_allclose(report['minimum_area_ratio'],[1,.2,1])
+        np.testing.assert_allclose(report['maximum_stretch'],1.)
+        frames[1,2] = frames[1,0]
+        with self.assertRaisesRegex(ValueError,'Invalid cuff'):
+            panel_strain(frames,faces)
 
     def test_strain_counts_distinct_edges_even_if_the_peak_repeats(self):
         base = np.array([[0.,0.,0.],[1.,0.,0.],[0.,2.,0.]])
@@ -417,7 +494,7 @@ class ApparelTests(unittest.TestCase):
         for key in ('nodes','meshes','materials','accessors','bufferViews','textures','images'):
             self.assertEqual(doc[key][:len(parent[key])],parent[key])
         self.assertEqual(doc['skins'],parent['skins'])
-        layers = [166,167,168] if folder in (EYES,CURRENT,CREASES,NEUTRAL,SETTLED) else [166,167]
+        layers = [166,167,168] if folder in (EYES,CURRENT,CREASES,NEUTRAL,SETTLED,RELIEVED) else [166,167]
         self.assertEqual(doc['scenes'][0]['nodes'],parent['scenes'][0]['nodes']+layers)
         clip, = doc['animations']
         for key in ('channels','samplers'):

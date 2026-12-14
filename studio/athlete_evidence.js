@@ -9,7 +9,9 @@ const studies = {
   v13: {folder:base+'apparel-v13-proof/', bind:'bind-v13.json', validation:'v13.glb.gltf.json',
     pin:'9ca63c96d32e899a48bd97857f5041db3cd0eb046b33fc82557ea474502e0907'},
   v14: {folder:base+'apparel-v14-proof/', bind:'bind-v14.json', validation:'v14.glb.gltf.json',
-    pin:'331548be9710cb4488c66241ebe07e71a91b4d0a3b69b2b061b3231fcc873867'}
+    pin:'331548be9710cb4488c66241ebe07e71a91b4d0a3b69b2b061b3231fcc873867'},
+  v15: {folder:base+'apparel-v15-proof/', bind:'bind-v15.json', validation:'v15.glb.gltf.json',
+    pin:'d89e65ab4ceac7361b35ec6e0ba058fc36a4c6ab3ab097bd7d3bafdbabf47e4d'}
 };
 export const proofFolder = asset => asset.id === 'fit' ? studies[asset.revision].folder : proof;
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes));
@@ -232,6 +234,37 @@ export function checkShorts(sha, panel, corners, native) {
     throw Error('Incomplete shorts comparison or reversed fabric normals.');
 }
 
+// V15 has two controls. Keep the v13 invariants and explicitly account for
+// stitches that were better in v14. Edge lengths alone can miss diagonal shear.
+export function checkCuffs(panel) {
+  const {control, front_faces, previous, current, prior_regressions, new_vs_previous,
+    recovered_vs_previous} = panel.cuffs;
+  const track = a => a.length===97 && a.every(x=>Number.isFinite(x) && x>0) && a[0]===a[96];
+  const complete = row => [row.perimeter_mm.left,row.perimeter_mm.right,row.panel.minimum_area_ratio,
+    row.panel.minimum_stretch,row.panel.maximum_stretch].every(track) &&
+    Number.isInteger(row.panel.faces_below_half) && row.panel.faces_below_half>=0 &&
+    row.panel.faces_below_half<=front_faces && Number.isInteger(row.below_half) && row.below_half>=0 &&
+    Number.isFinite(row.minimum_edge) && row.minimum_edge>0;
+  const witness = row => row.minimum.length===3 && row.below_half.length===3 &&
+    row.minimum.every((r,i)=>Number.isFinite(r) && r>0 && Number.isInteger(row.below_half[i]) &&
+      row.below_half[i]>=0 && row.below_half[i]<=97 && (r<.5)===(row.below_half[i]>0));
+  const changes = [...prior_regressions,...new_vs_previous];
+  if (control!=='4abcdab00866dd04ccdf7a2dc617dbffcaf515ac61f56b8c1a6cda33512fada6' ||
+      front_faces!==1036 || panel.new_below_half!==0 || !complete(previous) || !complete(current) ||
+      previous.below_half!==371 || current.below_half!==panel.current.below_half ||
+      current.minimum_edge!==panel.current.minimum || !(current.minimum_edge>previous.minimum_edge) ||
+      !Number.isInteger(recovered_vs_previous) || recovered_vs_previous>previous.below_half ||
+      previous.below_half-recovered_vs_previous+new_vs_previous.length!==current.below_half ||
+      !(current.below_half<previous.below_half && current.panel.faces_below_half<previous.panel.faces_below_half) ||
+      Math.min(...current.panel.minimum_area_ratio)<=Math.min(...previous.panel.minimum_area_ratio) ||
+      Math.min(...current.panel.minimum_stretch)<=Math.min(...previous.panel.minimum_stretch) ||
+      prior_regressions.length!==11 || !changes.every(witness) ||
+      new Set(changes.map(w=>w.weld.join('/'))).size!==changes.length ||
+      prior_regressions.some(({minimum:[a,b,c]})=>a<.5 || b>=.5 || c<.5) ||
+      new_vs_previous.some(({minimum:[a,b,c]})=>a>=.5 || b<.5 || c>=.5))
+    throw Error('Incomplete cuff strain comparison.');
+}
+
 async function measuredSquat(checked, source, asset, record) {
   const fit = asset.id === 'fit' ? studies[asset.revision] : null;
   const folder = proofFolder(asset);
@@ -254,9 +287,11 @@ async function measuredSquat(checked, source, asset, record) {
     const [bind, prints] = await Promise.all([fit.bind,'prints.json'].map(read));
     checkBind(asset.sha, bind);
     checkFitPrints(asset.sha, prints);
-    if (asset.revision==='v14') {
-      const [panel, corners] = await Promise.all(['panel.json','corners.json'].map(read));
+    if (asset.revision==='v14' || asset.revision==='v15') {
+      const paired = asset.revision==='v15';
+      const [panel, corners] = await Promise.all([paired ? 'paired.json' : 'panel.json','corners.json'].map(read));
       checkShorts(asset.sha, panel, corners, native);
+      if (paired) checkCuffs(panel);
     }
   }
   checkFabric(record, quality, screens);

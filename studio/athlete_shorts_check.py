@@ -13,6 +13,8 @@ from heatsy_gltf import accessor, load
 
 CONTROL = LANE/'apparel-v13/apparel.glb'
 CONTROL_SHA = 'a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7'
+SETTLED = LANE/'apparel-v14/apparel.glb'
+SETTLED_SHA = '4abcdab00866dd04ccdf7a2dc617dbffcaf515ac61f56b8c1a6cda33512fada6'
 
 
 def readback(model, folder):
@@ -65,7 +67,59 @@ def strain(points, edges, faces, witness):
     return report, ratios
 
 
-def compare(control_folder, model, folder):
+def panel_strain(points, faces):
+    """Measure stretch in any material direction, including between mesh edges."""
+    a,b,c = points[:,faces].transpose(2,0,1,3)
+    basis = np.stack((b-a,c-a),axis=-1)
+    area = np.linalg.norm(np.cross(b-a,c-a),axis=-1)
+    if not np.all(np.isfinite(area) & (area>0)):
+        raise ValueError('Invalid cuff triangle')
+    rest = np.linalg.qr(basis[0])[1]
+    lengths = np.linalg.svd(basis @ np.linalg.inv(rest),compute_uv=False)
+    return dict(minimum_stretch=lengths[:,:,1].min(axis=1).tolist(),
+                maximum_stretch=lengths[:,:,0].max(axis=1).tolist(),
+                minimum_area_ratio=(area/area[0]).min(axis=1).tolist(),
+                faces_below_half=int((lengths[:,:,1].min(axis=0)<.5).sum()))
+
+
+def cuff_comparison(faces, edges, ratios, poses):
+    """Compare v14 and the candidate against the same v13 edge identities."""
+    original, previous, current = [r.min(axis=0) for r in ratios]
+    def changes(mask):
+        rows = []
+        for k in np.flatnonzero(mask):
+            ids = np.flatnonzero(np.isin(faces,edges[k]).sum(axis=1)==2)
+            rows.append(dict(faces=ids.tolist(),weld=edges[k].tolist(),
+                             minimum=[float(r[:,k].min()) for r in ratios],
+                             below_half=[int(np.count_nonzero(r[:,k]<.5)) for r in ratios]))
+        return rows
+
+    # Fix the selection once on the outer panel at standing, in mm.
+    shell = faces[:6557]
+    centers = poses[0][0,shell].mean(axis=1)
+    front = shell[(centers[:,1]<815)&(centers[:,2]>10)]
+    seam = faces[6557:].reshape(15,2,168,3)[0,0,:,:2]
+    def metrics(points, minimum):
+        perimeter = {}
+        for sign, side in ((1,'left'),(-1,'right')):
+            leg = seam[sign*points[0,seam[:,0],0]>0]
+            if len(leg)!=84 or set(leg[:,0])!=set(leg[:,1]):
+                raise ValueError('Invalid outer cuff')
+            a,b = leg.T
+            perimeter[side] = np.linalg.norm(points[:,a]-points[:,b],axis=2).sum(axis=1).tolist()
+        return dict(panel=panel_strain(points,front),perimeter_mm=perimeter,
+                    minimum_edge=float(minimum.min()),below_half=int((minimum<.5).sum()))
+
+    return dict(control=SETTLED_SHA,front_faces=len(front),
+                previous=metrics(poses[1],previous),current=metrics(poses[2],current),
+                prior_regressions=changes((original>=.5)&(previous<.5)),
+                new_vs_previous=changes((previous>=.5)&(current<.5)),
+                recovered_vs_previous=int(((previous<.5)&(current>=.5)).sum()),
+                scope='Change rows in order v13, v14, candidate. Face stretches use the standing '
+                      'outer panel below 815 mm and forward of 10 mm. Perimeter follows the sewn lip.')
+
+
+def compare(control_folder, model, folder, settled_folder=None):
     old, faces, reference, before, original = readback(CONTROL,control_folder)
     sha, current, attrs, after, retained = readback(model,folder)
     if (old!=CONTROL_SHA or len(faces)!=11597 or not np.array_equal(faces,current)
@@ -102,7 +156,7 @@ def compare(control_folder, model, folder):
     if not np.all(np.asarray(dots)>0):
         raise ValueError('Reversed or collapsed shorts face')
     delta = np.linalg.norm(after-before,axis=2)
-    return dict(model=sha,control=old,frames=len(before),edges=len(edges),prior=previous,current=revised,
+    report = dict(model=sha,control=old,frames=len(before),edges=len(edges),prior=previous,current=revised,
                 new_over_1_8=int(((right.max(0)>1.8)&(left.max(0)<=1.8)).sum()),
                 new_below_half=int(((right.min(0)<.5)&(left.min(0)>=.5)).sum()),
                 unchanged_inner_rows=len(guard),max_displacement_mm=float(delta.max()),
@@ -111,16 +165,27 @@ def compare(control_folder, model, folder):
                 scope='Each edge relative to its own standing length. Counts are distinct edges. '
                       'Span is the straight chord from lip to inner roll, not skin clearance. '
                       'Face dots compare corresponding poses. No continuous guarantee.')
+    if settled_folder is not None:
+        pin, triangles, cut, settled, controls = readback(SETTLED,settled_folder)
+        if (pin!=SETTLED_SHA or not np.array_equal(faces,triangles) or controls!=original
+                or any(not np.array_equal(v,cut[k]) for k,v in reference.items())
+                or not np.array_equal(before[0],settled[0])
+                or not np.array_equal(before[:,guard],settled[:,guard])):
+            raise ValueError('Changed v14 control')
+        _, middle = strain(settled,edges,faces,witness)
+        report['cuffs'] = cuff_comparison(faces,edges,(left,middle,right),(before,settled,after))
+    return report
 
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('control_folder','model','folder','report'):
         parser.add_argument(key,type=Path)
+    parser.add_argument('--settled-folder',type=Path,help='Also compare with the fixed v14 capture')
     args = parser.parse_args()
-    result = compare(args.control_folder,args.model,args.folder)
+    result = compare(args.control_folder,args.model,args.folder,args.settled_folder)
     with args.report.open('x',encoding='utf8') as stream:
         json.dump(result,stream,indent=2,allow_nan=False)
-    print({k:v for k,v in result.items() if k not in ('prior','current')})
+    print({k:v for k,v in result.items() if k not in ('prior','current','cuffs')})
     for key in ('prior','current'):
         print(key,{k:v for k,v in result[key].items() if not isinstance(v,list)})

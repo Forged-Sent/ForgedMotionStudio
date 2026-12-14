@@ -446,6 +446,63 @@ def balance_panel(bind, faces, matrix, frames, gap):
     return shift
 
 
+def distribute_cuff_strain(bind, faces, before, fitted, gap):
+    """Share compression above both front hems without rolling the fold over.
+
+    Work in the standing triangle's two material directions. Freeze their
+    rotation on the posed panel *before* the lip settles. Following each
+    iteration's rotation instead lets a compressed triangle gain length by
+    buckling. The lip, lining, gusset and upper panel remain fixed.
+    """
+    x,y,z = bind.T
+    region = (ramp((y-.663)/.019)*ramp((.820-y)/.055)*
+              ramp((z-.012)/.024)*ramp((abs(x)-.006)/.018))
+    tri = faces[region[faces].max(axis=1)>0]
+    if not len(tri):
+        return np.zeros_like(fitted)
+    a,b,c = fitted[0,tri].transpose(1,0,2)
+    area = np.linalg.norm(np.cross(b-a,c-a),axis=1)
+    if not np.all(np.isfinite(area) & (area>0)):
+        raise ValueError('Collapsed standing cuff panel')
+    # Derivatives of the three barycentric coordinates in a local 2D
+    # chart. Weight by area and a 10 mm stitch length to solve in metres.
+    basis = np.linalg.qr(np.stack((b-a,c-a),axis=2))[1]
+    grad = np.array([[-1.,-1.],[1.,0.],[0.,1.]]) @ np.linalg.inv(basis)
+    scale = .010*np.sqrt(area/np.median(area))
+    rows = np.arange(len(tri)*2).reshape(-1,2)
+    indices = (np.broadcast_to(rows[:,None,:],grad.shape).ravel(),
+               np.broadcast_to(tri[:,:,None],grad.shape).ravel())
+    gradient = coo_matrix(((grad*scale[:,None,None]).ravel(),indices),
+                          shape=(rows.size,len(bind))).tocsr()
+    anchor = .15 + (.0035/np.maximum(gap,.0005))**2 + 5*(1-region)**2
+    solve = factorized((gradient.T@gradient + diags(anchor)).tocsc())
+
+    def derivatives(points):
+        return gradient @ points.transpose(1,0,2).reshape(len(bind),-1)
+
+    def charts(values):
+        return values.reshape(len(tri),2,len(fitted),3).transpose(0,2,1,3)/scale[:,None,None,None]
+
+    u, lengths, v = np.linalg.svd(charts(derivatives(before)),full_matrices=False)
+    if not np.all(lengths>0):
+        raise ValueError('Collapsed posed cuff panel')
+    axes = u@v
+    initial = derivatives(fitted)
+    current = initial
+    for _ in range(5):
+        # Project the symmetric in-plane stretch onto a soft target band.
+        # One sparse solve reconciles the requests at shared vertices.
+        strain = charts(current) @ axes.swapaxes(-1,-2)
+        values, vectors = np.linalg.eigh((strain+strain.swapaxes(-1,-2))*.5)
+        target = (vectors*np.clip(values,.76,1.70)[:,:,None,:]) @ vectors.swapaxes(-1,-2) @ axes
+        wanted = (scale[:,None,None,None]*target).transpose(0,2,1,3).reshape(initial.shape)
+        change = region[:,None]*solve(gradient.T@(wanted-initial))
+        current = initial + gradient@change
+    shift = change.reshape(len(bind),len(fitted),3).transpose(1,0,2)
+    shift[0] = 0  # Standing is the material reference.
+    return shift
+
+
 def settle_cuffs(bind, matrix, start, ids, tuck, up):
     """Let the outer lip settle toward the thigh as the leg turns up."""
     width = np.linalg.norm(tuck, axis=1)
@@ -454,9 +511,10 @@ def settle_cuffs(bind, matrix, start, ids, tuck, up):
     # The world-up row of each skin operator measures how much of the
     # return points down. The underside and the narrow side seam stay free.
     load = ramp((np.einsum('tni,ni->tn',up,-tuck/width[:,None])-.10)/.86)
-    pull = .50*load*ramp((width-.004)/.013)
-    lip = pull[:,:,None]*tuck
-    lip[:,:,1] += .003*load
+    # Retain some width through the diagonal from the roll to the facing.
+    pull = .46*load
+    lip = (pull*ramp((width-.004)/.013))[:,:,None]*tuck
+    lip[:,:,1] += .006*pull
     # Diffuse the change into the shell, holding the sewn rim fixed at
     # its target. Fade out before the gusset. All keys share the same cut.
     field = np.zeros((len(bind),len(up)*3))
@@ -711,8 +769,10 @@ def garment(data, shirt, clip, *, bind_only=False):
             frames = np.einsum('tnij,tnj->tni',linear,variants) + skin[:,:,:3,3]
             gap = panel_clearance(frames,supports,data['tri'])
             shift = balance_panel(p,faces,matrix,frames,gap)
-            local = np.linalg.solve(linear,shift[...,None])[...,0]
             settle = settle_cuffs(p,matrix,interior,ids,tuck,linear[:,ids,1])
+            fitted = frames + shift + np.einsum('tnij,tnj->tni',linear,settle)
+            shift += distribute_cuff_strain(p,faces,frames,fitted,gap)
+            local = np.linalg.solve(linear,shift[...,None])[...,0]
             moved = shift + np.einsum('tnij,tnj->tni',linear,settle)
             if not np.all(np.linalg.norm(moved,axis=2) <= .015):
                 raise ValueError('Shorts correction exceeds 15 mm')

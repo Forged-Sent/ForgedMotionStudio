@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkBind, checkFabric, checkFitPrints, checkNative, checkCoverage, checkOpenings, checkPrints, checkRays, checkShorts, openingViews} from '../studio/athlete_evidence.js';
+import {checkBind, checkCuffs, checkFabric, checkFitPrints, checkNative, checkCoverage, checkOpenings, checkPrints, checkRays, checkShorts, openingViews} from '../studio/athlete_evidence.js';
 import {BufferGeometry, Float32BufferAttribute} from 'three';
 import {locatePrint} from '../studio/athlete_shirt.js';
 
@@ -28,6 +28,29 @@ test('the shorts study needs aligned outward normals and the same standing refer
     const [p,c] = structuredClone([panel,corners]);
     change(p,c);
     assert.throws(()=>checkShorts('candidate',p,c,native),/shorts comparison/);
+  }
+});
+
+test('the cuff comparison accounts for all three cuts and distinguishes diagonal compression', () => {
+  const track = x => Array(97).fill(x);
+  const sample = (n,r) => ({below_half:n,minimum_edge:r,perimeter_mm:{left:track(603),right:track(600)},
+    panel:{minimum_area_ratio:track(r),minimum_stretch:track(r),maximum_stretch:track(2),faces_below_half:n}});
+  const evidence = {new_below_half:0,current:{below_half:361,minimum:.3},cuffs:{
+    control:'4abcdab00866dd04ccdf7a2dc617dbffcaf515ac61f56b8c1a6cda33512fada6',front_faces:1036,
+    previous:sample(371,.18),current:sample(361,.3),recovered_vs_previous:11,
+    prior_regressions:Array.from({length:11},(_,i)=>({weld:[i,i+1],minimum:[.51,.42,.6],below_half:[0,7,0]})),
+    new_vs_previous:[{weld:[20,21],minimum:[.43,.51,.47],below_half:[13,0,7]}]
+  }};
+  assert.doesNotThrow(()=>checkCuffs(evidence));
+  for (const corrupt of [
+    c=>c.control='different', c=>c.current.perimeter_mm.right.pop(), c=>c.current.panel.minimum_area_ratio[48]=0,
+    c=>c.current.panel.minimum_stretch[45]=.12, c=>c.prior_regressions.pop(), c=>c.new_vs_previous.pop(),
+    c=>c.new_vs_previous[0].below_half[2]=0, c=>c.recovered_vs_previous=12,
+    c=>c.prior_regressions[0].minimum[2]=.49, c=>c.prior_regressions[2].weld=[0,1]
+  ]) {
+    const copy = structuredClone(evidence);
+    corrupt(copy.cuffs);
+    assert.throws(()=>checkCuffs(copy),/cuff strain/);
   }
 });
 

@@ -154,7 +154,7 @@ def build(run, *, verify=False):
     if not re.fullmatch('apparel-[a-z0-9]+(?:-[a-z0-9]+)*',run):
         raise ValueError('Use a fresh apparel-* revision')
     out = gray.LANE / run
-    reserved = {f'apparel-v{i}' for i in range(1,14)}
+    reserved = {f'apparel-v{i}' for i in range(1,15)}
     if run in reserved or (out.exists() and not verify) or out.resolve() != out:
         raise ValueError('Preserve the existing revision')
     debug = insets.build('graphite-v3',verify=True)
@@ -190,9 +190,9 @@ def build(run, *, verify=False):
     notices = gray.notices(out, review, '\nGraphite luma skin and two locally generated garments '
                            'derived from the CC0 MPFB bind mesh. Neutral procedural eye inserts '
                            'match graphite-v3.\n\n' + RIGHTS + '\n', not verify)
-    record = dict(schema='fms-athlete-apparel/7', variation='air-squat', duration_s=4,
+    record = dict(schema='fms-athlete-apparel/8', variation='air-squat', duration_s=4,
                   reference='Unanimated node TRS, zero garment weights. Standing is key zero.',
-                  shorts_fit='Support-weighted panel strain redistribution and load-dependent outer cuffs.',
+                  shorts_fit='Support-weighted panels, load-dependent cuffs and compression relief in the pre-fold material frame.',
                   model=fingerprint(model,out), source=fingerprint(SOURCE), source_binary_sha256=gray.digest(original),
                   parent=fingerprint(debug_model), parent_record=fingerprint(debug_model.with_name('provenance.json')),
                   inserts=eyes,

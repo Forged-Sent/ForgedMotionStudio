@@ -22,15 +22,15 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 **FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
 Choose **Preview athlete** under Air squat or open the
 [v11 back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&detail=1&frame=48#air-squat).
-The verified v11 render opens first. The [v14 comparison](handoffs/ASTRA63-APPAREL-FIT-20261214.md)
-retains the separate v13 A-pose and redistributes shorts strain during the squat.
-The v13 comparison remains available. Both keep v11 selectable and preserve the
+The verified v11 render opens first. The [v15 comparison](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-003)
+keeps the separate v13 A-pose and reduces front-panel compression. V13 and
+v14 remain available. All three keep v11 selectable and preserve the
 distal wrist control. Graphite-v3 is an explicit debug choice. The matching four-second Counterbalance
 recording can open the same instant in this preview. The v11 cut cleared the
 standard, oblique and extended coverage checks. **Zoom to print** and
 **Unlit shirt** expose fit and color on the skinned tee. Preserve the measured
-neutral fit. Inspect the newly compressed edges above the front cuffs, remaining
-inseam stretch and shoulder facets before changing the default. Both loaded
+neutral fit. Review the separate arc pilot against the larger side notch in v15,
+the six compressed edges relative to v14, rear cuffs and shoulder facets. Both loaded
 transfers intersect the body and stay private.
 Human appearance, movement, final artwork and redistribution reviews remain pending.
 

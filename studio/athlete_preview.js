@@ -18,7 +18,10 @@ const studies = [
     record:'provenance.json', pin:'be640adc50497c97fa898e26c251bd565b508a1023f288dc7d77a785d5f02678'},
   {id:'fit', revision:'v14', label:'Shorts fit study · v14', folder:'apparel-v14/', file:'apparel.glb',
     sha:'4abcdab00866dd04ccdf7a2dc617dbffcaf515ac61f56b8c1a6cda33512fada6',
-    record:'provenance.json', pin:'034341b25681add310e143d85a4917f581d3578a0a589952d7a80072dddc926d'}
+    record:'provenance.json', pin:'034341b25681add310e143d85a4917f581d3578a0a589952d7a80072dddc926d'},
+  {id:'fit', revision:'v15', label:'Cuff strain study · v15', folder:'apparel-v15/', file:'apparel.glb',
+    sha:'e0fdd2e8ceb8bf8a253ecc8666507879169d71c8bce4d4acfe7f4945696242dd',
+    record:'provenance.json', pin:'6987b489a39a82aebd394d2604ca97479eed631de192a12ea4667869cdb5de48'}
 ];
 const dressed = asset => asset.id === 'clothed' || asset.id === 'fit';
 

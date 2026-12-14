@@ -136,8 +136,8 @@ The [bind audit](../../studio/athlete_apparel_bind.py) independently decodes
 default transforms and can compare them with a pre-action browser capture.
 It groups strict crossings by the pierced welded edge and receiving triangle.
 Every nonadjacent BVH hit blocks clearance even without a strict witness.
-Only an explicit `fit=v13` or `fit=v14` loads that revision's pinned review.
-Both require the squat gates, neutral report and complete two-width print capture.
+Only an explicit `fit=v13`, `fit=v14` or `fit=v15` loads that revision's pinned review.
+All require the squat gates, neutral report and complete two-width print capture.
 V14 keeps the v13 rest cut, standing fit and four-weight attachment. At the existing
 shorts keys a clearance-weighted edge solve redistributes inseam tension. The
 folded front cuff settles toward the thigh as it turns upward. The inner return
@@ -146,6 +146,21 @@ on the exported asset remain mandatory. The [shorts comparison](../../studio/ath
 checks welded seams, matched control surfaces, edge lengths and cuff motion
 against the v13 playback. V14 also requires this report and the native corner
 normal audit. The ordinary preview still uses v11.
+
+V15 takes the rotation of each triangle from the loaded shorts before cuff
+settlement. A sparse fit shares compression across the lower front panels in
+those material directions. Guard rows, standing positions and the default
+cut stay fixed. The [three-cut measurement](../../studio/athlete_shorts_check.py)
+compares the candidate with v13 and v14 at every captured frame. It checks
+principal stretches within each triangle as well as edge lengths, affected
+faces and the two sewn perimeters. Studio requires that report and the native
+corner audit for v15. The [matched camera check](../../studio/athlete_fit_views.mjs)
+reads each pinned model before playback and records actual posed surface
+hashes alongside the two-width close-ups. Historical v12 loads with its first
+cloth morph active. V15 improved compression but enlarged the side notch.
+The [separate arc pilot](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-003)
+remains outside the Studio selector.
+
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)
