@@ -166,15 +166,15 @@ export function checkRays(sha, witness) {
 
 const pairs = ['tee_body','shorts_body','tee_shorts','tee_self','shorts_self',
   'eyes_body','eyes_self','eyes_tee','eyes_shorts'];
+const surfaceTriangles = [105776,21118,11597,4552];
 
 export function checkBind(sha, bind) {
-  const counts = [105776,21118,11597,4552];
   if (bind.model !== sha || bind.source !== 'Chromium' || bind.public_ready !== false ||
       bind.human_review !== 'pending' || bind.joints.length !== 163 ||
       bind.joints.some((j,i) => j.slot!==i || !Number.isInteger(j.node) || j.node<0 || !j.name) ||
       new Set(bind.joints.map(j=>j.node)).size!==163 || new Set(bind.joints.map(j=>j.name)).size!==163 ||
       bind.joints[103].name!=='head' || bind.joints[54].name!=='wrist.L' || bind.joints[80].name!=='wrist.R' ||
-      bind.meshes.length !== 4 || !bind.meshes.every((m,i) => m.skin===0 && m.mesh===i && m.triangles===counts[i]) ||
+      bind.meshes.length !== 4 || !bind.meshes.every((m,i) => m.skin===0 && m.mesh===i && m.triangles===surfaceTriangles[i]) ||
       bind.max_error_m.length !== 4 || !bind.max_error_m.every(x => Number.isFinite(x) && x>=0 && x<1e-5) ||
       !pairs.every(k => bind.results[k]?.nonadjacent_bvh===0 && bind.results[k].proper===0 &&
         bind.results[k].components.length===0 && bind.results[k].non_strict.length===0))
@@ -182,7 +182,10 @@ export function checkBind(sha, bind) {
 }
 
 export function checkFitPrints(sha, prints) {
-  if (prints.model !== sha || prints.samples.length !== 194) throw Error('Wrong fitted shirt review.');
+  if (prints.model !== sha || prints.samples.length !== 194 || prints.art_quality !== 'PARTIAL' ||
+      prints.appearance !== 'pending' || prints.movement !== 'pending' ||
+      prints.human_review !== 'pending' || prints.public_ready !== false)
+    throw Error('Wrong fitted shirt review.');
   for (const [i,s] of prints.samples.entries()) {
     const back = i%2===1;
     const close = back ? 'back-print' : 'chest';
@@ -198,21 +201,66 @@ export function checkFitPrints(sha, prints) {
   }
 }
 
+// Replay the specific exposures in athlete_apparel_native.py. A second
+// copy of a covered pixel cannot substitute for a missing ray. Columns are
+// seconds, azimuth, elevation, x, y, original body triangle and nearer layer.
+export function nativeWitnessSites() {
+  const travel = t => [[t,7.5,38,499,384,62148,3],[t,352.5,38,459,384,9821,3],
+    [t,352.5,38,460,384,9821,3]];
+  return [
+    [[2,0,0,476,655,48631,2],[2,45,0,502,626,48525,2]],
+    [[1.625,22.5,-14,570,468,63191,1],[1.625,337.5,-14,389,468,10858,1],
+     [2,15,-12,494,642,84092,2],[2,30,-12,502,625,31744,2],
+     [2,0,-12,607,499,63097,1],[2,60,45,549,400,9779,1],[2,120,30,550,393,8314,1]],
+    [...travel(1.875),[2,7.5,38,498,387,62149,3],[2,7.5,38,499,387,62149,3],
+     [2,7.5,38,500,386,62148,3],[2,352.5,38,459,387,9839,3],
+     [2,352.5,38,460,387,9820,3],[2,352.5,38,458,386,9821,3],...travel(2.125)]
+  ];
+}
+
+function coveredWitnesses(native) {
+  const groups = [native.depth_witnesses,native.tilted_witnesses,native.socket_witnesses];
+  return nativeWitnessSites().every((sites,i) => {
+    const expected = new Set(sites.map(row => JSON.stringify(row)));
+    const label = ['shorts','cloth','insert'][i];
+    if (groups[i].length!==expected.size) return false;
+    for (const hit of groups[i]) {
+      // The two original shorts probes have a fixed time, elevation and layer.
+      if (!Array.isArray(hit.pixel) || hit.pixel.length!==2) return false;
+      const layer = i ? hit.layer : 2;
+      const key = [i ? hit.seconds : 2,hit.angle,i ? hit.elevation : 0,
+        ...hit.pixel,hit.body_face,layer];
+      const distance = hit[label+'_m'], face = hit[label+'_face'];
+      if (!expected.delete(JSON.stringify(key)) || hit.covered!==true ||
+          !Number.isInteger(face) || face<0 || face>=surfaceTriangles[layer] ||
+          !Number.isFinite(hit.body_m) ||
+          !Number.isFinite(distance) || distance<=0 || distance>=hit.body_m) return false;
+    }
+    return expected.size===0;
+  });
+}
+
 export function checkNative(sha, native) {
   const clear = row => pairs.every(key => row[key]===0);
   const close = v => Number.isFinite(v) && v>=0 && v<1e-5;
   const matches = errors => errors.length===4 && errors.every(close);
   const compared = native.samples.filter(r => r.chromium);
-  const witnesses = [native.depth_witnesses,native.tilted_witnesses,native.socket_witnesses];
-  if (native.glb_sha256!==sha || native.native!=='PASS' || native.fit==='PARTIAL' ||
+  // The 24 fps rows below prove the browser clock. Check the independent
+  // 90 Hz Blender grid too. A replacement time must not preserve the count
+  // while dropping a between-frame test. The two clocks can differ by ulps.
+  const times = new Set(native.samples.map(r => r.seconds.toFixed(12)));
+  const grid = Array.from({length:361},(_,i) => (i/90).toFixed(12));
+  if (native.glb_sha256!==sha || native.native!=='PASS' ||
+      native.fit!=='No sampled BVH overlap and all 21 depth witnesses covered' ||
+      native.human_review!=='pending' || native.public_ready!==false ||
       native.surface_order.join('/')!=='Human/Training tee/Gym shorts/Graphite eyes' ||
       native.panel_orientation!=='PASS' || !close(native.max_error_m) || !close(native.chromium_max_error_m) ||
       native.loop_error_m.length!==4 || native.loop_error_m.some(v => v!==0) ||
       !(native.min_waist_overlap_mm>0 && native.min_above_knee_mm>0) || !clear(native.max_pairs) ||
-      witnesses.some((rows,i) => rows.length!==[2,7,12][i] || rows.some(w => w.covered!==true)) ||
-      native.socket_witnesses.some(w => w.layer!==3 || !(w.insert_m>0 && w.insert_m<w.body_m)) ||
-      new Set(native.samples.map(r => r.seconds.toFixed(10))).size!==433 ||
-      native.samples.some(r => !clear(r.pairs) || !matches(r.surface_error_m)) ||
+      !coveredWitnesses(native) ||
+      times.size!==433 || grid.some(t => !times.has(t)) ||
+      native.samples.some((r,i) => !clear(r.pairs) || !matches(r.surface_error_m) ||
+        (i>0 && r.seconds<=native.samples[i-1].seconds)) ||
       native.chromium_frames!==97 || compared.length!==97 || compared.some(({seconds,chromium:c},i) =>
         seconds!==i/24 || c.frame!==i || !matches(c.blender_m) || !matches(c.decoded_m)))
     throw Error('Incomplete native athlete measurements.');

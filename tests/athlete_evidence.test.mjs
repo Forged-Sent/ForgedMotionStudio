@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkBind, checkCuffs, checkFabric, checkFitPrints, checkNative, checkCoverage, checkOpenings, checkPrints, checkProfile, checkRays, checkShorts, openingViews} from '../studio/athlete_evidence.js';
+import {checkBind, checkCuffs, checkFabric, checkFitPrints, checkNative, checkCoverage, checkOpenings, checkPrints, checkProfile, checkRays, checkShorts, nativeWitnessSites, openingViews} from '../studio/athlete_evidence.js';
 import {BufferGeometry, Float32BufferAttribute} from 'three';
 import {locatePrint} from '../studio/athlete_shirt.js';
 
@@ -108,8 +108,11 @@ test('the fitted shirt needs each camera, width and lighting mode once per panel
     })));
     return {time:Math.floor(i/2)/24,panel,views};
   });
-  const check = () => checkFitPrints('model',{model:'model',samples});
+  const check = (changes={}) => checkFitPrints('model',{model:'model',samples,art_quality:'PARTIAL',
+    appearance:'pending',movement:'pending',human_review:'pending',public_ready:false,...changes});
   assert.doesNotThrow(check);
+  for (const changes of [{art_quality:'PASS'},{appearance:'approved'},{movement:'approved'},
+    {human_review:undefined},{public_ready:true}]) assert.throws(()=>check(changes),/Wrong fitted/);
   const views = samples[193].views;
   views[7] = views[6];
   assert.throws(check,/Incomplete/);
@@ -242,19 +245,33 @@ test('the native sweep includes every layer, frame, penetration check and socket
     'eyes_body','eyes_self','eyes_tee','eyes_shorts'].map(name => [name,0]));
   const zero = [0,0,0,0];
   const times = new Set([...Array.from({length:361},(_,i)=>i/90),...Array.from({length:97},(_,i)=>i/24)]);
-  const witnesses = n => Array.from({length:n},()=>({covered:true,layer:3,insert_m:2,body_m:3}));
-  const native = {glb_sha256:'model',native:'PASS',fit:'Measured',
+  const rays = nativeWitnessSites().map((sites,i) => sites.map(([seconds,angle,elevation,x,y,body_face,layer]) => {
+    const label = ['shorts','cloth','insert'][i];
+    return {angle,pixel:[x,y],body_face,covered:true,body_m:3,[label+'_m']:2,[label+'_face']:0,
+      ...(i ? {seconds,elevation,layer} : {})};
+  }));
+  assert.deepEqual(rays.map(rows=>rows.length),[2,7,12]);
+  const native = {glb_sha256:'model',native:'PASS',human_review:'pending',public_ready:false,
+    fit:'No sampled BVH overlap and all 21 depth witnesses covered',
     surface_order:['Human','Training tee','Gym shorts','Graphite eyes'],
     max_error_m:0,chromium_max_error_m:0,chromium_frames:97,panel_orientation:'PASS',
     loop_error_m:zero,min_waist_overlap_mm:4,min_above_knee_mm:100,max_pairs:pairs,
-    depth_witnesses:witnesses(2),tilted_witnesses:witnesses(7),socket_witnesses:witnesses(12),
+    depth_witnesses:rays[0],tilted_witnesses:rays[1],socket_witnesses:rays[2],
     samples:[...times].sort((a,b)=>a-b).map(seconds => ({
       seconds,pairs,surface_error_m:zero,chromium:Number.isInteger(seconds*24) ?
         {frame:seconds*24,blender_m:zero,decoded_m:zero} : null
     }))};
   assert.doesNotThrow(()=>checkNative('model',native));
   for (const damage of [
+    d=>{delete d.fit}, d=>{d.fit='Measured'}, d=>{d.human_review='approved'}, d=>{delete d.public_ready},
+    d=>{d.samples[1].seconds+=.001}, d=>{[d.samples[1],d.samples[2]]=[d.samples[2],d.samples[1]]},
     d=>d.samples.pop(), d=>d.socket_witnesses.pop(), d=>{d.socket_witnesses[1].insert_m=3},
+    d=>{d.depth_witnesses[1]=d.depth_witnesses[0]}, d=>{d.tilted_witnesses[3]=d.tilted_witnesses[4]},
+    d=>{d.socket_witnesses[0]=d.socket_witnesses[9]}, d=>{d.depth_witnesses[0].shorts_m=3},
+    d=>{d.tilted_witnesses[1].cloth_m=NaN}, d=>{d.socket_witnesses[3].body_face++},
+    d=>{d.tilted_witnesses[0].pixel[0]++}, d=>{delete d.tilted_witnesses[2].cloth_face},
+    d=>{d.depth_witnesses[1].shorts_face=11597}, d=>{d.tilted_witnesses[0].cloth_face=21118},
+    d=>{d.tilted_witnesses[2].cloth_face=11597}, d=>{d.socket_witnesses[0].insert_face=4552},
     d=>{d.samples[2].pairs={...pairs,eyes_body:1}},d=>{d.tilted_witnesses[3].covered=false},
     d=>{d.samples[0].chromium.decoded_m=[0,0,0,1e-5]},d=>{d.samples[0].chromium.frame=1},
     d=>{d.max_pairs={...pairs,shorts_body:1}},d=>{d.surface_order.pop()}

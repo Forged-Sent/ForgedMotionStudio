@@ -22,7 +22,9 @@ from athlete_garments import (balance_panel, cuff_axes, cut, distribute_cuff_str
 from athlete_graphite import LANE, digest, image_bytes
 from athlete_prints import texel_faces, verify_prints
 from athlete_shorts_check import CONTROL_SHA, RELIEVED_SHA, SETTLED_SHA, outline_step, panel_strain, strain
-from athlete_tee_check import bend, hinges
+from athlete_tee_check import bend, hinges, stretch
+from athlete_tee_strain import compare_poses, geometry
+from athlete_yoke import bridge_fold, share_tension, support_shirt
 from heatsy_gltf import accessor, load
 
 
@@ -42,6 +44,110 @@ SLIDING = LANE / 'apparel-v16'
 
 
 class ApparelTests(unittest.TestCase):
+    def test_underarm_altitude_catches_collapse_with_plausible_edge_lengths(self):
+        tri = np.array([[0,1,2]])
+        base = np.array([[0.,0,0],[.01,0,0],[.005,.005,0]])
+        candidate = np.stack([base,base,base])
+        control = candidate.copy()
+        candidate[1,2,1] = .00005
+        edges = stretch(candidate,tri,base)
+        self.assertEqual((edges['peak'],edges['below_half']),(1.,0))
+        report = compare_poses(control,candidate,tri)
+        worst = report['worst_relative_altitude']
+        self.assertEqual((worst['face'],worst['frame']),(0,1))
+        self.assertAlmostEqual(worst['ratio'],.01)
+        self.assertAlmostEqual(worst['candidate_mm'],.05)
+        self.assertAlmostEqual(worst['candidate_area_mm2'],.25)
+        self.assertAlmostEqual(report['candidate']['minimum']['scale'],.01)
+        self.assertEqual(report['candidate']['new_below_half'],1)
+        candidate[0] = candidate[1]
+        report = compare_poses(control,candidate,tri)
+        self.assertAlmostEqual(report['candidate']['minimum']['scale'],1.)
+        self.assertAlmostEqual(report['candidate_vs_control']['minimum']['scale'],.01)
+        self.assertEqual(report['candidate']['new_over_two'],1)
+        candidate[1,2,1] = 0
+        with self.assertRaisesRegex(ValueError,'triangle'):
+            compare_poses(control,candidate,tri)
+
+    def test_principal_scale_and_altitude_ignore_rigid_motion(self):
+        tri = np.array([[0,1,2]])
+        base = np.array([[0.,0,0],[3.,0,0],[0,4.,0]])
+        self.assertAlmostEqual(geometry(base,tri)[2][0],2.4)
+        control = np.stack([base,base])
+        other = np.stack([base,base[:,[2,0,1]]+[2.,-1.,.4]])
+        report = compare_poses(control,other,tri)
+        self.assertAlmostEqual(report['worst_relative_altitude']['ratio'],1.)
+        for name in ('control','candidate','candidate_vs_control'):
+            self.assertAlmostEqual(report[name]['maximum']['scale'],1.)
+            self.assertAlmostEqual(report[name]['minimum']['scale'],1.)
+        with self.assertRaisesRegex(ValueError,'matching tee'):
+            compare_poses(control,other[:1],tri)
+
+    def test_tee_stretch_uses_both_standing_references_and_includes_open_edges(self):
+        faces = np.array([[0,1,2]])
+        old = np.array([[0.,0,0],[.01,0,0],[0,.01,0]])
+        new = old.copy()
+        new[1,0] = .012
+        load = new.copy()
+        load[1,0] = .020
+        poses = np.stack([new,load,new])
+        fixed = stretch(poses,faces,old)
+        own = stretch(poses,faces,new)
+        self.assertEqual((fixed['peak'],fixed['frame'],fixed['edge'],fixed['faces']),(2.,1,[0,1],[0]))
+        self.assertAlmostEqual(own['peak'],5/3)
+        self.assertEqual((fixed['over_1_8'],own['over_1_8']),(1,0))
+        for bad in (0.,np.nan):
+            poses[1,1,0] = bad
+            with self.assertRaisesRegex(ValueError,'tee edge'):
+                stretch(poses,faces,old)
+
+    def test_shirt_support_preserves_rigid_motion_and_sewn_rows(self):
+        bind = np.array([[.10,1.419,.081],[.11,1.418,.081],[.11,1.418,.090]])
+        tri = np.array([[0,1,2]])
+        op = np.tile(np.eye(4),(1,3,1,1))
+        rot = np.array([[0.,-1,0],[1,0,0],[0,0,1]])
+        op[:,:,:3,:3] = rot
+        frames = (bind@rot.T+[.5,.3,.2])[None]
+        args = (bind,tri,np.eye(3),2)
+        np.testing.assert_allclose(support_shirt(*args,frames,bind,op),0,atol=1e-14)
+        frames[0,0,1] += .001
+        change = support_shirt(*args,frames,bind,op)
+        self.assertLess(change[0,0,1],0)
+        self.assertTrue(np.array_equal(change[0,2],np.zeros(3)))
+        with self.assertRaisesRegex(ValueError,'Collapsed'):
+            support_shirt(*args,frames,bind[[0,0,2]],op)
+
+    def test_posterior_seam_shares_load_without_changing_standing_or_trim(self):
+        bind = np.array([[.197,1.33,-.050],[.202,1.33,-.050],[.197,1.34,-.050]])
+        faces = np.array([[0,1,2]])
+        original = np.stack([bind,bind])
+        q = original.copy()
+        q[0,1,0] += .001
+        q[1,1,0] += .0045
+        before = q.copy()
+        share_tension(bind,faces,np.eye(3),2,original,q)
+        self.assertTrue(np.array_equal(q[0],before[0]))
+        self.assertTrue(np.array_equal(q[:,2],before[:,2]))
+        self.assertLess(np.linalg.norm(q[1,0]-q[1,1]),.009)
+        self.assertGreater(q[1,0,0],before[1,0,0])
+        self.assertLess(q[1,1,0],before[1,1,0])
+
+    def test_only_concave_underarm_crest_bridges_with_bounded_outward_motion(self):
+        faces = np.array([[0,1,2],[1,0,3]])
+        bind = np.array([[0.,0,0],[.005,0,0],[0,.004,0],[0,.002,.003]])+[.199,1.302,0]
+        other = bind.copy()
+        other[3,2] *= -1
+        q = np.stack([bind,other])
+        bridge_fold(bind,faces,4,q)
+        self.assertTrue(np.array_equal(q[1],other))
+        self.assertTrue(np.array_equal(q[0,2:],bind[2:]))
+        self.assertGreater(q[0,0,2],0)
+        self.assertLessEqual(np.linalg.norm(q[0]-bind,axis=1).max(),.000760001)
+        left,right,_ = hinges(faces)
+        self.assertLess(bend(q[0],faces,left,right)[0],bend(bind,faces,left,right)[0])
+        with self.assertRaisesRegex(ValueError,'Invalid shirt face'):
+            bridge_fold(bind,faces,4,np.zeros_like(q))
+
     def test_unlit_ink_cannot_be_replaced_by_shaded_or_missing_samples(self):
         colors = np.array([[36,37,39], [232,84,24], [236,204,168]], dtype=np.uint8)
         masks = {name:np.arange(3)==k for k,name in enumerate(('fabric','orange','cream'))}

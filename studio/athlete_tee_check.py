@@ -74,6 +74,24 @@ def capture(model, folder):
     return digest, rest, weld[tri], skin, controls, np.array(poses)
 
 
+def stretch(poses, faces, standing):
+    """Compare every welded edge to the same standing cut, including the trim."""
+    edges = np.unique(np.sort(np.vstack([faces[:,[j,(j+1)%3]] for j in range(3)]),axis=1),axis=0)
+    a,b = edges.T
+    rest = np.linalg.norm(standing[b]-standing[a],axis=1)
+    lengths = np.array([np.linalg.norm(q[b]-q[a],axis=1) for q in poses])
+    if not all(np.all(np.isfinite(x) & (x>0)) for x in (rest,lengths)):
+        raise ValueError('Collapsed or invalid tee edge')
+    ratios = lengths/rest
+    t,k = np.unravel_index(ratios.argmax(),ratios.shape)
+    pair = np.flatnonzero(np.isin(faces,edges[k]).sum(axis=1)==2)
+    return dict(edges=len(rest), peak=float(ratios[t,k]), frame=int(t),
+                edge=edges[k].tolist(), faces=pair.tolist(),
+                standing_mm=float(rest[k]*1000), peak_mm=float(lengths[t,k]*1000),
+                minimum=float(ratios.min()), below_half=int((ratios.min(0)<.5).sum()),
+                over_1_8=int((ratios.max(0)>1.8).sum()))
+
+
 def compare(control_folder, model, folder):
     pin,rest,faces,skin,controls,before = capture(CONTROL,control_folder)
     digest,ref,tri,attrs,retained,after = capture(model,folder)
@@ -111,10 +129,15 @@ def compare(control_folder, model, folder):
     return dict(model=digest,control=pin,frames=len(after),matching_buffers=3*len(controls),
                 outer_faces=len(shell),neutral_witness_deg=float(bend(rest.astype(float),shell,left,right)[pair]),
                 max_shift_mm=float(np.linalg.norm(after-before,axis=2).max()*1000),
+                stretch=dict(control=stretch(before,faces,before[0]),
+                             candidate=stretch(after,faces,after[0]),
+                             candidate_vs_control=stretch(after,faces,before[0])),
                 witness_faces=[943,944],previous=measure(before),current=measure(after),
                 scope='Interior edges of the outer cut only. Regions use neutral edge midpoints in metres. '
                       'Counts are distinct hinges over the 97 Studio poses. A large angle is diagnostic, '
-                      'not evidence of a crossing. Bind angles use local POSITION.')
+                      'not evidence of a crossing. Bind angles use local POSITION. '
+                      'Stretch includes the trim. Compare to frame zero of each shirt '
+                      'and to the fixed control, so changing the standing cut cannot hide strain.')
 
 
 if __name__=='__main__':

@@ -173,6 +173,17 @@ both corner normals point out of their own triangles. The yoke experiment
 uses the v16 shorts and the same cut, with a new moving shirt and print UVs.
 It has no Studio selector or approval.
 
+[Shirt strain](../../studio/athlete_tee_strain.py) compares the two principal
+scales of each exterior triangle against both its own standing shape and a
+fixed v16 reference. It also checks the shortest altitude against the same
+posed control. Matching skin, topology, retained surfaces and camera times
+are prerequisites. The [experimental upper panel](../../studio/athlete_yoke.py)
+can reduce seam stretch while shrinking an adjacent triangle. See the
+[underarm evidence](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-006)
+before changing the Studio selection. Browser proof checks require the
+native and playback time grids and distinct occlusion probes with valid
+receiving triangles, layer identities and distances.
+
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)
