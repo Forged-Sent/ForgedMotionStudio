@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion diagnostic | Forged Motion Studio</title>
+<style>
+  * {box-sizing:border-box}
+  body {max-width:960px; margin:auto; background:#11161a; color:#edf2f4; font:15px/1.45 system-ui}
+  header,footer {display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px}
+  strong {color:#ffce8c; margin-right:auto}
+  button,select {font:inherit; padding:5px 8px; border:1px solid #61707a; border-radius:5px; color:inherit; background:#202b38}
+  input {width:100%; accent-color:#ffce8c}
+  canvas {display:block; width:100%}
+  output {margin-left:auto; font-variant-numeric:tabular-nums}
+  [hidden] {display:none}
+</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<header><strong>Unapproved motion diagnostic</strong><span id="status" role="status">Checking model…</span></header>
+<main></main>
+<footer hidden>
+  <button type="button">Play</button>
+  <select aria-label="View">
+    <option value="front">Front</option><option value="side">Side</option>
+    <option value="left">Left wrist</option><option value="right">Right wrist</option>
+  </select>
+  <output></output>
+  <input type="range" min="0" value="0" step="any" aria-label="Time in seconds">
+</footer>
+<script type="module" src="motion_clip_view.js"></script>
+</html>

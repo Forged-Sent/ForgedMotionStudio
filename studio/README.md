@@ -33,6 +33,10 @@ Start `python studio/serve.py --port 8765`, then open
 follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
 Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
 
+Choose **Browse exercise research** to find a reference ID by name, alias, family
+or equipment and expand its missing evidence. This read-only search leaves the
+current exercise selected. Research entries cannot start a build.
+
 For a local appearance review, choose **Air squat → Preview athlete** or
 [inspect the back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&frame=48#air-squat).
 The four-second squat opens with **Clothed grayscale athlete** when the
@@ -363,6 +367,43 @@ python -m unittest discover -s tests -v
 node studio/validate_gltf.mjs
 python pipeline/validate_squat.py
 ```
+
+## Add a source clip for internal review
+
+Use a fresh run name each time. The local diagnostics require the qualified
+MPFB athlete identified in [motion_clip_rig.py](motion_clip_rig.py), Blender
+4.5.11 under `work/toolchain` and the existing Windows preview dependencies.
+
+~~~powershell
+python studio/motion_clips.py source-check-01
+python studio/motion_clip_review.py generate review-01 jumping-jack
+python studio/motion_clip_review.py generate review-01 push-up
+python studio/motion_clip_review.py verify review-01 jumping-jack --sha256 'TRUSTED_ZIP_SHA256'
+~~~
+
+Replace the final argument with the saved ZIP fingerprint from the original run.
+The inventory writes `outputs/motion-clips/source-check-01/inventory.json`.
+Exit 2 identifies the blocked duplicate-target animation in the base pack.
+The other commands write or check `outputs/motion-clips/review-01/<variation>/`.
+They return **2** after verifying a blocked diagnostic. A traceback is a failed
+run. Use the browser receipt's `route` on the local server for single-play review.
+The archive includes the source pack, MPFB input, notices, normalized motion,
+GLB, MP4, screenshots and reports. Exact local recheck also needs the original
+input files, tools, frame PNGs and sampled vertex buffers on disk.
+
+1. Retrieve the exact [reference packet](../reference-library/integration-guide.md#targeted-lookup).
+   Inspect available views and record conflicts and missing evidence. Never infer
+   the movement or contacts from the animation name.
+2. Match the exact file and clip in the [asset library](../assets/ASSET_LIBRARY.json).
+   Verify the source, license bytes and skeleton. For an already supported family,
+   add one profile in [motion_clips.py](motion_clips.py) with the reference ID,
+   source asset, contact policy and tested corrections. Add both positive and
+   rejection tests. A new support pattern needs its own measurement policy.
+3. Run the commands above with the new ID. Inspect source and decoded trajectories,
+   per-side contacts, wrist and body deformation, repeat boundaries, both consumer
+   reports and actual frames. Retain failed controls. Only a separate qualification
+   decision can add a Studio adapter. Movement, appearance and release require
+   independent human review. [Measured limits](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md).
 
 ## Files and gates
 

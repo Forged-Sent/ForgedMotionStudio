@@ -19,6 +19,12 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 
 ## Waiting for review or input
 
+**FMS-07 · [Motion source intake and two MPFB diagnostics](handoffs/ASTRA63-MOTION-SCALE-20261214.md) · PARTIAL.**
+Keep the two existing generators and separate research search. Qualify actual
+landing support and loop continuity for the airborne profile. For palm and toe
+support, resolve the thumb-first floor contact and four independent targets
+before considering an exercise adapter. Both new diagnostics lack human review.
+
 **FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
 Choose **Preview athlete** under Air squat or open the
 [v11 back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&detail=1&frame=48#air-squat).

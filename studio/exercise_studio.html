@@ -17,6 +17,7 @@
   <div class="workspace">
     <div class="choices">
       <fieldset id="variations"><legend>Choose an exercise</legend></fieldset>
+      <button id="research-open" type="button" aria-haspopup="dialog" hidden>Browse exercise research</button>
       <details id="downloads" hidden>
         <summary>Open saved reviews</summary>
         <form id="download-form">
@@ -212,6 +213,26 @@
   </section>
   <footer>Internal diagnostics only. Movement, anatomy and public use require independent review.</footer>
 </main>
+<dialog id="research" aria-labelledby="research-title" aria-describedby="research-note">
+  <div class="research-heading">
+    <h2 id="research-title">Exercise research</h2>
+    <button id="research-close" type="button">Close</button>
+  </div>
+  <p id="research-note"><strong>Research only</strong> · Full-cycle review and human approval are pending.</p>
+  <div id="research-filters" hidden>
+    <label>Search<input type="search" id="research-query" placeholder="Name, alias or ID" autocomplete="off" autofocus></label>
+    <label>Family<select id="research-family"><option value="">All</option></select></label>
+    <label>Equipment<select id="research-equipment">
+      <option value="">All</option><option value=":none">None listed</option>
+    </select></label>
+  </div>
+  <div class="research-heading">
+    <p id="research-status" role="status"></p>
+    <button id="research-clear" type="button" hidden>Clear filters</button>
+  </div>
+  <div id="research-results" role="region" aria-label="Research variations" tabindex="0"></div>
+</dialog>
 <script type="module" src="exercise_studio.js"></script>
+<script type="module" src="exercise_research.js"></script>
 </body>
 </html>

@@ -335,6 +335,24 @@ The shared `fms-animation-recipe/1` contract binds local review inputs, contacts
 
 ### Exercise Studio on loopback
 
+The [research index](../../studio/exercise_research.py) joins the curated
+variation, family, equipment and reference records for `GET /api/exercise-research`.
+The [browser](../../studio/exercise_research.js) shows evidence gaps and inspection
+counts. Its rows have no build operation. Only the separately checked capabilities
+below authorize generation.
+
+The [clip intake](../../studio/motion_clips.py) resolves named assets against
+the existing asset library, checks the local CC0 notice, pack, rig and selected
+channels, then calls `pipeline/motion.py`. Its timestamped canonical output
+restores measured world pelvis travel for floor and airborne motion. The
+[MPFB adapter](../../studio/motion_clip_rig.py) starts at the frozen skin bind,
+aims all 16 segments and bakes local TRS via the existing pose and export code.
+The [decoded comparison](../../studio/motion_clip_geometry.py) measures separate
+support patches, shape and loop errors. The [diagnostic receiver](../../studio/motion_clip_review.py)
+binds schema, native and browser readbacks to a local recipe and ZIP. It always
+keeps the exercise blocked. [Developer workflow](../../studio/README.md#add-a-source-clip-for-internal-review)
+and [two-source results](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md).
+
 The [variation registry](../../studio/exercise_variations.py) supplies
 `GET /api/exercises` and `GET /api/exercises/{variation_id}`. Its revision digest
 binds the catalog and request versions, variation, action, exact equipment, settings,
