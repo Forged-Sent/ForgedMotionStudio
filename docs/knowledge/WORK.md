@@ -33,10 +33,14 @@ recording can open the same instant in this preview. The v11 cut cleared the
 standard, oblique and extended coverage checks. **Zoom to print** and
 **Unlit shirt** expose fit and color on the skinned tee. Preserve the measured
 neutral fit. [Yoke03](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-007)
-addresses the yoke02 collapse on 1783 and 8172. Keep both pilots out of
-Studio. Check strain along the fabric grain on 1783 and the new compression
-on 332 and 6733 before promotion. The doubled leg rim, rear corners and gusset
-strain still need work. Both loaded
+addresses the yoke02 collapse on 1783 and 8172. The private
+[gusset01 review](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-008)
+retains that tee and reduces stretched inseam edges. Keep both studies out
+of the appearance selector. Next check the full neighbourhood of shorts row
+1935 through the first gusset relaxation, especially 2182 and 2184. Preserve
+the margin at 1.376 s. Check 2171 and 5485 in both material directions.
+The doubled leg rim, rear corners and shirt compression on 332 and 6733
+remain open. Both loaded
 transfers intersect the body and stay private.
 Human appearance, movement, final artwork and redistribution reviews remain pending.
 

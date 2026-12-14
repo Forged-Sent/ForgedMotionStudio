@@ -1,5 +1,91 @@
 # Apparel fit · 14 December 2026
 
+## Cycle 008
+
+### Inseam fit through the full squat · 14 December
+
+**Sampled geometry and playback PASS. Deformation, appearance and fresh rendering PARTIAL.** [Play the four-second squat and compare the cuts](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/review.html) or [open the live 3D review](http://127.0.0.1:8765/outputs/realistic-athlete/apparel-gusset01-review/review.html) with `python studio/serve.py --port 8765` running. Select **Open live 3D**, then drag to orbit or choose a tracked print or hand camera. The [private ZIP](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/Review-gusset01.zip) opens offline after extraction with the films, comparison stills, strain plots, GLB and notices. Live 3D needs the repository’s local Studio server and Three.js dependencies.
+
+[Gusset01 GLB](../../../outputs/realistic-athlete/apparel-gusset01/apparel.glb) · [Four views MP4](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/Quick-Peek-gusset01.mp4) · [GIF](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/Quick-Peek-gusset01.gif) · [Chest and rear artwork](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/Prints-gusset01.mp4) · [Unlit ink](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/Albedo-gusset01.mp4) · [Exercise Studio fallback](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v16&frame=48#air-squat)
+
+| Original Chromium images | Front | Back |
+|---|---|---|
+| Unanimated A-pose | [960](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/standalone/gusset01-neutral-front-960.png) · [320](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/standalone/gusset01-neutral-front-320.png) | [960](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/standalone/gusset01-neutral-rear-960.png) · [320](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/standalone/gusset01-neutral-rear-320.png) |
+| Bottom at 2 s | [960](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/clothed-front-2-960.png) · [320](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/clothed-front-2-320.png) | [960](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/clothed-rear-2-960.png) · [320](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/clothed-rear-2-320.png) |
+
+Keep v11 as the Studio default and v16 selectable. Gusset01 is a separate private study. The doubled leg rim, center fold, rear corners and shoulder facets remain visible. At depth only 83 full-front pixels at 960 and eight at 320 changed by more than three channel levels versus yoke03. [Matched images](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/independent-playback/regions.json). This is a descriptive comparison. The visual difference is slight. No appearance, movement, anatomy, artwork or redistribution approval. Existing curl and carry transfers remain blocked.
+
+#### Source and asset custody
+
+The runner started the branch `codex/astra63-apparel-fit-20261214-011552` at `c160ebc2455bb87c50983484ec3bec7c3df60ae0`. This cycle started at `b78069768c37e4bfecb0b9f39f90b50edf9f16b9`. No staging, commits, push or publication by Codex. The [new exporter](../../../studio/athlete_gusset_export.py) pins [yoke03](../../../outputs/realistic-athlete/apparel-yoke03/apparel.glb) `40d9c556002aa7402fae425127d54289b54dcdc9f8fc86aa9d32292b00131209` and its receipt. It creates [gusset01](../../../outputs/realistic-athlete/apparel-gusset01/provenance.json) `84e19009ed9138b4faf1d8979dc31ba19e3bffa00d4a3f4e0089f9f1f57689b4`. A fresh gusset02 build matched [all eight files](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/repeat.json). The current receipt identifies direct generators. The inherited [clip decoder](../../../pipeline/qa_glb.py) is pinned by the [parent receipt](../../../outputs/realistic-athlete/apparel-yoke03/provenance.json) at `63a5b84e8d7e7fcb48ecf483f92c323e8ef9ac9e90d2da9445f8df50c46efd35`.
+
+[Independent byte comparison](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/independent-source/binary.json) localized all 201,444 changed binary bytes to existing shorts position and normal morph values. JSON changes are confined to their bounds. Standing, the unanimated cut, 21,118 tee and 11,597 shorts faces, seams, cuffs, four-weight skin, UVs, artwork, body and rig stayed fixed. Of 572 eligible welded points, 566 changed after quantization, affecting 878 split position rows and 1,023 normal rows. The [decoded surfaces](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/surfaces.json) preserve 163 joints and all 489 wrist-control channels plus both clothing tracks. The 28 finger and wrist channels that differ from the timed parent predate clothing. The [5,988 sole points](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/sole.json) matched at 241 times, with 0.181 mm maximum horizontal travel rounded up. [Six owner edits, backups and historical media](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/custody-final.json) and [290 newer files](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/recent-final.json) retained their bytes and timestamps.
+
+#### What changed at the seam
+
+Reusing the [sleeve objective](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/trial.log) made 22 more faces cross below half scale at the fitted keys. The [bounded nonlinear alternative](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/bounded.log) reached 1.923× edge stretch and a face cosine of 0.411. Neither was exported. The [new solve](../../../studio/athlete_gusset.py) freezes both principal directions on the loaded panel relative to standing. A sparse displacement field shares the requested strain, stitch lengths and available travel over each seam and its neighbours. Body distance limits travel at the 13 non-standing keys. The largest change was 2.774 mm rounded up. The exporter fits normals after float32 quantization and checks interpolated skin transforms on descent. No extra keys or body masking.
+
+| Measurement | Yoke03 | Gusset01 |
+|---|---:|---:|
+| All shorts edges above 1.8× standing, 97 playback instants | 91 | 40 |
+| All shorts edges below half | 310 | 307 |
+| Peak edge stretch | 1.8611× | 1.8453× |
+| All shorts faces below half along a principal direction | 1,562 | 1,533 |
+| All shorts faces above double | 476 | 457 |
+| Minimum scale on 2184, 4,091 instants | 0.07327× | 0.11458× |
+| Maximum scale on 5496, 4,091 instants | 4.40025× | 4.24346× |
+
+[Whole shorts and 2,647-time patch readback](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/gusset-audit.json) · [Independent 4,091-time audit](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/independent-source/dense.json). The latter includes all 27 key times, both directions, 1 ms samples and the recording grid. In 1,256 incident faces, 65 → 14 edges exceed 1.8× and 8 → 6 fall below half with no new edge failures. Twelve faces newly compress below half and 14 newly exceed double. Across 1,466 faces touching refreshed normals, minimum projected area ratio was 0.8027, altitude ratio 0.8182 and face cosine 0.9659 versus the matching posed parent. These are sampled limits.
+
+**Next inspect the full neighbourhood of GLB row 1935.** [Shared corners](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/independent-source/critical.json) show that 2184 improves while 2182 becomes the worst compression at 0.08362× near 2.222 s. Faces 2171 and 5485 newly cross both directional thresholds. Only [4.51 µm of displacement budget](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/independent-source/closest-support.json) remained at 1.376 s. The separate [vertex distance check](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/independent-source/interval-support.json) found a minimum of about 0.425 mm. The [stage trace](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/isolate.json) reproduced the pre-export parent within 0.093 µm. At depth the supported front reached 12.65× on 5496 before the first gusset relaxation brought it down to 5.74×. On 2184 that same step took the smaller scale from 0.204× to 0.038×. Test joint support across these faces before increasing pull. These intermediate surfaces are diagnostic and have no independent clearance verdict.
+
+#### Geometry, hands and prints
+
+- The [fresh bind maps](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/comparison.json) reproduced all 724 proper pairs on v11 and v12, both exit 2. Tee/body, shorts/body and tee self remain 410/228/86 there and 0/0/0 on v16, yoke03 and gusset01. The [original diagnosis](#exact-neutral-diagnosis) and separate v13 reference explain the neutral improvement. [Blender rest](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/native-rest.json) matched the unanimated browser capture within 1.882 µm.
+- [Blender motion](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/native.json) returned zero in all nine unmasked categories over 442 evaluations at 433 times rounded to ten decimals. All four endpoints closed exactly. Maximum decoded and browser errors were 2.522 and 1.998 µm rounded up. [Corner dots](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/corners.json) stayed positive, minima +0.2834 tee and +0.3723 shorts. Minimum above-knee and waist overlap were 126.38 and 12.79 mm. [Independent browser buffers](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/standalone-bvh.json) include 0.137, 1.6123, 2.3877 and 3.863 s.
+- All 21 native witnesses, [245 camera rays](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/witness.json) and [13,847 coverage views](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/coverage-status.log) passed. The first oblique and extended launches rejected malformed arguments. Explicit flags passed on new paths. [Outward normal rays](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/outward.json) are a different diagnostic. At 2.1222 s, 613 hip rays missed clothing within 120 mm. Extending the rays found body first on 604 and shorts first on nine. All misses remain in the original reports. No continuous or containment guarantee.
+- Left wrist [control](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/before-left-1.25-320.png) and [gusset01](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/clothed-left-1.25-320.png) retain the taper and thumb gap on descent. Right hand [control](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/before-right-2-960.png) and [gusset01](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/clothed-right-2-960.png) retain finger spacing, nail edges and the overlapping far hand. The faint wrist line and index ridge persist. Body, tee and eyes matched at all 97 instants.
+- [Print checks](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/prints.json) passed 1,552 projections. The [orange badge](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/clothed-chest-2-960.png) ink stays at least 40.30 mm to the wearer’s left. The larger native triangle envelope reaches 32.53 mm. The [orange and cream rear lettering](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/review/clothed-back-print-2-960.png) reads correctly, though tiny in the full 320 view. The [notices](../../../outputs/realistic-athlete/apparel-gusset01/ATTRIBUTION.md) keep the owner-reserved screenshot crops separate from CC0 MPFB assets and code licenses.
+- [Targeted native retest](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/extrema.json) added 42 evaluations, including 38 new instants around the strain and travel extrema. All nine unmasked categories stayed clear, the worst corner dot was +0.2999 and maximum native error was 2.292 µm rounded up. The minimum sampled unsigned body distance at row 1935 in that test was 1.182 mm. The 4.51 µm figure above measures remaining allowed travel, a different quantity.
+
+#### Reproduction and viewing limits
+
+[Python](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/python.log) passed 584 tests including [seven new checks](../../../tests/test_athlete_gusset.py) and the prior production normal controls. [Node](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/node.log) passed 47 tests. [Khronos](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/gusset01.glb.gltf.json) 2.0.0-dev.3.10 returned zero errors and the inherited non-root skin warning. Blender 4.5.11 LTS `4db51e9d1e1e`, Chromium 145.0.7632.6, Three r170, NumPy 2.3.5 and SciPy 1.17.0. The [existing Studio path](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/v16/journey.json) passed 24 changes and six refusals per width, including graphite and muscle debug. [Live 3D](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/live-check2/journey.json) exercised 32 camera selections at viewport widths 960 and 320, rejected corrupt GLBs and released tracked resources. Its canvases were 440 and 292 px. The original stills use full 960 and 320 px. The [offline page](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/index-check2/journey.json) loaded 348 image pairs after correcting text encoding.
+
+[Independent playback](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/independent-playback/movies.json) decoded 96 distinct frames per movie at 24 fps and 48 GIF frames. [Archive review](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/independent-playback/package.json) checked all 584 ZIP members and 541 installed files. Fixed replay SHA-256 `a17e0bb4105530be7d11d7418a78032ea57e9d67e79826be802a461e900e769b` matched after preserving the exact HTML line endings. The viewing copy omits the full raw capture and server dependencies. [Fresh repetition](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/repro.json) with D3D11 requested matched 388 buffers, 1,835/1,880 PNGs and five of six movie hashes. Forty-four images changed at one pixel and one at two pixels, by at most 3/255. Prints and four stills changed the controlled media ZIP. The actual adapter string was not logged. Keep strict hashes and the [earlier floor diagnosis](#cycle-005).
+
+After [extracting and verifying the 583 manifest entries](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/portable.py), a separate [offline Chromium run](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/portable-check/journey.json) played and sought the film, exercised all 348 pairs and made zero HTTP requests. The interactive chart jumps to the old extrema and shows both cuts at those same times. The table above reports each cut’s own extrema.
+
+Use fresh output names for builds and captures. The archived [harnesses](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/) use the folder name `yoke` for gusset01 captures. The [seal script](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/seal.py) uses the two successful coverage retries. Run `python studio/athlete_gusset_export.py apparel-gusset03` for a fresh build if that name is still unused. The original files stay in place. Independent source, geometry, media and archive reviews are engineering checks only.
+
+```powershell
+$c = 'work/overnight/astra63-apparel-fit-20261214/cycle-008'
+$m = 'outputs/realistic-athlete/apparel-gusset01/apparel.glb'
+$b = 'work/toolchain/blender-4.5.11-windows-x64/blender.exe'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:FMS_CURL_REVIEW_ZIP = (Resolve-Path outputs/hand-capabilities/curl-path-evening-013-review/review.zip).Path
+$env:FMS_CURL_REVIEW_SHA256 = '5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf'
+$r = (New-Item -ItemType Directory "$c/recheck-01").FullName
+$env:FMS_EVIDENCE_ROOT = $r
+python studio/athlete_gusset_export.py apparel-gusset01 --verify
+python studio/athlete_apparel.py apparel-v16 --verify
+python -m unittest discover -s tests -v
+node --test tests/*.test.mjs
+Copy-Item $m "$r/gusset01.glb"
+node studio/validate_gltf.mjs "$r/gusset01.glb"
+node "$c/yoke-review.mjs" "$r/review"
+python studio/athlete_print_check.py "$r/review" "$r/prints.json" --model $m
+& $b -b --factory-startup --python-exit-code 1 -P studio/athlete_apparel_bind.py -- $m "$r/bind.json" "$c/yoke/standalone"
+& $b -b --factory-startup -t 6 --python-exit-code 1 -P studio/athlete_apparel_native.py -- $m "$r/native.json" 360 "$r/review"
+node "$c/yoke-coverage.mjs" "$r/coverage"
+node "$c/yoke-coverage.mjs" "$r/oblique" --oblique
+node "$c/yoke-coverage.mjs" "$r/extended" --extended
+node studio/athlete_fit_smoke.mjs "$r/v16" v16
+node "$c/live-check.mjs" "$r/live"
+Copy-Item "$c/yoke/media.py" "$r/media.py"
+python "$r/media.py"
+```
+
 ## Cycle 007
 
 ### Sleeve fit through the full squat · 14 December

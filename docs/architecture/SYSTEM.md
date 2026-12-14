@@ -194,6 +194,19 @@ also samples ascent, compares the same faces with v16 and tests the complete
 unmasked meshes. These local bounds do not establish whole-shirt quality.
 The pilot has no Studio selector or release approval.
 
+The [inseam study](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-008)
+pins the yoke03 model and receipt. Its [solver](../../studio/athlete_gusset.py)
+uses the two principal directions of each loaded shorts triangle relative
+to standing. One sparse displacement field reconciles strain, stitch length
+and local travel requests across the welded medial panel. Nearby body
+triangles inform the travel request. The [exporter](../../studio/athlete_gusset_export.py)
+maps back to every UV and shading split, fits normals on the quantized result
+and edits only existing shorts morph values and their bounds in a new file.
+The unanimated cut and first key stay fixed. Independent checks cover incident
+triangles, both directions of playback and full unmasked meshes. The private
+review uses the existing Studio renderer on loopback. Its hash check does
+not grant entry to the Exercise Studio appearance selector.
+
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)
