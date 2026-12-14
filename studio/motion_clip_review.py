@@ -2,28 +2,31 @@
 
 import argparse
 import math
+from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from animation_recipe import ROOT, SCHEMA, fingerprint, verify_file
 from animation_recipe_archive import digest, package, read_members
 from heatsy_gltf import load
-from motion_clip_build import SUBDIVISIONS, build
+from motion_clip_build import SUBDIVISIONS, build, build_folder
 from motion_clip_geometry import (FLOOR_BAND_M, SLIP_LIMIT_M, motion_range, parity_indices,
                                   phases, support_passes, support_summary)
-from motion_clip_rig import ATHLETE, ATHLETE_SHA, BODY_NOTICE, BODY_NOTICE_SHA, RIG, SEGMENTS
-from motion_clips import (FPS, NOTICE, PROFILES, candidate, directory, encoded, normalize,
-                          open_pack, pinned, selected, write)
+from motion_clip_rig import ATHLETE, BODY_NOTICE, MAPPING_SHA, RIG, SEGMENTS
+from motion_clips import FPS, NOTICE, OUTPUT, PROFILES, candidate, directory, encoded, write
 from squat_portable import fields, json_record, require
 
 
 TOOLS = ('studio/motion_clips.py', 'studio/motion_clip_build.py', 'studio/motion_clip_rig.py',
+         'studio/motion_clip_support.py', 'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
          'studio/motion_clip_geometry.py', 'studio/motion_clip_native.py', 'studio/motion_clip_capture.mjs',
          'studio/motion_clip_view.js', 'studio/motion_clip_view.html', 'studio/motion_clip_review.py',
          'studio/exercise_research.py', 'studio/animation_recipe.py', 'studio/animation_recipe_archive.py',
          'studio/locomotion.py', 'studio/carry_geometry.py', 'studio/carry_native.py',
          'studio/hand_capabilities_validate.py', 'studio/hand_cycle_validate.py', 'studio/hand_lab_export.py',
+         'studio/athlete_appearance.js', 'studio/review/packet.js', 'studio/hand_grip_motion_native.py',
          'studio/heatsy_gltf.py', 'studio/validate_gltf.mjs', 'pipeline/motion.py', 'pipeline/qa_glb.py',
          'pipeline/asset_library.py', 'package-lock.json')
 LIMIT = 1e-5
@@ -62,8 +65,14 @@ def check_contacts(geometry, source, profile, scale):
                     and (step is None if flight or not previous else finite(step) and step >= 0),
                     'Missing or invalid support witness')
             expected = clearance * scale
+            continuous = support.get('continuous_drift_m')
+            count, witness = support.get('in_band_vertices', 0), support.get('continuous_witness')
+            require(type(count) is int and 0 <= count <= 70325 and
+                    (count > 0) == (not flight and abs(gap) <= FLOOR_BAND_M) and
+                    (finite(continuous) and continuous >= 0 and type(witness) is int and 0 <= witness < 70325
+                     if count else continuous is None and witness is None), 'Invalid continuous patch witness')
             fields(support, expected_floor=not flight, expected_height_m=expected,
-                   passed=support_passes(gap, expected, not flight, drift, step))
+                   passed=support_passes(gap, expected, not flight, drift, step, continuous))
         previous = not flight
         strain = row['strain']
         fields(strain, passed=(strain['minimum'] >= .5 and strain['maximum'] <= 2
@@ -85,12 +94,15 @@ def schedule(duration):
                   [(i / (2 * rate) + .25 / rate, f'quarter-{i}-surface.f32') for i in indices - {last}])
 
 
-def consumer(report, expected, browser=False):
+def consumer(report, expected, browser=False, source=False):
     """Bind each measured result to one exact skin, time and consumer."""
     fields(report, status='PASS', tolerance_m=LIMIT, public_ready=False,
            variation=expected['variation'], glb_sha256=expected['sha256'],
            samples_sha256=expected['samples_sha256'], motion_sha256=expected['motion_sha256'])
-    require([(s['time'], s['surface']) for s in expected['samples']] == schedule(expected['duration_s']),
+    prefix = 'source-' if source else ''
+    vertices, joints = (7399, 66) if source else (70325, 163)
+    require([(s['time'], s['surface']) for s in expected['samples']] ==
+            [(time, prefix + name) for time, name in schedule(expected['duration_s'])],
             'Missing endpoint or independent subframe')
     pairs = [(width, sample) for width in ((320, 960) if browser else (None,)) for sample in expected['samples']]
     require(len(report['samples']) == len(pairs), 'Incomplete parity coverage')
@@ -100,14 +112,34 @@ def consumer(report, expected, browser=False):
         else:
             fields(actual, passed=True)
         require(abs(actual['time'] - sample['time']) < 1e-6 and
-                actual['vertices'] == sample['vertices'] == 70325 and actual['joints'] == len(sample['joints']) == 163
+                actual['vertices'] == sample['vertices'] == vertices and actual['joints'] == len(sample['joints']) == joints
                 and all(bounded(actual[key]) for key in ('skin_m', 'joint_m')), 'Consumer parity mismatch')
 
 
+def verify_encoding(folder, video):
+    """Reject a stale MP4 even when its own size and checksum are consistent."""
+    frames = str(folder / 'capture/frames/%04d.png')
+    with TemporaryDirectory(dir=OUTPUT, prefix='encode-') as scratch:
+        def run(*args):
+            return subprocess.check_output(['ffmpeg', *args], cwd=scratch, timeout=120, text=True)
+        run('-n', '-v', 'error', '-framerate', str(FPS), '-i', frames, '-an', '-c:v', 'libx264',
+            '-threads', '1', '-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'preview.mp4')
+        require((Path(scratch) / 'preview.mp4').read_bytes() == (folder / 'preview.mp4').read_bytes(),
+                'Recording differs from retained frames')
+        run('-v', 'error', '-i', 'preview.mp4', '-framerate', str(FPS), '-i', frames,
+            '-filter_complex', '[0:v][1:v]psnr=stats_file=psnr.txt', '-f', 'null', '-')
+        scores = re.findall(r'psnr_avg:([\d.]+|inf)', (Path(scratch) / 'psnr.txt').read_text())
+        require(len(scores) == video['frames'] and min(100. if v == 'inf' else float(v) for v in scores)
+                == video['min_decoded_psnr_db'], 'Recording quality differs from receipt')
+
+
 def media(folder, browser, count):
-    fields(browser, errors=[])
+    plan = read(folder / 'parity-samples.json')
+    route = f"/studio/motion_clip_view.html?run={folder.parent.name}&variation={folder.name}&sha256={plan['sha256']}"
+    fields(browser, errors=[], route=route)
+    primary = 'side' if PROFILES[folder.name].contact == 'palm-toe-support' else 'front'
     video = browser['video']
-    fields(video, file='preview.mp4', width=960, height=960, fps=FPS, frames=count,
+    fields(video, file='preview.mp4', width=960, height=960, fps=FPS, frames=count, view=primary,
            duration_s=count / FPS, sha256=digest((folder / 'preview.mp4').read_bytes()))
     require(video['bytes'] == (folder / 'preview.mp4').stat().st_size and
             math.isfinite(video['min_decoded_psnr_db']) and video['min_decoded_psnr_db'] >= 34 and
@@ -115,46 +147,70 @@ def media(folder, browser, count):
             'Missing or invalid recording evidence')
     for i, expected in enumerate(video['frame_hashes']):
         verify_file(dict(path=f'capture/frames/{i:04}.png', sha256=expected), folder)
-    remaining = {f'capture/{view}-{phase}-{pixels}.png': (view, pixels)
-                 for view in ('front', 'side', 'left', 'right') for pixels in (960, 320)
-                 for phase in (('start', 'extreme', 'q1', 'q2', 'q3', 'q4')
-                               if view in ('front', 'side') else ('start', 'extreme'))}
+    first = plan['samples'][0]['joints']
+    def excursion(sample):
+        return max(abs(sample['joints'][name][1] - first[name][1]) for name in ('wrist.L', 'wrist.R', 'neck01'))
+    times = {'start': 0, 'extreme': max(plan['samples'], key=excursion)['time']}
+    times.update({f'q{i}': plan['duration_s'] * i / 4 for i in range(1, 5)})
     shots = {}
-    for shot in browser['screenshots']:
-        name = shot['path']
-        require(remaining.pop(name, None) == (shot['view'], shot['pixels']), 'Unexpected screenshot')
-        verify_file(dict(path=name, sha256=shot['sha256']), folder)
-        shots[name] = fingerprint(folder / name)
-    require(not remaining, 'Missing diagnostic views')
+    for prefix, report in (('', browser), ('source-', browser['source'])):
+        remaining = {f'capture/{prefix}{view}-{phase}-{pixels}.png': (view, pixels, times[phase])
+                     for view in ('front', 'side', 'left', 'right', 'left-foot', 'right-foot') for pixels in (960, 320)
+                     for phase in (times if view in ('front', 'side') else ('start', 'extreme'))}
+        for shot in report['screenshots']:
+            name = shot['path']
+            require(finite(shot['time']) and remaining.pop(name, None) == (shot['view'], shot['pixels'], shot['time']),
+                    'Unexpected screenshot or phase')
+            verify_file(dict(path=name, sha256=shot['sha256']), folder)
+            header = (folder / name).read_bytes()[:24]
+            require(header.startswith(b'\x89PNG\r\n\x1a\n') and header[16:] == shot['pixels'].to_bytes(4, 'big') * 2,
+                    'Wrong screenshot dimensions')
+            shots[name] = fingerprint(folder / name)
+        require(not remaining, 'Missing diagnostic views')
+    require(shots[f'capture/{primary}-start-960.png']['sha256'] == video['frame_hashes'][0],
+            'Recording does not start at the primary camera')
+    verify_encoding(folder, video)
     return shots
 
 
+def replay(folder):
+    """Remeasure skin and contacts from pinned inputs even if reports agree.
+
+    The scratch build has no browser, encoder or Blender side effects. It
+    must reproduce every byte supplied to those independent consumers.
+    """
+    with TemporaryDirectory(dir=OUTPUT, prefix='replay-') as scratch:
+        fresh = Path(scratch) / folder.name
+        build_folder(fresh)
+        for path in sorted(fresh.iterdir()):
+            require((folder / path.name).read_bytes() == path.read_bytes(),
+                    'Recomputed motion evidence differs: ' + path.name)
+
+
 def local_recipe(folder):
-    """Recompute the two source clocks and check every receipt before packaging."""
+    """Recompute both clocks, the rig solve and decoded surface before sealing."""
     key = folder.name
     profile = candidate(key)
     pack = PROFILES[key].pack
-    pinned(ATHLETE, ATHLETE_SHA)
-    pinned(BODY_NOTICE, BODY_NOTICE_SHA)
-    data, receipt = selected(profile)
+    replay(folder)
+    data = read(folder / 'motion.json')
+    dense = read(folder / 'bake.json')
     source = read(folder / 'source.json')
-    require(all(encoded(source[k]) == encoded(v) for k, v in receipt.items()), 'Unbound source receipt')
-    fields(source, normalized=fingerprint(folder / 'motion.json', folder))
-    g, blob, _ = open_pack(pack)
-    dense = normalize(pack, profile['clip'], g, blob, source, FPS * SUBDIVISIONS)
-    for filename, expected in (('motion.json', data), ('bake.json', dense)):
-        require((folder / filename).read_bytes() == encoded(expected) + b'\n', 'Canonical source mismatch')
+    fields(source, schema='fms-source-clip/2', profile=profile, normalized=fingerprint(folder / 'motion.json', folder))
     retarget = read(folder / 'retarget.json')
-    fields(retarget, schema='fms-clip-retarget/1', profile=profile, public_ready=False, rig=RIG,
+    fields(retarget, schema='fms-clip-retarget/2', profile=profile, public_ready=False, rig=RIG,
            body=fingerprint(ATHLETE), notice=fingerprint(BODY_NOTICE),
            bake=fingerprint(folder / 'bake.json', folder), source=fingerprint(folder / 'source.json', folder))
-    fields(retarget['solve'], segments=SEGMENTS)
+    fields(retarget['solve'], segments=SEGMENTS, mapping_sha256=MAPPING_SHA)
     glb = folder / 'diagnostic.glb'
     model, _ = load(glb)
     animation, = model['animations']
     fields(animation, name=key)
     motion_sha = source['normalized']['sha256']
     fields(model['asset']['extras']['diagnostic'], variation=key, public_ready=False,
+           source_receipt_sha256=retarget['source']['sha256'],
+           constraint=profile['constraint'], source_contacts_pass=source['evidence']['contact_pass'],
+           movement_approved=False, notice_sha256=profile['notice_sha256'],
            generation_state='diagnostic', source_clip=profile['clip'], source_sha256=pack.sha256,
            motion_sha256=motion_sha, motion_license='CC0-1.0',
            retarget_sha256=fingerprint(folder / 'retarget.json')['sha256'])
@@ -163,7 +219,7 @@ def local_recipe(folder):
     fields(gltf, status='PASS', glb_sha256=model_hash)
     fields(gltf['issues'], numErrors=0)
     geometry = read(folder / 'geometry.json')
-    fields(geometry, schema='fms-clip-geometry/1', variation=key, public_ready=False,
+    fields(geometry, schema='fms-clip-geometry/2', variation=key, public_ready=False,
            glb_sha256=model_hash, motion_sha256=motion_sha, source_sha256=retarget['source']['sha256'])
     surfaces = profile['required_surfaces']
     check_contacts(geometry, source, profile, retarget['solve']['scale'])
@@ -171,8 +227,12 @@ def local_recipe(folder):
             len(geometry['samples']) == len(source['samples']) == 2 * len(dense['frames']) - 1 and
             all(set(row['supports']) == set(surfaces) and row['time_s'] == i / (2 * dense['fps'])
                 for i, row in enumerate(geometry['samples'])) and
-            set(geometry['direction_error']) == set(SEGMENTS) and bounded(geometry['root_error_m']) and
-            all(map(bounded, geometry['direction_error'].values())), 'Incomplete geometry or contacts')
+            set(geometry['direction_error']) == set(geometry['solved_direction_error']) == set(SEGMENTS) and
+            bounded(geometry['root_error_m']) and bounded(retarget['solve']['direct_direction_error']) and
+            all(map(bounded, geometry['solved_direction_error'].values())), 'Incomplete geometry or contacts')
+    fields(geometry, constraint=profile['constraint'],
+           source_direction_pass=all(map(bounded, geometry['direction_error'].values())))
+    require(profile['constraint'] or geometry['source_direction_pass'], 'Unexpected source direction change')
     count = len(data['frames']) - 1
     samples = read(folder / 'parity-samples.json')
     fields(samples, variation=key, glb=glb.name, sha256=model_hash, fps=FPS)
@@ -184,8 +244,13 @@ def local_recipe(folder):
     browser = read(folder / 'browser.json')
     consumer(read(folder / 'blender-parity.json'), samples)
     consumer(browser, samples, browser=True)
+    plan = read(folder / 'source-plan.json')
+    fields(plan, variation=key, clip=profile['clip'], sha256=profile['source_sha256'], fps=FPS)
+    fields(browser['source'], clip=profile['clip'])
+    plan.update(samples_sha256=fingerprint(folder / 'source-plan.json')['sha256'], motion_sha256=motion_sha)
+    consumer(browser['source'], plan, browser=True, source=True)
     shots = media(folder, browser, count)
-    reports = ('source.json', 'bake.json', 'retarget.json', 'diagnostic.glb.gltf.json',
+    reports = ('source.json', 'source-plan.json', 'bake.json', 'retarget.json', 'diagnostic.glb.gltf.json',
                'browser.json', 'blender-parity.json', 'parity-samples.json')
     return dict(schema=SCHEMA, variation_id=key, rig=dict(id=RIG, source=fingerprint(ATHLETE)),
                 motion=dict(kind='synthetic', derivation='Retarget of Mesh2Motion ' + profile['clip'],
@@ -196,7 +261,7 @@ def local_recipe(folder):
                     pack=fingerprint(pack.path), motion_notice=fingerprint(NOTICE), mpfb=fingerprint(BODY_NOTICE),
                     project=fingerprint(ROOT / 'LICENSE'), three=fingerprint(ROOT / 'studio/licenses/THREE-LICENSE.txt'))),
                 outputs=dict(glb=fingerprint(glb), loop=fingerprint(folder / 'preview.mp4')),
-                review=dict(scope='Single-play diagnostic only. Contact, deformation and repeat remain unqualified.',
+                review=dict(scope='Single-play diagnostic only. Sampled contacts cannot qualify technique, strain or repeat.',
                             engineering='BLOCKED', movement='pending', appearance='pending', public_ready=False,
                             evidence={**{name: fingerprint(folder / name) for name in reports}, **shots}),
                 profile=profile, tools=[fingerprint(ROOT / name) for name in TOOLS])

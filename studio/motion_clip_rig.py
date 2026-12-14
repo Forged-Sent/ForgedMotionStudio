@@ -1,8 +1,10 @@
 """Apply opengym3d-motion/1 directions and axial references to the MPFB bind.
 
-Both families use the same world-to-local solve. The floor projection consumes
-measured clearances. It cannot independently seat four support patches.
+Both families use the same world-to-local solve. The optional stationary
+constraint follows the direct transfer and records its own targets.
 """
+
+from hashlib import sha256
 
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -12,7 +14,8 @@ from hand_deformation_lab import unit
 from hand_grip_rig import direction_frame, perpendicular
 from heatsy_gltf import load
 from locomotion import SIDES, StandingRig, basis, point, write_tracks
-from motion_clips import ROOT, checked_profile, motion, pinned
+from motion_clips import ROOT, checked_profile, encoded, motion, pinned
+from motion_clip_support import PlantedSupport
 
 
 ATHLETE = ROOT / 'outputs/realistic-athlete/wrist-elbow-cycle002/elbow-blend.glb'
@@ -20,6 +23,7 @@ ATHLETE_SHA = '3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da'
 BODY_NOTICE = ROOT / 'studio/licenses/MPFB-ASSETS-CC0.md'
 BODY_NOTICE_SHA = 'f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c'
 RIG = 'mpfb-default-163'
+MAPPING_SHA = '4e1f77c13fa479b6a7b21e1b019eb26e4bd40e9755820fd8012623f8bddbe278'
 
 # Head -> anatomical endpoint, spanning the MPFB split and twist joints.
 SEGMENTS = {
@@ -75,8 +79,11 @@ class CanonicalRig:
         self.bind = StandingRig(Clip(g, b), self.skin)
         self.nodes = self.bind.clip.by_name
         self.axes = {}
-        if set(SEGMENTS) != set(motion.DIR_BONES):
-            raise ValueError('Incomplete canonical mapping')
+        if set(SEGMENTS) != set(motion.DIR_BONES) or sha256(encoded(SEGMENTS)).hexdigest() != MAPPING_SHA:
+            raise ValueError('Incomplete or changed MPFB segment mapping')
+        for name in self.skin['names']:
+            if sum(node.get('name') == name for node in self.bind.clip.nodes) != 1:
+                raise ValueError('Ambiguous MPFB joint ' + name)
         for bone, (start, end) in SEGMENTS.items():
             node = self.nodes[start]
             axis = self.direction(self.bind.world, bone)
@@ -154,16 +161,31 @@ class CanonicalRig:
         pose.move(root, position + [0., correction, 0.])
         return pose.changes, float(correction)
 
-    def bake(self, document, binary, data, request, bind_height, clearances):
+    def bake(self, document, binary, data, request, bind_height, clearances, areas):
         profile = checked_profile(request)
         times = np.array([s['time_s'] for s in data['frames']], dtype='<f4')
         scale = point(self.bind.world, self.bind.root)[1] / bind_height
         origin = point(self.bind.world, self.bind.root).copy()
         origin[1] = data['pelvis_origin_m'][2] * scale
-        tracks, offsets = {}, []
+        tracks, offsets, targets = {}, [], []
+        support = None
+        direct_error = 0.
         for sample, floor in zip(data['frames'], clearances, strict=True):
             changes, correction = self.apply(sample, origin, scale, scale * floor, profile.forearm_twist_share)
             offsets.append(correction)
+            pose = self.bind.pose()
+            pose.changes = changes
+            world = {n: pose.world(n) for n in self.skin['joints']}
+            directions = {k: unit(yup(sample['dirs'][k])) for k in SEGMENTS}
+            direct_error = max(direct_error, *(np.linalg.norm(self.direction(world, k) - v)
+                                               for k, v in directions.items()))
+            if direct_error >= 1e-5:
+                raise ValueError('Direct MPFB transfer changed a canonical direction')
+            if profile.constraint:
+                if support is None:
+                    support = PlantedSupport(self, areas, pose, world)
+                shift = support.apply(pose, world, directions)
+                targets.append(dict(root_shift_m=shift.tolist(), dirs_y_up={k: v.tolist() for k, v in directions.items()}))
             for node, transform in changes.items():
                 q = Rotation.from_matrix(transform[:3, :3]).as_quat()
                 keys = tracks.setdefault((node, 'rotation'), [])
@@ -171,5 +193,10 @@ class CanonicalRig:
             root = self.bind.root
             tracks.setdefault((root, 'translation'), []).append(changes[root][:3, 3].copy())
         write_tracks(document, binary, times, tracks, request['variation_id'])
+        constraint = None if support is None else dict(
+            method=profile.constraint, targets=targets, digit_extensions_deg=support.fingers,
+            foot_roll_deg=support.foot_roll,
+            joint_anchors_m={k: v.tolist() for k, v in support.goals.items()})
         return dict(scale=float(scale), root_origin_m=origin.tolist(), vertical_corrections_m=offsets,
-                    segments=SEGMENTS, channels=len(tracks))
+                    segments=SEGMENTS, mapping_sha256=MAPPING_SHA, channels=len(tracks),
+                    direct_direction_error=float(direct_error), constraint=constraint)

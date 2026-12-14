@@ -1,6 +1,7 @@
 """Source, canonical motion and MPFB diagnostic boundaries, including bad controls."""
 
 import copy
+from hashlib import sha256
 from pathlib import Path
 import sys
 import unittest
@@ -10,9 +11,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 import motion_clips as intake
-from motion_clip_geometry import motion_range, patches, phases, support_summary
+from motion_clip_geometry import (ContactTrace, distal_regions, motion_range, patches, phases, source_evidence,
+                                  source_samples, support_summary)
 from motion_clip_review import check_contacts, consumer, schedule
-from motion_clip_rig import ATHLETE, CanonicalRig, SEGMENTS, bind_body, unit, yup
+from motion_clip_rig import ATHLETE, CanonicalRig, SEGMENTS, bind_body, posed_vertices, unit, yup
+from motion_clip_support import PlantedSupport, root_shift
 from exercise_variations import VARIATIONS
 
 
@@ -89,6 +92,96 @@ class ClipTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Incomplete'):
             intake.structure(self.g, self.b, animation)
 
+    def test_reject_accessor_aliases_and_short_views_even_if_binary_is_long_enough(self):
+        for field in ('sampler', 'input', 'output', 'bufferView', 'byteLength', 'sparse'):
+            g = copy.deepcopy(self.g)
+            anim = g['animations'][40]
+            channel = anim['channels'][0]
+            sampler = anim['samplers'][channel['sampler']]
+            accessor = g['accessors'][sampler['input']]
+            if field == 'sampler':
+                channel[field] = -len(anim['samplers']) + channel[field]
+            elif field in ('input', 'output'):
+                sampler[field] -= len(g['accessors'])
+            elif field == 'bufferView':
+                accessor[field] -= len(g['bufferViews'])
+            elif field == 'sparse':
+                accessor[field] = {}
+            else:
+                g['bufferViews'][accessor['bufferView']][field] = 1
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                intake.structure(g, self.b, anim)
+
+    def test_exact_source_keysets_bytes_and_canonical_snapshots(self):
+        for key, index, linear, motion_hash in (
+                ('jumping-jack', 40, 22, '38ac0c1c4792da1b581d965f27aefa8b395c9dae67313edfa025c656689de44c'),
+                ('push-up', 50, 23, 'a376b734a8b077a585328a418245aa83c403509a6daa00ddae082a96dd42dcca')):
+            motion, receipt = intake.selected(intake.candidate(key))
+            self.assertEqual(receipt['index'], index)
+            self.assertEqual(receipt['animation_sha256'], sha256(intake.encoded(self.g['animations'][index])).hexdigest())
+            self.assertEqual(receipt['source']['sha256'], sha256(intake.ADDON.path.read_bytes()).hexdigest())
+            self.assertEqual(receipt['notice']['sha256'], sha256(intake.NOTICE.read_bytes()).hexdigest())
+            self.assertEqual(receipt['paths'], dict(translation=66, scale=66, rotation=66))
+            self.assertEqual(receipt['interpolation'], dict(LINEAR=linear, STEP=198-linear))
+            self.assertEqual(sha256(intake.encoded(motion) + b'\n').hexdigest(), motion_hash)
+            self.assertEqual(motion['frames'][0], dict(motion['frames'][1], time_s=0.))
+
+    def test_source_mapping_and_rotations_cannot_self_validate(self):
+        with patch.dict(intake.motion.M2M_SEG, {'hand.L': ('hand_l', 'index_01_l')}), self.assertRaisesRegex(
+                ValueError, 'mapping'):
+            intake.selected(intake.candidate('push-up'))
+        real = intake.motion.from_m2m
+        for field in ('pelvis', 'twists', 'clip'):
+            def changed(*args, **kwargs):
+                data = real(*args, **kwargs)
+                if field == 'clip':
+                    data[field] = 'Walk'
+                else:
+                    # Still a proper right-handed basis or a valid unit roll.
+                    for name in (['left', 'forward'] if field == 'pelvis' else ['hand.L']):
+                        axes = data['frames'][9][field]
+                        axes[name] = [-x for x in axes[name]]
+                return data
+            with patch.object(intake.motion, 'from_m2m', changed), self.subTest(field=field), self.assertRaises(ValueError):
+                intake.selected(intake.candidate('push-up'))
+
+    def test_normalized_metadata_is_finite_and_pinned(self):
+        for change in (dict(source_sha256='0' * 64), dict(rig_sha256=intake.BASIC.rig_sha256),
+                       dict(notice_sha256='f' * 64), dict(public_ready=0), dict(pelvis_origin_m=[0., 0., np.nan]),
+                       dict(source_to_canonical_yaw=-np.eye(3)), dict(source_to_canonical_yaw=np.full((3, 3), np.nan))):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                intake.validate_frames({**self.motions['jumping-jack'], **change}, 1.25)
+        data = copy.deepcopy(self.motions['jumping-jack'])
+        data['frames'][4]['hip_above_foot_joints_m'] = np.nan
+        with self.assertRaises(ValueError):
+            intake.validate_frames(data, 1.25)
+
+    def test_observed_contacts_and_family_markers_are_independent(self):
+        for name, count, penetrations in [('jumping-jack', 481, 98), ('push-up', 593, 593)]:
+            profile = intake.PROFILES[name]
+            _, rows = source_samples(self.g, self.b, profile, np.arange(count) / 384)
+            report = source_evidence(rows, profile)
+            self.assertEqual(report['penetration_samples'], penetrations)
+            self.assertTrue(report['pattern_observed'])
+            self.assertFalse(report['loop_pass'] or report['contact_pass'] or report['movement_approved'])
+            self.assertEqual(len(rows), count)
+            if profile.contact == 'stance-flight':
+                self.assertFalse(report['arms_down_at_start'] or report['arms_down_at_end'])
+                self.assertTrue(report['narrow_between_flights'])
+                self.assertEqual([round(e['start_s'] * 384) for e in report['phases']], [0, 99, 286, 289, 477])
+                self.assertEqual(report['supports']['sole.R']['in_band_samples'], 8)
+                self.assertGreater(report['supports']['sole.L']['max_continuous_drift_m'], .001)
+                rows[192]['ankle_span_m'] = .1
+            else:
+                self.assertEqual(report['lowest_head_s'], .75)
+                self.assertEqual(set(report['supports']), {'toe.L', 'toe.R', 'palm.L', 'palm.R'})
+                self.assertTrue(all(s['failed_samples'] == count for s in report['supports'].values()))
+                rows[288]['sides']['L']['elbow_flexion_deg'] = 0.
+            self.assertFalse(source_evidence(rows, profile)['pattern_observed'])
+            rows[1]['gaps_m'].pop(next(iter(rows[1]['gaps_m'])))
+            with self.assertRaisesRegex(ValueError, 'contact'):
+                source_evidence(rows, profile)
+
     def test_real_clock_endpoints_root_and_side_controls(self):
         for key, count in [('jumping-jack', 31), ('push-up', 38)]:
             m = self.motions[key]
@@ -129,8 +222,62 @@ class ClipTests(unittest.TestCase):
                 for name in SEGMENTS:
                     self.assertLess(np.linalg.norm(rig.direction(world, name) - unit(yup(sample['dirs'][name]))), 1e-5)
 
+    @unittest.skipUnless(ATHLETE.is_file(), 'Local MPFB athlete fixture unavailable')
+    def test_independent_mpfb_mapping_and_support_control(self):
+        with patch.dict(SEGMENTS, {'hand.L': ('wrist.R', 'finger3-1.R')}), self.assertRaisesRegex(
+                ValueError, 'mapping'):
+            CanonicalRig(*bind_body())
+        rig = CanonicalRig(*bind_body())
+        source = self.motions['push-up']
+        areas = patches(rig.skin, 'palm-toe-support', False)
+        tips = distal_regions(rig.skin)
+        for index in (0, 18, 37):
+            fr = source['frames'][index]
+            pose = rig.bind.pose()
+            pose.changes, _ = rig.apply(fr, np.array([0., .5, 0.]), 1., 0.)
+            world = {n: pose.world(n) for n in rig.skin['joints']}
+            before = posed_vertices(rig.skin, world)
+            self.assertGreater(before[areas['palm.L'], 1].min(), .03)
+            self.assertGreater(before[areas['toe.R'], 1].min(), .08)
+            if index == 0:
+                solve = PlantedSupport(rig, areas, pose, world)
+            directions = {k: unit(yup(fr['dirs'][k])) for k in SEGMENTS}
+            solve.apply(pose, world, directions)
+            after = {n: pose.world(n) for n in rig.skin['joints']}
+            xyz = posed_vertices(rig.skin, after)
+            self.assertGreaterEqual(xyz[:, 1].min(), 0.)
+            for name, ids in tips.items():
+                if name.startswith(('finger', 'toe1.', 'toe2.')):
+                    self.assertLess(xyz[ids, 1].min(), .001, name)
+                else:
+                    self.assertGreater(xyz[ids, 1].min(), .001, name)
+            for key, ids in areas.items():
+                self.assertLess(xyz[ids, 1].min(), .001)
+                self.assertLess(np.linalg.norm(after[solve.chains[key][-1]][:3, 3] - solve.goals[key]), 1e-5)
+            for k in SEGMENTS:
+                self.assertLess(np.linalg.norm(rig.direction(after, k) - directions[k]), 1e-5)
+            self.assertGreater(np.linalg.norm(directions['hand.L'] - yup(fr['dirs']['hand.L'])), .1)
+            for node, matrix in pose.changes.items():
+                if node != rig.bind.root:
+                    np.testing.assert_array_equal(matrix[:3, 3], rig.bind.locals[node][:3, 3])
+
 
 class EvidenceTests(unittest.TestCase):
+    def test_unreachable_support_and_rolling_anchor_reset(self):
+        with self.assertRaisesRegex(ValueError, 'common root'):
+            root_shift([np.zeros(2), np.array([3., 0.])], [1., 1.])
+        trace = ContactTrace({'sole.L': np.array([0, 1])})
+        def step(x, y=0., flight=False):
+            return trace.measure(np.array([[0., y, 0.], [x, y+.0002, 0.]]), flight, y)['sole.L']
+        self.assertTrue(step(0.)['passed'])
+        self.assertTrue(step(.0006)['passed'])
+        v = step(.0012)
+        self.assertFalse(v['passed'])
+        self.assertEqual(v['continuous_witness'], 1)
+        self.assertEqual(v['drift_m'], 0.)
+        self.assertIsNone(step(.1, .05, True)['continuous_witness'])
+        self.assertEqual(step(.2)['continuous_drift_m'], 0.)
+
     def test_no_shortened_parity_or_relabelled_browser_run(self):
         clock = schedule(1.25)
         self.assertEqual(len(clock), 19)

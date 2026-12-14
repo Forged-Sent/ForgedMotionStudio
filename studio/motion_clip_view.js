@@ -9,24 +9,49 @@ const run = params.get('run'), variation = params.get('variation');
 const id = /^[a-z0-9][a-z0-9_-]*$/;
 const folder = '../outputs/motion-clips/' + run + '/' + variation + '/';
 
-async function checked(name, digest) {
+async function checked(name, digest, base = folder) {
   if (!/^[a-f0-9]{64}$/.test(digest)) throw Error('Missing SHA-256');
-  const reply = await fetch(folder + name, {cache:'no-store'});
+  const reply = await fetch(base + name, {cache:'no-store'});
   if (!reply.ok) throw Error('Missing ' + name);
   const bytes = await reply.arrayBuffer();
   if (await sha256(bytes) !== digest) throw Error('Changed ' + name);
   return bytes;
 }
 
+async function sourceAsset(diagnostic) {
+  const receipt = JSON.parse(new TextDecoder().decode(await checked('source.json', diagnostic.source_receipt_sha256)));
+  const path = receipt.source.path;
+  if (receipt.schema !== 'fms-source-clip/2' || receipt.profile.variation_id !== variation ||
+      receipt.profile.movement_approved !== false || receipt.profile.public_ready !== false ||
+      receipt.profile.clip !== diagnostic.source_clip || receipt.source.sha256 !== diagnostic.source_sha256 ||
+      receipt.normalized.sha256 !== diagnostic.motion_sha256 || receipt.notice.sha256 !== diagnostic.notice_sha256 ||
+      !/^motions\/cc0\/mesh2motion\/human-(addon|base)-animations\.glb$/.test(path)) {
+    throw Error('Unexpected source receipt');
+  }
+  await checked('motions/cc0/mesh2motion/LICENSE-CC0.md', diagnostic.notice_sha256, '../');
+  const asset = await parseAthleteModel(await checked(path, diagnostic.source_sha256, '../'));
+  const clip = asset.animations[receipt.index];
+  if (clip?.name !== diagnostic.source_clip || asset.animations.filter(a => a.name === clip.name).length !== 1) {
+    releaseModel(asset.scene);
+    throw Error('Missing or ambiguous source clip');
+  }
+  return {asset, clip};
+}
+
 async function open() {
   if (!id.test(run ?? '') || !id.test(variation ?? '')) throw Error('Invalid diagnostic path');
   const bytes = await checked('diagnostic.glb', params.get('sha256'));
-  const asset = await parseAthleteModel(bytes);
+  let asset = await parseAthleteModel(bytes);
   const diagnostic = asset.parser.json.asset.extras?.diagnostic;
-  const [clip] = asset.animations;
+  let [clip] = asset.animations;
   if (asset.animations.length !== 1 || clip.name !== variation || !(clip.duration > 0) ||
       diagnostic?.variation !== variation || diagnostic.public_ready !== false ||
       !/^[a-f0-9]{64}$/.test(diagnostic.motion_sha256)) throw Error('Unexpected diagnostic clip');
+  const source = params.get('source') === '1';
+  if (source) {
+    releaseModel(asset.scene);
+    ({asset, clip} = await sourceAsset(diagnostic));
+  }
   const scene = new THREE.Scene();
   const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:params.has('capture')});
   lightAthleteScene(THREE, renderer, scene);
@@ -36,8 +61,8 @@ async function open() {
   const meshes = [];
   asset.scene.traverse(node => { if (node.isMesh) meshes.push(node); });
   const [body] = meshes;
-  if (meshes.length !== 1 || !body.isSkinnedMesh || body.skeleton.bones.length !== 163) {
-    throw Error('Expected a single MPFB skin');
+  if (meshes.length !== 1 || !body.isSkinnedMesh || body.skeleton.bones.length !== (source ? 66 : 163)) {
+    throw Error('Unexpected skin or skeleton');
   }
   body.castShadow = body.receiveShadow = true;
   body.frustumCulled = false;
@@ -67,15 +92,19 @@ async function open() {
   function draw(t, view) {
     pose(t);
     const target = bounds.getCenter(new THREE.Vector3());
-    const detail = view === 'left' || view === 'right';
+    const detail = ['left','right','left-foot','right-foot'].includes(view);
+    const foot = view.endsWith('-foot');
     let eye = view === 'front' ? [0, .10, 1] : [1, .10, 0];
     if (detail) {
-      const side = view === 'left' ? '.L' : '.R';
-      joints.get('wrist' + side).getWorldPosition(target);
-      target.lerp(joints.get('finger3-1' + side).getWorldPosition(new THREE.Vector3()), .60);
-      eye = [side === '.L' ? 1 : -1, .32, .46];
+      const left = view.startsWith('left');
+      const side = source ? (left ? '_l' : '_r') : (left ? '.L' : '.R');
+      const [a,b] = foot ? ['foot', source ? 'ball' : 'toe3-1'] :
+        (source ? ['hand','middle_01'] : ['wrist','finger3-1']);
+      joints.get(a + side).getWorldPosition(target);
+      target.lerp(joints.get(b + side).getWorldPosition(new THREE.Vector3()), .60);
+      eye = [left ? 1 : -1, foot ? .13 : .32, foot ? .26 : .46];
     } else if (view !== 'front' && view !== 'side') throw Error('Unknown view');
-    camera.zoom = 2 / (detail ? .35 : span);
+    camera.zoom = 2 / (foot ? .4 : detail ? .35 : span);
     camera.position.copy(target).add(new THREE.Vector3(...eye).normalize().multiplyScalar(detail ? .45 : 3.5));
     camera.lookAt(target);
     camera.updateProjectionMatrix();
@@ -87,10 +116,12 @@ async function open() {
   }
 
   async function parity(sample) {
-    if (!/^[a-z0-9_-]+\.f32$/.test(sample.surface)) throw Error('Invalid surface path');
+    if (!/^(source-)?(quarter|sample)-[0-9]+(-surface)?\.f32$/.test(sample.surface)) throw Error('Invalid surface path');
     const expected = new Float32Array(await checked(sample.surface, sample.sha256));
     if (sample.vertices !== body.geometry.attributes.position.count || expected.length !== 3 * sample.vertices ||
-        Object.keys(sample.joints).length !== 163 || joints.size !== 163) throw Error('Incomplete skin or joints');
+        Object.keys(sample.joints).length !== joints.size || joints.size !== (source ? 66 : 163)) {
+      throw Error('Incomplete skin or joints');
+    }
     draw(sample.time, primary);
     const point = new THREE.Vector3();
     let skin_m = 0, joint_m = 0;
@@ -108,14 +139,25 @@ async function open() {
   }
 
   $('main').append(renderer.domElement);
-  $('#status').textContent = variation;
+  $('#status').textContent = variation + (source ? ' · source' : ' · MPFB');
   const slider = $('input'), view = $('select'), button = $('button');
+  const compare = $('#compare');
+  compare.hidden = !diagnostic.source_receipt_sha256;
+  compare.textContent = source ? 'Show MPFB' : 'Show source';
+  function link() {
+    const alternate = new URL(location.href);
+    alternate.searchParams.set('view', view.value);
+    alternate.searchParams.set('time', slider.value);
+    alternate.searchParams.set('source', source ? '0' : '1');
+    compare.href = alternate;
+  }
   slider.max = String(clip.duration);
   view.value = params.get('view') ?? primary;
   function seek(time) {
     draw(time, view.value);
     slider.value = String(time);
     $('output').value = time.toFixed(3) + ' s';
+    link();
   }
   function resize() {
     renderer.setSize($('main').clientWidth, $('main').clientWidth, false);
@@ -148,6 +190,7 @@ async function open() {
   $('footer').hidden = false;
   if (params.has('capture')) window.motionClip = {
     duration:clip.duration, primary, motion_sha256:diagnostic.motion_sha256, revision:THREE.REVISION,
+    source, clip:clip.name, source_sha256:diagnostic.source_sha256,
     parity, frame(t, name) { draw(t, name); return renderer.domElement.toDataURL('image/png'); },
   };
   addEventListener('pagehide', () => {

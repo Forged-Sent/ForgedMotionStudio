@@ -6,7 +6,7 @@ import numpy as np
 from animation_recipe import fingerprint
 from hand_capabilities_validate import sha
 from heatsy_gltf import save
-from motion_clip_geometry import inspect, source_samples
+from motion_clip_geometry import inspect, patches, source_evidence, source_plan, source_samples
 from motion_clip_rig import ATHLETE, BODY_NOTICE, RIG, CanonicalRig, bind_body
 from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, normalize, open_pack, selected, write
 
@@ -17,13 +17,16 @@ SUBDIVISIONS = 8
 
 
 def build(run, variation):
+    return build_folder(directory(run) / variation)
+
+
+def measure_source(folder):
+    """Write source evidence even when the target body or consumers are absent."""
+    variation = folder.name
     request = candidate(variation)
     profile = checked_profile(request)
     data, receipt = selected(request)
     g, b, _ = open_pack(profile.pack)
-    document, binary = bind_body()
-    rig = CanonicalRig(document, binary)
-    folder = directory(run) / variation
     folder.mkdir(parents=True)
     write(folder / 'motion.json', data)
     dense = normalize(profile.pack, profile.clip, g, b, receipt, FPS * SUBDIVISIONS)
@@ -32,10 +35,24 @@ def build(run, variation):
     write(folder / 'bake.json', dense)
     times = np.arange(2 * (len(dense['frames']) - 1) + 1, dtype=float) / (2 * dense['fps'])
     height, rows = source_samples(g, b, profile, times)
+    evidence = source_evidence(rows, profile)
     write(folder / 'source.json', dict(**receipt, normalized=fingerprint(folder / 'motion.json', folder),
-                                       bind_pelvis_m=height, samples=rows))
-    solve = rig.bake(document, binary, dense, request, height, [s['clearance_m'] for s in rows[::2]])
-    write(folder / 'retarget.json', dict(schema='fms-clip-retarget/1', profile=request,
+                                       bind_pelvis_m=height, evidence=evidence, samples=rows))
+    source_plan(folder, g, b, profile, times, dense['fps'])
+    if not evidence['pattern_observed']:
+        raise ValueError('Family motion pattern absent from the decoded source')
+    return request, dense, height, rows, times, evidence
+
+
+def build_folder(folder):
+    variation = folder.name
+    request, dense, height, rows, times, evidence = measure_source(folder)
+    profile = checked_profile(request)
+    document, binary = bind_body()
+    rig = CanonicalRig(document, binary)
+    solve = rig.bake(document, binary, dense, request, height, [s['clearance_m'] for s in rows[::2]],
+                     patches(rig.skin, profile.contact, False))
+    write(folder / 'retarget.json', dict(schema='fms-clip-retarget/2', profile=request,
                                         rig=RIG, body=fingerprint(ATHLETE), notice=fingerprint(BODY_NOTICE),
                                         source=fingerprint(folder / 'source.json', folder),
                                         bake=fingerprint(folder / 'bake.json', folder),
@@ -43,6 +60,9 @@ def build(run, variation):
     document['asset']['extras'] = dict(diagnostic=dict(
         variation=variation, motion_sha256=sha(folder / 'motion.json'), source_clip=profile.clip,
         source_sha256=profile.pack.sha256, retarget_sha256=sha(folder / 'retarget.json'),
+        source_receipt_sha256=sha(folder / 'source.json'),
+        constraint=profile.constraint, source_contacts_pass=evidence['contact_pass'],
+        movement_approved=False, notice_sha256=request['notice_sha256'],
         motion_license='CC0-1.0', generation_state='diagnostic', public_ready=False))
     save(folder / 'diagnostic.glb', document, binary)
     report = inspect(folder, profile, rig, dense, solve, rows, times)
@@ -55,6 +75,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run')
     parser.add_argument('variation', choices=PROFILES)
+    parser.add_argument('--source-only', action='store_true', help='Stop before loading the MPFB athlete')
     opts = parser.parse_args()
-    build(opts.run, opts.variation)
+    if opts.source_only:
+        folder = directory(opts.run) / opts.variation
+        *_, evidence = measure_source(folder)
+        print(folder / 'source.json', evidence)
+    else:
+        build(opts.run, opts.variation)
     raise SystemExit(2)  # A diagnostic sample is not a qualified exercise.

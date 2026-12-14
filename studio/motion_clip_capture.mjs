@@ -94,28 +94,31 @@ try {
   const excursion = ({joints}) => Math.max(...['wrist.L', 'wrist.R', 'neck01'].map(name =>
     Math.abs(joints[name][1] - samples[0].joints[name][1])));
   const extreme = samples.reduce((a,b) => excursion(a) >= excursion(b) ? a : b).time;
-  for (const pixels of [320, 960]) {
-    await page.setViewportSize({width:pixels, height:pixels + 220});
-    await page.waitForFunction(n => document.querySelector('canvas').width === n, pixels);
-    for (const sample of samples) {
-      const row = await page.evaluate(s => window.motionClip.parity(s), sample);
-      report.samples.push(row);
-      if (row.pixels !== pixels || ![row.skin_m, row.joint_m].every(n => Number.isFinite(n) && n < report.tolerance_m)) {
-        throw Error('Chromium parity failed at ' + row.time + ' s, ' + pixels + ' px');
+  async function compare(plan, result, prefix) {
+    for (const pixels of [320, 960]) {
+      await page.setViewportSize({width:pixels, height:pixels + 220});
+      await page.waitForFunction(n => document.querySelector('canvas').width === n, pixels);
+      for (const sample of plan.samples) {
+        const row = await page.evaluate(s => window.motionClip.parity(s), sample);
+        result.samples.push(row);
+        if (row.pixels !== pixels || ![row.skin_m, row.joint_m].every(n => Number.isFinite(n) && n < report.tolerance_m)) {
+          throw Error(prefix + 'Chromium parity failed at ' + row.time + ' s, ' + pixels + ' px ' + JSON.stringify(row));
+        }
       }
+      for (const view of ['front','side','left','right','left-foot','right-foot']) {
+        const times = new Map([['start',0], ['extreme',extreme]]);
+        if (view === 'front' || view === 'side') {
+          for (let i = 1; i <= 4; ++i) times.set('q' + i, duration * i / 4);
+        }
+        for (const [phase, time] of times) {
+          const path = 'capture/' + prefix + [view, phase, pixels].join('-') + '.png';
+          result.screenshots.push({path, sha256:await frame(time, view, pixels, path), time, view, pixels});
+        }
+      }
+      console.log(variation, prefix, pixels, 'px parity and stills complete');
     }
-    for (const view of ['front','side','left','right']) {
-      const times = new Map([['start',0], ['extreme',extreme]]);
-      if (view === 'front' || view === 'side') {
-        for (let i = 1; i <= 4; ++i) times.set('q' + i, duration * i / 4);
-      }
-      for (const [phase, time] of times) {
-        const path = 'capture/' + [view, phase, pixels].join('-') + '.png';
-        report.screenshots.push({path, sha256:await frame(time, view, pixels, path), time, view, pixels});
-      }
-    }
-    console.log(variation, pixels, 'px parity and stills complete');
   }
+  await compare(job, report, '');
   await mkdir(join(capture, 'frames'));
   const frames = [];
   for (let i = 0; i < count; ++i) {
@@ -132,6 +135,23 @@ try {
   const video = await read('preview.mp4');
   report.video = {file:'preview.mp4', sha256:hash(video), bytes:video.length, fps, duration_s:count / fps,
     width:960, height:960, frames:count, view:info.primary, frame_hashes:frames, min_decoded_psnr_db:Math.min(...db)};
+  const sourceRaw = await read('source-plan.json');
+  const source = JSON.parse(sourceRaw);
+  await page.goto(origin + route + '&source=1&capture=1');
+  await page.waitForFunction(() => !!window.motionClip || !!window.motionClipError);
+  const sourceInfo = await page.evaluate(() => {
+    if (window.motionClipError) throw Error(window.motionClipError);
+    const {duration, source, clip, source_sha256} = window.motionClip;
+    return {duration, source, clip, source_sha256};
+  });
+  if (!sourceInfo.source || sourceInfo.clip !== source.clip || sourceInfo.source_sha256 !== source.sha256 ||
+      Math.abs(sourceInfo.duration - duration) >= 1e-6 || source.samples.length !== samples.length ||
+      source.samples.some((s,i) => s.time !== samples[i].time)) throw Error('Unexpected source identity or clock');
+  report.source = {clip:source.clip, glb_sha256:source.sha256, samples_sha256:hash(sourceRaw),
+    variation, motion_sha256:info.motion_sha256, samples:[], screenshots:[], public_ready:false,
+    tolerance_m:report.tolerance_m, status:'FAIL'};
+  await compare(source, report.source, 'source-');
+  report.source.status = 'PASS';
   if (report.errors.length) throw Error('Browser errors during capture');
   report.status = 'PASS';
   console.log(variation, 'verified preview', report.video.sha256);

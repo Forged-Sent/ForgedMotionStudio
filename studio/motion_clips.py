@@ -28,6 +28,8 @@ CATALOG = ROOT / 'reference-library/data/exercise-variations.json'
 OUTPUT = ROOT / 'outputs/motion-clips'
 FPS = 24  # Measured source clock. The add-on's first key is at 1/24, not zero.
 LICENSE = 'CC0-1.0'
+# The pack digest cannot catch an edit to the importer's endpoint table.
+MAPPING_SHA = '01f6a77f874a699226d2989703827ed7e4ab11438f678c9750460d9617986cff'
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,7 @@ class Profile:
     contact: str
     grip: str
     forearm_twist_share: float = 0.
+    constraint: str | None = None
 
 
 # Exact authored candidates only. Library.motion_for_ref resolves the asset.
@@ -62,7 +65,7 @@ PROFILES = {
     'jumping-jack': Profile('motion/cc0/jumping-jacks', ADDON, 'Jumping Jacks',
                             'jump', 'stance-flight', 'no-hand-load', .5),
     'push-up': Profile('motion/cc0/pushup', ADDON, 'Pushup',
-                       'push', 'palm-toe-support', 'palm-support'),
+                       'push', 'palm-toe-support', 'palm-support', constraint='stationary-palm-toe'),
 }
 CONTACTS = {
     'stance-flight': ('sole.L', 'sole.R'),
@@ -97,17 +100,22 @@ def rig_hash(g, b):
     skin, = g['skins']
     names = [n['name'] for n in g['nodes']]
     required = {joint for pair in motion.M2M_SEG.values() for joint in pair} | {'pelvis'}
-    if len(set(names)) != len(names) or not required <= {names[i] for i in skin['joints']}:
+    joints = skin['joints']
+    if (len(set(names)) != len(names) or len(set(joints)) != len(joints)
+            or any(type(i) is not int or not 0 <= i < len(names) for i in joints)
+            or not required <= {names[i] for i in joints}):
         raise ValueError('Missing or ambiguous source skeleton')
     if any('matrix' in n for n in g['nodes']):
         raise ValueError('Matrix nodes unsupported by the TRS sampler')
     ibm = accessor(g, b, skin['inverseBindMatrices'])
-    if not np.isfinite(ibm).all():
+    if ibm.shape != (len(joints), 16) or not np.isfinite(ibm).all():
         raise ValueError('Nonfinite inverse bind matrices')
     return sha256(encoded([g['nodes'], skin['joints'], ibm.tolist()])).hexdigest()
 
 
 def open_pack(pack):
+    if pack not in (ADDON, BASIC) or sha256(encoded(motion.M2M_SEG)).hexdigest() != MAPPING_SHA:
+        raise ValueError('Unregistered source pack or canonical joint mapping')
     notice = pinned(NOTICE, NOTICE_SHA)
     file = pinned(pack.path, pack.sha256)
     g, b = load(pack.path)
@@ -117,8 +125,31 @@ def open_pack(pack):
     if rig_hash(g, b) != pack.rig_sha256:
         raise ValueError('Incompatible source skeleton')
     return g, b, dict(source=file, license=LICENSE, notice=notice, rig='ue-mannequin',
-                      rig_sha256=pack.rig_sha256, joints=len(g['skins'][0]['joints']),
+                      rig_sha256=pack.rig_sha256, mapping_sha256=MAPPING_SHA, joints=len(g['skins'][0]['joints']),
                       generator=g['asset']['generator'])
+
+
+def checked_index(records, index):
+    if type(index) is not int or not 0 <= index < len(records):
+        raise ValueError('Invalid animation index')
+    return records[index]
+
+
+def channel_array(g, b, index):
+    """Only accept the dense accessor layout understood by both decoders."""
+    a = checked_index(g['accessors'], index)
+    if 'sparse' in a or a.get('normalized') or a['componentType'] != 5126:
+        raise ValueError('Unsupported source accessor')
+    v = checked_index(g['bufferViews'], a.get('bufferView'))
+    width = {'SCALAR': 4, 'VEC3': 12, 'VEC4': 16}.get(a['type'])
+    start, offset, count = v.get('byteOffset', 0), a.get('byteOffset', 0), a['count']
+    stride = v.get('byteStride', width)
+    if (not width or v.get('buffer', 0) != 0 or type(count) is not int or count < 1 or
+            any(type(n) is not int or n < 0 or n % 4 for n in (start, offset, stride)) or
+            stride < width or offset + stride * (count - 1) + width > v['byteLength'] or
+            start + v['byteLength'] > len(b)):
+        raise ValueError('Source accessor exceeds its buffer view')
+    return accessor(g, b, index)
 
 
 def structure(g, b, animation):
@@ -133,12 +164,12 @@ def structure(g, b, animation):
         seen.add((node, path))
         if type(node) is not int or not 0 <= node < len(g['nodes']) or path not in ('translation', 'rotation', 'scale'):
             raise ValueError('Unsupported animation target')
-        sampler = animation['samplers'][channel['sampler']]
+        sampler = checked_index(animation['samplers'], channel['sampler'])
         mode = sampler.get('interpolation', 'LINEAR')
         if mode not in ('LINEAR', 'STEP'):
             raise ValueError('Unsupported interpolation')
-        times = accessor(g, b, sampler['input'])
-        values = accessor(g, b, sampler['output'])
+        times = channel_array(g, b, sampler['input'])
+        values = channel_array(g, b, sampler['output'])
         if (times.dtype != np.float32 or times.shape[1] != 1 or len(times) < 1 or
                 not np.isfinite(times).all() or times[0, 0] < 0 or
                 np.any(np.diff(times[:, 0]) <= 0) or
@@ -166,13 +197,25 @@ def structure(g, b, animation):
 
 def validate_frames(data, duration, fps=FPS):
     frames = data['frames']
+    origin = np.asarray(data['pelvis_origin_m'])
+    yaw = np.asarray(data['source_to_canonical_yaw'])
+    pack = next((p for p in (BASIC, ADDON) if p.sha256 == data['source_sha256']), None)
     if (data['format'] != motion.FORMAT or data['skeleton'] != motion.SKELETON or data['fps'] != fps or
+            pack is None or data['rig_sha256'] != pack.rig_sha256 or data['notice_sha256'] != NOTICE_SHA or
+            data['public_ready'] is not False or not math.isfinite(duration) or duration <= 0 or
+            origin.shape != (3,) or not np.isfinite(origin).all() or
+            yaw.shape != (3, 3) or not np.isfinite(yaw).all() or np.linalg.det(yaw) < .999999 or
+            np.max(abs(yaw @ yaw.T - np.eye(3))) > 1e-7 or not np.array_equal(yaw[2], [0., 0., 1.]) or
             len(frames) != round(duration * fps) + 1 or data['license'] != LICENSE):
         raise ValueError('Invalid canonical contract or clock')
     for i, frame in enumerate(frames):
-        if (frame['time_s'] != i / fps or not math.isfinite(frame['hip_height']) or
+        if (type(frame['time_s']) not in (int, float) or frame['time_s'] != i / fps or
+                type(frame['hip_height']) not in (int, float) or not math.isfinite(frame['hip_height']) or
+                type(frame['hip_above_foot_joints_m']) not in (int, float) or
+                not math.isfinite(frame['hip_above_foot_joints_m']) or
                 np.shape(frame['root']) != (3,) or not np.isfinite(frame['root']).all() or
-                (not i and any(frame['root']))):
+                (not i and any(frame['root'])) or
+                abs(frame['hip_height'] - data['pelvis_origin_m'][2] - frame['root'][2]) > 1e-7):
             raise ValueError('Invalid normalized clock or root')
         if any(set(frame[name]) != set(motion.DIR_BONES) for name in ('dirs', 'twists')):
             raise ValueError('Missing or unexpected canonical bone')
@@ -190,6 +233,12 @@ def check_pose(frame, positions, origin, yaw):
     """Check named endpoints, including sides, without assuming symmetry."""
     if not np.allclose(frame['root'], yaw @ (positions['pelvis'] - origin), rtol=0, atol=1e-7):
         raise ValueError('Normalized root differs from the source pelvis')
+    left = yaw @ (positions['thigh_l'] - positions['thigh_r'])
+    forward = np.cross(left, yaw @ (positions['spine_03'] - positions['pelvis']))
+    for key, axis in [('left', left), ('forward', forward), ('up', np.cross(forward, left))]:
+        if np.linalg.norm(axis) <= 1e-7 or not np.allclose(
+                frame['pelvis'][key], axis / np.linalg.norm(axis), rtol=0, atol=1e-5):
+            raise ValueError('Pelvis basis differs from the source hips and spine')
     for bone, (start, end) in motion.M2M_SEG.items():
         if '.' in bone and not all(key.endswith('_' + bone[-1].lower()) for key in (start, end)):
             raise ValueError('Source side differs from the canonical bone')
@@ -207,9 +256,20 @@ def normalize(pack, name, g, b, channel_info, fps=FPS):
     """
     clip = Clip(g, b, animation=name)
     data = motion.from_m2m(pack.path, name, fps=fps)
+    if (data['clip'] != name or data['source'] != f'Mesh2Motion {pack.path.name}#{name}'
+            or sha256(encoded(motion.M2M_SEG)).hexdigest() != MAPPING_SHA):
+        raise ValueError('Wrong canonical source or mapping')
     data.update(source_sha256=pack.sha256, notice_sha256=NOTICE_SHA, rig_sha256=pack.rig_sha256,
                 root_policy='world pelvis displacement from frame zero', public_ready=False)
     names = {'pelvis'} | {joint for pair in motion.M2M_SEG.values() for joint in pair}
+    rest = Clip(dict(g, animations=[]), b).world(0.)
+    axes = np.array([[1., 0., 0.], [0., 0., -1.], [0., 1., 0.]])
+    # Express each reference in its rest joint space before transport.
+    rolls = {}
+    for bone, (start, end) in motion.M2M_SEG.items():
+        head, tail = (np.asarray(rest[clip.by_name[n]]) for n in (start, end))
+        direction = axes @ (tail[:3, 3] - head[:3, 3])
+        rolls[bone] = (axes @ head[:3, :3]).T @ motion.twist_ref(motion._n(direction))
     for i, frame in enumerate(data['frames']):
         t = i / fps
         w = clip.world(t)
@@ -229,6 +289,10 @@ def normalize(pack, name, g, b, channel_info, fps=FPS):
         # A composite spine or translated finger base can change the segment
         # without a matching rotation. Project as build_exercise.aim_bone does.
         for bone, roll in frame['twists'].items():
+            start = motion.M2M_SEG[bone][0]
+            ref = yaw @ axes @ np.asarray(w[clip.by_name[start]])[:3, :3] @ rolls[bone]
+            if not np.allclose(roll, ref / np.linalg.norm(ref), rtol=0, atol=1e-5):
+                raise ValueError('Source roll mismatch for ' + bone)
             axis = np.asarray(frame['dirs'][bone])
             projected = roll - axis * (axis @ roll) / (axis @ axis)
             if np.linalg.norm(projected) < 1e-4:
@@ -252,6 +316,7 @@ def candidate(variation):
             or asset['file'] != p.pack.path.relative_to(ROOT / 'motions').as_posix()
             or asset['clip'] != p.clip or row['grip_id'] != p.grip or row['equipment']
             or row['review_status'] != 'unreviewed' or row.get('approval', 'unreviewed') != 'unreviewed'
+            or p.constraint != {'palm-toe-support': 'stationary-palm-toe', 'stance-flight': None}.get(p.contact)
             or not CONTACTS.get(p.contact)):
         raise ValueError('Incompatible asset, license, grip or contact profile')
     return dict(variation_id=variation, family=p.family, reference_family=row['family'],
@@ -259,7 +324,7 @@ def candidate(variation):
                 asset_record_sha256=sha256(encoded(asset)).hexdigest(), asset_source=asset['source'],
                 source_sha256=p.pack.sha256, notice_sha256=NOTICE_SHA, rig_sha256=p.pack.rig_sha256,
                 contact=p.contact, required_surfaces=list(CONTACTS[p.contact]), generation_state='diagnostic',
-                forearm_twist_share=p.forearm_twist_share,
+                forearm_twist_share=p.forearm_twist_share, constraint=p.constraint,
                 technique_match='unverified', movement_approved=False, public_ready=False)
 
 
@@ -273,11 +338,13 @@ def checked_profile(request):
 def selected(request):
     profile = checked_profile(request)
     g, b, record = open_pack(profile.pack)
-    anim, = [a for a in g['animations'] if a['name'] == profile.clip]
+    (index, anim), = [(i, a) for i, a in enumerate(g['animations']) if a['name'] == profile.clip]
     info = structure(g, b, anim)
     data = normalize(profile.pack, profile.clip, g, b, info)
     pinned(profile.pack.path, profile.pack.sha256)
-    return data, dict(schema='fms-source-clip/1', **record, **info, profile=request,
+    pinned(NOTICE, NOTICE_SHA)
+    return data, dict(schema='fms-source-clip/2', **record, **info, profile=request,
+                      index=index, animation_sha256=sha256(encoded(anim)).hexdigest(),
                       registry=fingerprint(LIBRARY_PATH), catalog=fingerprint(CATALOG))
 
 

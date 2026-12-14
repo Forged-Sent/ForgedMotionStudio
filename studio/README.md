@@ -376,6 +376,8 @@ MPFB athlete identified in [motion_clip_rig.py](motion_clip_rig.py), Blender
 
 ~~~powershell
 python studio/motion_clips.py source-check-01
+python studio/motion_clip_build.py source-only-01 jumping-jack --source-only
+python studio/motion_clip_build.py source-only-01 push-up --source-only
 python studio/motion_clip_review.py generate review-01 jumping-jack
 python studio/motion_clip_review.py generate review-01 push-up
 python studio/motion_clip_review.py verify review-01 jumping-jack --sha256 'TRUSTED_ZIP_SHA256'
@@ -384,12 +386,26 @@ python studio/motion_clip_review.py verify review-01 jumping-jack --sha256 'TRUS
 Replace the final argument with the saved ZIP fingerprint from the original run.
 The inventory writes `outputs/motion-clips/source-check-01/inventory.json`.
 Exit 2 identifies the blocked duplicate-target animation in the base pack.
+Use `--source-only` to inspect a selected action without loading an athlete or
+running the consumers. Read `source.json` for the original clock, joint mapping,
+phase ordering, contact windows, displacement and support failures. The raw
+24 Hz motion and 192 Hz bake keep the same poses at all original keys.
+The 384 Hz audit includes the midpoints. Exit 2 keeps the source diagnostic.
 The other commands write or check `outputs/motion-clips/review-01/<variation>/`.
 They return **2** after verifying a blocked diagnostic. A traceback is a failed
 run. Use the browser receipt's `route` on the local server for single-play review.
 The archive includes the source pack, MPFB input, notices, normalized motion,
 GLB, MP4, screenshots and reports. Exact local recheck also needs the original
 input files, tools, frame PNGs and sampled vertex buffers on disk.
+
+The isolated viewer switches between **Show source** and **Show MPFB** at the
+same time, view and width. Use the wrist and foot close-ups to check limitations
+that a patch minimum can hide. A planted derivative has separate
+`direction_error` against the original and `solved_direction_error` against the
+recorded constrained targets. A failure against the original remains visible.
+Verification rebuilds the motion and all geometry evidence in temporary output
+and re-encodes the retained frames with the same FFmpeg build. Keep the trusted
+ZIP digest separately. Use the producing checkout for historic receipts.
 
 1. Retrieve the exact [reference packet](../reference-library/integration-guide.md#targeted-lookup).
    Inspect available views and record conflicts and missing evidence. Never infer
