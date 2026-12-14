@@ -46,7 +46,11 @@ def root_shift(centers, radii):
 
 
 def palm_plane(points):
-    """Select the downward supporting facet seating the most palm vertices."""
+    """Maximize the supporting triangle, independent of vertex density.
+
+    A vertex count favors the tessellated little-finger edge even when
+    there is room to seat both sides. Audit the blended palm separately.
+    """
     hull = ConvexHull(points)
     options = []
     for ids, equation in zip(hull.simplices, hull.equations, strict=True):
@@ -54,8 +58,7 @@ def palm_plane(points):
         if down[1] < -.8:
             a, b, c = points[ids]
             area = np.linalg.norm(np.cross(b - a, c - a))
-            count = np.count_nonzero(-points @ down - offset <= FLOOR_BAND_M)
-            options.append(((count, area), down, -offset))
+            options.append((area, down, -offset))
     if not options:
         raise ValueError('No downward palm support plane')
     _, down, height = max(options, key=lambda option: option[0])
@@ -162,14 +165,15 @@ class PlantedSupport:
             bend, degrees = finger_turn((xyz[active] - wrist) @ turn.T, pivot, distal, height)
             self.rotations[start] = bend @ turn @ basis(world, start)
             self.fingers[prefix + '1.' + side] = degrees
-            if digit == 1:
-                # The thumb base clears first. Its distal patch can still be
-                # high above the floor even with an apparently seated thumb.
-                middle = self.rig.nodes[prefix + '2.' + side]
-                tips = xyz[region(skin, side, prefix + '3.')]
-                def bent(points):
-                    return ((points - wrist) @ turn.T - pivot) @ bend.T + pivot
-                lower, degrees = finger_turn(bent(tips), bent(point(world, middle)),
+            # A seated base can hide a hovering tip on any digit. Keep
+            # the proximal solution and close only the remaining gap.
+            middle = self.rig.nodes[prefix + '2.' + side]
+            tips = xyz[region(skin, side, prefix + '3.')]
+            def bent(points):
+                return ((points - wrist) @ turn.T - pivot) @ bend.T + pivot
+            distal_patch = bent(tips)
+            if distal_patch[:, 1].min() + height + MARGIN > FLOOR_BAND_M:
+                lower, degrees = finger_turn(distal_patch, bent(point(world, middle)),
                                              bent(point(world, end)), height, lower_tip=True)
                 self.rotations[middle] = lower @ bend @ turn @ basis(world, middle)
                 self.fingers[prefix + '2.' + side] = degrees

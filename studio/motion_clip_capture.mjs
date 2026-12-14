@@ -132,6 +132,8 @@ try {
   for (let i = 0; i < count; ++i) {
     frames.push(await frame(i/fps, info.primary, 960, 'capture/frames/' + String(i).padStart(4,'0') + '.png'));
   }
+  const start = report.screenshots.find(shot => shot.view === info.primary && shot.pixels === 960 && shot.time === 0);
+  if (start?.sha256 !== frames[0]) throw Error('Recording does not start at the primary camera');
   if (new Set(frames).size < count * .9) throw Error('Insufficient distinct frames');
   report.ffmpeg = command('ffmpeg', ['-version']).split(/\r?\n/)[0];
   command('ffmpeg', ['-n','-v','error','-framerate',String(fps),'-i','capture/frames/%04d.png','-an',

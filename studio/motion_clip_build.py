@@ -6,6 +6,7 @@ import numpy as np
 from animation_recipe import fingerprint
 from hand_capabilities_validate import sha
 from heatsy_gltf import save
+from motion_clip_contacts import floor_summary
 from motion_clip_geometry import inspect, patches, source_evidence, source_plan, source_samples
 from motion_clip_rig import ATHLETE, BODY_NOTICE, RIG, CanonicalRig, bind_body
 from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, normalize, open_pack, selected, write
@@ -36,7 +37,11 @@ def measure_source(folder):
     times = np.arange(2 * (len(dense['frames']) - 1) + 1, dtype=float) / (2 * dense['fps'])
     height, rows = source_samples(g, b, profile, times)
     evidence = source_evidence(rows, profile)
-    holdouts = source_plan(folder, g, b, profile, times, dense['fps'], rows)
+    holdouts, slip = source_plan(folder, g, b, profile, times, dense['fps'], rows)
+    floor = floor_summary(rows + list(holdouts.values()), profile.contact)
+    evidence.update(floor=floor, patch_slip=slip, contact_pass=(
+        evidence['contact_pass'] and floor['passed'] and slip['passed']
+        and all(row['body_min_m'] >= -evidence['floor_band_m'] for row in holdouts.values())))
     write(folder / 'source.json', dict(**receipt, normalized=fingerprint(folder / 'motion.json', folder),
                                        bind_pelvis_m=height, evidence=evidence, samples=rows,
                                        holdouts=list(holdouts.values())))
@@ -65,7 +70,8 @@ def build_folder(folder):
         movement_approved=False, notice_sha256=request['notice_sha256'],
         motion_license='CC0-1.0', generation_state='diagnostic', public_ready=False))
     save(folder / 'diagnostic.glb', document, binary)
-    report = inspect(folder, profile, rig, dense, solve, rows, times, holdouts)
+    report = inspect(folder, profile, rig, dense, solve, rows, times, holdouts,
+                     evidence['patch_slip']['gaps_m'])
     print(folder, report['glb_sha256'], 'surface seam', report['loop_surface_m'],
           'strain', report['strain_pass'], 'contacts', report['supports'], flush=True)
     return report
@@ -80,7 +86,8 @@ if __name__ == '__main__':
     if opts.source_only:
         folder = directory(opts.run) / opts.variation
         *_, evidence = measure_source(folder)
-        print(folder / 'source.json', evidence)
+        print(folder / 'source.json', {k: v for k, v in evidence.items() if k != 'patch_slip'},
+              'dense phases', evidence['patch_slip']['phases'])
     else:
         build(opts.run, opts.variation)
     raise SystemExit(2)  # A diagnostic sample is not a qualified exercise.

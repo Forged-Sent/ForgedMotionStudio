@@ -378,6 +378,8 @@ MPFB athlete identified in [motion_clip_rig.py](motion_clip_rig.py), Blender
 python studio/motion_clips.py source-check-01
 python studio/motion_clip_build.py source-only-01 jumping-jack --source-only
 python studio/motion_clip_build.py source-only-01 push-up --source-only
+python studio/motion_clip_source_native.py native-only-01 jumping-jack
+python studio/motion_clip_source_native.py native-only-01 push-up
 python studio/motion_clip_review.py generate review-01 jumping-jack
 python studio/motion_clip_review.py generate review-01 push-up
 python studio/motion_clip_review.py verify review-01 jumping-jack --sha256 'TRUSTED_ZIP_SHA256'
@@ -394,9 +396,19 @@ The 384 Hz audit includes the midpoints. Exit 2 keeps the source diagnostic.
 The other commands write or check `outputs/motion-clips/review-01/<variation>/`.
 They return **2** after verifying a blocked diagnostic. A traceback is a failed
 run. Use the browser receipt's `route` on the local server for single-play review.
-The archive includes the source pack, MPFB input, notices, normalized motion,
-GLB, MP4, screenshots and reports. Exact local recheck also needs the original
-input files, tools, frame PNGs and sampled vertex buffers on disk.
+The main archive includes the source pack, MPFB input, notices, normalized
+motion, GLB, MP4, 320 px screenshots and reports. Keep the paired
+`captures.zip` containing the 960 px stills and all frame PNGs. Its digest
+is inside the main recipe. The dedicated verify command checks both files
+and the loose recipe. Exact local recheck also needs the original inputs,
+tools, screenshots, frame PNGs and sampled vertex buffers on disk.
+
+The optional source-native commands use a fresh source-only run. Compare
+`original.status` and `rotation_control.status` in `source-native.json`.
+Blender opens the exact selected action and a separate copy with extra
+rotation keys. Both use the same original skin and pose plan. Exit 2
+means diagnostic evidence was recorded. Inspect the statuses even when
+the control passes. Neither copy can authorize an exercise.
 
 The isolated viewer switches between **Show source** and **Show MPFB** at the
 same time, view and width. Use the wrist and foot close-ups to check limitations
@@ -409,11 +421,18 @@ Both record toe motion and floor heights by region. Only the unloaded profile
 aims individual finger rays. Inspect `finger_ray_error` at the regular 192 Hz
 keys and `midpoint_finger_ray_error` separately, including any extra landing key.
 
-In `geometry.json` (`fms-clip-geometry/3`), compare `supports` on the 384 Hz
+In `geometry.json` (`fms-clip-geometry/4`), compare `supports` on the 384 Hz
 grid, `holdouts` on both sides of selected intervals and `patch_slip` at
 3,072 Hz. Divide `entered_at` and `peaked_at` by `rate_hz` to locate the
 worst in-band vertex in seconds. The dense trace samples support vertices
-only. Full-skin penetration and strain use the regular and holdout samples.
+only. In both `source.json` under `evidence` and the target report,
+`patch_slip.gaps_m` records signed patch minima. The inclusive tick ranges
+in `patch_slip.phases` distinguish floor, penetration, split contact and
+clearance. A passage through the 1 mm band alone cannot establish a
+landing. Full-skin penetration, incidental contact, stationary projected
+triangle areas and strain use the regular and holdout samples. The
+original source has floor and pose evidence only. Skin strain is measured
+on MPFB. The side-view pelvis residual uses different rig landmarks.
 The source and MPFB plans add matching views around measured phase changes.
 Verification rebuilds the motion and all geometry evidence in temporary output
 and re-encodes the retained frames with the same FFmpeg build. Keep the trusted

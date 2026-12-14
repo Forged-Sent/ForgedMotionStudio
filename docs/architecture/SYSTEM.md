@@ -363,6 +363,16 @@ still apply. A second, denser trace follows each measured support vertex
 from entry to exit of the floor band. Sparse snapshots can miss the entry
 of a point that slides later in the same stance.
 
+The [floor audit](../../studio/motion_clip_contacts.py) also retains each
+patch's signed minimum at every slip sample on both rigs. The reader
+reconstructs the sample ranges from those minima. A jump needs bilateral
+support around both flights. A stationary support must stay in band at
+every tick. Neither an inactive patch nor an in-band vertex above a
+penetrated minimum can count as a pass. The full-body grid and additional
+probes independently test the remaining skin for incidental contact. A
+stationary contact needs a whole in-band triangle with positive projected
+area. These witnesses cannot establish pressure or load distribution.
+
 After direct transfer, the checked profile selects a contact solver. The
 [stationary solve](../../studio/motion_clip_support.py) fixes four endpoints
 using bilateral reach and one root displacement. The [rolling solve](../../studio/motion_clip_flight.py)
@@ -375,6 +385,17 @@ hands. Reports retain the direct and solved direction errors separately.
 Sampled geometry cannot certify load distribution, anatomy or technique.
 Sealing and rechecking rebuild the source and target geometry, including
 all consumer input buffers, and compare the recording with a fresh encode.
+The main diagnostic archive includes both rigs' 320 px views. Its recipe
+binds a second stored ZIP containing the 960 px views and every recording
+input. Both keep the 32 MiB per-archive limit. The dedicated reader rebuilds
+the capture ZIP, compares the loose recipe and requires a trusted main ZIP
+digest. The generic recipe reader alone checks only the main envelope.
+
+The separate [source Blender probe](../../studio/motion_clip_source_native.py)
+selects one original animation without changing its binary buffer. It
+compares that action and a rotation-subdivided control with the same
+source plan. Each gets its own verdict. Success of the control or MPFB
+export cannot override a failed original. [Observed differences](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-04)
 
 The [variation registry](../../studio/exercise_variations.py) supplies
 `GET /api/exercises` and `GET /api/exercises/{variation_id}`. Its revision digest

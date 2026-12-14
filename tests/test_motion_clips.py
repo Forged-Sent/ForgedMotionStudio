@@ -4,6 +4,7 @@ import copy
 from hashlib import sha256
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -11,12 +12,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 import motion_clips as intake
+from motion_clip_contacts import FloorAudit, floor_summary, footprint, phase_audit
 from motion_clip_geometry import (ContactTrace, contact_views, distal_regions, motion_range, patch_slip, patches,
-                                  phases, source_evidence, source_samples, support_summary)
+                                  pattern_evidence, phases, source_evidence, source_samples, support_summary)
 from motion_clip_distal import canonical_yaw, digit_errors, extension
 from motion_clip_flight import contact_keys, intervals
-from motion_clip_review import check_contacts, check_slip, consumer, schedule
+from motion_clip_review import capture_archive, check_contacts, check_dense, check_slip, consumer, schedule
 from motion_clip_rig import ATHLETE, CanonicalRig, SEGMENTS, bind_body, posed_vertices, unit, yup
+from motion_clip_source_native import subdivide_rotations, verify_native
 from motion_clip_support import PlantedSupport, root_shift
 from exercise_variations import VARIATIONS
 
@@ -148,6 +151,33 @@ class ClipTests(unittest.TestCase):
             with patch.object(intake.motion, 'from_m2m', changed), self.subTest(field=field), self.assertRaises(ValueError):
                 intake.selected(intake.candidate('push-up'))
 
+    def test_native_control_changes_only_linear_rotation_density(self):
+        for label, expected in [('Jumping Jacks', 21), ('Pushup', 22)]:
+            original = dict(self.g, animations=[self.anims[label]])
+            before = intake.encoded(original)
+            g, b, count = subdivide_rotations(original, self.b, 8)
+            self.assertEqual(count, expected)
+            self.assertEqual(intake.encoded(original), before)
+            self.assertTrue(b.startswith(self.b))
+            source, control = intake.Clip(original, self.b), intake.Clip(g, b)
+            self.assertEqual(source.duration, control.duration)
+            for node, tracks in source.tracks.items():
+                for prop, (clock, values, mode) in tracks.items():
+                    factor = 8 if mode == 'LINEAR' and prop == 'rotation' else 1
+                    times, changed, kind = control.tracks[node][prop]
+                    self.assertEqual(kind, mode)
+                    self.assertEqual(times[::factor], clock)
+                    self.assertEqual(changed[::factor], values)
+                    self.assertEqual(len(times), (len(clock) - 1)*factor + 1)
+            for t in (0., 11.25/24, 22.53125/24, source.duration):
+                a, z = source.world(t), control.world(t)
+                for node in a:
+                    np.testing.assert_allclose(np.asarray(a[node])[:3, 3], np.asarray(z[node])[:3, 3],
+                                               rtol=0., atol=1e-5)
+        for invalid in (0, 1, True, 1.5, 17):
+            with self.assertRaises(ValueError):
+                subdivide_rotations(original, self.b, invalid)
+
     def test_normalized_metadata_is_finite_and_pinned(self):
         for change in (dict(source_sha256='0' * 64), dict(rig_sha256=intake.BASIC.rig_sha256),
                        dict(notice_sha256='f' * 64), dict(public_ready=0), dict(pelvis_origin_m=[0., 0., np.nan]),
@@ -188,6 +218,8 @@ class ClipTests(unittest.TestCase):
                 rows[192]['ankle_span_m'] = .1
             else:
                 self.assertEqual(report['lowest_head_s'], .75)
+                self.assertAlmostEqual(report['pelvis_line_offset_m'][1], .0662, places=4)
+                self.assertFalse(floor_summary(rows, profile.contact)['passed'])
                 self.assertEqual(set(report['supports']), {'toe.L', 'toe.R', 'palm.L', 'palm.R'})
                 self.assertTrue(all(s['failed_samples'] == count for s in report['supports'].values()))
                 self.assertEqual(contact_views(rows), {})
@@ -248,6 +280,7 @@ class ClipTests(unittest.TestCase):
         rig = CanonicalRig(*bind_body())
         source = self.motions['push-up']
         areas = patches(rig.skin, 'palm-toe-support', False)
+        audit = FloorAudit(rig.skin, areas, 'palm-toe-support', False)
         tips = distal_regions(rig.skin)
         for index in (0, 18, 37):
             fr = source['frames'][index]
@@ -263,6 +296,13 @@ class ClipTests(unittest.TestCase):
             solve.apply(pose, world, directions)
             after = {n: pose.world(n) for n in rig.skin['joints']}
             xyz = posed_vertices(rig.skin, after)
+            witness = audit.measure(xyz)
+            self.assertGreater(witness['other_min_m'], .001)
+            self.assertTrue(all(a['projected_m2'] > 0 for a in witness['footprints'].values()))
+            for side in 'LR':
+                gaps = witness['metacarpal_min_m']
+                self.assertLess(min(gaps[f'metacarpal{n}.{side}'] for n in [1, 2]), .001)
+                self.assertLess(min(gaps[f'metacarpal{n}.{side}'] for n in [3, 4]), .001)
             self.assertGreaterEqual(xyz[:, 1].min(), 0.)
             for name, ids in tips.items():
                 if name.startswith(('finger', 'toe1.', 'toe2.')):
@@ -337,6 +377,122 @@ class ClipTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_rotation_control_cannot_override_a_native_failure(self):
+        plan = dict(samples=[dict(time=.5, surface='source-quarter-1-surface.f32',
+                                  vertices=7399, joints={'pelvis': [0., 0., 0.]})])
+        job = dict(original=dict(file='original.glb', sha256='a'*64),
+                   rotation_control=dict(file='rotation-control.glb', sha256='b'*64),
+                   plan_sha256=sha256(intake.encoded(plan) + b'\n').hexdigest())
+        report = copy.deepcopy(job)
+        for label, error in [('original', 1e-5), ('rotation_control', 1e-6)]:
+            sample = dict(plan['samples'][0], joints=1, skin_m=error, joint_m=0.,
+                          worst_joint='pelvis', passed=error < 1e-5)
+            report[label].update(samples=[sample], tolerance_m=1e-5,
+                                 status='PASS' if sample['passed'] else 'FAIL')
+        verify_native(job, report, plan)
+        for change in (lambda r: r.update(original=r['rotation_control']),
+                       lambda r: r['original'].update(status='PASS'),
+                       lambda r: r['original'].update(tolerance_m=1e-3),
+                       lambda r: r['original']['samples'][0].update(passed=True),
+                       lambda r: r['rotation_control']['samples'][0].update(time=1.),
+                       lambda r: r['rotation_control']['samples'][0].update(skin_m=False),
+                       lambda r: r['rotation_control']['samples'].clear()):
+            fake = copy.deepcopy(report)
+            change(fake)
+            with self.assertRaises(ValueError):
+                verify_native(job, fake, plan)
+
+    def test_stationary_minimum_must_remain_supported_even_when_slip_passes(self):
+        policy = 'palm-toe-support'
+        areas = {name: np.array([2*i, 2*i+1]) for i, name in enumerate(intake.CONTACTS[policy])}
+        base = np.zeros((17, 8, 3))
+        def audit(x):
+            return phase_audit(policy, {k: x[:, ids, 1].min(axis=1).tolist() for k, ids in areas.items()}, 17)
+        self.assertTrue(audit(base)['passed'])
+        for name, ids in areas.items():
+            for gap in (.04, -.004):
+                xyz = base.copy()
+                xyz[5, ids if gap > 0 else ids[:1], 1] = gap
+                self.assertTrue(check_slip(patch_slip(areas, xyz, 3072), areas, 2, 192))
+                evidence = audit(xyz)
+                self.assertFalse(evidence['passed'])
+                self.assertEqual(evidence['supported_ticks'], [[0, 4], [6, 16]])
+                field = 'clear_ticks' if gap > 0 else 'penetration_ticks'
+                self.assertEqual(evidence['patches'][name][field], [[5, 5]])
+
+    def test_landing_distinguishes_split_contact_penetration_and_time_shift(self):
+        policy = 'stance-flight'
+        reference = {k: [0., .03, .02, 0., .05, 0.] for k in intake.CONTACTS[policy]}
+        correct = phase_audit(policy, reference, 6, reference)
+        self.assertTrue(correct['passed'])
+        for scale in (float('nan'), float('inf'), True, 0, -1.):
+            with self.assertRaises(ValueError):
+                phase_audit(policy, reference, 6, reference, scale)
+        self.assertEqual(correct['airborne_ticks'], [[1, 2], [4, 4]])
+        bad = copy.deepcopy(reference)
+        bad['sole.L'][3] = .02
+        split = phase_audit(policy, bad, 6, reference)
+        self.assertFalse(split['passed'])
+        self.assertEqual(split['split_ticks'], [[3, 3]])
+        bad['sole.L'][3] = -.01
+        self.assertFalse(phase_audit(policy, bad, 6, reference)['passed'])
+        shifted = {k: [0., .03, 0., .02, .05, 0.] for k in reference}
+        wrong = phase_audit(policy, shifted, 6, reference)
+        self.assertTrue(wrong['sequence_pass'])
+        self.assertFalse(wrong['passed'])
+        self.assertEqual(wrong['phase_mismatch_ticks'], [[2, 3]])
+        bad['sole.L'][3] = float('nan')
+        for change in (bad, {}, dict.fromkeys(reference, [0.]*5)):
+            with self.assertRaises(ValueError):
+                phase_audit(policy, change, 6)
+
+    def test_dense_slip_cannot_skip_stationary_ticks(self):
+        policy = 'palm-toe-support'
+        areas = {name: np.array([i]) for i, name in enumerate(intake.CONTACTS[policy])}
+        gaps = {name: [0.]*17 for name in areas}
+        trace = patch_slip(areas, np.zeros((17, 4, 3)), 3072)
+        trace.update(gaps_m=gaps, phases=phase_audit(policy, gaps, 17), passed=True)
+        rows = [dict(time_s=i/384, gaps_m=dict.fromkeys(areas, 0.), flight=False) for i in range(3)]
+        self.assertTrue(check_dense(trace, policy, rows, []))
+        trace['patches']['palm.L'].update(in_band_samples=1, entered_at=16, peaked_at=16)
+        with self.assertRaisesRegex(ValueError, 'coverage disagree'):
+            check_dense(trace, policy, rows, [])
+
+    def test_footprint_requires_an_area_and_no_unprescribed_body_contact(self):
+        profile = 'palm-toe-support'
+        tri = np.array([[0, 1, 2]])
+        x = np.array([[0., 0., 0.], [.01, 0., 0.], [0., 0., .01]])
+        def assess():
+            floor = dict(other_vertex=5, other_min_m=.02, metacarpal_min_m={},
+                         footprints={k: footprint(x, tri) for k in intake.CONTACTS[profile]})
+            return dict(time_s=.1, floor=floor)
+        row = assess()
+        self.assertTrue(floor_summary([row], profile)['passed'])
+        row['floor']['other_min_m'] = .001
+        self.assertFalse(floor_summary([row], profile)['passed'])
+        x[2, 1] = .00101
+        self.assertFalse(floor_summary([assess()], profile)['passed'])
+        x[2] = x[1]
+        self.assertFalse(floor_summary([assess()], profile)['passed'])
+
+    def test_capture_zip_requires_exact_stills_and_recording_inputs(self):
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            (folder / 'capture/frames').mkdir(parents=True)
+            (folder / 'capture/frames/0000.png').write_bytes(b'frame')
+            shot = 'capture/left-start-960.png'
+            (folder / shot).write_bytes(b'left')
+            shots = {shot: dict(sha256=sha256(b'left').hexdigest())}
+            frames = [sha256(b'frame').hexdigest()]
+            record = capture_archive(folder, shots, frames, True)
+            self.assertEqual(record['members'], 2)
+            self.assertEqual(capture_archive(folder, shots, frames, False), record)
+            with self.assertRaises(ValueError):
+                capture_archive(folder, shots, ['0'*64], False)
+            (folder / 'captures.zip').write_bytes(b'substitute')
+            with self.assertRaises(ValueError):
+                capture_archive(folder, shots, frames, False)
+
     def test_rolling_contact_rejects_unsupported_phase_or_unilateral_source(self):
         support = dict(flight=False, gaps_m={'sole.L': 0., 'sole.R': 0.}, clearance_m=0.)
         flight = dict(flight=True, gaps_m={'sole.L': .02, 'sole.R': .02}, clearance_m=.02)
@@ -414,9 +570,13 @@ class EvidenceTests(unittest.TestCase):
     def test_missing_or_misreported_contacts_cannot_be_sealed(self):
         profile = intake.candidate('push-up')
         surfaces = profile['required_surfaces']
+        floor = dict(other_min_m=.02, other_vertex=5, metacarpal_min_m={},
+                     footprints={k: dict(triangles=0, projected_m2=0.) for k in surfaces})
         common = dict(ankle_span_m=.2, pelvis=[0., .3, 0.], head=[0., .4, .5], body_min_m=0.,
-                      sides={s: dict(elbow_flexion_deg=10., wrist_above_head_m=-.3) for s in 'LR'})
-        src = [dict(**common, time_s=t, flight=False, clearance_m=0., gaps_m=dict.fromkeys(surfaces, 0.))
+                      floor=floor, flight=False,
+                      sides={s: dict(elbow_flexion_deg=10., wrist_above_head_m=-.3,
+                                     shoulder=[0., .4, .3], ankle=[0., .1, -.2]) for s in 'LR'})
+        src = [dict(**common, time_s=t, clearance_m=0., gaps_m=dict.fromkeys(surfaces, 0.))
                for t in (0., 1/384)]
         rows = [dict(**common, time_s=t, strain=dict(minimum=.2, maximum=3., passed=False, triangles_below_tenth_area=3),
                      supports={s: dict(expected_floor=True, expected_height_m=0., lowest_m=.04, witness=100,
@@ -428,7 +588,12 @@ class EvidenceTests(unittest.TestCase):
                                                             [np.full((len(surfaces), 3), .04)]*9, 3072),
                    floor_band_m=.001, slip_limit_m=.001, source_range=motion_range(src), target_range=motion_range(rows),
                    source_phases=phases(src), strain_pass=False, loop_pass=False, loop_surface_m=.02, contact_pass=False)
-        source = dict(samples=src, holdouts=[dict(src[1], time_s=1/768)])
+        gaps = {k: [.04] * 9 for k in surfaces}
+        geo['patch_slip'].update(gaps_m=gaps, phases=phase_audit(profile['contact'], gaps, 9), passed=False)
+        geo.update(floor=floor_summary(rows+[quarter], profile['contact']),
+                   target_pattern=pattern_evidence(rows, profile['contact']))
+        source = dict(samples=src, holdouts=[dict(src[1], time_s=1/768)],
+                      evidence=dict(patch_slip=dict(gaps_m={k: [0.]*9 for k in surfaces})))
         check_contacts(geo, source, profile, 1.)
         for change in (lambda g: g.update(contact_pass=True), lambda g: g.update(strain_pass=True),
                        lambda g: g.update(loop_pass=True), lambda g: g.update(supports=dict.fromkeys(surfaces)),
@@ -437,6 +602,10 @@ class EvidenceTests(unittest.TestCase):
                        lambda g: g['samples'][1]['supports']['toe.R'].update(drift_m=None),
                        lambda g: g['samples'][0]['supports']['toe.L'].update(lowest_m=float('nan')),
                        lambda g: g['patch_slip'].update(samples=8),
+                       lambda g: g['patch_slip']['phases'].update(passed=True),
+                       lambda g: g['patch_slip']['gaps_m']['palm.L'].__setitem__(2, 0.),
+                       lambda g: g['floor'].update(passed=True),
+                       lambda g: g['target_pattern'].update(pattern_observed=True),
                        lambda g: g['patch_slip']['patches'].pop('toe.R'),
                        lambda g: g['holdouts'].clear(),
                        lambda g: g['holdouts'][0].update(time_s=0.),

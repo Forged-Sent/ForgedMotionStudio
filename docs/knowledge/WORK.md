@@ -21,11 +21,13 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 
 **FMS-07 · [Motion source intake and two MPFB diagnostics](handoffs/ASTRA63-MOTION-SCALE-20261214.md) · PARTIAL.**
 Keep the two existing generators and separate research search. The
-[rolling jump and distributed toe bend](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-03)
-preserve the source clocks. The jump still slides between samples. The push-up
-passes sampled palm and toe support but loads only the first two toe patches
-and fails wrist strain. Obtain independent landing evidence, isolate wrist
-and shoulder strain under both loads, and retain the loop failures. Both stay blocked.
+[contact and native comparison](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-04)
+finds two flights separated by roughly 6 ms of bilateral contact.
+The original jump fails Blender subframes. MPFB still slips. The push-up
+keeps all four sampled supports but both wrists fail strain. Check the
+loaded wrist crease, trunk alignment and distal toes before expanding this
+profile. Seek independent landing evidence and preserve both failed loop
+checks. Both exercises stay blocked.
 
 **FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
 Choose **Preview athlete** under Air squat or open the

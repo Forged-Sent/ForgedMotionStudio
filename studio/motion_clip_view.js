@@ -191,7 +191,13 @@ async function open() {
   if (params.has('capture')) window.motionClip = {
     duration:clip.duration, primary, motion_sha256:diagnostic.motion_sha256, revision:THREE.REVISION,
     source, clip:clip.name, source_sha256:diagnostic.source_sha256,
-    parity, frame(t, name) { draw(t, name); return renderer.domElement.toDataURL('image/png'); },
+    parity, frame(t, name) {
+      // A capture can follow a different pose, camera or viewport. Draw
+      // once at the requested state before reading back its repeated pose.
+      draw(t, name);
+      draw(t, name);
+      return renderer.domElement.toDataURL('image/png');
+    },
   };
   addEventListener('pagehide', () => {
     pause();

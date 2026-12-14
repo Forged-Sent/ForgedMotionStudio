@@ -9,6 +9,7 @@ from hand_deformation_lab import unit
 from heatsy_gltf import load
 from locomotion import SIDES, point
 from motion_clips import CONTACTS, FPS, write
+from motion_clip_contacts import FloorAudit, floor_summary, phase_audit
 from motion_clip_distal import canonical_yaw, digit_errors, foot_heights, foot_regions, source_extremities
 from motion_clip_rig import SEGMENTS, yup
 from motion_clip_support import region
@@ -111,13 +112,27 @@ def patch_slip(areas, samples, rate):
     return dict(rate_hz=rate, samples=count, patches=results)
 
 
-def sampled_slip(clip, skin, areas, rate):
-    """Decode only the support vertices, retaining their original skin indices."""
+def sampled_support(clip, skin, areas, rate, policy, source=None, scale=1.):
+    """Audit signed patch minima on exactly the same poses as material slip."""
     ids = np.concatenate(list(areas.values()))
     subset = dict(skin, attributes={k: a[ids] for k, a in skin['attributes'].items()})
-    ticks = range(round(clip.duration * rate) + 1)
-    samples = (posed_vertices(subset, clip.world(i / rate)) for i in ticks)
-    return patch_slip(areas, samples, rate)
+    count = round(clip.duration * rate) + 1
+    gaps = {name: [] for name in areas}
+
+    def samples():
+        for i in range(count):
+            xyz = posed_vertices(subset, clip.world(i / rate))
+            offset = 0
+            for name, indices in areas.items():
+                end = offset + len(indices)
+                gaps[name].append(float(xyz[offset:end, 1].min()))
+                offset = end
+            yield xyz
+
+    trace = patch_slip(areas, samples(), rate)
+    audit = phase_audit(policy, gaps, count, source, scale)
+    return dict(**trace, gaps_m=gaps, phases=audit,
+                passed=audit['passed'] and all(p['passed'] for p in trace['patches'].values()))
 
 
 class ContactTrace:
@@ -165,6 +180,7 @@ def source_samples(g, b, profile, times):
     skin = body(g, b)
     areas = patches(skin, profile.contact, True)
     trace = ContactTrace(areas)
+    floor = FloorAudit(skin, areas, profile.contact, True)
     bind = Clip(dict(g, animations=[]), b).world(0.)
     feet = foot_regions(clip, posed_vertices(skin, bind), bind, patches(skin, 'stance-flight', True), True)
     height = point(bind, clip.by_name['pelvis'])[1]
@@ -183,6 +199,7 @@ def source_samples(g, b, profile, times):
             first = surface
         rows.append(dict(time_s=float(time), gaps_m=gaps, body_min_m=float(surface[:, 1].min()),
                          extremities=source_extremities(clip, world, bind), feet=foot_heights(surface, feet),
+                         floor=floor.measure(surface),
                          supports=trace.measure(surface, flight, min(gaps.values()) if flight else 0.),
                          displacement_from_start_m=float(np.linalg.norm(surface - first, axis=1).max()),
                          flight=flight, clearance_m=min(gaps.values()) if flight else 0.,
@@ -209,23 +226,11 @@ def motion_range(rows):
                           for field in ('elbow_flexion_deg', 'wrist_above_head_m')} for s in SIDES})
 
 
-def source_evidence(rows, profile):
-    """Qualitative ordering and mechanical checks have independent verdicts."""
+def pattern_evidence(rows, policy):
+    """Use each rig's own observed phases. A cyclic pattern can start mid-action."""
     first, last = rows[0], rows[-1]
     events = phases(rows)
-    windows = []
-    for row in rows:
-        gaps = row['gaps_m']
-        if set(gaps) != set(CONTACTS[profile.contact]) or not np.isfinite(list(gaps.values())).all():
-            raise ValueError('Missing or invalid source contact')
-        state = ('penetration' if row['body_min_m'] < -FLOOR_BAND_M else
-                 'flight' if row['flight'] else
-                 'supported' if max(gaps.values()) <= FLOOR_BAND_M else 'missing-support')
-        if not windows or state != windows[-1]['state']:
-            windows.append(dict(state=state, start_s=row['time_s'], samples=0))
-        windows[-1].update(last_sample_s=row['time_s'], samples=windows[-1]['samples'] + 1)
-
-    if profile.contact == 'stance-flight':
+    if policy == 'stance-flight':
         narrow = min(rows, key=lambda r: r['ankle_span_m'])
         wide = max(rows, key=lambda r: r['ankle_span_m'])
         def lowered(r):
@@ -238,7 +243,7 @@ def source_evidence(rows, profile):
                       arms_down_at_start=lowered(first), arms_down_at_end=lowered(last),
                       narrow_between_flights=bool(checks['two_flights'] and
                                                   events[2]['start_s'] <= narrow['time_s'] < events[3]['start_s']))
-    elif profile.contact == 'palm-toe-support':
+    elif policy == 'palm-toe-support':
         bottom = min(rows, key=lambda r: r['head'][1])
         checks = dict(head_descends_and_returns=bottom['head'][1] < min(first['head'][1], last['head'][1]),
                       pelvis_descends_and_returns=bottom['pelvis'][1] < min(first['pelvis'][1], last['pelvis'][1]),
@@ -247,14 +252,42 @@ def source_evidence(rows, profile):
         for side in SIDES:
             checks['flex_and_extend_' + side] = bottom['sides'][side]['elbow_flexion_deg'] > max(
                 r['sides'][side]['elbow_flexion_deg'] for r in (first, last))
-        detail = dict(lowest_head_s=bottom['time_s'])
+        # Signed vertical residual to the shoulder/ankle line in side view.
+        # Root and pelvis have different landmarks. No clinical threshold.
+        def residual(row):
+            shoulder, ankle = [np.mean([row['sides'][s][k] for s in SIDES], axis=0)
+                               for k in ('shoulder', 'ankle')]
+            pelvis = row['pelvis']
+            if shoulder[2] <= ankle[2]:
+                raise ValueError('Cannot measure prone shoulder/ankle line')
+            along = (pelvis[2] - ankle[2]) / (shoulder[2] - ankle[2])
+            return float(pelvis[1] - (ankle[1] + along * (shoulder[1] - ankle[1])))
+        detail = dict(lowest_head_s=bottom['time_s'],
+                      pelvis_line_offset_m=[residual(row) for row in (first, bottom, last)])
     else:
         raise ValueError('Unknown support policy')
+    ordered = all(checks.values()) and detail.get('narrow_between_flights', True)
+    return dict(checks=checks, pattern_observed=ordered, **detail, phases=events)
+
+
+def source_evidence(rows, profile):
+    """Qualitative ordering and mechanical checks have independent verdicts."""
+    first, last = rows[0], rows[-1]
+    windows = []
+    for row in rows:
+        gaps = row['gaps_m']
+        if set(gaps) != set(CONTACTS[profile.contact]) or not np.isfinite(list(gaps.values())).all():
+            raise ValueError('Missing or invalid source contact')
+        state = ('penetration' if row['body_min_m'] < -FLOOR_BAND_M else
+                 'flight' if row['flight'] else
+                 'supported' if max(gaps.values()) <= FLOOR_BAND_M else 'missing-support')
+        if not windows or state != windows[-1]['state']:
+            windows.append(dict(state=state, start_s=row['time_s'], samples=0))
+        windows[-1].update(last_sample_s=row['time_s'], samples=windows[-1]['samples'] + 1)
     summary = support_summary(rows, CONTACTS[profile.contact])
     low = min(r['body_min_m'] for r in rows)
-    ordered = all(checks.values()) and detail.get('narrow_between_flights', True)
-    return dict(checks=checks, pattern_observed=ordered, **detail,
-                phases=events, contact_windows=windows, supports=summary, motion_range=motion_range(rows),
+    return dict(**pattern_evidence(rows, profile.contact),
+                contact_windows=windows, supports=summary, motion_range=motion_range(rows),
                 penetration_samples=sum(r['body_min_m'] < -FLOOR_BAND_M for r in rows),
                 floor_band_m=FLOOR_BAND_M, slip_limit_m=SLIP_LIMIT_M,
                 contact_pass=low >= -FLOOR_BAND_M and all(s['failed_samples'] == 0 for s in summary.values()),
@@ -288,6 +321,7 @@ def source_plan(folder, g, b, profile, times, fps, rows):
     skin = body(g, b)
     samples, holdouts = [], {}
     areas = patches(skin, profile.contact, True)
+    floor = FloorAudit(skin, areas, profile.contact, True)
     last = len(times) - 1
     for i in sorted(parity_indices(last, fps, rows)):
         for phase, offset in [('sample', 0.), ('quarter', .25 / fps)]:
@@ -300,11 +334,11 @@ def source_plan(folder, g, b, profile, times, fps, rows):
             if offset:
                 gaps = {k: float(xyz[ids, 1].min()) for k, ids in areas.items()}
                 flight = profile.contact == 'stance-flight' and min(gaps.values()) > FLOOR_BAND_M
-                holdouts[i] = dict(time_s=t, gaps_m=gaps, body_min_m=float(xyz[:, 1].min()),
+                holdouts[i] = dict(time_s=t, gaps_m=gaps, body_min_m=float(xyz[:, 1].min()), floor=floor.measure(xyz),
                                    flight=flight, clearance_m=min(gaps.values()) if flight else 0.)
     write(folder / 'source-plan.json', dict(variation=folder.name, sha256=profile.pack.sha256, clip=profile.clip,
                                             duration_s=clip.duration, fps=FPS, samples=samples))
-    return holdouts
+    return holdouts, sampled_support(clip, skin, areas, fps * SLIP_SUBSTEPS, profile.contact)
 
 
 def distal_regions(skin):
@@ -330,13 +364,14 @@ def support_summary(rows, areas):
                       failed_samples=sum(not row['supports'][key]['passed'] for row in rows)) for key in areas}
 
 
-def inspect(folder, profile, rig, data, solve, source, times, holdouts):
+def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_gaps):
     glb = folder / 'diagnostic.glb'
     g, b = load(glb)
     clip = Clip(g, b)
     skin = body(g, b)
     preserved = preservation(skin, rig.skin)
     areas = patches(skin, profile.contact, False)
+    floor = FloorAudit(skin, areas, profile.contact, False)
     prepared = prepare_deformation(rig.bind.points, skin['tri'], np.ones(len(rig.bind.points), bool))
     hands = {s: masks(skin, s) for s in SIDES}
     wrists = {s: prepare_deformation(rig.bind.points, skin['tri'], h['wrist_boundary'])
@@ -371,6 +406,8 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts):
     def surface(xyz, row, history):
         measured = history.measure(xyz, row['flight'], row['clearance_m'] * solve['scale'])
         return dict(time_s=row['time_s'], body_min_m=float(xyz[:, 1].min()), supports=measured,
+                    flight=profile.contact == 'stance-flight' and
+                    all(p['lowest_m'] > FLOOR_BAND_M for p in measured.values()), floor=floor.measure(xyz),
                     feet=foot_heights(xyz, foot_parts),
                     distal_min_m={name: float(xyz[ids, 1].min()) for name, ids in digits.items()},
                     foot_strain={s: measure_deformation(xyz, feet[s]) for s in SIDES},
@@ -442,12 +479,15 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts):
     seam = float(np.linalg.norm(xyz - first, axis=1).max())
     low = min(row['body_min_m'] for row in rows + extra)
     supports = support_summary(rows, areas)
-    slip = sampled_slip(clip, skin, areas, data['fps'] * SLIP_SUBSTEPS)
+    slip = sampled_support(clip, skin, areas, data['fps'] * SLIP_SUBSTEPS, profile.contact,
+                           source_gaps, solve['scale'])
+    footprint = floor_summary(rows + extra, profile.contact)
     support_pass = (low >= -FLOOR_BAND_M and all(s['failed_samples'] == 0 for s in supports.values())
-                    and all(s['passed'] for s in slip['patches'].values())
+                    and slip['passed'] and footprint['passed']
                     and all(s['passed'] for row in extra for k in ('supports', 'next_supports')
                             for s in row[k].values()))
-    report = dict(schema='fms-clip-geometry/3', variation=folder.name, glb_sha256=sha(glb),
+    report = dict(schema='fms-clip-geometry/4', variation=folder.name, glb_sha256=sha(glb),
+                  floor=footprint, target_pattern=pattern_evidence(rows, profile.contact),
                   motion_sha256=sha(folder / 'motion.json'), source_sha256=sha(folder / 'source.json'),
                   preservation=preserved, direction_error=source_errors, root_error_m=max(root_errors),
                   finger_ray_error=finger_errors, midpoint_finger_ray_error=midpoint_errors,

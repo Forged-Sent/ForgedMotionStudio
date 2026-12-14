@@ -12,17 +12,21 @@ from animation_recipe import ROOT, SCHEMA, fingerprint, verify_file
 from animation_recipe_archive import digest, package, read_members
 from heatsy_gltf import load
 from motion_clip_build import SUBDIVISIONS, build, build_folder
+from motion_clip_contacts import floor_summary, phase_audit
 from motion_clip_geometry import (FLOOR_BAND_M, SLIP_LIMIT_M, SLIP_SUBSTEPS, contact_views, motion_range, parity_indices,
-                                  phases, support_passes, support_summary)
+                                  pattern_evidence, phases, source_evidence, support_passes, support_summary)
 from motion_clip_rig import ATHLETE, BODY_NOTICE, MAPPING_SHA, RIG, SEGMENTS
 from motion_clips import FPS, NOTICE, OUTPUT, PROFILES, candidate, directory, encoded, write
-from squat_portable import fields, json_record, require
+from squat_portable import MAX_BYTES, fields, json_record, require
+from squat_review_archive import archive_bytes
 
 
 TOOLS = ('studio/motion_clips.py', 'studio/motion_clip_build.py', 'studio/motion_clip_rig.py',
          'studio/motion_clip_support.py', 'studio/motion_clip_distal.py', 'studio/motion_clip_flight.py',
          'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
-         'studio/motion_clip_geometry.py', 'studio/motion_clip_native.py', 'studio/motion_clip_capture.mjs',
+         'studio/motion_clip_geometry.py', 'studio/motion_clip_contacts.py',
+         'studio/motion_clip_native.py', 'studio/motion_clip_capture.mjs',
+         'studio/squat_portable.py', 'studio/squat_review_archive.py',
          'studio/motion_clip_view.js', 'studio/motion_clip_view.html', 'studio/motion_clip_review.py',
          'studio/exercise_research.py', 'studio/animation_recipe.py', 'studio/animation_recipe_archive.py',
          'studio/locomotion.py', 'studio/carry_geometry.py', 'studio/carry_native.py',
@@ -46,7 +50,7 @@ def finite(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def check_slip(trace, surfaces, last, rate):
+def check_slip(trace, surfaces, last, rate, vertices=70325):
     """Check the independent contact trace, including failed and absent patches."""
     samples = last * SLIP_SUBSTEPS // 2 + 1
     fields(trace, rate_hz=rate * SLIP_SUBSTEPS, samples=samples)
@@ -60,7 +64,7 @@ def check_slip(trace, surfaces, last, rate):
         entry, end = patch['entered_at'], patch['peaked_at']
         if active:
             require(finite(peak) and peak >= 0 and (peak > SLIP_LIMIT_M) == bool(failed)
-                    and type(vertex) is int and 0 <= vertex < 70325 and type(entry) is type(end) is int
+                    and type(vertex) is int and 0 <= vertex < vertices and type(entry) is type(end) is int
                     and 0 <= entry <= end < samples and end - entry < active and (not peak or entry < end),
                     'Invalid slip witness')
         else:
@@ -68,6 +72,50 @@ def check_slip(trace, surfaces, last, rate):
         fields(patch, passed=active > 0 and failed == 0)
         passed &= patch['passed']
     return passed
+
+
+def check_dense(trace, policy, rows, extra, original=None, scale=1.):
+    """Cross-check the sparse and dense decodes, then rebuild all phase runs."""
+    rate = FPS * SUBDIVISIONS
+    gaps = trace['gaps_m']
+    source = original is None
+    slip = check_slip(trace, gaps, len(rows) - 1, rate, 7399 if source else 70325)
+    audit = phase_audit(policy, gaps, trace['samples'], original, scale)
+    for name, patch in trace['patches'].items():
+        # A penetrated patch may still have in-band vertices. A completely
+        # clear patch cannot sustain a slip witness, even for one tick.
+        heights = gaps[name]
+        active = patch['in_band_samples']
+        require(sum(abs(y) <= FLOOR_BAND_M for y in heights) <= active <=
+                sum(y <= FLOOR_BAND_M for y in heights), 'Slip and floor coverage disagree')
+        if active:
+            interval = heights[patch['entered_at']:patch['peaked_at'] + 1]
+            require(max(interval) <= FLOOR_BAND_M, 'Slip trace crosses a gap in support')
+    for row in rows + extra:
+        tick = round(row['time_s'] * trace['rate_hz'])
+        # Reconstruct the same base time plus offset used by source_plan.
+        # One division of the summed ticks can differ by one float ULP.
+        index, offset = divmod(tick, SLIP_SUBSTEPS // 2)
+        require(0 <= tick < trace['samples'] and
+                index / (2 * rate) + offset / trace['rate_hz'] == row['time_s'],
+                'Invalid floor clock')
+        for key in gaps:
+            y = row['gaps_m'][key] if source else row['supports'][key]['lowest_m']
+            require(abs(gaps[key][tick] - y) < 1e-10, 'Dense and full-skin minima differ')
+        fields(row, flight=policy == 'stance-flight' and min(g[tick] for g in gaps.values()) > FLOOR_BAND_M)
+    fields(trace, phases=audit, passed=slip and audit['passed'])
+    return trace['passed']
+
+
+def check_source(source, profile):
+    rows, extras = source['samples'], source['holdouts']
+    evidence = source['evidence']
+    dense = check_dense(evidence['patch_slip'], profile.contact, rows, extras)
+    floor = floor_summary(rows + extras, profile.contact)
+    expected = source_evidence(rows, profile)
+    expected['contact_pass'] &= dense and floor['passed'] and all(
+        r['body_min_m'] >= -FLOOR_BAND_M for r in extras)
+    fields(evidence, **expected, floor=floor)
 
 
 def check_contacts(geometry, source, profile, scale):
@@ -110,7 +158,10 @@ def check_contacts(geometry, source, profile, scale):
     extras = geometry['holdouts']
     rate = FPS * SUBDIVISIONS
     last = len(rows) - 1
-    slip_pass = check_slip(geometry['patch_slip'], surfaces, last, rate)
+    policy = profile['contact']
+    slip_pass = check_dense(geometry['patch_slip'], policy, rows, extras,
+                            source['evidence']['patch_slip']['gaps_m'], scale)
+    floor = floor_summary(rows + extras, policy)
     between = sorted(parity_indices(last, rate, source['samples']) - {last})
     require(len(extras) == len(source['holdouts']) == len(between), 'Missing off-grid contact evidence')
     for index, row, src in zip(between, extras, source['holdouts'], strict=True):
@@ -125,10 +176,11 @@ def check_contacts(geometry, source, profile, scale):
     summary = support_summary(rows, surfaces)
     low = min(row['body_min_m'] for row in rows + extras)
     fields(geometry, supports=summary, minimum_body_y_m=low, source_phases=phases(source['samples']),
+           floor=floor, target_pattern=pattern_evidence(rows, policy),
            source_range=motion_range(source['samples']), target_range=motion_range(rows),
            floor_band_m=FLOOR_BAND_M, slip_limit_m=SLIP_LIMIT_M, loop_pass=bounded(geometry['loop_surface_m']),
            strain_pass=all(row['strain']['passed'] for row in rows + extras),
-           contact_pass=slip_pass and extra_pass and low >= -FLOOR_BAND_M
+           contact_pass=slip_pass and extra_pass and floor['passed'] and low >= -FLOOR_BAND_M
            and all(s['failed_samples'] == 0 for s in summary.values()))
 
 
@@ -236,7 +288,34 @@ def replay(folder):
                     'Recomputed motion evidence differs: ' + path.name)
 
 
-def local_recipe(folder):
+def capture_archive(folder, shots, frame_hashes, create):
+    """Bind full-size stills and every recording input in a second bounded ZIP.
+
+    Generate the exact expected bytes on reopen. Never unpack an untrusted
+    sidecar. The main archive retains both rigs' 320 px views and the MP4.
+    """
+    expected = {name: record['sha256'] for name, record in shots.items() if name.endswith('-960.png')}
+    expected.update({f'capture/frames/{i:04}.png': value for i, value in enumerate(frame_hashes)})
+    files = {}
+    remaining = MAX_BYTES
+    for name, sha in expected.items():
+        with (folder / name).open('rb') as stream:
+            data = stream.read(remaining + 1)
+        remaining -= len(data)
+        require(remaining >= 0 and digest(data) == sha, 'Oversize or changed capture')
+        files[name] = data
+    raw = archive_bytes(files)
+    require(len(raw) <= MAX_BYTES, 'Capture ZIP exceeds review limit')
+    path = folder / 'captures.zip'
+    if create:
+        with path.open('xb') as stream:
+            stream.write(raw)
+    with path.open('rb') as stream:
+        require(stream.read(len(raw) + 1) == raw, 'Capture ZIP differs from verified frames and stills')
+    return dict(file=path.name, sha256=digest(raw), bytes=len(raw), members=len(files))
+
+
+def local_recipe(folder, create=False):
     """Recompute both clocks, the rig solve and decoded surface before sealing."""
     key = folder.name
     profile = candidate(key)
@@ -246,6 +325,7 @@ def local_recipe(folder):
     dense = read(folder / 'bake.json')
     source = read(folder / 'source.json')
     fields(source, schema='fms-source-clip/2', profile=profile, normalized=fingerprint(folder / 'motion.json', folder))
+    check_source(source, PROFILES[key])
     retarget = read(folder / 'retarget.json')
     fields(retarget, schema='fms-clip-retarget/2', profile=profile, public_ready=False, rig=RIG,
            body=fingerprint(ATHLETE), notice=fingerprint(BODY_NOTICE),
@@ -268,7 +348,7 @@ def local_recipe(folder):
     fields(gltf, status='PASS', glb_sha256=model_hash)
     fields(gltf['issues'], numErrors=0)
     geometry = read(folder / 'geometry.json')
-    fields(geometry, schema='fms-clip-geometry/3', variation=key, public_ready=False,
+    fields(geometry, schema='fms-clip-geometry/4', variation=key, public_ready=False,
            glb_sha256=model_hash, motion_sha256=motion_sha, source_sha256=retarget['source']['sha256'])
     surfaces = profile['required_surfaces']
     check_contacts(geometry, source, profile, retarget['solve']['scale'])
@@ -300,6 +380,8 @@ def local_recipe(folder):
     plan.update(samples_sha256=fingerprint(folder / 'source-plan.json')['sha256'], motion_sha256=motion_sha)
     consumer(browser['source'], plan, browser=True, source=True, rows=rows)
     shots = media(folder, browser, count)
+    captures = capture_archive(folder, shots, browser['video']['frame_hashes'], create)
+    small = {name: record for name, record in shots.items() if name.endswith('-320.png')}
     reports = ('source.json', 'source-plan.json', 'bake.json', 'retarget.json', 'diagnostic.glb.gltf.json',
                'browser.json', 'blender-parity.json', 'parity-samples.json')
     return dict(schema=SCHEMA, variation_id=key, rig=dict(id=RIG, source=fingerprint(ATHLETE)),
@@ -313,7 +395,8 @@ def local_recipe(folder):
                 outputs=dict(glb=fingerprint(glb), loop=fingerprint(folder / 'preview.mp4')),
                 review=dict(scope='Single-play diagnostic only. Sampled contacts cannot qualify technique, strain or repeat.',
                             engineering='BLOCKED', movement='pending', appearance='pending', public_ready=False,
-                            evidence={**{name: fingerprint(folder / name) for name in reports}, **shots}),
+                            evidence={**{name: fingerprint(folder / name) for name in reports}, **small}),
+                capture_archive=captures,
                 profile=profile, tools=[fingerprint(ROOT / name) for name in TOOLS])
 
 
@@ -346,7 +429,7 @@ def main():
     if args.command == 'generate':
         generate(args.run, args.variation)
     folder = directory(args.run) / args.variation
-    recipe = local_recipe(folder)
+    recipe = local_recipe(folder, create=args.command != 'verify')
     archive = folder / 'diagnostic.zip'
     if args.command != 'verify':
         write(folder / 'recipe.json', recipe)
@@ -355,7 +438,10 @@ def main():
         with archive.open('xb') as stream:
             stream.write(raw)
         args.sha256 = digest(raw)
-    check_archive(archive.read_bytes(), args.sha256, recipe)
+    require((folder / 'recipe.json').read_bytes() == encoded(recipe) + b'\n',
+            'Loose recipe differs from the checked diagnostic')
+    with archive.open('rb') as stream:
+        check_archive(stream.read(MAX_BYTES + 1), args.sha256, recipe)
     print(archive, args.sha256, 'integrity PASS, exercise BLOCKED')
     return 2
 

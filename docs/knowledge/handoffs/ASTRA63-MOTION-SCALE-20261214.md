@@ -1,5 +1,229 @@
 # Motion source intake and MPFB diagnostics | 14 December 2026
 
+## Cycle 04
+
+**PARTIAL · 14 December 2026 MST.** Both exercises remain **BLOCKED**. The
+MPFB push-up passes sampled support. The jump still slips. Both bodies
+fail strain, original-direction agreement after constraints and loop
+closure. The original jump also fails native Blender parity. No generation
+capability, movement instruction, anatomy, appearance, sharing or commercial
+release was approved. Work continued on the runner's
+`codex/astra63-motion-scale-20261214-131213` branch at
+`7bd60c45b8832d7f4adeef9f67d98a1d8b28deab` above `e709740`.
+The runner owns Git checkpoints.
+
+### Inspect the actual motion
+
+Open the [21 matched images and floor timelines](../../../outputs/motion-clips/cycle04-review/comparison.html).
+For playback run `python studio/serve.py --port 8765` and open the
+[comparison on loopback](http://127.0.0.1:8765/outputs/motion-clips/cycle04-review/comparison.html).
+Chromium checked all links and the live views at
+[960](../../../work/overnight/astra63-motion-scale-20261214/consumer04-review/comparison-960.png)
+and [320](../../../work/overnight/astra63-motion-scale-20261214/consumer04-review/comparison-320.png).
+Use **Show source** to switch bodies without changing the clock or camera.
+These local links require the ignored output directories.
+
+| Candidate | Same-time playback | Single-play diagnostic files |
+| --- | --- | --- |
+| Jumping Jacks | [960 front](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle04-review&variation=jumping-jack&sha256=2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34&width=960&view=front&time=0.75) · [320 overhead wrist](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle04-review&variation=jumping-jack&sha256=2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34&width=320&view=right&time=0) | [GLB](../../../outputs/motion-clips/cycle04-review/jumping-jack/diagnostic.glb) · [MP4](../../../outputs/motion-clips/cycle04-review/jumping-jack/preview.mp4) · [Review ZIP](../../../outputs/motion-clips/cycle04-review/jumping-jack/diagnostic.zip) · [Captures ZIP](../../../outputs/motion-clips/cycle04-review/jumping-jack/captures.zip) |
+| Pushup | [960 side](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle04-review&variation=push-up&sha256=394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3&width=960&view=side&time=0.75) · [320 loaded wrist](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle04-review&variation=push-up&sha256=394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3&width=320&view=left&time=0.75) | [GLB](../../../outputs/motion-clips/cycle04-review/push-up/diagnostic.glb) · [MP4](../../../outputs/motion-clips/cycle04-review/push-up/preview.mp4) · [Review ZIP](../../../outputs/motion-clips/cycle04-review/push-up/diagnostic.zip) · [Captures ZIP](../../../outputs/motion-clips/cycle04-review/push-up/captures.zip) |
+
+### What the measurements show
+
+The [contact audit](../../../studio/motion_clip_contacts.py) measures each
+patch's lowest signed Y at 3,072 Hz on the original and exported skin.
+It distinguishes penetration, support and clearance. It checks every
+stationary tick even if slip appears zero, and compares the jump's actual
+phases with the source clock. It also checks remaining body vertices and
+whole in-band triangles on all stationary patches at 384 Hz and on the
+independent holdouts. Contact needs all existing drift and step checks.
+The floor band and slip limit remain 1 mm. Actual load, continuous-time
+clearance and anatomical correctness remain unknown.
+
+**Jump · contact FAIL.** The [original](../../../outputs/motion-clips/cycle04-review/jumping-jack/source.json)
+and [MPFB](../../../outputs/motion-clips/cycle04-review/jumping-jack/geometry.json)
+show bilateral flight at ticks 786–2,287 and 2,308–3,812. Both feet enter
+the floor band for just 20 middle ticks, 2,288–2,307. The original also
+penetrates by up to 7.634 mm. The export clears the floor and passes the
+phase check, but the continuously tracked left and right sole vertices
+slide 1.093 and 1.079 mm. Each sole has 210 failing dense readings.
+Whole-stance drift reaches 7.935 mm. [Alternative pivot estimates](../../../work/overnight/astra63-motion-scale-20261214/roll04.json)
+on the existing skin still exceeded 1 mm. The rolling animation stays
+unchanged. Its GLB hash changed with the source receipt. Both versions
+start and finish wide with arms overhead. The [packet](../../../work/overnight/astra63-motion-scale-20261214/jumping-jack.json)
+describes a narrow reset with lowered arms. There is no local visual to
+establish landing timing. The overhead fingers overlap in the wrist camera
+and the near wrist narrows sharply. The frontal view separates the hands.
+Wrist strain passes 427 left and 430 right samples out of 481.
+
+**Push-up · sampled contact PASS, deformation FAIL.** The
+[original](../../../outputs/motion-clips/cycle04-review/push-up/source.json)
+penetrates on all four supports at every dense tick. The exact
+[packet](../../../work/overnight/astra63-motion-scale-20261214/push-up.json)
+and six local StrengthLog preview frames show a supported oblique view.
+They do not establish finger angles, pressure or a measured timing model.
+No reference images entered the export. The [new plane fit](../../../studio/motion_clip_support.py)
+chooses a larger support triangle and separately closes hovering fingertips.
+[Plane trials](../../../work/overnight/astra63-motion-scale-20261214/palm04.json)
+show why the plane alone left one tip 6.84 mm high.
+
+On the [export](../../../outputs/motion-clips/cycle04-review/push-up/geometry.json),
+both palms and both toes stay supported through all 4,737 dense readings.
+The highest absolute patch minimum on the regular grid is 0.102 mm or less.
+The nearest remaining body vertex is 19.34 mm above the floor in 593
+regular and nine extra samples. All ten fingertips enter the band on
+every regular sample. Only distal toes one and two do so. The visible hand
+stays spread and the wrist still pinches into a narrow crease. At setup,
+metacarpal regions 2 and 4 now reach the band on both sides, previously
+only 4. The sum of projected in-band palm triangle areas **fell** from
+184.54 to 112.06 mm² per hand. Across both wrists the number of failing
+edge measurements fell from 80,248 to 72,946. Neither wrist passes any
+of the 593 strain checks. [Before and after](../../../work/overnight/astra63-motion-scale-20261214/audit04.json).
+The side view shows a raised hip contour. At the lowest head position the
+vertical offset from the shoulder-to-ankle line is +66.2 mm for the source
+pelvis and +107.9 mm for the MPFB root. These rig landmarks differ.
+
+### Independent consumer evidence
+
+All distances below are maxima in µm, skin / joint. The limit is strictly
+below 10 for each. Both camera widths used the same sampled geometry and
+the same 35 jump and 19 push-up times.
+
+| Consumer or screen | Jumping Jacks | Pushup |
+| --- | --- | --- |
+| Original action in Blender | [FAIL 149.358 / 148.473](../../../outputs/motion-clips/native-cycle04-verified/jumping-jack/source-native.json) | [PASS 5.699 / 5.999](../../../outputs/motion-clips/native-cycle04-verified/push-up/source-native.json) |
+| Rotation control in Blender | 2.237 / 2.058 | 1.517 / 1.726 |
+| MPFB in Blender | [2.743 / 2.346](../../../outputs/motion-clips/cycle04-review/jumping-jack/blender-parity.json) | [3.301 / 2.971](../../../outputs/motion-clips/cycle04-review/push-up/blender-parity.json) |
+| Original in Three.js | [0.529 / 0.520](../../../outputs/motion-clips/cycle04-review/jumping-jack/browser.json) | [0.322 / 0.237](../../../outputs/motion-clips/cycle04-review/push-up/browser.json) |
+| MPFB in Three.js | 0.436 / 0.231 | 0.241 / 0.123 |
+| MPFB edge ratio range | 0.069–9.234× | 0.033–6.363× |
+| Original / MPFB loop seam, mm | 55.98 / 58.53 | 21.03 / 19.72 |
+| Maximum constrained direction error / root error, µm for root | 2.26 × 10⁻⁶ / 0.093 | 1.74 × 10⁻⁶ / 0.029 |
+| Largest departure from original direction | 11.913° foot | 7.942° hand |
+
+The separate [native probe](../../../studio/motion_clip_source_native.py)
+isolates one animation from the original pack with unchanged binary data.
+On the jump, 22 of 35 native observations exceed tolerance. The largest
+error occurs at 0.938802 s near the right middle finger. Adding seven
+intermediate samples per LINEAR rotation interval preserves all 630 jump
+and 814 push-up rotation keys on the changed tracks. Both controls pass.
+This isolates sensitivity to interpolation. It leaves the original jump
+failure in force. The native source evidence lives separately from the
+MPFB review ZIP. All six GLBs had zero Khronos errors and one warning
+each. [Sampled hand and foot intersections](../../../work/overnight/astra63-motion-scale-20261214/cross04.json)
+found no proper crossings at 37 jump and 22 push-up times. This excludes
+weld neighbors, coplanar overlap and containment.
+
+### Inputs, receipts and reproduction
+
+The [inventory](../../../outputs/motion-clips/registry-cycle04/inventory.json)
+again normalized 161/162 actions. The rejected base animation at index
+78 has 198 duplicate channel targets. The original pack, local CC0 notice,
+UE rig, MPFB body and both canonical clocks match cycle 02. Upstream byte
+equivalence and distribution clearance are unverified. The original
+animation record hashes for index 40 and 50 respectively are
+`34654ea26139ecb04a050f0a06dde6a5bfa70f35c76573a051579af97ae75306`
+and `0d2d88617fc7f2a9e77ecce010a6dbd1e7cf6237eebf5a39ed17830678355bb8`.
+The [independent readback](../../../work/overnight/astra63-motion-scale-20261214/readback04.json)
+includes normalized motion, bake, source and skin receipts. The
+[jump recipe](../../../outputs/motion-clips/cycle04-review/jumping-jack/recipe.json)
+and [push-up recipe](../../../outputs/motion-clips/cycle04-review/push-up/recipe.json)
+record exact tool hashes.
+
+| File SHA-256 | Jumping Jacks | Pushup |
+| --- | --- | --- |
+| MPFB GLB | `2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34` | `394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3` |
+| 24 fps MP4 | `1b673316cc59f70a9a630295bc239319bd9c039531c52da2fb7d6ff009bdaac4` | `155a97e039509a687dc32cdc5675c738735837da2cf1e1b8b81006dcd9999f9d` |
+| Capture ZIP | `ebd26a42eba6ff22a4df437dad15de4e3bc3b303cee4bc229bf8cee43cf84866` | `833a58a791d1863094d2478aee9ccc2529b4cc038dd7921ad223f034a0acd055` |
+
+Python 3.13.7, NumPy 2.3.5, SciPy 1.17.0, Blender 4.5.11 LTS
+`4db51e9d1e1e`, Node 22.19.0, Three r170, Playwright 1.58.2,
+Chromium 145.0.7632.6, FFmpeg `1a02412170` and glTF Validator
+2.0.0-dev.3.10. Use cycle 01's environment below. Use new run names.
+Keep the trusted review ZIP hashes below outside the archives.
+
+~~~powershell
+python studio/motion_clips.py new-registry
+python studio/motion_clip_source_native.py new-native jumping-jack
+python studio/motion_clip_source_native.py new-native push-up
+python studio/motion_clip_review.py generate new-motion jumping-jack
+python studio/motion_clip_review.py generate new-motion push-up
+python studio/motion_clip_review.py verify cycle04-review jumping-jack --sha256 14600955dc9e41ef82619edb2d3910d9cee6cc872d730948d432235f9d8fdbb8
+python studio/motion_clip_review.py verify cycle04-review push-up --sha256 35e976b4f9c996d75dabb7026fff857a3ea86f76ff3ad33252b8ddce02c78464
+~~~
+
+The [jump](../../../work/overnight/astra63-motion-scale-20261214/cycle04-review-jumping-jack-verify.log)
+and [push](../../../work/overnight/astra63-motion-scale-20261214/cycle04-review-push-up-verify.log)
+both returned 2 with integrity PASS and exercise BLOCKED. The receiver
+reproduced all geometry and re-encoded the recordings. The first
+`cycle04` jump still differed from frame zero by one channel value in
+one pixel. It was retained unsealed. The capture tool now redraws at the
+selected state and requires exact first-frame equality before reporting
+success. Fresh captures in `cycle04-review` met this check and matched
+both initial MP4s. The [archive audit](../../../work/overnight/astra63-motion-scale-20261214/audit04.py)
+matched all 208 stills and 67 recording frames. [41 controls](../../../work/overnight/astra63-motion-scale-20261214/consumer04-review/controls.json)
+and [24 archive checks](../../../work/overnight/astra63-motion-scale-20261214/seal-controls04.json)
+include a stale recording, changed verdicts, missing phases and a 10 mm
+off-grid perturbation rejected independently in Blender and Chromium.
+
+### Cycle 04 regression and independent review
+
+The [research search](../../../work/overnight/astra63-motion-scale-20261214/research/cycle04/journey.json)
+retained all 139 entries and the original four capabilities. The
+[Studio browser run](../../../work/overnight/astra63-motion-scale-20261214/builders04/journey.json)
+generated both squat options and both carry clocks. Independent
+[readback](../../../work/overnight/astra63-motion-scale-20261214/receipt04/readback.json)
+passed 600 frames and four recent checks, with maximum hand difference
+0.0821 µm. [Curl review](../../../work/overnight/astra63-motion-scale-20261214/curl04/journey.json)
+and the [opt-in v16 fit](../../../work/overnight/astra63-motion-scale-20261214/fit04/journey.json)
+passed at both widths. Loaded carry and curl remain blocked. The
+[custody check](../../../work/overnight/astra63-motion-scale-20261214/custody04.json)
+matched 4,527 distinct paths and all recorded media timestamps, including
+the six owner files in the hash check. No staging, commits or publishing.
+
+Independent read-only review reproduced the one-tick loss of palm support
+in the prior slip-only check and verified the source animation, binary,
+timestamps, control keys and failed original jump. The native receiver now
+checks model identity and recomputes the verdicts from numeric errors.
+The [fresh audit](../../../work/overnight/astra63-motion-scale-20261214/audit04-verified.json)
+matches the first audit byte for byte. The source-native table links the
+checked replay. The comparison page links the earlier identical measurements.
+[Negative tests](../../../work/overnight/astra63-motion-scale-20261214/checks04.log)
+reject substituted labels, false passes and missing evidence.
+[47 Node tests](../../../work/overnight/astra63-motion-scale-20261214/node04-final.log)
+passed. The earlier [614-test run](../../../work/overnight/astra63-motion-scale-20261214/python04-final.log)
+exposed a synthetic dense fixture using array scalars. The fixture now
+uses the serialized list format emitted by the producer. All [615 Python tests](../../../work/overnight/astra63-motion-scale-20261214/python04-verified.log) passed on the rerun. The floor gate
+remains unchanged.
+
+The [30 tests on copies of the real results](../../../work/overnight/astra63-motion-scale-20261214/witness-controls04.json)
+also rejected swapped native reports, truncated sampling and a one-tick
+lift or penetration. The [consumer log for jump](../../../work/overnight/astra63-motion-scale-20261214/consumer04-review/jumping-jack.log)
+and [push-up log](../../../work/overnight/astra63-motion-scale-20261214/consumer04-review/push-up.log)
+record playback at both widths and refusal of a wrong model hash or notice.
+
+### Next work
+
+Keep both profiles diagnostic. Isolate the loaded wrist crease and raised
+pelvis against the new regional evidence. Seek a separately reviewed jump
+with an observable landing and matching reset before changing the clock.
+For 25 variations require a second held-out action per support family with
+exact rights and source parity. For 50 batch the same contact, strain and
+consumer checks against additional equipment and rig fixtures. For 100
+obtain missing licensed actions and per-variation human decisions. No
+branded outfit transfer or expansion of Studio generators.
+
+## Cycle 03
+
+The runner preserved `7bd60c4` before a handoff was written. Its rolling
+stance, distributed toe extension, free finger rays and denser landing
+checks are the controls above. [Landing brackets](../../../work/overnight/astra63-motion-scale-20261214/landing03.json)
+measure 6.247 ms for the original middle landing and 6.553 ms for MPFB.
+The [jump seal failed](../../../work/overnight/astra63-motion-scale-20261214/cycle03-final-jumping-jack-seal.log)
+with 40,226,577 referenced bytes before ZIP overhead. The push-up seal was
+incomplete. Keep those files as unsealed evidence. Cycle 04 splits the
+captures into a bound companion archive under the same 32 MiB limit.
+
 ## Cycle 02
 
 **PARTIAL · 14 December 2026.** On the runner's branch `codex/astra63-motion-scale-20261214-131213`, from checkpoint `d36415ab70fd00b0ec9b7249e5ee08f79272a49b` above reviewed `e709740`. Both real sources and their exported MPFB bodies now play at matched times. **Push-up passed the four sampled surface checks. Both exercises remain BLOCKED.** The source contacts, anatomy, movement instruction, appearance, rights for distribution and commercial release have no approval. All artifacts are local. The external runner owns Git checkpoints.
