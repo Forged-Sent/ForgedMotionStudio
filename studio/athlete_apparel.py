@@ -70,7 +70,17 @@ def append_garment(doc, blob, data, shirt):
     name = 'Training tee' if shirt else 'Gym shorts'
     clip = Clip(doc,blob)
     poses, times, faces, joints, weights, rim_count, edge, corners = garment(data, shirt, clip)
-    points = poses[0]
+    # A facing follows nearby body triangles, but its sewn edge inherits
+    # the rim weights. Inverting the standing skin therefore does not give
+    # the neutral cut. Fit the same rows on the actual default node TRS.
+    # Keep the squat triangulation (including the shortened diagonals),
+    # print layout and all fitted motion keys common to both states.
+    reference = Clip({**doc, 'animations': []}, blob)
+    (points,), _, _, bind_joints, bind_weights, rim, distance, _ = garment(
+        data, shirt, reference, bind_only=True)
+    if (rim != rim_count or not np.array_equal(distance, edge)
+            or not np.array_equal(joints, bind_joints) or not np.array_equal(weights, bind_weights)):
+        raise ValueError('Changed bind cut or skin correspondence')
     # glTF reserves index zero for unused influence slots. Clear padding
     # after fitting, without touching any active weights or body accessors.
     joints[weights.astype('<f4') == 0] = 0
@@ -95,9 +105,10 @@ def append_garment(doc, blob, data, shirt):
     rows, uv = rows[split], uv[split]
     if not np.array_equal(rows[indices], faces):
         raise ValueError('Changed fabric triangle correspondence')
-    # The default import consumes bind normals. Give the standing pose its
-    # own normal delta with zero displacement, just like the other keys.
-    normal, _ = angular_normals(points[rows], indices)
+    # Before any mixer runs, both attributes must describe the A-pose.
+    normal, face = angular_normals(points[rows], indices)
+    if not np.all(np.einsum('ijk,ik->ij', normal[indices], face) > 0):
+        raise ValueError('Inward garment shading in bind pose')
     samples = [local_normals(frame[rows], indices, op[rows, :3, :3])
                for frame, op in zip(frames, operators, strict=True)]
     pbr['baseColorTexture'] = dict(index=texture)
@@ -106,7 +117,7 @@ def append_garment(doc, blob, data, shirt):
     trim = 1 - .52 * np.clip((.017-edge)/.007,0,1)
     if not shirt:
         # Tonal side panels follow the outer thigh down to the folded cuff.
-        x,y,z = points.T
+        x,y,z = poses[0].T
         side = np.clip((abs(x)-.12)/.04,0,1)
         trim *= 1 - .40*side*np.clip((.046-abs(z-.013-.08*(1-y)))/.022,0,1)
     attrs['NORMAL'] = add(doc, blob, normal, 'VEC3')
@@ -125,7 +136,7 @@ def append_garment(doc, blob, data, shirt):
     targets = [dict(POSITION=sparse(doc,blob,(pose-points)[rows]), NORMAL=sparse(doc,blob,n-normal))
                for pose,n in zip(poses,samples,strict=True)]
     primitive['targets'] = targets
-    doc['meshes'].append(dict(name=name, primitives=[primitive], weights=[1.] + [0.]*(len(targets)-1)))
+    doc['meshes'].append(dict(name=name, primitives=[primitive], weights=[0.]*len(targets)))
     animation, = doc['animations']
     sequence = np.r_[np.arange(len(times)),np.arange(len(times)-2,-1,-1)]
     values = np.eye(len(times))[sequence]
@@ -143,7 +154,7 @@ def build(run, *, verify=False):
     if not re.fullmatch('apparel-[a-z0-9]+(?:-[a-z0-9]+)*',run):
         raise ValueError('Use a fresh apparel-* revision')
     out = gray.LANE / run
-    reserved = {f'apparel-v{i}' for i in range(1,12)}
+    reserved = {f'apparel-v{i}' for i in range(1,13)}
     if run in reserved or (out.exists() and not verify) or out.resolve() != out:
         raise ValueError('Preserve the existing revision')
     debug = insets.build('graphite-v3',verify=True)
@@ -179,7 +190,8 @@ def build(run, *, verify=False):
     notices = gray.notices(out, review, '\nGraphite luma skin and two locally generated garments '
                            'derived from the CC0 MPFB bind mesh. Neutral procedural eye inserts '
                            'match graphite-v3.\n\n' + RIGHTS + '\n', not verify)
-    record = dict(schema='fms-athlete-apparel/5', variation='air-squat', duration_s=4,
+    record = dict(schema='fms-athlete-apparel/6', variation='air-squat', duration_s=4,
+                  reference='Unanimated node TRS, zero garment weights. Standing is key zero.',
                   model=fingerprint(model,out), source=fingerprint(SOURCE), source_binary_sha256=gray.digest(original),
                   parent=fingerprint(debug_model), parent_record=fingerprint(debug_model.with_name('provenance.json')),
                   inserts=eyes,

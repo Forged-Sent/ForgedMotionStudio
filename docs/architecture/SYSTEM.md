@@ -128,6 +128,17 @@ the marked body alone against the fully dressed model with eye inserts,
 including under the sleeves and through oblique views from above. The oblique
 and extended runs keep the eyes on both sides of the comparison.
 These pixel comparisons complement the unmasked triangle checks.
+The [v13 fit study](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md)
+fits the same welded cut twice. The unanimated skeleton supplies base positions
+and normals with zero default morph weights. The symmetric cloth tracks select
+the standing fit at time zero. Print verification reads that first sampler row.
+The [bind audit](../../studio/athlete_apparel_bind.py) independently decodes
+default transforms and can compare them with a pre-action browser capture.
+It groups strict crossings by the pierced welded edge and receiving triangle.
+Every nonadjacent BVH hit blocks clearance even without a strict witness.
+Only the explicit `fit=v13` comparison loads the extra pinned review. Both
+garments use the existing squat gates. V13 additionally requires the neutral
+report and the complete two-width print capture before selection.
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)

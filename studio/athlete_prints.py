@@ -6,6 +6,7 @@ from PIL import Image
 
 from athlete_graphite import image_bytes
 from hand_capabilities_validate import Clip, body, posed_vertices
+from heatsy_gltf import accessor
 
 
 SIZE = (2048, 1024)
@@ -88,7 +89,21 @@ def verify_prints(doc, blob, expected_png):
     uv = attrs['TEXCOORD_0'][faces] * SIZE
     if not (np.all((uv >= 0) & (uv <= SIZE)) and np.all(np.linalg.det(uv[:, 1:]-uv[:, :1]) < 0)):
         raise ValueError('Reversed or collapsed tee UV')
-    standing = posed_vertices(part, Clip(doc, blob).world(0))
+    # The print is laid out at animation time zero. A GLB opened without
+    # an active action can have a different cut and different mesh weights.
+    animation, = doc['animations']
+    channel, = [c for c in animation['channels'] if c['target']['path']=='weights'
+                and doc['nodes'][c['target']['node']].get('mesh')==1]
+    sampler = animation['samplers'][channel['sampler']]
+    times = accessor(doc,blob,sampler['input']).ravel()
+    if times[0] != 0 or sampler['interpolation'] != 'LINEAR':
+        raise ValueError('Unexpected print placement clock')
+    first = accessor(doc,blob,sampler['output']).reshape(len(times),len(tee['targets']))[0]
+    position = attrs['POSITION'].astype(float)
+    for weight, target in zip(first,tee['targets'],strict=True):
+        if weight:
+            position += weight * accessor(doc,blob,target['POSITION'])
+    standing = posed_vertices({**part,'attributes':{**attrs,'POSITION':position}}, Clip(doc, blob).world(0))
     report = {}
     for name, (center, size, origin, scale) in PRINTS.items():
         owners = texel_faces(uv, center, size)

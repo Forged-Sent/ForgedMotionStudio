@@ -107,8 +107,7 @@ def measure(folder, shot, width, points, reference, colors, masks):
     return row
 
 
-def audit(folder):
-    model = gray.LANE/'apparel-v11/apparel.glb'
+def audit(folder, model=gray.LANE/'apparel-v11/apparel.glb'):
     sha = gray.digest(model.read_bytes())
     timeline = frames(folder, sha, gray.PARENT_SHA, 4)
     doc, binary = load(model)
@@ -161,7 +160,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)
     parser.add_argument('report', type=Path)
+    parser.add_argument('--model', type=Path, default=gray.LANE/'apparel-v11/apparel.glb',
+                        help='Local GLB to match against every captured frame')
     args = parser.parse_args()
-    result = audit(args.capture)
+    result = audit(args.capture, args.model)
     with args.report.open('x', encoding='utf8') as stream:
         json.dump(result, stream, indent=2, allow_nan=False)

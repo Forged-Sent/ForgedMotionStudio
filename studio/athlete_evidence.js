@@ -5,6 +5,8 @@ import {sha256} from './review/packet.js';
 export const base = '../outputs/realistic-athlete/';
 export const proof = base + 'apparel-v11-proof/';
 const manifest = 'a553ee4aef51444509fa6cd83ae238efb87ed1f1406ef72a5d68894f16e6ff9c';
+export const fitProof = base + 'apparel-v13-proof/';
+const fitManifest = '9ca63c96d32e899a48bd97857f5041db3cd0eb046b33fc82557ea474502e0907';
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes));
 
 // Check the measurements behind the swatches and the physical panel, not
@@ -153,9 +155,41 @@ export function checkRays(sha, witness) {
   }
 }
 
+const pairs = ['tee_body','shorts_body','tee_shorts','tee_self','shorts_self',
+  'eyes_body','eyes_self','eyes_tee','eyes_shorts'];
+
+export function checkBind(sha, bind) {
+  const counts = [105776,21118,11597,4552];
+  if (bind.model !== sha || bind.source !== 'Chromium' || bind.public_ready !== false ||
+      bind.human_review !== 'pending' || bind.joints.length !== 163 ||
+      bind.joints.some((j,i) => j.slot!==i || !Number.isInteger(j.node) || j.node<0 || !j.name) ||
+      new Set(bind.joints.map(j=>j.node)).size!==163 || new Set(bind.joints.map(j=>j.name)).size!==163 ||
+      bind.joints[103].name!=='head' || bind.joints[54].name!=='wrist.L' || bind.joints[80].name!=='wrist.R' ||
+      bind.meshes.length !== 4 || !bind.meshes.every((m,i) => m.skin===0 && m.mesh===i && m.triangles===counts[i]) ||
+      bind.max_error_m.length !== 4 || !bind.max_error_m.every(x => Number.isFinite(x) && x>=0 && x<1e-5) ||
+      !pairs.every(k => bind.results[k]?.nonadjacent_bvh===0 && bind.results[k].proper===0 &&
+        bind.results[k].components.length===0 && bind.results[k].non_strict.length===0))
+    throw Error('Incomplete or intersecting unanimated athlete.');
+}
+
+export function checkFitPrints(sha, prints) {
+  if (prints.model !== sha || prints.samples.length !== 194) throw Error('Wrong fitted shirt review.');
+  for (const [i,s] of prints.samples.entries()) {
+    const back = i%2===1;
+    const close = back ? 'back-print' : 'chest';
+    const views = new Set([960,320].flatMap(w => [
+      [w,back ? 'rear' : 'front','normal'], [w,close,'normal'], [w,close,'detail'], [w,close,'albedo']
+    ].map(v => v.join('/'))));
+    if (s.time !== Math.floor(i/2)/24 || s.panel !== (back ? 'back' : 'chest') ||
+        s.views.length !== views.size || s.views.some(v =>
+          !views.delete([v.width,v.camera,v.mode].join('/')) ||
+          ![v.margin_px,v.upright,v.mirrored,v.flipped].every(Number.isFinite) ||
+          !(v.margin_px>0 && v.upright>Math.max(0,v.mirrored,v.flipped))))
+      throw Error('Incomplete fitted shirt print review.');
+  }
+}
+
 export function checkNative(sha, native) {
-  const pairs = ['tee_body','shorts_body','tee_shorts','tee_self','shorts_self',
-    'eyes_body','eyes_self','eyes_tee','eyes_shorts'];
   const clear = row => pairs.every(key => row[key]===0);
   const close = v => Number.isFinite(v) && v>=0 && v<1e-5;
   const matches = errors => errors.length===4 && errors.every(close);
@@ -176,7 +210,9 @@ export function checkNative(sha, native) {
 }
 
 async function measuredSquat(checked, source, asset, record) {
-  const review = decode(await checked(proof + 'manifest.json', manifest));
+  const fit = asset.id === 'fit';
+  const folder = fit ? fitProof : proof;
+  const review = decode(await checked(folder + 'manifest.json', fit ? fitManifest : manifest));
   const member = name => review.members[name].sha256;
   if (review.model !== asset.sha || review.variation !== record.variation ||
       review.duration_s !== 4 || review.frames !== 96 || review.fps !== 24 ||
@@ -186,10 +222,16 @@ async function measuredSquat(checked, source, asset, record) {
       review.artwork !== record.art_quality || review.rights !== record.rights ||
       record.notices.some(r => member(r.path) !== r.sha256))
     throw Error('Wrong clothed squat review.');
-  const reports = ['v11-native.json','geometry.json','quality.json','screens.json',
-    'v11.glb.gltf.json','coverage.json','openings.json','witness.json'];
+  const reports = [fit ? 'native.json' : 'v11-native.json','geometry.json','quality.json','screens.json',
+    fit ? 'v13.glb.gltf.json' : 'v11.glb.gltf.json','coverage.json','openings.json','witness.json'];
+  const read = async name => decode(await checked(folder + name, member('checks/' + name)));
   const [native, geometry, quality, screens, validation, coverage, openings, witness] =
-    await Promise.all(reports.map(async name => decode(await checked(proof + name, member('checks/' + name)))));
+    await Promise.all(reports.map(read));
+  if (fit) {
+    const [bind, prints] = await Promise.all(['bind-v13.json','prints.json'].map(read));
+    checkBind(asset.sha, bind);
+    checkFitPrints(asset.sha, prints);
+  }
   checkFabric(record, quality, screens);
   checkNative(asset.sha, native);
   checkPrints(record, native);
@@ -243,7 +285,7 @@ export function athleteFiles(signal) {
         throw Error('Wrong graphite presentation.');
       await Promise.all([source(record.source), source(record.parent), source(record.parent_record),
         ...record.notices.map(r => checked(folder + r.path, r.sha256))]);
-      if (asset.id === 'clothed') {
+      if (asset.id === 'clothed' || asset.id === 'fit') {
         await source(record.source_record);
         await measuredSquat(checked, source, asset, record);
       } else {

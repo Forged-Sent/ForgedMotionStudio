@@ -42,6 +42,14 @@ private Cycle 008 archive and installs its manifest and eight reports once. Miss
 changed files withhold the outfit. Use **Recheck files** after restoring them
 or deliberately choose **Show skin for debugging** if a measured skin is available.
 
+For the [v13 fit study](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md),
+`python studio/athlete_proof.py --fit` verifies the separate private v13 ZIP and
+installs its ten reports. [Open the comparison](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v13#air-squat)
+and choose **Neutral fit study · v13** or **Clothed grayscale athlete** (v11).
+V13 has a separate neutral cut before playback. The four-second rep starts
+with the arms lowered. Ordinary Studio links still use v11. The study remains
+private, with visual and movement review pending.
+
 **Left chest** and **Back print** follow the moving shirt. **Zoom to print**
 tracks the center of the embedded design. **Unlit shirt** removes scene
 lighting from the tee so you can compare the fabric and ink with the median

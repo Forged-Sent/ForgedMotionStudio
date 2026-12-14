@@ -1,8 +1,47 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkFabric, checkNative, checkCoverage, checkOpenings, checkPrints, checkRays, openingViews} from '../studio/athlete_evidence.js';
+import {checkBind, checkFabric, checkFitPrints, checkNative, checkCoverage, checkOpenings, checkPrints, checkRays, openingViews} from '../studio/athlete_evidence.js';
 import {BufferGeometry, Float32BufferAttribute} from 'three';
 import {locatePrint} from '../studio/athlete_shirt.js';
+
+test('a clear moving clock cannot stand in for the unanimated garment check', () => {
+  const pairs = ['tee_body','shorts_body','tee_shorts','tee_self','shorts_self',
+    'eyes_body','eyes_self','eyes_tee','eyes_shorts'];
+  const control = {model:'glb',source:'Chromium',public_ready:false,human_review:'pending',
+    joints:Array.from({length:163},(_,slot)=>({slot,node:slot,
+      name:({54:'wrist.L',80:'wrist.R',103:'head'})[slot] || 'joint'+slot})),
+    meshes:[105776,21118,11597,4552].map((triangles,mesh)=>({mesh,skin:0,triangles})),max_error_m:[0,0,0,0],
+    results:Object.fromEntries(pairs.map(k=>[k,{nonadjacent_bvh:0,proper:0,components:[],non_strict:[]}]))};
+  assert.doesNotThrow(()=>checkBind('glb',control));
+  for (const change of [
+    d=>{d.model='wrong'}, d=>{d.source='standing'}, d=>{d.joints.pop()},
+    d=>{d.meshes[1].skin=1}, d=>{d.meshes[0].triangles--}, d=>{d.joints[54].name='wrong'},
+    d=>{d.joints[2].node=1}, d=>{d.max_error_m[3]=1e-5}, d=>{d.max_error_m[1]=NaN},
+    d=>{delete d.results.tee_self}, d=>{d.results.shorts_body.nonadjacent_bvh=1},
+    d=>{d.results.tee_body.proper=410}, d=>{d.results.tee_self.components.push({})},
+    d=>{d.results.shorts_self.non_strict.push([3,4])}
+  ]) {
+    const damaged = structuredClone(control);
+    change(damaged);
+    assert.throws(()=>checkBind('glb',damaged),/unanimated/);
+  }
+});
+
+test('the fitted shirt needs each camera, width and lighting mode once per panel and instant', () => {
+  const samples = Array.from({length:194},(_,i) => {
+    const back = i%2===1, panel = back ? 'back' : 'chest';
+    const views = [960,320].flatMap(width => ['normal','normal','detail','albedo'].map((mode,k) => ({
+      width,mode,camera:k ? (back ? 'back-print' : 'chest') : (back ? 'rear' : 'front'),
+      margin_px:5,upright:.8,mirrored:.3,flipped:.4
+    })));
+    return {time:Math.floor(i/2)/24,panel,views};
+  });
+  const check = () => checkFitPrints('model',{model:'model',samples});
+  assert.doesNotThrow(check);
+  const views = samples[193].views;
+  views[7] = views[6];
+  assert.throws(check,/Incomplete/);
+});
 
 test('print focus interpolates the indexed UV triangle and refuses ambiguous artwork', () => {
   const g = new BufferGeometry();

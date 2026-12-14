@@ -12,6 +12,7 @@ from PIL import Image
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 import athlete_apparel as outfit
+from athlete_apparel_bind import components, piercings
 import athlete_proof as proof
 import athlete_frame_check as frame_check
 import athlete_print_check as print_check
@@ -29,6 +30,8 @@ PANEL = LANE / 'apparel-v6'
 LINED = LANE / 'apparel-v7'
 EYES = LANE / 'apparel-v9'
 CURRENT = LANE / 'apparel-v11'
+CREASES = LANE / 'apparel-v12'
+NEUTRAL = LANE / 'apparel-v13'
 
 
 class ApparelTests(unittest.TestCase):
@@ -58,6 +61,29 @@ class ApparelTests(unittest.TestCase):
     def test_proof_rejects_unknown_archive_before_opening_files(self):
         with self.assertRaisesRegex(ValueError,'pinned private'):
             proof.evidence(b'unreviewed', None)
+        with self.assertRaisesRegex(ValueError,'pinned private'):
+            proof.evidence(b'unreviewed', None, fit=True)
+
+    @unittest.skipUnless(proof.FIT_ARCHIVE.exists() and NEUTRAL.exists(),'Requires local v13 proof')
+    def test_fit_study_has_separate_pins_for_loaded_and_animated_surfaces(self):
+        raw = proof.FIT_ARCHIVE.read_bytes()
+        with self.assertRaisesRegex(ValueError,'pinned private'):
+            proof.evidence(raw,CURRENT)
+        files = proof.evidence(raw,NEUTRAL,fit=True)
+        manifest = files.pop('manifest.json')
+        review = json.loads(manifest)
+        model = digest((NEUTRAL/outfit.MODEL).read_bytes())
+        self.assertEqual(review['model'],model)
+        self.assertEqual(set(files),set(proof.FIT_CHECKS))
+        reader = Path(proof.__file__).with_name('athlete_evidence.js').read_text(encoding='utf8')
+        self.assertIn(digest(manifest),reader)
+        for name,content in files.items():
+            self.assertIn(name,reader)
+            report = json.loads(content)
+            self.assertEqual(report.get('glb_sha256',report.get('model')),model)
+        self.assertTrue(all(r['nonadjacent_bvh']==0 for r in
+                            json.loads(files['bind-v13.json'])['results'].values()))
+        self.assertFalse(any(json.loads(files['native.json'])['max_pairs'].values()))
 
     @unittest.skipUnless(proof.ARCHIVE.exists() and CURRENT.exists(),'Requires the owner-local v11 review')
     def test_studio_proof_is_only_pinned_measurements(self):
@@ -136,18 +162,62 @@ class ApparelTests(unittest.TestCase):
                 texel_faces(invalid, (2,2), (4,4), margin=0)
 
     def test_normals_follow_the_skinned_surface_at_the_key(self):
-        # A spatially varying translation tilts this triangle without
-        # rotating the bind normal. A single normal matrix cannot fix it.
+        # Shear and scale differ per corner. The translation at vertex 1
+        # sets the plane z=x, independent of the local normal calculation.
         points = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.]])
+        faces = np.array([[0,1,2]])
         operators = np.tile(np.eye(4),(3,1,1))
+        operators[0,1,2] = .45
+        operators[1,0,2] = -.3
         operators[1,2,3] = 1
         operators[2,0,0] = .6
-        posed, local = outfit.surface_frame(points, np.array([[0,1,2]]), operators)
-        actual = np.einsum('nij,nj->ni',operators[:,:3,:3],local)
-        actual /= np.linalg.norm(actual,axis=1)[:,None]
-        np.testing.assert_allclose(actual,np.tile([-1,0,1],(3,1))/np.sqrt(2))
+        linear = operators[:,:3,:3]
+        posed = np.einsum('nij,nj->ni',linear,points) + operators[:,:3,3]
+        np.testing.assert_array_equal(posed,[[0,0,0],[1,0,1],[0,1,0]])
+        local = outfit.local_normals(posed,faces,linear)
+        expected = np.tile([-1,0,1],(3,1))/np.sqrt(2)
+
+        def skinned(vectors):
+            result = np.einsum('nij,nj->ni',linear,vectors)
+            return result/np.linalg.norm(result,axis=1)[:,None]
+
+        np.testing.assert_allclose(skinned(local),expected)
         np.testing.assert_allclose(np.linalg.norm(local,axis=1),1.)
-        self.assertEqual(posed[1,2],1.)
+        # Both stale bind normals and storing posed normals directly must
+        # fail the same comparison at *each* corner after forward skinning.
+        bind, _ = outfit.angular_normals(points,faces)
+        for wrong in (bind,expected):
+            self.assertTrue(np.all(np.linalg.norm(skinned(wrong)-expected,axis=1) > .1))
+
+    def test_normal_transport_rejects_invalid_and_inward_fans(self):
+        linear = np.tile(np.eye(3),(4,1,1))
+        faces = np.array([[0,1,2],[1,0,3]])
+        # Almost folded back on itself. At the origin the larger angle
+        # of the first face would put the second corner normal inside.
+        points = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.],[1.,.2,.01]])
+        with self.assertRaisesRegex(ValueError,'Inward garment shading'):
+            outfit.local_normals(points,faces,linear)
+        points[3] = points[0]
+        with self.assertRaisesRegex(ValueError,'Invalid garment normal'):
+            outfit.local_normals(points,faces,linear)
+
+    def test_proper_crossings_exclude_edge_vertex_and_coplanar_touches(self):
+        plane = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.]])
+        cutter = np.array([[.25,.25,-1.],[.25,.25,1.],[2.,2.,1.]])
+        samples = np.stack([cutter, cutter+[.25,.25,0], cutter+[0,0,1], plane])
+        hit, = piercings(samples,np.broadcast_to(plane,samples.shape))
+        self.assertEqual(hit[:3],(0,0,.5))
+        np.testing.assert_array_equal(hit[3],[.25,.25,0])
+        np.testing.assert_array_equal(hit[4],[.5,.25,.25])
+        with self.assertRaisesRegex(ValueError,'Invalid target triangle'):
+            list(piercings(samples,np.zeros_like(samples)))
+
+    def test_crossing_components_follow_both_surfaces_across_welds(self):
+        a,b = (1,2,3,0,15),(0,5,6,1,23)
+        # The same edge against another face, or on another mesh, does
+        # not join the intersection curve. Empty contacts are tangencies.
+        keys = [[a],[b],[a,b],[(1,2,3,0,16)],[(2,2,3,0,15)],[]]
+        self.assertEqual(list(components(keys)),[[0,1,2],[3],[4]])
 
     def test_clipped_shared_edge_retains_both_uvs_and_interpolates_skin(self):
         # Two triangles share a diagonal but sit in different UV islands.
@@ -251,7 +321,7 @@ class ApparelTests(unittest.TestCase):
         for key in ('nodes','meshes','materials','accessors','bufferViews','textures','images'):
             self.assertEqual(doc[key][:len(parent[key])],parent[key])
         self.assertEqual(doc['skins'],parent['skins'])
-        layers = [166,167,168] if folder in (EYES,CURRENT) else [166,167]
+        layers = [166,167,168] if folder in (EYES,CURRENT,CREASES,NEUTRAL) else [166,167]
         self.assertEqual(doc['scenes'][0]['nodes'],parent['scenes'][0]['nodes']+layers)
         clip, = doc['animations']
         for key in ('channels','samplers'):
@@ -316,6 +386,59 @@ class ApparelTests(unittest.TestCase):
         self.assertEqual(digest((EYES/outfit.MODEL).read_bytes()),
                          '513853ab9bbc27ccc815256af68b955e915d4ba1e804e5a6745629ea8848a56d')
         self.check_parent(EYES, (19518,11597))
+
+    @unittest.skipUnless(all((p/outfit.MODEL).exists() for p in (CREASES,NEUTRAL)),
+                         'Requires the owner-local v12 and v13 exports')
+    def test_distinct_reference_cut_preserves_animated_corners_and_skin(self):
+        self.check_parent(NEUTRAL,(21118,11597))
+        old,before = load(CREASES/outfit.MODEL)
+        doc,blob = load(NEUTRAL/outfit.MODEL)
+        for i in (1,2):
+            with self.subTest(mesh=i):
+                mesh = doc['meshes'][i]
+                self.assertNotIn('weights',doc['nodes'][165+i])
+                self.assertEqual(mesh['weights'],[0.]*len(mesh['primitives'][0]['targets']))
+                a, = old['meshes'][i]['primitives']
+                b, = mesh['primitives']
+                # Normal fans can split differently. Correspondence is by
+                # indexed triangle corner, never by the raw vertex number.
+                left = accessor(old,before,a['indices']).ravel()
+                right = accessor(doc,blob,b['indices']).ravel()
+                for key in ('JOINTS_0','WEIGHTS_0','TEXCOORD_0','COLOR_0'):
+                    np.testing.assert_array_equal(accessor(old,before,a['attributes'][key])[left],
+                                                  accessor(doc,blob,b['attributes'][key])[right])
+                base = accessor(old,before,a['attributes']['POSITION']).astype(float)
+                bind = accessor(doc,blob,b['attributes']['POSITION']).astype(float)
+                self.assertGreater(np.linalg.norm(bind[right]-base[left],axis=1).max(),.005)
+                for first,second in zip(a['targets'],b['targets'],strict=True):
+                    reference = base + accessor(old,before,first['POSITION'])
+                    posed = bind + accessor(doc,blob,second['POSITION'])
+                    np.testing.assert_allclose(posed[right], reference[left], rtol=0, atol=2e-7)
+                for data,raw in ((old,before),(doc,blob)):
+                    animation, = data['animations']
+                    sampler = animation['samplers'][animation['channels'][488+i]['sampler']]
+                    keys = [accessor(data,raw,sampler[k]) for k in ('input','output')]
+                    if data is old:
+                        original = keys
+                    else:
+                        for x,y in zip(keys,original,strict=True):
+                            np.testing.assert_array_equal(x,y)
+
+    @unittest.skipUnless((NEUTRAL/outfit.MODEL).exists() and outfit.ART.exists(),
+                         'Requires private artwork and the owner-local v13 export')
+    def test_print_check_uses_actual_first_morph_key(self):
+        doc,blob = load(NEUTRAL/outfit.MODEL)
+        png = outfit.atlas()
+        verify_prints(doc,blob,png)
+        animation, = doc['animations']
+        sampler = animation['samplers'][animation['channels'][489]['sampler']]
+        output = doc['accessors'][sampler['output']]
+        view = doc['bufferViews'][output['bufferView']]
+        offset = view.get('byteOffset',0) + output.get('byteOffset',0)
+        damaged = bytearray(blob)
+        damaged[offset:offset+4] = bytes(4)
+        with self.assertRaisesRegex(ValueError,'Wrong standing print'):
+            verify_prints(doc,damaged,png)
 
     @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v11 export')
     def test_studio_export_and_turns_preserve_welded_skin_and_uv_seams(self):

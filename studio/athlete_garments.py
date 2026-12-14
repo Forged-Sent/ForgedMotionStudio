@@ -376,7 +376,10 @@ def seam_allowance(bind, faces, keys, shirt):
     return shift
 
 
-def garment(data, shirt, clip):
+def garment(data, shirt, clip, *, bind_only=False):
+    """Fit a complete squat, or a single cut on the unanimated skeleton."""
+    if bind_only and clip.tracks:
+        raise ValueError('Expected unanimated garment reference')
     p, faces, w, start, uv = cut(data, shirt_field if shirt else shorts_field)
     matrix = averages(faces, len(p), start, 4 if shirt else 3)
     x,y,z = p.T
@@ -465,6 +468,8 @@ def garment(data, shirt, clip):
         # The folded shorts change surface direction rapidly during these
         # intervals. Refit geometry and normals at the intermediate poses.
         times = sorted(times + [.8, 1.075, 1.325, 1.575, 1.85, 1.925])
+    if bind_only:
+        times = [0.]
     variants, keys = [], []
     for time in times:
         operators = skin_matrices(data, clip, time)

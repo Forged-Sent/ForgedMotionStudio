@@ -1,7 +1,7 @@
 // A separate local benchmark. No package, contact or review verdict changes.
-import {athleteFiles, base, proof} from './athlete_evidence.js';
+import {athleteFiles, base, proof, fitProof} from './athlete_evidence.js';
 
-const variants = [
+const benchmarks = [
   {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v11/', file:'apparel.glb',
     sha:'1d8627330bf8adf70d9ab67a2344f8258b0370d127474b6ce528b1d7fe5f7eaa',
     record:'provenance.json', pin:'98cda273e2f375e43213c9b19a9edfc939a1c709ffe884f078a8571fac843913'},
@@ -12,8 +12,16 @@ const variants = [
     sha:'60d61320385ce28406a7e4e3f7f290b3607e5c263d16b93d107482d1aa69f07c',
     record:'review.json', pin:'08517f32aeb79c82412551df9e288bf2b1b30f018035e35083f29b2ccb40fdc9'},
 ];
+const fitted = {id:'fit', label:'Neutral fit study · v13', folder:'apparel-v13/', file:'apparel.glb',
+  sha:'a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7',
+  record:'provenance.json', pin:'be640adc50497c97fa898e26c251bd565b508a1023f288dc7d77a785d5f02678'};
+const dressed = asset => asset.id === 'clothed' || asset.id === 'fit';
 
 export function athletePreview(lifetime) {
+  // Candidate discovery is opt-in. All ordinary Studio and recording links
+  // retain the pinned v11 default even if the study is locally installed.
+  const variants = new URLSearchParams(location.search).get('fit') === 'v13' ?
+    [fitted, ...benchmarks] : benchmarks;
   const el = id => document.getElementById('athlete-' + id);
   const panel = document.getElementById('athlete');
   const fallback = el('fallback'), retry = el('retry'), open = el('open');
@@ -107,7 +115,7 @@ export function athletePreview(lifetime) {
       status.textContent = '3D interrupted. Waiting for graphics recovery.';
     } else if (selected) {
       transport.hidden = tools.hidden = false;
-      status.textContent = selected.id === 'clothed' ? 'Model verified · Fit partial · Human review pending' :
+      status.textContent = dressed(selected) ? 'Model verified · Fit partial · Human review pending' :
         'Technical skin · Review pending';
     }
   }
@@ -121,7 +129,7 @@ export function athletePreview(lifetime) {
     pending = new AbortController();
     const {signal} = pending;
     const read = athleteFiles(signal);
-    const requested = initial ? 'clothed' : mode.value;
+    const requested = initial ? variants[0].id : mode.value;
     if (selected) mode.value = selected.id;
     mode.disabled = transport.inert = tools.inert = true;
     fallback.hidden = retry.hidden = true;
@@ -146,14 +154,14 @@ export function athletePreview(lifetime) {
       file ??= await read(asset);
       if (signal.aborted) return;
       preview ??= createPreview(host, availability, {neutral:true});
-      await preview.load(file.bytes, {parameters:{duration_s:4}, travel_m:0, appearance:asset.id,
+      await preview.load(file.bytes, {parameters:{duration_s:4}, travel_m:0, appearance:dressed(asset) ? 'clothed' : asset.id,
         insets:asset.id!=='before'}, signal);
       if (signal.aborted) return;
       replaced = true;
       measurements = file.prints;
       flat = false;
       seek(seconds);
-      for (const button of prints) button.hidden = asset.id !== 'clothed';
+      for (const button of prints) button.hidden = !dressed(asset);
       if (prints.some(b => b.hidden && b.value === camera))
         camera = camera === 'back-print' ? 'rear' : 'front';
       view(camera);
@@ -166,8 +174,8 @@ export function athletePreview(lifetime) {
       }};
       el('record').href = base + asset.folder + asset.record;
       el('rights').href = base + asset.folder + 'ATTRIBUTION.md';
-      el('owner').hidden = el('proof').hidden = asset.id !== 'clothed';
-      if (asset.id === 'clothed') el('measurements').href = proof + 'geometry.json';
+      el('owner').hidden = el('proof').hidden = !dressed(asset);
+      if (dressed(asset)) el('measurements').href = (asset.id === 'fit' ? fitProof : proof) + 'geometry.json';
       else el('measurements').removeAttribute('href');
       availability();
     } catch (error) {
@@ -178,12 +186,15 @@ export function athletePreview(lifetime) {
       } else {
         // Do not expose an unrendered option or auto-open a bare body.
         release();
-        mode.querySelector('option[value="clothed"]')?.remove();
+        mode.querySelector('option[value="' + requested + '"]')?.remove();
+        mode.selectedIndex = 0;
+        fallback.textContent = mode.value === 'clothed' ? 'Show v11 clothing' :
+          mode.value === 'fit' ? 'Show v13 fit study' : 'Show skin for debugging';
         fallback.hidden = !mode.length;
       }
       retry.hidden = false;
       status.textContent = 'NOT VERIFIED. ' + error.message + (selected ? ' Still showing ' + selected.label + '.' :
-        mode.length ? ' Only the technical skin comparison is available.' : '');
+        mode.length ? ' Choose a verified fallback.' : '');
     } finally {
       if (!signal.aborted) {
         mode.disabled = transport.inert = tools.inert = false;
