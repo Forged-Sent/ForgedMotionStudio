@@ -5,11 +5,15 @@ import {studioJourney, trackResources} from './capture_evidence.mjs';
 import {checkTeardown, interrupt} from './preview_lifecycle_checks.mjs';
 
 const revision = process.argv[3] ?? 'v13';
-assert.ok(['v13','v14','v15'].includes(revision));
+const studies = {
+  v13:'a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7',
+  v14:'4abcdab00866dd04ccdf7a2dc617dbffcaf515ac61f56b8c1a6cda33512fada6',
+  v15:'e0fdd2e8ceb8bf8a253ecc8666507879169d71c8bce4d4acfe7f4945696242dd',
+  v16:'ee38a48ad3036c3cd7331f117fb259f7f8d740a4b3a588418716ddd9f6610fbb'
+};
+assert.ok(Object.hasOwn(studies,revision));
 const models = {
-  fit:revision==='v15' ? 'e0fdd2e8ceb8bf8a253ecc8666507879169d71c8bce4d4acfe7f4945696242dd' :
-    revision==='v14' ? '4abcdab00866dd04ccdf7a2dc617dbffcaf515ac61f56b8c1a6cda33512fada6' :
-    'a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7',
+  fit:studies[revision],
   clothed:'1d8627330bf8adf70d9ab67a2344f8258b0370d127474b6ce528b1d7fe5f7eaa',
   gray:'d8adfbb7fb20b83e89972f16fd7c912e46495fed9c62b8d617992476bde42acc',
   before:'60d61320385ce28406a7e4e3f7f290b3607e5c263d16b93d107482d1aa69f07c',
@@ -78,6 +82,7 @@ await studioJourney(process.argv[2], async ({browser,origin,out,report}) => {
     const checks = ['bind-'+revision+'.json','prints.json','native.json'];
     if (revision==='v14') checks.push('panel.json','corners.json');
     if (revision==='v15') checks.push('paired.json','corners.json');
+    if (revision==='v16') checks.push('profile.json','corners.json');
     const folder = 'apparel-'+revision;
     for (const file of [...checks.map(name=>folder+'-proof/'+name),folder+'/apparel.glb']) {
       const pattern = '**/'+file;

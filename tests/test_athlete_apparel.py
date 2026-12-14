@@ -16,11 +16,12 @@ from athlete_apparel_bind import components, piercings
 import athlete_proof as proof
 import athlete_frame_check as frame_check
 import athlete_print_check as print_check
-from athlete_garments import (balance_panel, cut, distribute_cuff_strain, panel_clearance, relax_seam, seam_allowance,
+from athlete_garments import (balance_panel, cuff_axes, cut, distribute_cuff_strain, panel_clearance, relax_seam, seam_allowance,
                               settle_cuffs, shorten_diagonals, turn_edge)
 from athlete_graphite import LANE, digest, image_bytes
 from athlete_prints import texel_faces, verify_prints
-from athlete_shorts_check import CONTROL_SHA, SETTLED_SHA, panel_strain, strain
+from athlete_shorts_check import CONTROL_SHA, RELIEVED_SHA, SETTLED_SHA, outline_step, panel_strain, strain
+from athlete_tee_check import bend, hinges
 from heatsy_gltf import accessor, load
 
 
@@ -36,6 +37,7 @@ CREASES = LANE / 'apparel-v12'
 NEUTRAL = LANE / 'apparel-v13'
 SETTLED = LANE / 'apparel-v14'
 RELIEVED = LANE / 'apparel-v15'
+SLIDING = LANE / 'apparel-v16'
 
 
 class ApparelTests(unittest.TestCase):
@@ -71,8 +73,72 @@ class ApparelTests(unittest.TestCase):
             proof.evidence(b'unreviewed', None, fit='v14')
         with self.assertRaisesRegex(ValueError,'pinned private'):
             proof.evidence(b'unreviewed', None, fit='v15')
+        with self.assertRaisesRegex(ValueError,'pinned private'):
+            proof.evidence(b'unreviewed', None, fit='v16')
         with self.assertRaisesRegex(ValueError,'Unknown apparel'):
             proof.evidence(b'unreviewed', None, fit='unknown')
+
+    def test_bend_uses_interior_faces_even_when_each_corner_points_outward(self):
+        faces = np.array([[0,1,2],[1,0,3]])
+        a,b,edge = hinges(faces)
+        self.assertEqual(len(edge),1)
+        for degrees in (0,45,90,169):
+            angle = np.deg2rad(degrees)
+            points = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.],[0.,-np.cos(angle),np.sin(angle)]])
+            self.assertAlmostEqual(bend(points,faces,a,b)[0],degrees)
+        with self.assertRaisesRegex(ValueError,'winding'):
+            hinges(np.array([[0,1,2],[0,1,3]]))
+        with self.assertRaisesRegex(ValueError,'Collapsed'):
+            bend(points*0,faces,a,b)
+
+    def test_side_profile_reports_a_signed_step_and_requires_full_coverage(self):
+        # At a depth equal to the focal length in mm, a millimetre along
+        # the image plane maps to one pixel. Hide the low edge behind it.
+        focal = 160/np.tan(np.deg2rad(17.5))
+        screen = np.array([[50.,80.],[85.,80.],[90.,88.],[115.,88.],[50.,90.],[115.,90.]])
+        points = np.column_stack((np.full(6,1020.-focal),690.-screen[:,1],80.-screen[:,0]))
+        edges = np.array([[0,1],[1,2],[2,3],[4,5]])
+        self.assertAlmostEqual(outline_step(points,edges,320),8.)
+        points[:,1] = screen[:,0]
+        self.assertAlmostEqual(outline_step(points,edges,320),-1.)
+        with self.assertRaisesRegex(ValueError,'silhouette'):
+            outline_step(points,edges[:1],320)
+        points[1,0] = 1020.
+        with self.assertRaisesRegex(ValueError,'camera depth'):
+            outline_step(points,edges,320)
+
+    @unittest.skipUnless(proof.SLIDE_ARCHIVE.exists() and SLIDING.exists(),'Requires local v16 proof')
+    def test_sliding_cuff_proof_compares_all_three_earlier_cuts(self):
+        self.check_parent(SLIDING,(21118,11597))
+        raw = proof.SLIDE_ARCHIVE.read_bytes()
+        with self.assertRaisesRegex(ValueError,'pinned private'):
+            proof.evidence(raw,RELIEVED,fit='v15')
+        data = proof.evidence(raw,SLIDING,fit='v16')
+        manifest = data.pop('manifest.json')
+        self.assertEqual(set(data),set(proof.SLIDE_CHECKS))
+        stage = Path(proof.__file__).parent
+        self.assertIn(digest(manifest),(stage/'athlete_evidence.js').read_text(encoding='utf8'))
+        self.assertIn(digest((SLIDING/'provenance.json').read_bytes()),
+                      (stage/'athlete_preview.js').read_text(encoding='utf8'))
+        model = digest((SLIDING/outfit.MODEL).read_bytes())
+        self.assertEqual(json.loads(manifest)['model'],model)
+        for raw in data.values():
+            record = json.loads(raw)
+            self.assertEqual(record.get('glb_sha256',record.get('model')),model)
+        panel = json.loads(data['profile.json'])
+        profile = panel['profile']
+        self.assertEqual((panel['control'],panel['cuffs']['control'],profile['control']),
+                         (CONTROL_SHA,SETTLED_SHA,RELIEVED_SHA))
+        self.assertEqual((panel['unchanged_controls'],panel['unchanged_inner_rows']),(291,1344))
+        self.assertEqual(panel['current']['below_half'],310)
+        self.assertEqual(len(profile['recovered']),26)
+        self.assertEqual(profile['new_below_half'],[])
+        self.assertEqual(profile['rear_max_mm'],[0]*97)
+        self.assertGreater(profile['front_max_mm'][48],0)
+        self.assertEqual(set(profile['step_px']),{'960','320'})
+        for prior,current in profile['step_px'].values():
+            self.assertGreater(prior,0)
+            self.assertLessEqual(current,0)
 
     @unittest.skipUnless(proof.CUFF_ARCHIVE.exists() and RELIEVED.exists(),'Requires local v15 proof')
     def test_cuff_study_preserves_controls_and_reports_v14_losses(self):
@@ -391,8 +457,15 @@ class ApparelTests(unittest.TestCase):
         field = settle_cuffs(bind,matrix,2,[2,3],tuck,up)
         np.testing.assert_array_equal(field[[0,2]],0.)
         np.testing.assert_array_equal(field[:,[1,3]],0.)
-        np.testing.assert_allclose(field[1,2],[0,.00276,-.0092],atol=1e-12,rtol=0)
+        # A loaded 20 mm front tuck uses 46% of its width for both
+        # settlement and longitudinal slip, in addition to the 6 mm rise.
+        np.testing.assert_allclose(field[1,2],[0,.46*(.006-.020),-.0092],atol=1e-12,rtol=0)
         np.testing.assert_array_equal(field[1,0],field[1,2])
+        # The same load at the inner seam or rear retains the original rise.
+        for x, z in ((.025,.09),(.10,-.04)):
+            bind[2] = [x,.663,z]
+            held = settle_cuffs(bind,matrix,2,[2,3],tuck,up)
+            np.testing.assert_allclose(held[1,2],[0,.00276,-.0092],atol=1e-12,rtol=0)
         with self.assertRaisesRegex(ValueError,'width'):
             settle_cuffs(bind,matrix,2,[2,3],tuck*0,up)
 
@@ -407,7 +480,7 @@ class ApparelTests(unittest.TestCase):
         posed[2:,2] -= .030
         frames = np.stack((bind,rotated,posed))
         def response(gap):
-            return distribute_cuff_strain(bind,faces,frames,frames,np.full(len(bind),gap))
+            return distribute_cuff_strain(bind,faces,frames,frames,np.full(len(bind),gap),np.eye(len(bind)))
         change = response(.015)
         np.testing.assert_array_equal(change[0],0)
         np.testing.assert_array_equal(change[:,:2],0)
@@ -420,6 +493,29 @@ class ApparelTests(unittest.TestCase):
         frames[0,2] = frames[0,0]
         with self.assertRaisesRegex(ValueError,'standing cuff'):
             response(.015)
+
+    def test_tangent_frame_shares_a_bend_only_on_the_loaded_front(self):
+        # Two perpendicular triangles meet at the hinge. All four points
+        # have the same neighbourhood so its tangent bisects the two planes.
+        points = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.],[0.,0.,1.]])
+        faces = np.array([[0,1,2],[1,0,3]])
+        axes = np.broadcast_to(np.eye(3)[:2],(1,2,2,3))
+        lengths = np.array([[[1.,1.],[1.,.4]]])
+        def response(panel, support=points):
+            return cuff_axes(np.stack([support,support]), faces, np.full((4,4),.25),
+                             faces[:1],axes,lengths,np.full(4,panel))
+        result = response(1.)
+        np.testing.assert_allclose(result[0,0],axes[0,0],atol=1e-12)
+        np.testing.assert_allclose(response(0.),axes,atol=1e-12)
+        np.testing.assert_allclose(result[0,1] @ result[0,1].T,np.eye(2),atol=1e-12)
+        self.assertGreater(result[0,1,1,1],.65)
+        self.assertLess(result[0,1,1,2],-.65)
+        with self.assertRaisesRegex(ValueError,'tangent field'):
+            response(1.,points*0)
+        vertical = points[:,[2,1,0]].copy()
+        vertical[3] = [0.,-1.,0.]
+        with self.assertRaisesRegex(ValueError,'tangent plane'):
+            response(1.,vertical)
 
     def test_principal_stretch_finds_bias_compression_missed_by_edge_lengths(self):
         points = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.]])
@@ -494,7 +590,7 @@ class ApparelTests(unittest.TestCase):
         for key in ('nodes','meshes','materials','accessors','bufferViews','textures','images'):
             self.assertEqual(doc[key][:len(parent[key])],parent[key])
         self.assertEqual(doc['skins'],parent['skins'])
-        layers = [166,167,168] if folder in (EYES,CURRENT,CREASES,NEUTRAL,SETTLED,RELIEVED) else [166,167]
+        layers = [166,167,168] if folder in (EYES,CURRENT,CREASES,NEUTRAL,SETTLED,RELIEVED,SLIDING) else [166,167]
         self.assertEqual(doc['scenes'][0]['nodes'],parent['scenes'][0]['nodes']+layers)
         clip, = doc['animations']
         for key in ('channels','samplers'):

@@ -1,8 +1,30 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkBind, checkCuffs, checkFabric, checkFitPrints, checkNative, checkCoverage, checkOpenings, checkPrints, checkRays, checkShorts, openingViews} from '../studio/athlete_evidence.js';
+import {checkBind, checkCuffs, checkFabric, checkFitPrints, checkNative, checkCoverage, checkOpenings, checkPrints, checkProfile, checkRays, checkShorts, openingViews} from '../studio/athlete_evidence.js';
 import {BufferGeometry, Float32BufferAttribute} from 'three';
 import {locatePrint} from '../studio/athlete_shirt.js';
+
+test('the sliding lip must clear the side step at both widths without moving the rear stitches', () => {
+  const prior = 'e0fdd2e8ceb8bf8a253ecc8666507879169d71c8bce4d4acfe7f4945696242dd';
+  const recovered = [1,3].map(v=>({weld:[v,v+1],faces:[v+10,v+11],minimum:[.48,.52],
+    frames_below_half:[[46,47,48,49,50],[]]}));
+  const panel = {current:{below_half:334},cuffs:{current:{panel:{faces_below_half:380}}},
+    profile:{control:prior, front_vertices:32, rear_vertices:84, prior_below_half:336,
+      front_max_mm:Array(97).fill(0),rear_max_mm:Array(97).fill(0),recovered,new_below_half:[],
+      step_px:{320:[2.56,-.01],960:[7.81,-.01]}}};
+  panel.profile.front_max_mm[48] = 11;
+  assert.doesNotThrow(()=>checkProfile(panel));
+  for (const damage of [
+    p=>p.control='v14', p=>p.rear_max_mm[51]=.01, p=>p.front_max_mm[50]=Infinity,
+    p=>p.front_max_mm.pop(), p=>p.step_px[320][1]=.1, p=>p.step_px[960].pop(),
+    p=>p.recovered[0].minimum.reverse(), p=>p.recovered[0].frames_below_half[0].push(48),
+    p=>p.recovered[1]=p.recovered[0], p=>p.new_below_half.push({}), p=>p.recovered.pop()
+  ]) {
+    const clone = structuredClone(panel);
+    damage(clone.profile);
+    assert.throws(()=>checkProfile(clone),/cuff profile/);
+  }
+});
 
 test('the shorts study needs aligned outward normals and the same standing reference', () => {
   const track = () => Array(97).fill(1);

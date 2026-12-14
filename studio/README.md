@@ -58,8 +58,16 @@ run `python studio/athlete_proof.py --fit v15` on the prepared workstation.
 the front thigh in side view. Switch to **Clothed grayscale athlete** to
 compare with v11 at the same instant. The private
 [cycle 003 comparison](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-003)
-also includes the unanimated A-pose. To capture both garments from three
-directions on all five pinned exports, run
+also includes the unanimated A-pose.
+
+For [Sliding cuff study · v16](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v16&frame=48#air-squat),
+run `python studio/athlete_proof.py --fit v16` on the prepared workstation.
+The installer checks the private archive and all twelve reports. Choose
+**Side** at depth to inspect the front edge above the knee. The
+[comparison and shirt pilot](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-004)
+show the remaining cuff stiffness and collar fold. The shirt pilot stays
+outside the selector. To capture both garments from three directions on
+all six pinned exports, run
 `node studio/athlete_fit_views.mjs outputs/realistic-athlete/fit-views-review-01`
 with an unused output directory.
 

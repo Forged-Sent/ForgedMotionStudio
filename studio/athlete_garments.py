@@ -446,7 +446,27 @@ def balance_panel(bind, faces, matrix, frames, gap):
     return shift
 
 
-def distribute_cuff_strain(bind, faces, before, fitted, gap):
+def cuff_axes(before, faces, matrix, tri, axes, lengths, panel):
+    """Turn compressed material toward the shared tangent of the outer thigh."""
+    # A single triangle's polar rotation can follow a kink in the support
+    # surface. Use the surrounding drape, without averaging across the gap
+    # between the legs. Freeze the result before solving for displacement.
+    field = np.array([smooth(matrix,normals(q,faces),5)[tri].mean(axis=1) for q in before])
+    normal = field.transpose(1,0,2)
+    size = np.linalg.norm(normal,axis=-1,keepdims=True)
+    if not np.all(np.isfinite(size) & (size>1e-10)):
+        raise ValueError('Invalid cuff tangent field')
+    normal = (normal/size)[:,:,None,:]
+    blend = ramp((.90-lengths[:,:,1])/.38)*panel[tri].mean(axis=1)[:,None]
+    plane = axes-blend[:,:,None,None]*(axes*normal).sum(axis=-1,keepdims=True)*normal
+    # Recover an orthonormal pair without favouring either material axis.
+    first, span, last = np.linalg.svd(plane,full_matrices=False)
+    if not np.all(span>1e-8):
+        raise ValueError('Collapsed cuff tangent plane')
+    return first @ last
+
+
+def distribute_cuff_strain(bind, faces, before, fitted, gap, matrix):
     """Share compression above both front hems without rolling the fold over.
 
     Work in the standing triangle's two material directions. Freeze their
@@ -486,7 +506,8 @@ def distribute_cuff_strain(bind, faces, before, fitted, gap):
     u, lengths, v = np.linalg.svd(charts(derivatives(before)),full_matrices=False)
     if not np.all(lengths>0):
         raise ValueError('Collapsed posed cuff panel')
-    axes = u@v
+    panel = ramp((abs(x)-.046)/.046)*ramp((z-.055)/.042)
+    axes = cuff_axes(before,faces,matrix,tri,u@v,lengths,panel)
     initial = derivatives(fitted)
     current = initial
     for _ in range(5):
@@ -513,8 +534,15 @@ def settle_cuffs(bind, matrix, start, ids, tuck, up):
     load = ramp((np.einsum('tni,ni->tn',up,-tuck/width[:,None])-.10)/.86)
     # Retain some width through the diagonal from the roll to the facing.
     pull = .46*load
-    lip = (pull*ramp((width-.004)/.013))[:,:,None]*tuck
+    uptake = pull*ramp((width-.004)/.013)
+    lip = uptake[:,:,None]*tuck
     lip[:,:,1] += .006*pull
+    # As the front folds inward, let the lip slide the same distance
+    # down the leg in cut space. Otherwise the material bunches above
+    # the binding. Fade before the narrow inseam and the rear return.
+    x, _, z = bind[ids].T
+    front = ramp((z-.032)/.050)*ramp((abs(x)-.038)/.035)
+    lip[:,:,1] -= front*width*uptake
     # Diffuse the change into the shell, holding the sewn rim fixed at
     # its target. Fade out before the gusset. All keys share the same cut.
     field = np.zeros((len(bind),len(up)*3))
@@ -771,7 +799,7 @@ def garment(data, shirt, clip, *, bind_only=False):
             shift = balance_panel(p,faces,matrix,frames,gap)
             settle = settle_cuffs(p,matrix,interior,ids,tuck,linear[:,ids,1])
             fitted = frames + shift + np.einsum('tnij,tnj->tni',linear,settle)
-            shift += distribute_cuff_strain(p,faces,frames,fitted,gap)
+            shift += distribute_cuff_strain(p,faces,frames,fitted,gap,matrix)
             local = np.linalg.solve(linear,shift[...,None])[...,0]
             moved = shift + np.einsum('tnij,tnj->tni',linear,settle)
             if not np.all(np.linalg.norm(moved,axis=2) <= .015):

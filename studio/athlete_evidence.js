@@ -8,10 +8,12 @@ const manifest = 'a553ee4aef51444509fa6cd83ae238efb87ed1f1406ef72a5d68894f16e6ff
 const studies = {
   v13: {folder:base+'apparel-v13-proof/', bind:'bind-v13.json', validation:'v13.glb.gltf.json',
     pin:'9ca63c96d32e899a48bd97857f5041db3cd0eb046b33fc82557ea474502e0907'},
-  v14: {folder:base+'apparel-v14-proof/', bind:'bind-v14.json', validation:'v14.glb.gltf.json',
+  v14: {folder:base+'apparel-v14-proof/', bind:'bind-v14.json', validation:'v14.glb.gltf.json', panel:'panel.json',
     pin:'331548be9710cb4488c66241ebe07e71a91b4d0a3b69b2b061b3231fcc873867'},
-  v15: {folder:base+'apparel-v15-proof/', bind:'bind-v15.json', validation:'v15.glb.gltf.json',
-    pin:'d89e65ab4ceac7361b35ec6e0ba058fc36a4c6ab3ab097bd7d3bafdbabf47e4d'}
+  v15: {folder:base+'apparel-v15-proof/', bind:'bind-v15.json', validation:'v15.glb.gltf.json', panel:'paired.json',
+    pin:'d89e65ab4ceac7361b35ec6e0ba058fc36a4c6ab3ab097bd7d3bafdbabf47e4d'},
+  v16: {folder:base+'apparel-v16-proof/', bind:'bind-v16.json', validation:'v16.glb.gltf.json', panel:'profile.json',
+    pin:'ada5ab7fd52da3c3395fc4f547147debead1102a97d99c040c22a6dedc128d3f'}
 };
 export const proofFolder = asset => asset.id === 'fit' ? studies[asset.revision].folder : proof;
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes));
@@ -234,7 +236,7 @@ export function checkShorts(sha, panel, corners, native) {
     throw Error('Incomplete shorts comparison or reversed fabric normals.');
 }
 
-// V15 has two controls. Keep the v13 invariants and explicitly account for
+// From v15 onward, keep the v13 invariants and explicitly account for
 // stitches that were better in v14. Edge lengths alone can miss diagonal shear.
 export function checkCuffs(panel) {
   const {control, front_faces, previous, current, prior_regressions, new_vs_previous,
@@ -265,6 +267,31 @@ export function checkCuffs(panel) {
     throw Error('Incomplete cuff strain comparison.');
 }
 
+// The v16 profile adds a direct comparison with v15. A nonpositive
+// signed step means the sampled upper outline never turns downward.
+export function checkProfile(panel) {
+  const {control,front_vertices,rear_vertices,front_max_mm,rear_max_mm,prior_below_half,
+    recovered,new_below_half,step_px} = panel.profile;
+  const track = values => values.length===97 && values[0]===0 && values[96]===0 &&
+    values.every(n=>Number.isFinite(n) && n>=0 && n<=15);
+  const complete = ({weld,faces,minimum,frames_below_half:times}) =>
+    weld.length===2 && weld.every(v=>Number.isInteger(v) && v>=0 && v<5985) && weld[0]<weld[1] &&
+    faces.length===2 && faces.every(f=>Number.isInteger(f) && f>=0 && f<11597) && faces[0]<faces[1] &&
+    minimum.length===2 && minimum.every(Number.isFinite) && minimum[0]>0 && minimum[0]<.5 && minimum[1]>=.5 &&
+    times.length===2 && times[0].length>0 && !times[1].length &&
+    times[0].every((f,i,a)=>Number.isInteger(f) && f>0 && f<96 && (!i || f>a[i-1]));
+  const improved = row => row.length===2 && row.every(Number.isFinite) && row[0]>0 && row[1]<=0;
+  if (control!=='e0fdd2e8ceb8bf8a253ecc8666507879169d71c8bce4d4acfe7f4945696242dd' ||
+      front_vertices!==32 || rear_vertices!==84 || !track(front_max_mm) || !track(rear_max_mm) ||
+      !(front_max_mm[48]>0) || rear_max_mm.some(value=>value!==0) ||
+      prior_below_half!==336 || new_below_half.length!==0 || !recovered.length ||
+      recovered.length+panel.current.below_half!==prior_below_half || !recovered.every(complete) ||
+      new Set(recovered.map(row=>row.weld.join('/'))).size!==recovered.length ||
+      !improved(step_px[960]) || !improved(step_px[320]) ||
+      !(panel.cuffs.current.panel.faces_below_half<404))
+    throw Error('Incomplete v15 cuff profile comparison.');
+}
+
 async function measuredSquat(checked, source, asset, record) {
   const fit = asset.id === 'fit' ? studies[asset.revision] : null;
   const folder = proofFolder(asset);
@@ -287,11 +314,11 @@ async function measuredSquat(checked, source, asset, record) {
     const [bind, prints] = await Promise.all([fit.bind,'prints.json'].map(read));
     checkBind(asset.sha, bind);
     checkFitPrints(asset.sha, prints);
-    if (asset.revision==='v14' || asset.revision==='v15') {
-      const paired = asset.revision==='v15';
-      const [panel, corners] = await Promise.all([paired ? 'paired.json' : 'panel.json','corners.json'].map(read));
+    if (fit.panel) {
+      const [panel, corners] = await Promise.all([fit.panel,'corners.json'].map(read));
       checkShorts(asset.sha, panel, corners, native);
-      if (paired) checkCuffs(panel);
+      if (fit.panel!=='panel.json') checkCuffs(panel);
+      if (fit.panel==='profile.json') checkProfile(panel);
     }
   }
   checkFabric(record, quality, screens);

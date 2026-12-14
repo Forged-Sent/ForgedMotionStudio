@@ -1,5 +1,108 @@
 # Apparel fit · 14 December 2026
 
+## Cycle 004
+
+### Sliding front cuff and a separate shoulder study · 14 December
+
+**Sampled squat geometry PASS. Appearance and fresh replay PARTIAL.** The opt-in v16 shorts clear the visible side notch at depth with 26 fewer severely compressed edges than v15. The front hem still looks thick and the rear corners are stiff. A second skinned export, yoke01, substantially reduces the loaded collar fold. Keep it experimental because local stretch increased. V11 stays the default. V13–15 and the Graphite inspection path remain available.
+
+[Play v16](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v16&frame=48#air-squat) · [Rear print](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&fit=v16&frame=48#air-squat) · [Compare six exports](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/compare.html) · [Scrub both shirts](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/compare.html) · [Four-second GIF](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/Quick-Peek-v16.gif) · [MP4](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/Quick-Peek-v16.mp4) · [Private review ZIP](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/Review-v16.zip)
+
+The runner created `codex/astra63-apparel-fit-20261214-011552` at `c160ebc2455bb87c50983484ec3bec7c3df60ae0`. Checkpoints were `1959f5a7f948497572bb62b42fbbd1b8b126d65d`, `a6c5782f0313071bdcaa6e790310644e56f6c530` and now `8d2c668cc13bcba24a240230cbe1732814c3c96f`. Cycle 004 changes are unstaged for the runner. [Custody](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/custody-final.json) checked all six owner files and backups plus hashes and modification times of 2,886 prior GLBs, 575 movies and 205 ZIPs. No differences. All generated links here are local to the prepared workstation.
+
+| Rebuilt derivative | GLB SHA-256 | Selection |
+| --- | --- | --- |
+| [v16](../../../outputs/realistic-athlete/apparel-v16/apparel.glb) · [provenance](../../../outputs/realistic-athlete/apparel-v16/provenance.json) | `ee38a48ad3036c3cd7331f117fb259f7f8d740a4b3a588418716ddd9f6610fbb` | Explicit `fit=v16` |
+| [yoke01](../../../outputs/realistic-athlete/apparel-yoke01/apparel.glb) · [motion](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/Quick-Peek-yoke01.mp4) · [prints](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/Prints-yoke01.mp4) | `b2553f47fcd6066e8b88b0930816ab745111fed2268774ec37617f08afb4388c` | Local study only |
+
+#### What changed at the knee
+
+The tangent-only [arc01 study](../../../work/overnight/astra63-apparel-fit-20261214/cycle-003/pilot.html) removed most of the step but raised the compressed edge count from 336 to 341. [More diffusion](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/long.log) did not solve that tradeoff. In [construction](../../../studio/athlete_garments.py), `cuff_axes` uses neighboring surface normals to stabilize the compression direction on the front of the thigh. `settle_cuffs` lets the outer lip slide down the leg in proportion to the width consumed by the inward turn. This fades near the inseam and rear. The inner return stays fixed. The 15 mm bound remains. [Export](../../../studio/athlete_apparel.py) writes schema 9 in a new directory.
+
+V16 keeps the v15 shirt with 21,118 triangles, 13,602 exported vertices and eight shape keys. The shorts have 11,597 triangles, 5,985 welded points, 7,681 exported vertices and 14 keys. Crease splits add 17 rows. Comparing indexed corners preserves neutral and standing shorts positions, skin, UVs and colors. 102 bind normal corners changed. Across 97 poses all 1,344 inner rows, 84 sampled rear points and 291 non-shorts buffers match. The 32 front points move at most 10.99 mm from v15. The worst face dot against v13 is +0.714 and the largest displacement is 13.93 mm.
+
+[Side before](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/closeups/v15-2-shorts-side-960.png) · [Side after](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/closeups/v16-2-shorts-side-960.png) · [Rear 320](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/closeups/v16-2-shorts-rear-320.png) · [Measured profiles](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/profile.json) · [Separate silhouette check](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/side-step.json) · [Strain](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/quality.json)
+
+| Measurement over the exported squat | V15 | V16 |
+| --- | ---: | ---: |
+| Largest signed drop toward hip at depth, 960 / 320 px | 7.81 / 2.56 px | −0.013 / −0.013 px |
+| Distinct edges ever below half standing length out of 17,583 | 336 | 310 |
+| Frame and edge observations below half | 7,224 | 6,682 |
+| Front triangles with a principal scale below half out of 1,036 | 404 | 372 |
+| Peak edge ratio and distinct edges over 1.8× | 1.861× and 91 | 1.861× and 91 |
+| Median front lip to return chord at depth | 12.30 mm | 14.19 mm |
+| Minimum above-knee margin | 131.48 mm | 126.38 mm |
+
+[Profile test](../../../studio/athlete_shorts_check.py) projects the side silhouette at 2 s, columns 18–35% across the viewport, with at most 4% width between samples. A nonpositive maximum means no downward step there. The lip now projects farther. Its chord does not measure skin clearance. No distinct edge newly drops below half relative to v15, though 20 individual observations are new on already affected edges. All 11 v14 regressions against v13 stay cleared. Six other edges recur against v14. The minimum ratio is 0.314 on 935/1218, peak 1.861 on 5347/5348. The [gusset](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/principal.json) still needs attention. Principal scales reach 0.073× and 4.400× on faces 2184 and 5496. Both extremes persist at frames 43 and 47 within 7 mm of the centerline. Face 5496 has a standing condition number of 29.92. Inspect its narrow cut and joint blend before moving the seam. Across the full shorts mesh, 1,594 → 1,562 faces drop below half in any direction and 476 exceed twice their standing scale in both versions. No new faces enter either set. [Recheck](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/principal.py) records actual corner positions and joint weights.
+
+#### What changed at the collar
+
+[Neutral 960](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/standalone/v16-neutral-front-960.png) · [Neutral rear 320](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/standalone/v16-neutral-rear-320.png) · [V16 chest](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/closeups/v16-2-tee-front-960.png) · [Yoke chest](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/closeups/yoke01-2-tee-front-960.png) · [Yoke rear](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/closeups/yoke01-2-tee-rear-320.png) · [Native chest](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/shading/imported-chest-2.png)
+
+[Skin transform averaging](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke.log) displaced cloth by 23.8 mm with 3.025× peak stretch. [Posed differential smoothing](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/bend.log) still reached 2.096×. The [separate solver](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke_solve.py) instead fits rotated neutral edge vectors over the upper panel by sparse least squares, anchors the trim and maps back to pre-skin shape keys with a 10 mm cap. [Pilot builder](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke_apparel.py) retains v16 shorts, neutral tee positions, weights and atlas. Standing changes by up to 6.73 mm, all poses by at most 9.77 mm. Reprojection changes 3,506 UV corners, 238 bind normals and the rear panel from 1,689 to 1,692 faces. The tee has 13,597 exported vertices.
+
+The [new diagnostic](../../../studio/athlete_tee_check.py) welds split corners by bind position and compares adjoining face normals over 13,910 exterior faces in the actual 97 browser poses. A sharp fold can have outward corner normals and zero crossings. [Results](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/hinges.json) show the worst upper neck bend fell from 168.93° to 15.00°, front from 57.64° to 25.98° and shoulder from 44.87° to 19.97°. The original 943/944 pair is 1.33° in neutral and now peaks at 7.21°. Independent rays at frames 47 and 48 put both original centroids behind other cloth in front view. The visible improvement is subtler than that angle suggests. A dark collar patch and sleeve facets persist.
+
+The sleeve peak stays at 28.82°. The underarm still reaches 144.13° with 18 hinges above 90°. Pairs 10349/10352 and 10354/10355 newly exceed 30°. [Tee peak stretch](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/quality.json) rises from 1.966× to 1.983× against each version’s standing length despite 90 → 80 edges above 1.8×. [Both standing references](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/two-shirts.json) locate the old peak on the left at faces 10362/10475, frame 51. Against fixed v16 standing the new worst edge on the right reaches 2.060× at 1.875 s, 2.071 → 4.267 mm on 3977/4096. Its endpoints differ by 10.1 percentage points in spine01 influence, with most of the balance in upperarm01.R and upperarm02.R. Check both sides as a pair. **Keep yoke01 outside Studio.** Next constrain the underarm against both standing references and retain the collar improvement. Then tackle the gusset principal strain and rear hem. Preserve both exports.
+
+#### Motion, graphics and independent checks
+
+The zero counts below cover garment and eye checks only. The [source Counterbalance squat](ASTRA-TIMED-CAMERA-RECOVERY.md) still has hip and knee intersections at depth. [Studio](../../../studio/exercise_studio.html) retains that warning.
+
+- [Neutral census](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/comparison.json) and unmasked Blender [v16](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/bind-v16.json) and [pilot](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/bind-yoke01.json) checks use unanimated node transforms and zero shape weights. V11 and v12 reproduce 410 tee/body, 228 shorts/body and 86 tee self piercings. V13 through v16 and yoke01 give 0/0/0. The latter keep the separate A-pose introduced in cycle 001. Standing is the first animation key.
+- [V16 native](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/native.json) and [pilot native](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/native.json) each evaluated 442 samples at 433 distinct times rounded to 12 decimal places, including off-grid descent, depth and ascent. All checked pair maxima and loop residuals were zero. Blender differed by at most 2.522 µm from decoded geometry and 1.998 µm from 97 Chromium poses. All 21 native rays were covered. [V16 corner normals](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/corners.json) and [pilot normals](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/corners.json) stayed outward, minimum dots above 0.2369 tee and 0.3723 shorts. Both [v16](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/v16.glb.gltf.json) and [yoke01](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke01.glb.gltf.json) have zero Khronos errors and the inherited `NODE_SKINNED_MESH_NON_ROOT` warning on node 164.
+- [Coverage](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/coverage.json) found no exposed marked pixels in 13,847 views. [V16](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/witness.json) and [pilot](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/witness.json) covered 245 witness rays each. V16 minimum waist overlap was 12.79 mm. The 120 mm normal probes still miss 13,078 torso and 90,959 hip samples. These discrete tests exclude neither unsampled crossings nor coplanar contact or containment.
+- [Rig and skin](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/checked.log) retain the 8,414,336-byte wrist prefix, 8,894,576 Graphite bytes, original roughness, 70,325 body vertices, 163 joints, 489 source channels and two garment tracks. The source already had 28 wrist changes relative to the timed input. [Soles](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/sole.json) match on 5,988 vertices across 241 samples, maximum delta zero. Residual floor range −0.232 to +0.019 mm, maximum travel 0.181 mm.
+- In the [left descent before](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/review/before-left-1.25-960.png) and [after](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/review/clothed-left-1.25-960.png), [right depth before](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/review/before-right-2-960.png) and [after](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/review/clothed-right-2-960.png) and [mobile before](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/review/before-left-2-320.png) and [after](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/review/clothed-left-2-320.png), wrist taper, thumb gaps, nail contours and far finger overlap match. A faint wrist band and a small right index ridge remain. No grip or motion edits.
+- [V16 projections](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/prints.json) and [pilot projections](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/yoke/prints.json) passed all 1,552 samples each. The orange mark stays on the wearer’s left with minimum offsets of 40.327 and 40.310 mm respectively. The cream/orange mountain and cross read FORGED & SENT left to right from behind. [320 chest](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/review/clothed-chest-0-320.png) and [320 rear](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/review/clothed-back-print-2-320.png) show the design, tiny in the full 320 view. The 128×80 and 160×156 screenshot crops are owner-reserved for private review, separate from MPFB core CC0 and code licenses. Commercial rights and final artwork remain pending.
+- [Studio 960](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/fit-v16/fit-960.png) and [320](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/fit-v16/fit-320.png) exercised [seven changes and six invalid inputs per width](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/fit-v16/journey.json), recovery and cleanup with no tracked leaks. [Default](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/default-verified/journey.json), [v13](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/fit-v13/journey.json), [v14](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/fit-v14/journey.json) and [v15](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/fit-v15/journey.json) passed. The first default run lacked the two fixture arguments. [Comparison check](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/compare-check/journey.json) passed 480 pairs and [shirt check](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/shirt-pairs/journey.json) passed 388 pairs with mobile controls.
+- Two read-only reviews independently checked the v16 seal, 187 members and 12 reports, 30 missing or corrupted cases, decoded poses including off-grid samples, and the shirt angle, fixed-reference stretch, print and hand comparisons. Native runs above were performed by the coordinator. Independent technical review confers no human approval. Appearance, movement, biomechanics and release remain pending. Curl and carry remain blocked.
+
+#### Rebuild and replay
+
+[Front](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/Front-v16.mp4) · [Back](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/Back-v16.mp4) · [Side](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/Side-v16.mp4) · [Print detail](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/Prints-v16.mp4) · [Albedo](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/Albedo-v16.mp4) · [Replay comparison](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/repro.json)
+
+Both runs decoded all six four-second movies at 96 frames and 24 fps. The GIF has 48 frames. Fixed inputs reproduced the private ZIP SHA-256 `c22a2b942448f37f8fd75e7b797ac9de90613e69bf98d345b041553042444795` and [manifest](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/install.log) `ada5ab7fd52da3c3395fc4f547147debead1102a97d99c040c22a6dedc128d3f`. All 388 geometry buffers matched on fresh capture. 38 of 1,880 PNGs differed by 39 pixels total, at most 3/255 per channel. Replacing only the 80 dressed phase stills and six movies changed three stills plus Front, Back, Prints and Quick-Peek. The resulting ZIP hash was `a70cec4c81fbab126f0c345538fbd4f6690d1a34b9c4fb1fffd3ae81b1bae656`. The old four pixels coincide with floor rendering. Variation has been seen by WebGL readback. The exact rendering cause is unresolved. SHA checks remain strict.
+
+[Python](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/python-final.log) passed 564/564 with the sealed fixture. The [first run](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/python.log) exposed a new test fixture missing the eye node 168. Fixed that expectation and retained the production normal controls from cycle 001. [Node](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/node.log) passed 47/47. The [proof installer](../../../studio/athlete_proof.py), [reader](../../../studio/athlete_evidence.js), [preview](../../../studio/athlete_preview.js), [fit views](../../../studio/athlete_fit_views.mjs), [smoke](../../../studio/athlete_fit_smoke.mjs), [Python tests](../../../tests/test_athlete_apparel.py) and [Node tests](../../../tests/athlete_evidence.test.mjs) cover the new revision and profile evidence.
+
+Used Blender 4.5.11 LTS `4db51e9d1e1e`, Chromium 145.0.7632.6, Three r170, Playwright 1.58.2, Node 22.19.0, Python 3.13.7, NumPy 2.3.5, SciPy 1.17.0, Pillow 11.3.0 and FFmpeg 2025-10-01. Recheck in a fresh folder. The private [movie](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/media.py), [package](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/package.py) and [replay](../../../work/overnight/astra63-apparel-fit-20261214/cycle-004/repro.py) scripts pin paths for this run. Use new destinations for any repeat. The installer uses the sealed local archive.
+
+```powershell
+$d = 'work/overnight/astra63-apparel-fit-20261214'
+$c = "$d/cycle-004"
+$fresh = (New-Item -ItemType Directory "$c/recheck-01").FullName
+$b = 'work/toolchain/blender-4.5.11-windows-x64/blender.exe'
+$m = 'outputs/realistic-athlete/apparel-v16/apparel.glb'
+$y = 'outputs/realistic-athlete/apparel-yoke01/apparel.glb'
+$env:FMS_EVIDENCE_ROOT = $fresh
+$env:CHROME_LOG_FILE = "$fresh/browser.log"
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:FMS_CURL_REVIEW_ZIP = (Resolve-Path 'outputs/hand-capabilities/curl-path-evening-013-review/review.zip').Path
+$env:FMS_CURL_REVIEW_SHA256 = '5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf'
+python studio/athlete_apparel.py apparel-v16 --verify
+python "$c/yoke_apparel.py" apparel-yoke01 --verify
+python studio/athlete_proof.py --fit v16
+Copy-Item $m "$fresh/v16.glb"
+Copy-Item $y "$fresh/yoke01.glb"
+node studio/validate_gltf.mjs "$fresh/v16.glb"
+node studio/validate_gltf.mjs "$fresh/yoke01.glb"
+node studio/athlete_fit_views.mjs "$fresh/closeups"
+node "$c/review.mjs" "$fresh/review"
+node "$c/yoke-review.mjs" "$fresh/shirt"
+python studio/athlete_print_check.py "$fresh/review" "$fresh/prints.json" --model $m
+python studio/athlete_shorts_check.py "$d/cycle-001/review" $m "$fresh/review" "$fresh/profile.json" --settled-folder "$d/cycle-002/review" --relieved-folder "$d/cycle-003/review"
+python studio/athlete_tee_check.py "$fresh/review" $y "$fresh/shirt" "$fresh/hinges.json"
+& $b -b --factory-startup -t 6 --python-exit-code 1 --python studio/athlete_apparel_bind.py -- $m "$fresh/bind-v16.json" "$c/standalone"
+& $b -b --factory-startup -t 6 --python-exit-code 1 --python studio/athlete_apparel_native.py -- $m "$fresh/native.json" 360 "$fresh/review"
+& $b -b --factory-startup -t 6 --python-exit-code 1 --python studio/athlete_apparel_native.py -- $y "$fresh/shirt-native.json" 360 "$fresh/shirt"
+node studio/athlete_fit_smoke.mjs "$fresh/fit-v16" v16
+$fixtures = 'work/overnight/astra63-apparel-20261212/cycle-005/builders'
+node studio/athlete_selection_smoke.mjs "$fresh/default" "$fixtures/squat-320-front.zip" "$fixtures/squat-960.zip"
+python -m unittest discover -s tests -v
+node --test tests/*.test.mjs
+```
+
 ## Cycle 003
 
 ### Loaded front panels · 14 December

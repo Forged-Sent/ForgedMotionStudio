@@ -15,6 +15,8 @@ CONTROL = LANE/'apparel-v13/apparel.glb'
 CONTROL_SHA = 'a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7'
 SETTLED = LANE/'apparel-v14/apparel.glb'
 SETTLED_SHA = '4abcdab00866dd04ccdf7a2dc617dbffcaf515ac61f56b8c1a6cda33512fada6'
+RELIEVED = LANE/'apparel-v15/apparel.glb'
+RELIEVED_SHA = 'e0fdd2e8ceb8bf8a253ecc8666507879169d71c8bce4d4acfe7f4945696242dd'
 
 
 def readback(model, folder):
@@ -119,7 +121,54 @@ def cuff_comparison(faces, edges, ratios, poses):
                       'outer panel below 815 mm and forward of 10 mm. Perimeter follows the sewn lip.')
 
 
-def compare(control_folder, model, folder, settled_folder=None):
+def outline_step(points, edges, width):
+    """Signed vertical change on the upper outline in the depth side camera."""
+    # Reproduce the original front-thigh witness window in athlete_fit_views.
+    # Search ALL projected triangle edges, independent of material or shadows.
+    offset = points - [1020.,530.,-80.]  # mm
+    if not np.isfinite(offset).all() or np.any(offset[:,0]>=0):
+        raise ValueError('Invalid side camera depth')
+    focal = .5*width/np.tan(np.deg2rad(17.5))
+    uv = .5*width + focal*offset[:,[2,1]]/offset[:,0,None]
+    a,b = uv[edges].transpose(1,0,2)
+    left,right = np.minimum(a[:,0],b[:,0]),np.maximum(a[:,0],b[:,0])
+    top = []
+    for i in range(round(.18*width), round(.35*width)):
+        col = i+.5
+        hits = (left<=col)&(col<right)
+        if not hits.any():
+            raise ValueError('Incomplete depth silhouette')
+        d = b[hits]-a[hits]
+        top.append(float(np.min(a[hits,1]+d[:,1]*(col-a[hits,0])/d[:,0])))
+    return max(y-x for i,x in enumerate(top) for y in top[i+1:i+1+int(.04*width)])
+
+
+def profile_comparison(faces, edges, before, after, previous, current):
+    """Track both sewn openings through travel and compare against v15."""
+    lip = faces[6557:].reshape(15,2,168,3)[0,0,:,1]
+    front, rear = lip[before[0,lip,2]>75], lip[before[0,lip,2]<0]
+    delta = np.linalg.norm(after-before,axis=2)
+    if not len(front) or not len(rear) or not np.isfinite(delta).all() or np.any(delta[:,rear]):
+        raise ValueError('Invalid or changed rear cuff reference')
+    prior, now = previous.min(axis=0), current.min(axis=0)
+    def transitions(mask):
+        return [dict(weld=edges[k].tolist(),
+                     faces=np.flatnonzero(np.isin(faces,edges[k]).sum(axis=1)==2).tolist(),
+                     minimum=[float(prior[k]),float(now[k])],
+                     frames_below_half=[np.flatnonzero(r[:,k]<.5).tolist() for r in (previous,current)])
+                for k in np.flatnonzero(mask)]
+    return dict(control=RELIEVED_SHA,front_vertices=len(front),rear_vertices=len(rear),
+                front_max_mm=delta[:,front].max(axis=1).tolist(),
+                rear_max_mm=delta[:,rear].max(axis=1).tolist(),
+                prior_below_half=int((prior<.5).sum()),recovered=transitions((prior<.5)&(now>=.5)),
+                new_below_half=transitions((prior>=.5)&(now<.5)),
+                step_px={str(w):[outline_step(p[48],edges,w) for p in (before,after)] for w in (960,320)},
+                scope='V15 then candidate. Cuff stitches selected by standing z > 75 or < 0 mm. '
+                      'Largest signed drop toward hip at 2 s over at most 4% width in columns '
+                      '18–35% of the shorts side camera. A nonpositive maximum means no dip in that window.')
+
+
+def compare(control_folder, model, folder, settled_folder=None, relieved_folder=None):
     old, faces, reference, before, original = readback(CONTROL,control_folder)
     sha, current, attrs, after, retained = readback(model,folder)
     if (old!=CONTROL_SHA or len(faces)!=11597 or not np.array_equal(faces,current)
@@ -174,6 +223,15 @@ def compare(control_folder, model, folder, settled_folder=None):
             raise ValueError('Changed v14 control')
         _, middle = strain(settled,edges,faces,witness)
         report['cuffs'] = cuff_comparison(faces,edges,(left,middle,right),(before,settled,after))
+    if relieved_folder is not None:
+        pin, triangles, cut, relieved, controls = readback(RELIEVED,relieved_folder)
+        if (pin!=RELIEVED_SHA or not np.array_equal(faces,triangles) or controls!=original
+                or any(not np.array_equal(v,cut[k]) for k,v in reference.items())
+                or not np.array_equal(before[0],relieved[0])
+                or not np.array_equal(before[:,guard],relieved[:,guard])):
+            raise ValueError('Changed v15 control')
+        _, ratios = strain(relieved,edges,faces,witness)
+        report['profile'] = profile_comparison(faces,edges,relieved,after,ratios,right)
     return report
 
 
@@ -182,10 +240,11 @@ if __name__=='__main__':
     for key in ('control_folder','model','folder','report'):
         parser.add_argument(key,type=Path)
     parser.add_argument('--settled-folder',type=Path,help='Also compare with the fixed v14 capture')
+    parser.add_argument('--relieved-folder',type=Path,help='Also compare with the fixed v15 capture')
     args = parser.parse_args()
-    result = compare(args.control_folder,args.model,args.folder,args.settled_folder)
+    result = compare(args.control_folder,args.model,args.folder,args.settled_folder,args.relieved_folder)
     with args.report.open('x',encoding='utf8') as stream:
         json.dump(result,stream,indent=2,allow_nan=False)
-    print({k:v for k,v in result.items() if k not in ('prior','current','cuffs')})
+    print({k:v for k,v in result.items() if k not in ('prior','current','cuffs','profile')})
     for key in ('prior','current'):
         print(key,{k:v for k,v in result[key].items() if not isinstance(v,list)})

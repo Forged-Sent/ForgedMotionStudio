@@ -161,6 +161,18 @@ cloth morph active. V15 improved compression but enlarged the side notch.
 The [separate arc pilot](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-003)
 remains outside the Studio selector.
 
+The [v16 comparison](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-004)
+uses the local thigh tangent for the compressed front panel and trades
+inward tuck for sliding along the leg. The outer lip moves while the inside
+return stays fixed. Its proof includes the earlier checks and a comparison
+with v15 at both side-camera widths. The default remains v11.
+The [tee diagnostic](../../studio/athlete_tee_check.py) pairs edges by
+welded bind positions, then measures facing changes between adjacent
+triangles from the browser buffers. This detects a folded panel even when
+both corner normals point out of their own triangles. The yoke experiment
+uses the v16 shorts and the same cut, with a new moving shirt and print UVs.
+It has no Studio selector or approval.
+
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)

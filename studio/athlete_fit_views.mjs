@@ -8,6 +8,7 @@ import {studioJourney, trackResources} from './capture_evidence.mjs';
 import {checkTeardown} from './preview_lifecycle_checks.mjs';
 
 const models = {
+  v16: 'ee38a48ad3036c3cd7331f117fb259f7f8d740a4b3a588418716ddd9f6610fbb',
   v15: 'e0fdd2e8ceb8bf8a253ecc8666507879169d71c8bce4d4acfe7f4945696242dd',
   v14: '4abcdab00866dd04ccdf7a2dc617dbffcaf515ac61f56b8c1a6cda33512fada6',
   v13: 'a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7',
