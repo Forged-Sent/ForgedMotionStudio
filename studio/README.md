@@ -403,6 +403,18 @@ same time, view and width. Use the wrist and foot close-ups to check limitations
 that a patch minimum can hide. A planted derivative has separate
 `direction_error` against the original and `solved_direction_error` against the
 recorded constrained targets. A failure against the original remains visible.
+The `rolling-sole` policy uses bilateral contact and flight measured on the
+source. The `stationary-palm-toe` policy uses separate palm and toe anchors.
+Both record toe motion and floor heights by region. Only the unloaded profile
+aims individual finger rays. Inspect `finger_ray_error` at the regular 192 Hz
+keys and `midpoint_finger_ray_error` separately, including any extra landing key.
+
+In `geometry.json` (`fms-clip-geometry/3`), compare `supports` on the 384 Hz
+grid, `holdouts` on both sides of selected intervals and `patch_slip` at
+3,072 Hz. Divide `entered_at` and `peaked_at` by `rate_hz` to locate the
+worst in-band vertex in seconds. The dense trace samples support vertices
+only. Full-skin penetration and strain use the regular and holdout samples.
+The source and MPFB plans add matching views around measured phase changes.
 Verification rebuilds the motion and all geometry evidence in temporary output
 and re-encodes the retained frames with the same FFmpeg build. Keep the trusted
 ZIP digest separately. Use the producing checkout for historic receipts.

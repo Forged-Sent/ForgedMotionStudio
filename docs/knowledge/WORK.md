@@ -20,11 +20,12 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 ## Waiting for review or input
 
 **FMS-07 · [Motion source intake and two MPFB diagnostics](handoffs/ASTRA63-MOTION-SCALE-20261214.md) · PARTIAL.**
-Keep the two existing generators and separate research search. The push-up's
-four stationary patches now pass sampled floor checks, but its forefoot stays
-on the toe tips and wrist strain fails. Test a distributed forefoot bend against
-the [rejected direct transfer](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-02).
-The jump still needs landing evidence and a repeatable seam. Both stay blocked.
+Keep the two existing generators and separate research search. The
+[rolling jump and distributed toe bend](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-03)
+preserve the source clocks. The jump still slides between samples. The push-up
+passes sampled palm and toe support but loads only the first two toe patches
+and fails wrist strain. Obtain independent landing evidence, isolate wrist
+and shoulder strain under both loads, and retain the loop failures. Both stay blocked.
 
 **FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
 Choose **Preview athlete** under Air squat or open the

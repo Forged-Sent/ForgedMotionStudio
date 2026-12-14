@@ -36,22 +36,22 @@ def measure_source(folder):
     times = np.arange(2 * (len(dense['frames']) - 1) + 1, dtype=float) / (2 * dense['fps'])
     height, rows = source_samples(g, b, profile, times)
     evidence = source_evidence(rows, profile)
+    holdouts = source_plan(folder, g, b, profile, times, dense['fps'], rows)
     write(folder / 'source.json', dict(**receipt, normalized=fingerprint(folder / 'motion.json', folder),
-                                       bind_pelvis_m=height, evidence=evidence, samples=rows))
-    source_plan(folder, g, b, profile, times, dense['fps'])
+                                       bind_pelvis_m=height, evidence=evidence, samples=rows,
+                                       holdouts=list(holdouts.values())))
     if not evidence['pattern_observed']:
         raise ValueError('Family motion pattern absent from the decoded source')
-    return request, dense, height, rows, times, evidence
+    return request, dense, height, rows, times, holdouts, evidence
 
 
 def build_folder(folder):
     variation = folder.name
-    request, dense, height, rows, times, evidence = measure_source(folder)
+    request, dense, height, rows, times, holdouts, evidence = measure_source(folder)
     profile = checked_profile(request)
     document, binary = bind_body()
     rig = CanonicalRig(document, binary)
-    solve = rig.bake(document, binary, dense, request, height, [s['clearance_m'] for s in rows[::2]],
-                     patches(rig.skin, profile.contact, False))
+    solve = rig.bake(document, binary, dense, request, height, rows, patches(rig.skin, profile.contact, False))
     write(folder / 'retarget.json', dict(schema='fms-clip-retarget/2', profile=request,
                                         rig=RIG, body=fingerprint(ATHLETE), notice=fingerprint(BODY_NOTICE),
                                         source=fingerprint(folder / 'source.json', folder),
@@ -65,7 +65,7 @@ def build_folder(folder):
         movement_approved=False, notice_sha256=request['notice_sha256'],
         motion_license='CC0-1.0', generation_state='diagnostic', public_ready=False))
     save(folder / 'diagnostic.glb', document, binary)
-    report = inspect(folder, profile, rig, dense, solve, rows, times)
+    report = inspect(folder, profile, rig, dense, solve, rows, times, holdouts)
     print(folder, report['glb_sha256'], 'surface seam', report['loop_surface_m'],
           'strain', report['strain_pass'], 'contacts', report['supports'], flush=True)
     return report

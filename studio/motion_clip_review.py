@@ -12,7 +12,7 @@ from animation_recipe import ROOT, SCHEMA, fingerprint, verify_file
 from animation_recipe_archive import digest, package, read_members
 from heatsy_gltf import load
 from motion_clip_build import SUBDIVISIONS, build, build_folder
-from motion_clip_geometry import (FLOOR_BAND_M, SLIP_LIMIT_M, motion_range, parity_indices,
+from motion_clip_geometry import (FLOOR_BAND_M, SLIP_LIMIT_M, SLIP_SUBSTEPS, contact_views, motion_range, parity_indices,
                                   phases, support_passes, support_summary)
 from motion_clip_rig import ATHLETE, BODY_NOTICE, MAPPING_SHA, RIG, SEGMENTS
 from motion_clips import FPS, NOTICE, OUTPUT, PROFILES, candidate, directory, encoded, write
@@ -20,7 +20,8 @@ from squat_portable import fields, json_record, require
 
 
 TOOLS = ('studio/motion_clips.py', 'studio/motion_clip_build.py', 'studio/motion_clip_rig.py',
-         'studio/motion_clip_support.py', 'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
+         'studio/motion_clip_support.py', 'studio/motion_clip_distal.py', 'studio/motion_clip_flight.py',
+         'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
          'studio/motion_clip_geometry.py', 'studio/motion_clip_native.py', 'studio/motion_clip_capture.mjs',
          'studio/motion_clip_view.js', 'studio/motion_clip_view.html', 'studio/motion_clip_review.py',
          'studio/exercise_research.py', 'studio/animation_recipe.py', 'studio/animation_recipe_archive.py',
@@ -45,12 +46,36 @@ def finite(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
+def check_slip(trace, surfaces, last, rate):
+    """Check the independent contact trace, including failed and absent patches."""
+    samples = last * SLIP_SUBSTEPS // 2 + 1
+    fields(trace, rate_hz=rate * SLIP_SUBSTEPS, samples=samples)
+    require(set(trace['patches']) == set(surfaces), 'Missing slip trace')
+    passed = True
+    for patch in trace['patches'].values():
+        active, failed = patch['in_band_samples'], patch['failed_samples']
+        require(type(active) is int and type(failed) is int and 0 <= failed <= active <= samples,
+                'Invalid slip coverage')
+        peak, vertex = patch['peak_m'], patch['vertex']
+        entry, end = patch['entered_at'], patch['peaked_at']
+        if active:
+            require(finite(peak) and peak >= 0 and (peak > SLIP_LIMIT_M) == bool(failed)
+                    and type(vertex) is int and 0 <= vertex < 70325 and type(entry) is type(end) is int
+                    and 0 <= entry <= end < samples and end - entry < active and (not peak or entry < end),
+                    'Invalid slip witness')
+        else:
+            require(all(v is None for v in (peak, vertex, entry, end)), 'Unexpected slip witness')
+        fields(patch, passed=active > 0 and failed == 0)
+        passed &= patch['passed']
+    return passed
+
+
 def check_contacts(geometry, source, profile, scale):
     """Require actual named witnesses, including missing-support failures."""
     rows = geometry['samples']
     surfaces = profile['required_surfaces']
-    previous = False
-    for row, src in zip(rows, source['samples'], strict=True):
+
+    def check_row(row, src, previous):
         gaps = src['gaps_m']
         require(set(gaps) == set(surfaces) == set(row['supports']) and all(map(finite, gaps.values()))
                 and finite(row['body_min_m']) and finite(src['body_min_m']), 'Missing contact measurement')
@@ -73,28 +98,49 @@ def check_contacts(geometry, source, profile, scale):
                      if count else continuous is None and witness is None), 'Invalid continuous patch witness')
             fields(support, expected_floor=not flight, expected_height_m=expected,
                    passed=support_passes(gap, expected, not flight, drift, step, continuous))
-        previous = not flight
         strain = row['strain']
         fields(strain, passed=(strain['minimum'] >= .5 and strain['maximum'] <= 2
                               and strain['triangles_below_tenth_area'] == 0))
+        return not flight
+
+    previous = False
+    for row, src in zip(rows, source['samples'], strict=True):
+        previous = check_row(row, src, previous)
+    extra_pass = True
+    extras = geometry['holdouts']
+    rate = FPS * SUBDIVISIONS
+    last = len(rows) - 1
+    slip_pass = check_slip(geometry['patch_slip'], surfaces, last, rate)
+    between = sorted(parity_indices(last, rate, source['samples']) - {last})
+    require(len(extras) == len(source['holdouts']) == len(between), 'Missing off-grid contact evidence')
+    for index, row, src in zip(between, extras, source['holdouts'], strict=True):
+        fields(row, after_index=index, time_s=rows[index]['time_s'] + .25 / rate)
+        grounded = check_row(row, src, not source['samples'][index]['flight'])
+        following = dict(rows[index+1], supports=row['next_supports'])
+        check_row(following, source['samples'][index+1], grounded)
+        for name, after in following['supports'].items():
+            base = rows[index+1]['supports'][name]
+            fields(after, lowest_m=base['lowest_m'], witness=base['witness'])
+            extra_pass &= after['passed'] and row['supports'][name]['passed']
     summary = support_summary(rows, surfaces)
-    low = min(row['body_min_m'] for row in rows)
+    low = min(row['body_min_m'] for row in rows + extras)
     fields(geometry, supports=summary, minimum_body_y_m=low, source_phases=phases(source['samples']),
            source_range=motion_range(source['samples']), target_range=motion_range(rows),
            floor_band_m=FLOOR_BAND_M, slip_limit_m=SLIP_LIMIT_M, loop_pass=bounded(geometry['loop_surface_m']),
-           strain_pass=all(row['strain']['passed'] for row in rows),
-           contact_pass=low >= -FLOOR_BAND_M and all(s['failed_samples'] == 0 for s in summary.values()))
+           strain_pass=all(row['strain']['passed'] for row in rows + extras),
+           contact_pass=slip_pass and extra_pass and low >= -FLOOR_BAND_M
+           and all(s['failed_samples'] == 0 for s in summary.values()))
 
 
-def schedule(duration):
+def schedule(duration, rows=()):
     rate = FPS * SUBDIVISIONS
     last = round(duration * 2 * rate)
-    indices = parity_indices(last, rate)
+    indices = parity_indices(last, rate, rows)
     return sorted([(i / (2 * rate), f'sample-{i}-surface.f32') for i in indices] +
                   [(i / (2 * rate) + .25 / rate, f'quarter-{i}-surface.f32') for i in indices - {last}])
 
 
-def consumer(report, expected, browser=False, source=False):
+def consumer(report, expected, browser=False, source=False, rows=()):
     """Bind each measured result to one exact skin, time and consumer."""
     fields(report, status='PASS', tolerance_m=LIMIT, public_ready=False,
            variation=expected['variation'], glb_sha256=expected['sha256'],
@@ -102,7 +148,7 @@ def consumer(report, expected, browser=False, source=False):
     prefix = 'source-' if source else ''
     vertices, joints = (7399, 66) if source else (70325, 163)
     require([(s['time'], s['surface']) for s in expected['samples']] ==
-            [(time, prefix + name) for time, name in schedule(expected['duration_s'])],
+            [(time, prefix + name) for time, name in schedule(expected['duration_s'], rows)],
             'Missing endpoint or independent subframe')
     pairs = [(width, sample) for width in ((320, 960) if browser else (None,)) for sample in expected['samples']]
     require(len(report['samples']) == len(pairs), 'Incomplete parity coverage')
@@ -157,6 +203,9 @@ def media(folder, browser, count):
         remaining = {f'capture/{prefix}{view}-{phase}-{pixels}.png': (view, pixels, times[phase])
                      for view in ('front', 'side', 'left', 'right', 'left-foot', 'right-foot') for pixels in (960, 320)
                      for phase in (times if view in ('front', 'side') else ('start', 'extreme'))}
+        remaining.update({f'capture/{prefix}{view}-{phase}-{pixels}.png': (view, pixels, time)
+                          for view in ('front', 'left-foot', 'right-foot') for pixels in (960, 320)
+                          for phase, time in plan['contact_views'].items()})
         for shot in report['screenshots']:
             name = shot['path']
             require(finite(shot['time']) and remaining.pop(name, None) == (shot['view'], shot['pixels'], shot['time']),
@@ -219,7 +268,7 @@ def local_recipe(folder):
     fields(gltf, status='PASS', glb_sha256=model_hash)
     fields(gltf['issues'], numErrors=0)
     geometry = read(folder / 'geometry.json')
-    fields(geometry, schema='fms-clip-geometry/2', variation=key, public_ready=False,
+    fields(geometry, schema='fms-clip-geometry/3', variation=key, public_ready=False,
            glb_sha256=model_hash, motion_sha256=motion_sha, source_sha256=retarget['source']['sha256'])
     surfaces = profile['required_surfaces']
     check_contacts(geometry, source, profile, retarget['solve']['scale'])
@@ -235,20 +284,21 @@ def local_recipe(folder):
     require(profile['constraint'] or geometry['source_direction_pass'], 'Unexpected source direction change')
     count = len(data['frames']) - 1
     samples = read(folder / 'parity-samples.json')
-    fields(samples, variation=key, glb=glb.name, sha256=model_hash, fps=FPS)
+    rows = source['samples']
+    fields(samples, variation=key, glb=glb.name, sha256=model_hash, fps=FPS, contact_views=contact_views(rows))
     require(abs(samples['duration_s'] - count / FPS) < 1e-6, 'Wrong parity clock')
     samples.update(samples_sha256=fingerprint(folder / 'parity-samples.json')['sha256'], motion_sha256=motion_sha)
     for sample in samples['samples']:
         require(re.fullmatch(r'(?:sample|quarter)-[0-9]+-surface\.f32', sample['surface']), 'Bad surface path')
         verify_file(dict(path=sample['surface'], sha256=sample['sha256']), folder)
     browser = read(folder / 'browser.json')
-    consumer(read(folder / 'blender-parity.json'), samples)
-    consumer(browser, samples, browser=True)
+    consumer(read(folder / 'blender-parity.json'), samples, rows=rows)
+    consumer(browser, samples, browser=True, rows=rows)
     plan = read(folder / 'source-plan.json')
     fields(plan, variation=key, clip=profile['clip'], sha256=profile['source_sha256'], fps=FPS)
     fields(browser['source'], clip=profile['clip'])
     plan.update(samples_sha256=fingerprint(folder / 'source-plan.json')['sha256'], motion_sha256=motion_sha)
-    consumer(browser['source'], plan, browser=True, source=True)
+    consumer(browser['source'], plan, browser=True, source=True, rows=rows)
     shots = media(folder, browser, count)
     reports = ('source.json', 'source-plan.json', 'bake.json', 'retarget.json', 'diagnostic.glb.gltf.json',
                'browser.json', 'blender-parity.json', 'parity-samples.json')

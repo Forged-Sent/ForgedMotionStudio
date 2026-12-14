@@ -9,8 +9,12 @@ from hand_deformation_lab import unit
 from heatsy_gltf import load
 from locomotion import SIDES, point
 from motion_clips import CONTACTS, FPS, write
+from motion_clip_distal import canonical_yaw, digit_errors, foot_heights, foot_regions, source_extremities
 from motion_clip_rig import SEGMENTS, yup
 from motion_clip_support import region
+
+
+SLIP_SUBSTEPS = 16  # per baked interval, including the regular full-skin probes
 
 
 def patches(skin, policy, source):
@@ -44,13 +48,76 @@ def anatomy(world, clip, source):
                  ('upperarm01', 'lowerarm01', 'wrist', 'foot'))
         suffix = '_' + side.lower() if source else '.' + side
         shoulder, elbow, wrist, ankle = [joint(n + suffix) for n in names]
+        hip, knee = [joint(n + suffix) for n in (('thigh', 'calf') if source else ('upperleg01', 'lowerleg01'))]
+        knee_cosine = unit(knee - hip) @ unit(ankle - knee)
         cosine = unit(elbow - shoulder) @ unit(wrist - elbow)
         positions[side] = dict(wrist=wrist.tolist(), ankle=ankle.tolist(),
                                shoulder=shoulder.tolist(), elbow=elbow.tolist(),
+                               knee_flexion_deg=float(np.degrees(np.arccos(np.clip(knee_cosine, -1., 1.)))),
                                wrist_above_head_m=float(wrist[1] - joint('head')[1]),
                                elbow_flexion_deg=float(np.degrees(np.arccos(np.clip(cosine, -1., 1.)))))
     return dict(sides=positions, ankle_span_m=positions['L']['ankle'][0] - positions['R']['ankle'][0],
                 pelvis=joint('pelvis' if source else 'root').tolist(), head=joint('head').tolist())
+
+
+class PatchTrace:
+    """Track each material point from its own entry until it leaves the band."""
+    def __init__(self, ids):
+        self.ids = ids
+        self.entered = np.full(len(ids), -1, dtype=int)
+        self.origins = np.empty((len(ids), 3))
+
+    def measure(self, local, tick):
+        active = abs(local[:, 1]) <= FLOOR_BAND_M
+        entering = active & (self.entered < 0)
+        self.entered[~active] = -1
+        self.entered[entering] = tick
+        self.origins[entering] = local[entering]
+        indices = np.flatnonzero(active)
+        if not len(indices):
+            return 0, None, None, None
+        offsets = (local[indices] - self.origins[indices])[:, [0, 2]]
+        distances = np.linalg.norm(offsets, axis=1)
+        peak = distances.argmax()
+        i = indices[peak]
+        return len(indices), float(distances[peak]), int(self.ids[i]), int(self.entered[i])
+
+
+def patch_slip(areas, samples, rate):
+    """Follow the measured contact, independent of scheduled stance changes.
+
+    A vertex can enter between two full-body samples and slip much later.
+    Feed every subsequent pose to the same trace, including ordinary keys.
+    """
+    traces = {key: PatchTrace(ids) for key, ids in areas.items()}
+    results = {key: dict(in_band_samples=0, failed_samples=0, peak_m=None, vertex=None,
+                         entered_at=None, peaked_at=None) for key in areas}
+    count = 0
+    for tick, xyz in enumerate(samples):
+        count += 1
+        offset = 0
+        for key, trace in traces.items():
+            end = offset + len(trace.ids)
+            active, distance, vertex, entry = trace.measure(xyz[offset:end], tick)
+            offset = end
+            if active:
+                current = results[key]
+                current['in_band_samples'] += 1
+                current['failed_samples'] += int(distance > SLIP_LIMIT_M)
+                if current['peak_m'] is None or distance > current['peak_m']:
+                    current.update(peak_m=distance, vertex=vertex, entered_at=entry, peaked_at=tick)
+    for current in results.values():
+        current['passed'] = current['in_band_samples'] > 0 and current['failed_samples'] == 0
+    return dict(rate_hz=rate, samples=count, patches=results)
+
+
+def sampled_slip(clip, skin, areas, rate):
+    """Decode only the support vertices, retaining their original skin indices."""
+    ids = np.concatenate(list(areas.values()))
+    subset = dict(skin, attributes={k: a[ids] for k, a in skin['attributes'].items()})
+    ticks = range(round(clip.duration * rate) + 1)
+    samples = (posed_vertices(subset, clip.world(i / rate)) for i in ticks)
+    return patch_slip(areas, samples, rate)
 
 
 class ContactTrace:
@@ -80,16 +147,9 @@ class ContactTrace:
                 witnesses = [anchor[:, 1].argmin(), local[:, 1].argmin()]
                 drift = float(np.linalg.norm((local[witnesses] - anchor[witnesses])[:, [0, 2]], axis=1).max())
                 if abs(gap) <= FLOOR_BAND_M:
-                    active = local[:, 1] <= FLOOR_BAND_M
-                    count = int(active.sum())
-                    starts = self.in_band.setdefault(key, local.copy())
-                    entering = active & np.isnan(starts[:, 0])
-                    starts[entering] = local[entering]
-                    starts[~active] = np.nan
-                    offsets = (local[active] - starts[active])[:, [0, 2]]
-                    distances = np.linalg.norm(offsets, axis=1)
-                    patch_drift = float(distances.max())
-                    patch_witness = int(ids[active][distances.argmax()])
+                    if key not in self.in_band:
+                        self.in_band[key] = PatchTrace(ids)
+                    count, patch_drift, patch_witness, _ = self.in_band[key].measure(local, 0)
             if not count:
                 self.in_band.pop(key, None)
             measured[key] = dict(lowest_m=gap, contact_step_m=step, witness=check['witness'],
@@ -106,6 +166,7 @@ def source_samples(g, b, profile, times):
     areas = patches(skin, profile.contact, True)
     trace = ContactTrace(areas)
     bind = Clip(dict(g, animations=[]), b).world(0.)
+    feet = foot_regions(clip, posed_vertices(skin, bind), bind, patches(skin, 'stance-flight', True), True)
     height = point(bind, clip.by_name['pelvis'])[1]
     rows = []
     if (len(times) < 2 or times[0] != 0 or abs(times[-1] - clip.duration) >= 1e-6 or
@@ -121,6 +182,7 @@ def source_samples(g, b, profile, times):
         if not rows:
             first = surface
         rows.append(dict(time_s=float(time), gaps_m=gaps, body_min_m=float(surface[:, 1].min()),
+                         extremities=source_extremities(clip, world, bind), feet=foot_heights(surface, feet),
                          supports=trace.measure(surface, flight, min(gaps.values()) if flight else 0.),
                          displacement_from_start_m=float(np.linalg.norm(surface - first, axis=1).max()),
                          flight=flight, clearance_m=min(gaps.values()) if flight else 0.,
@@ -201,26 +263,48 @@ def source_evidence(rows, profile):
                 technique_match='unverified', movement_approved=False, public_ready=False)
 
 
-def parity_indices(last, fps):
-    return {0, fps // FPS // 2, last, *(round(last * k / 8) for k in range(1, 8))}
+def parity_indices(last, fps, rows=()):
+    """Keep the original schedule and bracket each measured support change."""
+    indices = {0, min(last, fps // FPS // 2), last, *(round(last * k / 8) for k in range(1, 8))}
+    for i in range(1, len(rows)):
+        if rows[i]['flight'] != rows[i-1]['flight']:
+            indices.update((i-1, i))
+    return indices
 
 
-def source_plan(folder, g, b, profile, times, fps):
+def contact_views(rows):
+    """Last grounded sample before takeoff and first on return, even between source keys."""
+    views = {}
+    for i in range(1, len(rows)):
+        if rows[i]['flight'] != rows[i-1]['flight']:
+            event = 'takeoff' if rows[i]['flight'] else 'landing'
+            views[event + str(len(views) // 2 + 1)] = rows[i-1 if rows[i]['flight'] else i]['time_s']
+    return views
+
+
+def source_plan(folder, g, b, profile, times, fps, rows):
     """Independently compare the original selected action in Three.js."""
     clip = Clip(g, b, profile.clip)
     skin = body(g, b)
-    samples = []
+    samples, holdouts = [], {}
+    areas = patches(skin, profile.contact, True)
     last = len(times) - 1
-    for i in sorted(parity_indices(last, fps)):
+    for i in sorted(parity_indices(last, fps, rows)):
         for phase, offset in [('sample', 0.), ('quarter', .25 / fps)]:
             if i == last and offset:
                 continue
             t = float(times[i] + offset)
             world = clip.world(t)
-            samples.append(expected_pose(folder, 'source-' + phase, i, t, posed_vertices(skin, world),
-                                         clip, world, [], None))
+            xyz = posed_vertices(skin, world)
+            samples.append(expected_pose(folder, 'source-' + phase, i, t, xyz, clip, world, [], None))
+            if offset:
+                gaps = {k: float(xyz[ids, 1].min()) for k, ids in areas.items()}
+                flight = profile.contact == 'stance-flight' and min(gaps.values()) > FLOOR_BAND_M
+                holdouts[i] = dict(time_s=t, gaps_m=gaps, body_min_m=float(xyz[:, 1].min()),
+                                   flight=flight, clearance_m=min(gaps.values()) if flight else 0.)
     write(folder / 'source-plan.json', dict(variation=folder.name, sha256=profile.pack.sha256, clip=profile.clip,
                                             duration_s=clip.duration, fps=FPS, samples=samples))
+    return holdouts
 
 
 def distal_regions(skin):
@@ -246,7 +330,7 @@ def support_summary(rows, areas):
                       failed_samples=sum(not row['supports'][key]['passed'] for row in rows)) for key in areas}
 
 
-def inspect(folder, profile, rig, data, solve, source, times):
+def inspect(folder, profile, rig, data, solve, source, times, holdouts):
     glb = folder / 'diagnostic.glb'
     g, b = load(glb)
     clip = Clip(g, b)
@@ -260,16 +344,42 @@ def inspect(folder, profile, rig, data, solve, source, times):
     # The audit grid contains every baked key and midpoint. Preserve the
     # original 24 Hz pilot witnesses and probe between the denser keys too.
     last = len(times) - 1
-    witnesses = parity_indices(last, data['fps'])
+    witnesses = parity_indices(last, data['fps'], source)
+    if set(holdouts) != witnesses - {last}:
+        raise ValueError('Missing independent quarter samples')
     rows, samples, trace = [], [], ContactTrace(areas)
+    extra_trace, extra = ContactTrace(areas), []
     root_errors, direction_errors, source_errors = [], {}, {}
     constraint = solve['constraint']
     anchors = constraint['joint_anchors_m'] if constraint else {}
     anchor_errors = dict.fromkeys(anchors, 0.)
     elbow_errors = dict.fromkeys(SIDES, 0.)
+    knee_errors = dict.fromkeys(SIDES, 0.)
+    ankle_errors = dict.fromkeys(constraint.get('ankle_targets_m', {}), 0.)
+    keyed = {v['time_s']: v['root_target_m'] for v in constraint['contact_keys']}
+    expected_times = sorted([fr['time_s'] for fr in data['frames']] + list(keyed))
+    if any(not np.array_equal(track[0], np.array(expected_times, dtype='<f4'))
+           for channels in clip.tracks.values() for track in channels.values()):
+        raise ValueError('Unexpected retarget clock')
     digits = distal_regions(skin)
+    foot_parts = foot_regions(clip, rig.bind.points, rig.bind.world, patches(skin, 'stance-flight', False), False)
+    yaw = canonical_yaw(data)
+    finger_errors, midpoint_errors = {}, {}
     feet = {s: prepare_deformation(rig.bind.points, skin['tri'], region(skin, s, ('foot.', 'toe'))) for s in SIDES}
     palms = {s: prepare_deformation(rig.bind.points, skin['tri'], hands[s]['hand']) for s in SIDES}
+
+    def surface(xyz, row, history):
+        measured = history.measure(xyz, row['flight'], row['clearance_m'] * solve['scale'])
+        return dict(time_s=row['time_s'], body_min_m=float(xyz[:, 1].min()), supports=measured,
+                    feet=foot_heights(xyz, foot_parts),
+                    distal_min_m={name: float(xyz[ids, 1].min()) for name, ids in digits.items()},
+                    foot_strain={s: measure_deformation(xyz, feet[s]) for s in SIDES},
+                    wrists={s: dict(strain=measure_deformation(xyz, wrists[s]),
+                                    hand_strain=measure_deformation(xyz, palms[s]),
+                                    thumb_min_m=float(xyz[hands[s]['thumb'], 1].min()),
+                                    index_min_m=float(xyz[hands[s]['index'], 1].min())) for s in SIDES},
+                    strain=measure_deformation(xyz, prepared))
+
     for i, (time, src) in enumerate(zip(times, source, strict=True)):
         world = clip.world(time)
         xyz = posed_vertices(skin, world)
@@ -277,6 +387,11 @@ def inspect(folder, profile, rig, data, solve, source, times):
             first = xyz
         if i in witnesses:
             samples.append(expected_pose(folder, 'sample', i, float(time), xyz, clip, world, [], None))
+        if time in keyed:
+            root_errors.append(float(np.linalg.norm(point(world, rig.bind.root) - keyed[time])))
+        residuals = midpoint_errors if i % 2 else finger_errors
+        for finger, error in digit_errors(clip, world, src['extremities'], yaw).items():
+            residuals[finger] = max(residuals.get(finger, 0.), error)
         if i % 2 == 0:
             key = i // 2
             sample = data['frames'][key]
@@ -292,52 +407,64 @@ def inspect(folder, profile, rig, data, solve, source, times):
             if target:
                 root += target['root_shift_m']
             root_errors.append(float(np.linalg.norm(point(world, rig.bind.root) - root)))
-        measured = trace.measure(xyz, src['flight'], src['clearance_m'] * solve['scale'])
+            for side in ankle_errors:
+                actual = point(world, rig.nodes['foot.' + side])
+                goal = constraint['ankle_targets_m'][side][key]
+                ankle_errors[side] = max(ankle_errors[side], float(np.linalg.norm(actual - goal)))
         positions = anatomy(world, clip, False)
         for side in SIDES:
             delta = positions['sides'][side]['elbow_flexion_deg'] - src['sides'][side]['elbow_flexion_deg']
             elbow_errors[side] = max(elbow_errors[side], abs(delta))
+            knee = positions['sides'][side]['knee_flexion_deg'] - src['sides'][side]['knee_flexion_deg']
+            knee_errors[side] = max(knee_errors[side], abs(knee))
         for key, goal in anchors.items():
             kind, side = key.split('.')
             joint = positions['sides'][side]['ankle' if kind == 'toe' else 'wrist']
             anchor_errors[key] = max(anchor_errors[key], float(np.linalg.norm(np.subtract(joint, goal))))
-        rows.append(dict(time_s=float(time), body_min_m=float(xyz[:, 1].min()), supports=measured,
-                         distal_min_m={name: float(xyz[ids, 1].min()) for name, ids in digits.items()},
-                         foot_strain={s: measure_deformation(xyz, feet[s]) for s in SIDES},
-                         wrists={s: dict(strain=measure_deformation(xyz, wrists[s]),
-                                         hand_strain=measure_deformation(xyz, palms[s]),
-                                         thumb_min_m=float(xyz[hands[s]['thumb'], 1].min()),
-                                         index_min_m=float(xyz[hands[s]['index'], 1].min())) for s in SIDES},
-                         strain=measure_deformation(xyz, prepared), **positions))
+        rows.append(dict(**surface(xyz, src, trace), **positions))
+        # A separate trace preserves the original adjacent-sample step
+        # test while testing both halves of each additional interval.
+        adjacent = extra_trace.measure(xyz, src['flight'], src['clearance_m'] * solve['scale'])
+        if i-1 in holdouts:
+            extra[-1]['next_supports'] = adjacent
+        if i in holdouts:
+            observation = holdouts[i]
+            t = observation['time_s']
+            pose = clip.world(t)
+            points = posed_vertices(skin, pose)
+            samples.append(expected_pose(folder, 'quarter', i, t, points, clip, pose, [], None))
+            extra.append(dict(after_index=i, **surface(points, observation, extra_trace)))
     peak_direction = max(direction_errors.values())
-    for index in sorted(witnesses - {last}):
-        # A non-midpoint catches differences between slerp and normalized
-        # linear interpolation that a midpoint cannot expose.
-        time = float(times[index] + .25 / data['fps'])
-        world = clip.world(time)
-        xyz_extra = posed_vertices(skin, world)
-        samples.append(expected_pose(folder, 'quarter', index, time, xyz_extra, clip, world, [], None))
-    samples.sort(key=lambda row: row['time'])
-    if peak_direction >= 1e-5 or max(root_errors) >= 1e-5:
+    if max(peak_direction, *root_errors, *ankle_errors.values(), *anchor_errors.values()) >= 1e-5:
         raise ValueError('Export changed a target direction or the solved root')
+    if profile.free_finger_rays and (len(finger_errors) != 8 or max(finger_errors.values()) >= 1e-5):
+        raise ValueError('Export changed a free finger direction')
     seam = float(np.linalg.norm(xyz - first, axis=1).max())
-    low = min(row['body_min_m'] for row in rows)
+    low = min(row['body_min_m'] for row in rows + extra)
     supports = support_summary(rows, areas)
-    support_pass = low >= -FLOOR_BAND_M and all(s['failed_samples'] == 0 for s in supports.values())
-    report = dict(schema='fms-clip-geometry/2', variation=folder.name, glb_sha256=sha(glb),
+    slip = sampled_slip(clip, skin, areas, data['fps'] * SLIP_SUBSTEPS)
+    support_pass = (low >= -FLOOR_BAND_M and all(s['failed_samples'] == 0 for s in supports.values())
+                    and all(s['passed'] for s in slip['patches'].values())
+                    and all(s['passed'] for row in extra for k in ('supports', 'next_supports')
+                            for s in row[k].values()))
+    report = dict(schema='fms-clip-geometry/3', variation=folder.name, glb_sha256=sha(glb),
                   motion_sha256=sha(folder / 'motion.json'), source_sha256=sha(folder / 'source.json'),
                   preservation=preserved, direction_error=source_errors, root_error_m=max(root_errors),
+                  finger_ray_error=finger_errors, midpoint_finger_ray_error=midpoint_errors,
+                  free_finger_rays=profile.free_finger_rays, patch_slip=slip,
                   source_direction_pass=max(source_errors.values()) < 1e-5,
                   distal_in_band={name: sum(abs(r['distal_min_m'][name]) <= FLOOR_BAND_M for r in rows)
                                   for name in digits},
                   solved_direction_error=direction_errors, anchor_error_m=anchor_errors,
-                  elbow_difference_deg=elbow_errors, constraint=profile.constraint,
+                  elbow_difference_deg=elbow_errors, knee_difference_deg=knee_errors,
+                  ankle_target_error_m=ankle_errors, constraint=profile.constraint,
                   source_phases=phases(source), source_range=motion_range(source), target_range=motion_range(rows),
                   floor_band_m=FLOOR_BAND_M, slip_limit_m=SLIP_LIMIT_M,
                   supports=supports, contact_pass=support_pass, minimum_body_y_m=low,
-                  strain_pass=all(row['strain']['passed'] for row in rows),
+                  strain_pass=all(row['strain']['passed'] for row in rows + extra), holdouts=extra,
                   loop_surface_m=seam, loop_pass=seam < 1e-5, samples=rows, public_ready=False)
     write(folder / 'geometry.json', report)
     write(folder / 'parity-samples.json', dict(glb=glb.name, sha256=sha(glb), variation=folder.name,
-                                               duration_s=clip.duration, fps=FPS, samples=samples))
+                                               duration_s=clip.duration, fps=FPS, samples=samples,
+                                               contact_views=contact_views(source)))
     return report

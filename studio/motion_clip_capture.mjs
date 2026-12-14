@@ -110,6 +110,14 @@ try {
         if (view === 'front' || view === 'side') {
           for (let i = 1; i <= 4; ++i) times.set('q' + i, duration * i / 4);
         }
+        if (view === 'front' || view.endsWith('-foot')) {
+          for (const [phase, time] of Object.entries(job.contact_views)) {
+            if (!/^(takeoff|landing)[1-9]\d*$/.test(phase) || !samples.some(s => s.time === time)) {
+              throw Error('Unexpected or unsampled support event');
+            }
+            times.set(phase, time);
+          }
+        }
         for (const [phase, time] of times) {
           const path = 'capture/' + prefix + [view, phase, pixels].join('-') + '.png';
           result.screenshots.push({path, sha256:await frame(time, view, pixels, path), time, view, pixels});

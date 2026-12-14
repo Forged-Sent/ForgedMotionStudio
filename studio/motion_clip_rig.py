@@ -1,7 +1,7 @@
 """Apply opengym3d-motion/1 directions and axial references to the MPFB bind.
 
-Both families use the same world-to-local solve. The optional stationary
-constraint follows the direct transfer and records its own targets.
+Both families use the same world-to-local solve. Each support policy
+follows the direct transfer and records its own targets.
 """
 
 from hashlib import sha256
@@ -14,8 +14,10 @@ from hand_deformation_lab import unit
 from hand_grip_rig import direction_frame, perpendicular
 from heatsy_gltf import load
 from locomotion import SIDES, StandingRig, basis, point, write_tracks
-from motion_clips import ROOT, checked_profile, encoded, motion, pinned
-from motion_clip_support import PlantedSupport
+from motion_clips import ROOT, checked_profile, encoded, motion, pinned, validate_frames
+from motion_clip_distal import canonical_yaw, extension
+from motion_clip_flight import RollingSupport, contact_keys
+from motion_clip_support import PlantedSupport, align
 
 
 ATHLETE = ROOT / 'outputs/realistic-athlete/wrist-elbow-cycle002/elbow-blend.glb'
@@ -161,16 +163,33 @@ class CanonicalRig:
         pose.move(root, position + [0., correction, 0.])
         return pose.changes, float(correction)
 
-    def bake(self, document, binary, data, request, bind_height, clearances, areas):
+    def free_fingers(self, pose, cues, yaw):
+        """Aim the first-to-third phalanx rays without translating or moving the wrist."""
+        for side in SIDES:
+            for digit, target in enumerate(cues[side]['finger_rays'], 2):
+                start, end = [self.nodes[f'finger{digit}-{i}.{side}'] for i in (1, 3)]
+                origin = pose.world(start)
+                turn = align(pose.world(end)[:3, 3] - origin[:3, 3], yaw @ target)
+                pose.orient(start, turn @ origin[:3, :3])
+
+    def bake(self, document, binary, data, request, bind_height, source, areas):
         profile = checked_profile(request)
+        rows = source[::2]
+        if (data['clip'] != profile.clip or data['source_sha256'] != profile.pack.sha256 or
+                set(areas) != set(request['required_surfaces']) or len(source) != 2 * len(data['frames']) - 1 or
+                any(row['time_s'] != i / (2*data['fps']) for i, row in enumerate(source))):
+            raise ValueError('Canonical motion, clock or support differs from the profile')
+        validate_frames(data, rows[-1]['time_s'], data['fps'])
+        yaw = canonical_yaw(data)
         times = np.array([s['time_s'] for s in data['frames']], dtype='<f4')
         scale = point(self.bind.world, self.bind.root)[1] / bind_height
         origin = point(self.bind.world, self.bind.root).copy()
         origin[1] = data['pelvis_origin_m'][2] * scale
         tracks, offsets, targets = {}, [], []
-        support = None
+        poses, worlds, aims = [], [], []
         direct_error = 0.
-        for sample, floor in zip(data['frames'], clearances, strict=True):
+        for sample, row in zip(data['frames'], rows, strict=True):
+            floor = row['clearance_m']
             changes, correction = self.apply(sample, origin, scale, scale * floor, profile.forearm_twist_share)
             offsets.append(correction)
             pose = self.bind.pose()
@@ -181,22 +200,34 @@ class CanonicalRig:
                                                for k, v in directions.items()))
             if direct_error >= 1e-5:
                 raise ValueError('Direct MPFB transfer changed a canonical direction')
-            if profile.constraint:
-                if support is None:
-                    support = PlantedSupport(self, areas, pose, world)
-                shift = support.apply(pose, world, directions)
-                targets.append(dict(root_shift_m=shift.tolist(), dirs_y_up={k: v.tolist() for k, v in directions.items()}))
+            poses.append(pose)
+            worlds.append(world)
+            aims.append(directions)
+        limit = profile.toe_extension_limit_deg
+        if profile.constraint == 'rolling-sole':
+            support = RollingSupport(self, worlds, rows, yaw, scale, limit)
+        elif profile.constraint == 'stationary-palm-toe':
+            support = PlantedSupport(self, areas, poses[0], worlds[0], extension(rows[0]['extremities'], limit))
+        else:
+            raise ValueError('Missing support solver')
+        for index, (pose, world, directions) in enumerate(zip(poses, worlds, aims, strict=True)):
+            shift = support.apply(pose, world, directions, index)
+            if profile.free_finger_rays:
+                self.free_fingers(pose, rows[index]['extremities'], yaw)
+            targets.append(dict(root_shift_m=shift.tolist(), dirs_y_up={k: v.tolist() for k, v in directions.items()}))
+            changes = pose.changes
             for node, transform in changes.items():
                 q = Rotation.from_matrix(transform[:3, :3]).as_quat()
                 keys = tracks.setdefault((node, 'rotation'), [])
                 keys.append(-q if keys and np.dot(keys[-1], q) < 0 else q)
             root = self.bind.root
             tracks.setdefault((root, 'translation'), []).append(changes[root][:3, 3].copy())
+        corrections = []
+        if profile.constraint == 'rolling-sole':
+            corrections = contact_keys(self, tracks, rows, source[1::2], areas)
+            times = np.sort(np.array([*times, *(k['time_s'] for k in corrections)], dtype='<f4'))
         write_tracks(document, binary, times, tracks, request['variation_id'])
-        constraint = None if support is None else dict(
-            method=profile.constraint, targets=targets, digit_extensions_deg=support.fingers,
-            foot_roll_deg=support.foot_roll,
-            joint_anchors_m={k: v.tolist() for k, v in support.goals.items()})
+        constraint = dict(method=profile.constraint, targets=targets, contact_keys=corrections, **support.record())
         return dict(scale=float(scale), root_origin_m=origin.tolist(), vertical_corrections_m=offsets,
                     segments=SEGMENTS, mapping_sha256=MAPPING_SHA, channels=len(tracks),
                     direct_direction_error=float(direct_error), constraint=constraint)

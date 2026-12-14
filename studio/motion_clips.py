@@ -58,12 +58,15 @@ class Profile:
     grip: str
     forearm_twist_share: float = 0.
     constraint: str | None = None
+    toe_extension_limit_deg: float = 36.
+    free_finger_rays: bool = False
 
 
 # Exact authored candidates only. Library.motion_for_ref resolves the asset.
 PROFILES = {
     'jumping-jack': Profile('motion/cc0/jumping-jacks', ADDON, 'Jumping Jacks',
-                            'jump', 'stance-flight', 'no-hand-load', .5),
+                            'jump', 'stance-flight', 'no-hand-load', .75, 'rolling-sole',
+                            free_finger_rays=True),
     'push-up': Profile('motion/cc0/pushup', ADDON, 'Pushup',
                        'push', 'palm-toe-support', 'palm-support', constraint='stationary-palm-toe'),
 }
@@ -316,7 +319,9 @@ def candidate(variation):
             or asset['file'] != p.pack.path.relative_to(ROOT / 'motions').as_posix()
             or asset['clip'] != p.clip or row['grip_id'] != p.grip or row['equipment']
             or row['review_status'] != 'unreviewed' or row.get('approval', 'unreviewed') != 'unreviewed'
-            or p.constraint != {'palm-toe-support': 'stationary-palm-toe', 'stance-flight': None}.get(p.contact)
+            or p.constraint != {'palm-toe-support': 'stationary-palm-toe', 'stance-flight': 'rolling-sole'}.get(p.contact)
+            or not 0 <= p.forearm_twist_share <= 1 or not 0 <= p.toe_extension_limit_deg <= 36
+            or (p.free_finger_rays and p.grip != 'no-hand-load')
             or not CONTACTS.get(p.contact)):
         raise ValueError('Incompatible asset, license, grip or contact profile')
     return dict(variation_id=variation, family=p.family, reference_family=row['family'],
@@ -325,6 +330,7 @@ def candidate(variation):
                 source_sha256=p.pack.sha256, notice_sha256=NOTICE_SHA, rig_sha256=p.pack.rig_sha256,
                 contact=p.contact, required_surfaces=list(CONTACTS[p.contact]), generation_state='diagnostic',
                 forearm_twist_share=p.forearm_twist_share, constraint=p.constraint,
+                toe_extension_limit_deg=p.toe_extension_limit_deg, free_finger_rays=p.free_finger_rays,
                 technique_match='unverified', movement_approved=False, public_ready=False)
 
 

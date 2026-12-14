@@ -13,6 +13,7 @@ from carry_geometry import FLOOR_BAND_M
 from hand_capabilities_validate import posed_vertices
 from hand_deformation_lab import unit
 from locomotion import SIDES, basis, point
+from motion_clip_distal import bend_toes, extension
 
 
 UP = np.array([0., 1., 0.])
@@ -30,7 +31,7 @@ def align(a, b):
 
 
 def root_shift(centers, radii):
-    """Nearest common sagittal translation preserving arm and leg reach."""
+    """Nearest common planar translation preserving two chain lengths."""
     a, b = centers
     u, v = radii
     length = np.linalg.norm(b - a)
@@ -111,11 +112,13 @@ def finger_turn(points, pivot, distal, floor, lower_tip=False):
 class PlantedSupport:
     """Calibrate once from the first transported pose, then solve both sides."""
 
-    def __init__(self, rig, areas, pose, world):
+    def __init__(self, rig, areas, pose, world, toe_angles=None):
         self.rig = rig
         self.goals, self.rotations, self.chains, self.fingers = {}, {}, {}, {}
         self.foot_roll = {}
-        xyz = posed_vertices(rig.skin, world)
+        self.toe_angles = toe_angles or {}
+        bend_toes(rig, pose, self.toe_angles)
+        xyz = posed_vertices(rig.skin, {n: pose.world(n) for n in rig.skin['joints']})
         for key, ids in areas.items():
             patch, side = key.split('.')
             chain = tuple(rig.nodes[name + '.' + side] for name in CHAINS[patch])
@@ -172,7 +175,7 @@ class PlantedSupport:
                 self.fingers[prefix + '2.' + side] = degrees
         return turn
 
-    def apply(self, pose, world, directions):
+    def apply(self, pose, world, directions, index=0):
         # In the sagittal plane, preserving each reach is a circle constraint
         # on root displacement. Both sides must agree independently.
         shifts = []
@@ -211,4 +214,10 @@ class PlantedSupport:
             if np.linalg.norm(pose.world(end)[:3, 3] - self.goals[key]) >= 1e-5:
                 raise ValueError('Missed stationary endpoint ' + key)
         self.orient_digits(pose)
+        bend_toes(self.rig, pose, self.toe_angles)
         return shift
+
+    def record(self):
+        return dict(digit_extensions_deg=self.fingers, foot_roll_deg=self.foot_roll,
+                    toe_extensions_deg=self.toe_angles,
+                    joint_anchors_m={k: v.tolist() for k, v in self.goals.items()})

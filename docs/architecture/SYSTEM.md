@@ -356,13 +356,23 @@ and [two-source results](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md)
 The source-only path measures the original skin before loading MPFB. The
 isolated viewer can replay that exact action from the pinned pack, using a
 separate 66-joint consumer plan and the same time and camera selection. The
-163-joint export retains its own Blender and browser plan. A continuous
-floor witness follows each vertex only from entry to exit of the band. The
-whole-stance drift test still applies. The optional [stationary support
-solve](../../studio/motion_clip_support.py) fixes four endpoints after direct
-transfer. It requires compatible bilateral reach, uses rotations plus one
-root displacement, and records deviations from the original directions.
-It cannot certify load distribution, digit anatomy or movement quality.
+163-joint export retains its own Blender and browser plan. Each plan includes
+both sides of observed takeoff and landing boundaries and independent
+quarter-key probes. The original whole-stance drift and adjacent-step limits
+still apply. A second, denser trace follows each measured support vertex
+from entry to exit of the floor band. Sparse snapshots can miss the entry
+of a point that slides later in the same stance.
+
+After direct transfer, the checked profile selects a contact solver. The
+[stationary solve](../../studio/motion_clip_support.py) fixes four endpoints
+using bilateral reach and one root displacement. The [rolling solve](../../studio/motion_clip_flight.py)
+integrates stance about the moving sole, preserves knee bend, and fades
+corrections out by each flight apex. A measured landing between regular keys
+can add a vertical root correction without retiming the source. Both solvers
+use [distal cues](../../studio/motion_clip_distal.py) from the pinned rig
+alongside the canonical 16 directions. Finger rays apply only to unloaded
+hands. Reports retain the direct and solved direction errors separately.
+Sampled geometry cannot certify load distribution, anatomy or technique.
 Sealing and rechecking rebuild the source and target geometry, including
 all consumer input buffers, and compare the recording with a fresh encode.
 

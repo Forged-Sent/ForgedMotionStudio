@@ -11,9 +11,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 import motion_clips as intake
-from motion_clip_geometry import (ContactTrace, distal_regions, motion_range, patches, phases, source_evidence,
-                                  source_samples, support_summary)
-from motion_clip_review import check_contacts, consumer, schedule
+from motion_clip_geometry import (ContactTrace, contact_views, distal_regions, motion_range, patch_slip, patches,
+                                  phases, source_evidence, source_samples, support_summary)
+from motion_clip_distal import canonical_yaw, digit_errors, extension
+from motion_clip_flight import contact_keys, intervals
+from motion_clip_review import check_contacts, check_slip, consumer, schedule
 from motion_clip_rig import ATHLETE, CanonicalRig, SEGMENTS, bind_body, posed_vertices, unit, yup
 from motion_clip_support import PlantedSupport, root_shift
 from exercise_variations import VARIATIONS
@@ -46,7 +48,8 @@ class ClipTests(unittest.TestCase):
             for change in [dict(clip='Walk'), dict(asset='motion/cc0/walk'), dict(family='locomotion'),
                            dict(source_sha256='1' * 64), dict(rig_sha256='0' * 64), dict(notice_sha256='0' * 64),
                            dict(contact=None), dict(required_surfaces=[]), dict(variation_id='kneeling-push-up'),
-                           dict(forearm_twist_share=1.0),
+                           dict(forearm_twist_share=1.0), dict(free_finger_rays=not data['free_finger_rays']),
+                           dict(toe_extension_limit_deg=90.), dict(constraint=None),
                            dict(public_ready=0), dict(movement_approved=True), dict(appearance='approved'),
                            dict(generation_state='human-approved'), dict(generation_state='validated export')]:
                 with self.subTest(key=key, change=change), self.assertRaises(ValueError):
@@ -171,11 +174,26 @@ class ClipTests(unittest.TestCase):
                 self.assertEqual([round(e['start_s'] * 384) for e in report['phases']], [0, 99, 286, 289, 477])
                 self.assertEqual(report['supports']['sole.R']['in_band_samples'], 8)
                 self.assertGreater(report['supports']['sole.L']['max_continuous_drift_m'], .001)
+                self.assertAlmostEqual(rows[0]['feet']['heel.L']['lowest_m'], -.004615, places=5)
+                self.assertGreater(rows[98]['feet']['heel.L']['lowest_m'], .060)
+                self.assertLess(rows[98]['feet']['toe.L']['lowest_m'], .001)
+                self.assertAlmostEqual(rows[96]['extremities']['L']['toe_change_deg'], 19.57, places=2)
+                self.assertEqual(contact_views(rows), dict(takeoff1=98/384, landing1=286/384,
+                                                           takeoff2=288/384, landing2=477/384))
+                clock = schedule(1.25, rows)
+                self.assertEqual(len(clock), 35)
+                for i in (98, 285, 288, 476):
+                    self.assertIn((i/384 + 1/768, f'quarter-{i}-surface.f32'), clock)
+                self.assertEqual(intervals(rows[::2])[0], [(0, 49), (143, 144), (239, 240)])
                 rows[192]['ankle_span_m'] = .1
             else:
                 self.assertEqual(report['lowest_head_s'], .75)
                 self.assertEqual(set(report['supports']), {'toe.L', 'toe.R', 'palm.L', 'palm.R'})
                 self.assertTrue(all(s['failed_samples'] == count for s in report['supports'].values()))
+                self.assertEqual(contact_views(rows), {})
+                self.assertGreater(rows[0]['extremities']['R']['toe_change_deg'], 48.)
+                self.assertEqual(extension(rows[0]['extremities'], profile.toe_extension_limit_deg),
+                                 dict(L=36., R=36.))
                 rows[288]['sides']['L']['elbow_flexion_deg'] = 0.
             self.assertFalse(source_evidence(rows, profile)['pattern_observed'])
             rows[1]['gaps_m'].pop(next(iter(rows[1]['gaps_m'])))
@@ -262,7 +280,78 @@ class ClipTests(unittest.TestCase):
                     np.testing.assert_array_equal(matrix[:3, 3], rig.bind.locals[node][:3, 3])
 
 
+    @unittest.skipUnless(ATHLETE.is_file(), 'Local MPFB athlete fixture unavailable')
+    def test_profile_bake_decodes_both_families_with_the_same_rig(self):
+        for key, data in self.motions.items():
+            profile = intake.PROFILES[key]
+            if profile.contact == 'stance-flight':
+                # At this rate the first narrow landing falls between keys.
+                info = intake.structure(self.g, self.b, self.anims[profile.clip])
+                data = intake.normalize(profile.pack, profile.clip, self.g, self.b, info, 96)
+            times = np.arange(2 * len(data['frames']) - 1) / (2 * data['fps'])
+            height, rows = source_samples(self.g, self.b, profile, times)
+            g, b = bind_body()
+            rig = CanonicalRig(g, b)
+            areas = patches(rig.skin, profile.contact, False)
+            def bake(motion, evidence):
+                return rig.bake(g, b, motion, intake.candidate(key), height, evidence, areas)
+            with self.assertRaisesRegex(ValueError, 'profile'):
+                bake(dict(data, clip='Walk'), rows)
+            with self.assertRaisesRegex(ValueError, 'clock'):
+                bake(data, rows[1:])
+            solve = bake(data, rows)
+            self.assertLess(solve['direct_direction_error'], 1e-5)
+            clip = intake.Clip(g, b, key)
+            constraint = solve['constraint']
+            self.assertEqual(constraint['method'], profile.constraint)
+            self.assertEqual(len(constraint['targets']), len(data['frames']))
+            if profile.contact == 'stance-flight':
+                self.assertEqual([k['time_s'] for k in constraint['contact_keys']], [i/192 for i in (49, 143, 239)])
+                for event in constraint['contact_keys']:
+                    world = clip.world(event['time_s'])
+                    root = np.array(world[rig.bind.root])[:3, 3]
+                    self.assertLess(np.linalg.norm(root - event['root_target_m']), 1e-5)
+                    sole = posed_vertices(rig.skin, world)
+                    for name, ids in areas.items():
+                        self.assertLess(sole[ids, 1].min(), .001, (name, event))
+            for i in (0, data['fps']//4, 3*data['fps']//4, len(data['frames'])-1):
+                world = clip.world(times[2*i])
+                xyz = posed_vertices(rig.skin, world)
+                for name, target in constraint['targets'][i]['dirs_y_up'].items():
+                    self.assertLess(np.linalg.norm(rig.direction(world, name) - target), 1e-5)
+                self.assertGreater(xyz[:, 1].min(), 0.)
+                for ids in areas.values():
+                    gap = xyz[ids, 1].min()
+                    self.assertLess(abs(gap - rows[2*i]['clearance_m'] * solve['scale']), .001)
+                if profile.free_finger_rays:
+                    delta = digit_errors(clip, world, rows[2*i]['extremities'], canonical_yaw(data))
+                    self.assertEqual(len(delta), 8)
+                    self.assertLess(max(delta.values()), 1e-5)
+                else:
+                    for name, ids in distal_regions(rig.skin).items():
+                        if name.startswith(('finger', 'toe1.', 'toe2.')):
+                            self.assertLess(xyz[ids, 1].min(), .001)
+            channels = g['animations'][0]['channels']
+            self.assertEqual([c['target']['node'] for c in channels if c['target']['path'] != 'rotation'],
+                             [rig.bind.root])
+
+
 class EvidenceTests(unittest.TestCase):
+    def test_rolling_contact_rejects_unsupported_phase_or_unilateral_source(self):
+        support = dict(flight=False, gaps_m={'sole.L': 0., 'sole.R': 0.}, clearance_m=0.)
+        flight = dict(flight=True, gaps_m={'sole.L': .02, 'sole.R': .02}, clearance_m=.02)
+        missing = dict(support, gaps_m={'sole.L': .02, 'sole.R': .0001})
+        self.assertEqual(intervals([support, flight, support]), ([(0, 0), (2, 2)], [1]))
+        for rows in ([support], [flight, support], [support, flight], [support, flight, missing],
+                     [support, dict(flight, clearance_m=0.), support], [support, dict(flight, flight=False), support]):
+            with self.assertRaises(ValueError):
+                intervals(rows)
+        # A lifted foot between two supported keys must also be rejected.
+        for mid in (missing, dict(support, gaps_m={'sole.L': 0.}), dict(flight, flight=False)):
+            with self.assertRaisesRegex(ValueError, 'Unilateral'):
+                contact_keys(unittest.mock.Mock(), {}, [dict(support, time_s=t) for t in (0., 1.)],
+                             [dict(mid, time_s=.5)], {})
+
     def test_unreachable_support_and_rolling_anchor_reset(self):
         with self.assertRaisesRegex(ValueError, 'common root'):
             root_shift([np.zeros(2), np.array([3., 0.])], [1., 1.])
@@ -277,6 +366,27 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(v['drift_m'], 0.)
         self.assertIsNone(step(.1, .05, True)['continuous_witness'])
         self.assertEqual(step(.2)['continuous_drift_m'], 0.)
+
+    def test_entry_between_grid_samples_can_slip_many_ticks_later(self):
+        # Sample 4 enters between full-body observations 0 and 8. The
+        # first interval passes but this same vertex slips later in stance.
+        areas = {'sole.L': np.array([3, 77]), 'sole.R': np.array([82])}
+        frames = [np.array([[0., 0., 0.], [i * .0001, .0005 if i >= 4 else .002, 0.],
+                            [i, .002, 0.]]) for i in range(17)]
+        trace = patch_slip(areas, frames, 3072)
+        self.assertFalse(check_slip(trace, areas, 2, 192))
+        self.assertTrue(patch_slip(areas, frames[::8], 384)['patches']['sole.L']['passed'])
+        self.assertFalse(trace['patches']['sole.R']['passed'])
+        left = trace['patches']['sole.L']
+        self.assertAlmostEqual(left['peak_m'], .0012)
+        self.assertEqual((left['vertex'], left['entered_at'], left['peaked_at']), (77, 4, 16))
+        for bad in (dict(vertex=True), dict(passed=True), dict(entered_at=17), dict(peaked_at=4),
+                    dict(peak_m=.001), dict(in_band_samples=1), dict(failed_samples=0)):
+            with self.assertRaises(ValueError):
+                check_slip(dict(trace, patches={**trace['patches'], 'sole.L': {**left, **bad}}), areas, 2, 192)
+        # Once a vertex leaves the band, its new entry gets its own anchor.
+        frames[10][1, 1] = .002
+        self.assertTrue(patch_slip(areas, frames, 3072)['patches']['sole.L']['passed'])
 
     def test_no_shortened_parity_or_relabelled_browser_run(self):
         clock = schedule(1.25)
@@ -307,22 +417,31 @@ class EvidenceTests(unittest.TestCase):
         common = dict(ankle_span_m=.2, pelvis=[0., .3, 0.], head=[0., .4, .5], body_min_m=0.,
                       sides={s: dict(elbow_flexion_deg=10., wrist_above_head_m=-.3) for s in 'LR'})
         src = [dict(**common, time_s=t, flight=False, clearance_m=0., gaps_m=dict.fromkeys(surfaces, 0.))
-               for t in (0., .1)]
+               for t in (0., 1/384)]
         rows = [dict(**common, time_s=t, strain=dict(minimum=.2, maximum=3., passed=False, triangles_below_tenth_area=3),
                      supports={s: dict(expected_floor=True, expected_height_m=0., lowest_m=.04, witness=100,
                                        contact_step_m=0. if t else None, drift_m=0., passed=False) for s in surfaces})
-                for t in (0., .1)]
+                for t in (0., 1/384)]
+        quarter = dict(rows[1], time_s=1/768, after_index=0, next_supports=rows[1]['supports'])
         geo = dict(samples=rows, supports=support_summary(rows, surfaces), minimum_body_y_m=0.,
+                   holdouts=[quarter], patch_slip=patch_slip({s: np.array([i]) for i, s in enumerate(surfaces)},
+                                                            [np.full((len(surfaces), 3), .04)]*9, 3072),
                    floor_band_m=.001, slip_limit_m=.001, source_range=motion_range(src), target_range=motion_range(rows),
                    source_phases=phases(src), strain_pass=False, loop_pass=False, loop_surface_m=.02, contact_pass=False)
-        check_contacts(geo, dict(samples=src), profile, 1.)
+        source = dict(samples=src, holdouts=[dict(src[1], time_s=1/768)])
+        check_contacts(geo, source, profile, 1.)
         for change in (lambda g: g.update(contact_pass=True), lambda g: g.update(strain_pass=True),
                        lambda g: g.update(loop_pass=True), lambda g: g.update(supports=dict.fromkeys(surfaces)),
                        lambda g: g['samples'][0].update(supports=dict.fromkeys(surfaces)),
                        lambda g: g['samples'][0]['supports']['palm.L'].update(passed=True),
                        lambda g: g['samples'][1]['supports']['toe.R'].update(drift_m=None),
-                       lambda g: g['samples'][0]['supports']['toe.L'].update(lowest_m=float('nan'))):
+                       lambda g: g['samples'][0]['supports']['toe.L'].update(lowest_m=float('nan')),
+                       lambda g: g['patch_slip'].update(samples=8),
+                       lambda g: g['patch_slip']['patches'].pop('toe.R'),
+                       lambda g: g['holdouts'].clear(),
+                       lambda g: g['holdouts'][0].update(time_s=0.),
+                       lambda g: g['holdouts'][0].update(next_supports={})):
             corrupted = copy.deepcopy(geo)
             change(corrupted)
             with self.assertRaises(ValueError):
-                check_contacts(corrupted, dict(samples=src), profile, 1.)
+                check_contacts(corrupted, source, profile, 1.)
