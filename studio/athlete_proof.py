@@ -18,15 +18,31 @@ FIT_SHA = 'f041da8b9f595df0a70ed5ecff62a4047b3e06352f8655041031ae45abeb64a7'
 FIT_CHECKS = ('native.json', 'geometry.json', 'quality.json', 'screens.json',
               'v13.glb.gltf.json', 'coverage.json', 'openings.json', 'witness.json',
               'bind-v13.json', 'prints.json')
+PANEL_ARCHIVE = ROOT / 'work/overnight/astra63-apparel-fit-20261214/cycle-002/Review-v14.zip'
+PANEL_SHA = '1f8f12761b1e9ab9c4dbbd446b6f695eafe2742079d036a29997a2a6a36b667f'
+PANEL_CHECKS = ('native.json', 'geometry.json', 'quality.json', 'screens.json',
+                'v14.glb.gltf.json', 'coverage.json', 'openings.json', 'witness.json',
+                'bind-v14.json', 'prints.json', 'panel.json', 'corners.json')
+
+
+def study(fit):
+    if fit is False:
+        return 'apparel-v11', ARCHIVE, ZIP_SHA, CHECKS
+    if fit is True or fit=='v13':
+        return 'apparel-v13', FIT_ARCHIVE, FIT_SHA, FIT_CHECKS
+    if fit=='v14':
+        return 'apparel-v14', PANEL_ARCHIVE, PANEL_SHA, PANEL_CHECKS
+    raise ValueError('Unknown apparel comparison')
 
 
 def evidence(raw, model, *, fit=False):
-    if sha256(raw).hexdigest() != (FIT_SHA if fit else ZIP_SHA):
+    _, _, pin, checks = study(fit)
+    if sha256(raw).hexdigest() != pin:
         raise ValueError('Expected the pinned private review ZIP for this revision')
     with ZipFile(BytesIO(raw)) as archive:
         manifest = archive.read('manifest.json')
         members = json.loads(manifest)['members']
-        files = {name: archive.read('checks/' + name) for name in (FIT_CHECKS if fit else CHECKS)}
+        files = {name: archive.read('checks/' + name) for name in checks}
     for name, entry in members.items():
         if name.startswith(('stills/', 'video/')):
             continue
@@ -38,9 +54,9 @@ def evidence(raw, model, *, fit=False):
 
 
 def install(*, fit=False):
-    revision = 'apparel-v13' if fit else 'apparel-v11'
+    revision, archive, _, _ = study(fit)
     folder = LANE/(revision+'-proof')
-    files = evidence((FIT_ARCHIVE if fit else ARCHIVE).read_bytes(), LANE/revision, fit=fit)
+    files = evidence(archive.read_bytes(), LANE/revision, fit=fit)
     if folder.resolve() != folder:
         raise ValueError('Expected a local proof directory')
     if not folder.exists():
@@ -57,6 +73,7 @@ def install(*, fit=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--fit',action='store_true',help='Install the optional v13 comparison')
+    parser.add_argument('--fit',nargs='?',const='v13',default=False,choices=('v13','v14'),
+                        help='Install an optional comparison. Bare --fit retains v13.')
     args = parser.parse_args()
     print('Verified local measurement manifest', install(fit=args.fit))

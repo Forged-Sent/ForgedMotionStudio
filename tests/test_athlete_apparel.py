@@ -16,9 +16,11 @@ from athlete_apparel_bind import components, piercings
 import athlete_proof as proof
 import athlete_frame_check as frame_check
 import athlete_print_check as print_check
-from athlete_garments import cut, relax_seam, seam_allowance, shorten_diagonals, turn_edge
+from athlete_garments import (balance_panel, cut, panel_clearance, relax_seam, seam_allowance,
+                              settle_cuffs, shorten_diagonals, turn_edge)
 from athlete_graphite import LANE, digest, image_bytes
 from athlete_prints import texel_faces, verify_prints
+from athlete_shorts_check import CONTROL_SHA, strain
 from heatsy_gltf import accessor, load
 
 
@@ -32,6 +34,7 @@ EYES = LANE / 'apparel-v9'
 CURRENT = LANE / 'apparel-v11'
 CREASES = LANE / 'apparel-v12'
 NEUTRAL = LANE / 'apparel-v13'
+SETTLED = LANE / 'apparel-v14'
 
 
 class ApparelTests(unittest.TestCase):
@@ -63,6 +66,39 @@ class ApparelTests(unittest.TestCase):
             proof.evidence(b'unreviewed', None)
         with self.assertRaisesRegex(ValueError,'pinned private'):
             proof.evidence(b'unreviewed', None, fit=True)
+        with self.assertRaisesRegex(ValueError,'pinned private'):
+            proof.evidence(b'unreviewed', None, fit='v14')
+        with self.assertRaisesRegex(ValueError,'Unknown apparel'):
+            proof.evidence(b'unreviewed', None, fit='v15')
+
+    @unittest.skipUnless(proof.PANEL_ARCHIVE.exists() and SETTLED.exists(),'Requires local v14 proof')
+    def test_v14_proof_binds_panel_and_normals_to_the_measured_model(self):
+        raw = proof.PANEL_ARCHIVE.read_bytes()
+        with self.assertRaisesRegex(ValueError,'pinned private'):
+            proof.evidence(raw,NEUTRAL,fit='v13')
+        files = proof.evidence(raw,SETTLED,fit='v14')
+        manifest = files.pop('manifest.json')
+        model = digest((SETTLED/outfit.MODEL).read_bytes())
+        self.assertEqual(json.loads(manifest)['model'],model)
+        reader = Path(proof.__file__).with_name('athlete_evidence.js').read_text(encoding='utf8')
+        self.assertIn(digest(manifest),reader)
+        self.assertEqual(set(files),set(proof.PANEL_CHECKS))
+        for name,content in files.items():
+            self.assertIn(name,reader)
+            report = json.loads(content)
+            self.assertEqual(report.get('glb_sha256',report.get('model')),model)
+        panel = json.loads(files['panel.json'])
+        self.assertEqual(panel['control'],CONTROL_SHA)
+        if (NEUTRAL/outfit.MODEL).exists():
+            self.assertEqual(digest((NEUTRAL/outfit.MODEL).read_bytes()),CONTROL_SHA)
+        self.assertEqual(panel['unchanged_controls'],291)
+        self.assertLess(panel['current']['peak'],panel['prior']['peak'])
+        self.assertEqual(panel['new_over_1_8'],0)
+        self.assertLess(panel['current']['witness_length_mm'][38],panel['prior']['witness_length_mm'][38])
+        self.assertEqual(panel['unchanged_inner_rows'],1344)
+        samples = json.loads(files['corners.json'])['samples']
+        self.assertEqual([s['t'] for s in samples],[s['seconds'] for s in json.loads(files['native.json'])['samples']])
+        self.assertTrue(all(s[key]['min_dot']>0 for s in samples for key in ('Training tee','Gym shorts')))
 
     @unittest.skipUnless(proof.FIT_ARCHIVE.exists() and NEUTRAL.exists(),'Requires local v13 proof')
     def test_fit_study_has_separate_pins_for_loaded_and_animated_surfaces(self):
@@ -275,9 +311,69 @@ class ApparelTests(unittest.TestCase):
 
     def test_previous_turned_hem_revision_is_reserved_even_if_absent(self):
         with TemporaryDirectory() as temp, patch.object(outfit.gray,'LANE',Path(temp).resolve()):
-            for n in range(1,11):
+            for n in range(1,14):
                 with self.assertRaisesRegex(ValueError,'Preserve'):
                     outfit.build('apparel-v'+str(n))
+
+    def test_panel_support_tracks_the_nearest_pose_and_triangle_interior(self):
+        # The closest body point is inside a face, far from all corners.
+        body = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.]])
+        faces = np.tile(np.arange(3),(16,1))
+        cloth = np.array([[.3,.3,.010],[.5,.2,.012]])
+        frames = np.stack([cloth,cloth])
+        surfaces = [body,body+[0,0,.009]]
+        np.testing.assert_allclose(panel_clearance(frames,surfaces,faces),[.001,.003])
+        with self.assertRaises(ValueError):
+            panel_clearance(frames,surfaces[:1],faces)
+
+    def test_panel_tension_respects_support_preserves_standing_and_rejects_collapse(self):
+        bind = np.array([[0.,.84,.03],[0.,.84,.037],[0.,.847,.03],[.18,.84,.04]])
+        faces = np.array([[0,1,2],[2,1,3]])
+        peak = bind.copy()
+        peak[1,2] += .008
+        frames = np.stack([bind,peak,bind])
+        def response(gap):
+            return balance_panel(bind,faces,np.eye(4),frames,np.full(4,gap))
+        loose, close = response(.025), response(.001)
+        np.testing.assert_array_equal(loose[[0,2]],0.)
+        np.testing.assert_array_equal(loose[:,3],0.)
+        self.assertGreater(loose[1,0,2],0)
+        self.assertLess(loose[1,1,2],0)
+        self.assertGreater(np.linalg.norm(loose),np.linalg.norm(close))
+        frames[1,1] = frames[1,0]
+        with self.assertRaisesRegex(ValueError,'posed panel'):
+            response(.02)
+        frames[0,1] = frames[0,0]
+        with self.assertRaisesRegex(ValueError,'standing panel'):
+            response(.02)
+
+    def test_cuff_follows_orientation_and_keeps_opposite_lip_free(self):
+        bind = np.array([[.1,.69,.08],[.1,.81,.07],[.1,.663,.09],[.1,.663,-.04]])
+        matrix = np.eye(4)[[2,2,2,3]]
+        tuck = np.array([[0.,0.,-.020],[0.,0.,.020]])
+        up = np.repeat(np.eye(3)[[1,2,1],None,:],2,axis=1)
+        field = settle_cuffs(bind,matrix,2,[2,3],tuck,up)
+        np.testing.assert_array_equal(field[[0,2]],0.)
+        np.testing.assert_array_equal(field[:,[1,3]],0.)
+        np.testing.assert_allclose(field[1,2],[0,.003,-.010])
+        np.testing.assert_array_equal(field[1,0],field[1,2])
+        with self.assertRaisesRegex(ValueError,'width'):
+            settle_cuffs(bind,matrix,2,[2,3],tuck*0,up)
+
+    def test_strain_counts_distinct_edges_even_if_the_peak_repeats(self):
+        base = np.array([[0.,0.,0.],[1.,0.,0.],[0.,2.,0.]])
+        peak = base.copy()
+        peak[1,0] = 2
+        points = np.stack([base,peak,peak,base])
+        edges = np.array([[0,1],[1,2],[0,2]])
+        faces = np.array([[0,1,2]])
+        report, ratios = strain(points,edges,faces,[0,1])
+        self.assertEqual(report['over_1_8'],1)
+        self.assertEqual(report['peak_frame'],1)
+        np.testing.assert_array_equal(ratios[:,0],[1,2,2,1])
+        points[2,1] = points[2,0]
+        with self.assertRaisesRegex(ValueError,'Invalid edge'):
+            strain(points,edges,faces,[0,1])
 
     def test_allowance_uses_peak_across_keys_and_preserves_remote_vertices(self):
         faces = np.array([[0,1,2],[1,3,2]])
@@ -321,7 +417,7 @@ class ApparelTests(unittest.TestCase):
         for key in ('nodes','meshes','materials','accessors','bufferViews','textures','images'):
             self.assertEqual(doc[key][:len(parent[key])],parent[key])
         self.assertEqual(doc['skins'],parent['skins'])
-        layers = [166,167,168] if folder in (EYES,CURRENT,CREASES,NEUTRAL) else [166,167]
+        layers = [166,167,168] if folder in (EYES,CURRENT,CREASES,NEUTRAL,SETTLED) else [166,167]
         self.assertEqual(doc['scenes'][0]['nodes'],parent['scenes'][0]['nodes']+layers)
         clip, = doc['animations']
         for key in ('channels','samplers'):
@@ -439,6 +535,42 @@ class ApparelTests(unittest.TestCase):
         damaged[offset:offset+4] = bytes(4)
         with self.assertRaisesRegex(ValueError,'Wrong standing print'):
             verify_prints(doc,damaged,png)
+
+    @unittest.skipUnless(all((p/outfit.MODEL).exists() for p in (NEUTRAL,SETTLED)),
+                         'Requires private v13 and v14 apparel')
+    def test_settled_shorts_keep_tee_keys_bind_cut_and_inner_return(self):
+        self.check_parent(SETTLED,(21118,11597))
+        old, original = load(NEUTRAL/outfit.MODEL)
+        doc, blob = load(SETTLED/outfit.MODEL)
+        self.assertEqual(image_bytes(doc,blob,3),image_bytes(old,original,3))
+        self.assertEqual(image_bytes(doc,blob,4),image_bytes(old,original,4))
+        for i in (1,2):
+            a, = old['meshes'][i]['primitives']
+            b, = doc['meshes'][i]['primitives']
+            left = accessor(old,original,a['indices']).reshape(-1,3)
+            right = accessor(doc,blob,b['indices']).reshape(-1,3)
+            self.assertEqual(doc['meshes'][i]['weights'],[0.]*len(b['targets']))
+            self.assertEqual(set(a['attributes']),set(b['attributes']))
+            for key in a['attributes']:
+                if i==2 and key=='NORMAL':
+                    continue  # New all-pose smoothing fans on the shorts.
+                np.testing.assert_array_equal(accessor(old,original,a['attributes'][key])[left],
+                                              accessor(doc,blob,b['attributes'][key])[right])
+            for k,(u,v) in enumerate(zip(a['targets'],b['targets'],strict=True)):
+                for key in ('POSITION','NORMAL'):
+                    before = accessor(old,original,u[key])[left]
+                    after = accessor(doc,blob,v[key])[right]
+                    if i==1 or (key=='POSITION' and k==0):
+                        np.testing.assert_array_equal(before,after)
+                    elif key=='POSITION':
+                        # Compare decoded float32 positions. Subtracting the
+                        # lip motion from the relative offsets before sewing
+                        # can leave rounding residue in a near-zero delta.
+                        inner = 6557+7*2*168
+                        bind = accessor(doc,blob,b['attributes']['POSITION'])[right[inner:]]
+                        np.testing.assert_array_equal(bind+before[inner:],bind+after[inner:])
+                        if k==len(b['targets'])-1:
+                            self.assertGreater(np.linalg.norm(after-before,axis=2).max(),.010)
 
     @unittest.skipUnless((CURRENT/outfit.MODEL).exists(),'Requires the owner-local v11 export')
     def test_studio_export_and_turns_preserve_welded_skin_and_uv_seams(self):

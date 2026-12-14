@@ -136,9 +136,16 @@ The [bind audit](../../studio/athlete_apparel_bind.py) independently decodes
 default transforms and can compare them with a pre-action browser capture.
 It groups strict crossings by the pierced welded edge and receiving triangle.
 Every nonadjacent BVH hit blocks clearance even without a strict witness.
-Only the explicit `fit=v13` comparison loads the extra pinned review. Both
-garments use the existing squat gates. V13 additionally requires the neutral
-report and the complete two-width print capture before selection.
+Only an explicit `fit=v13` or `fit=v14` loads that revision's pinned review.
+Both require the squat gates, neutral report and complete two-width print capture.
+V14 keeps the v13 rest cut, standing fit and four-weight attachment. At the existing
+shorts keys a clearance-weighted edge solve redistributes inseam tension. The
+folded front cuff settles toward the thigh as it turns upward. The inner return
+stays fixed. The clearance estimate guides the solve. Unmasked triangle tests
+on the exported asset remain mandatory. The [shorts comparison](../../studio/athlete_shorts_check.py)
+checks welded seams, matched control surfaces, edge lengths and cuff motion
+against the v13 playback. V14 also requires this report and the native corner
+normal audit. The ordinary preview still uses v11.
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)

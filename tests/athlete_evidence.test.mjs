@@ -1,8 +1,35 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkBind, checkFabric, checkFitPrints, checkNative, checkCoverage, checkOpenings, checkPrints, checkRays, openingViews} from '../studio/athlete_evidence.js';
+import {checkBind, checkFabric, checkFitPrints, checkNative, checkCoverage, checkOpenings, checkPrints, checkRays, checkShorts, openingViews} from '../studio/athlete_evidence.js';
 import {BufferGeometry, Float32BufferAttribute} from 'three';
 import {locatePrint} from '../studio/athlete_shirt.js';
+
+test('the shorts study needs aligned outward normals and the same standing reference', () => {
+  const track = () => Array(97).fill(1);
+  const cut = () => ({front_span_mm:track(), witness_length_mm:track(), witness_ring_median:track(),
+    peak:1.95,over_1_8:10,below_half:10});
+  const panel = {model:'candidate', control:'a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7',
+    frames:97,edges:17583,unchanged_controls:291,unchanged_inner_rows:1344,witness_faces:[5208,5211],
+    minimum_face_dot:.6,max_displacement_mm:12,new_over_1_8:0,prior:cut(),
+    current:{...cut(),peak:1.85,over_1_8:4,below_half:7}};
+  panel.current.front_span_mm[48] = .75;
+  const native = {samples:[{seconds:0},{seconds:.137}]};
+  const pass = () => ({negative:0,min_dot:.1});
+  const corners = {model:'candidate', samples:native.samples.map(({seconds:t}) =>
+    ({t,'Training tee':pass(),'Gym shorts':pass()}))};
+  assert.doesNotThrow(()=>checkShorts('candidate',panel,corners,native));
+  for (const change of [
+    p=>{p.control='wrong'}, p=>{p.unchanged_controls--}, p=>{p.new_over_1_8=1},
+    p=>{p.minimum_face_dot=0}, p=>{p.max_displacement_mm=16}, p=>{p.current.peak=2},
+    p=>{p.current.front_span_mm[0]=.7}, p=>{p.prior.witness_length_mm.pop()},
+    (p,c)=>{c.samples.pop()}, (p,c)=>{c.samples[1].t=0},
+    (p,c)=>{c.samples[1]['Gym shorts'].negative=1}, (p,c)=>{c.samples[0]['Training tee'].min_dot=0}
+  ]) {
+    const [p,c] = structuredClone([panel,corners]);
+    change(p,c);
+    assert.throws(()=>checkShorts('candidate',p,c,native),/shorts comparison/);
+  }
+});
 
 test('a clear moving clock cannot stand in for the unanimated garment check', () => {
   const pairs = ['tee_body','shorts_body','tee_shorts','tee_self','shorts_self',

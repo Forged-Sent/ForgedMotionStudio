@@ -1,10 +1,12 @@
 """Cut two open, welded shells from the pinned MPFB bind surface, in metres."""
 import numpy as np
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components
+from scipy.sparse.linalg import factorized
 from scipy.spatial import cKDTree
 
 from hand_capabilities_validate import posed_vertices
+from hand_contact_geometry import _point_triangle
 from hand_lab_export import normals
 
 
@@ -376,6 +378,96 @@ def seam_allowance(bind, faces, keys, shirt):
     return shift
 
 
+def panel_clearance(frames, surfaces, triangles):
+    """Estimate the tightest support along the rep for each material point.
+
+    The shortlist controls compliance only. Full unmasked triangle checks
+    on the exported mesh remain independent of this construction estimate.
+    """
+    gap = np.full(frames.shape[1], np.inf)
+    for points, surface in zip(frames, surfaces, strict=True):
+        body = surface[triangles]
+        _, near = cKDTree(body.mean(axis=1)).query(points, k=16)
+        sample = np.repeat(points, near.shape[1], axis=0)
+        closest = _point_triangle(sample, body[near.ravel()])
+        distance = np.linalg.norm(sample-closest, axis=1).reshape(near.shape)
+        gap = np.minimum(gap, distance.min(axis=1))
+    if not np.all(np.isfinite(gap)):
+        raise ValueError('Invalid shorts support')
+    return gap
+
+
+def balance_panel(bind, faces, matrix, frames, gap):
+    """Distribute inseam tension over the thigh panels in posed metres."""
+    x, y, _ = bind.T
+    region = ramp((.155-abs(x))/.048)*ramp((.975-y)/.060)*ramp((y-.690)/.046)
+    edges = np.vstack([faces[:, [i, (i+1)%3]] for i in range(3)])
+    edges = edges[(region[edges]>0).any(axis=1)]
+    u, v = np.unique(np.sort(edges, axis=1), axis=0).T
+    original = frames[:, v]-frames[:, u]
+    rest = np.linalg.norm(original[0], axis=1)
+    if not np.all(np.isfinite(rest) & (rest>0)):
+        raise ValueError('Collapsed standing panel')
+    # A single weighted edge operator for all keys. Resist changes to
+    # short stitches, with extra support where the body limits sliding.
+    # Spread support over adjacent stitches to avoid isolated hard pins.
+    w = np.clip(.007/rest, .4, 3.)
+    rows = np.tile(np.arange(len(u)), 2)
+    gradient = coo_matrix((np.r_[-w,w], (rows, np.r_[u,v])),
+                          shape=(len(u),len(bind))).tocsr()
+    support = smooth(matrix, (.002/np.maximum(.001,gap))**2, 3)
+    anchor = .055 + support + 3*(1-region)**2
+    solve = factorized((1.1*gradient.T@gradient + diags(anchor)).tocsc())
+
+    def project(request):
+        # Least squares for the requested edge vectors, with a penalty on
+        # the displacement gradient and an anchor to the fitted drape.
+        vectors = (request*w[None,:,None]).transpose(1,0,2).reshape(len(u),-1)
+        result = solve(gradient.T@vectors).reshape(len(bind),len(frames),3).transpose(1,0,2)
+        result[:,:,0] *= .24 + .76*ramp((abs(x)-.008)/.036)
+        return result*region[None,:,None]
+
+    shift = np.zeros_like(frames)
+    # First fit a soft band around the standing lengths. Then redistribute
+    # residual tension only. Pushing compressed edges apart in the second
+    # pass can buckle the thin fold across the front of the thigh.
+    for tension_only in (False, True):
+        for _ in range(10):
+            edge = original + shift[:,v] - shift[:,u]
+            length = np.linalg.norm(edge, axis=2)
+            if not np.all(np.isfinite(length) & (length>0)):
+                raise ValueError('Invalid posed panel edge')
+            if tension_only:
+                excess = np.minimum(length,1.70*rest)/length - 1
+                shift += .5*project(excess[:,:,None]*edge)
+            else:
+                scale = np.clip(length,.64*rest,1.35*rest)/length
+                shift = project(scale[:,:,None]*edge-original)
+    return shift
+
+
+def settle_cuffs(bind, matrix, start, ids, tuck, up):
+    """Let the outer lip settle toward the thigh as the leg turns up."""
+    width = np.linalg.norm(tuck, axis=1)
+    if not np.all(np.isfinite(width) & (width>0)):
+        raise ValueError('Invalid leg return width')
+    # The world-up row of each skin operator measures how much of the
+    # return points down. The underside and the narrow side seam stay free.
+    load = ramp((np.einsum('tni,ni->tn',up,-tuck/width[:,None])-.10)/.86)
+    pull = .50*load*ramp((width-.004)/.013)
+    lip = pull[:,:,None]*tuck
+    lip[:,:,1] += .003*load
+    # Diffuse the change into the shell, holding the sewn rim fixed at
+    # its target. Fade out before the gusset. All keys share the same cut.
+    field = np.zeros((len(bind),len(up)*3))
+    field[ids] = lip.transpose(1,0,2).reshape(len(ids),-1)
+    interior = matrix[:start]
+    for _ in range(22):
+        field[:start] = interior @ field
+    field[:start] *= ramp((.760-bind[:start,1])/.062)[:,None]
+    return field.reshape(len(bind),len(up),3).transpose(1,0,2)
+
+
 def garment(data, shirt, clip, *, bind_only=False):
     """Fit a complete squat, or a single cut on the unanimated skeleton."""
     if bind_only and clip.tracks:
@@ -471,6 +563,7 @@ def garment(data, shirt, clip, *, bind_only=False):
     if bind_only:
         times = [0.]
     variants, keys = [], []
+    shorts_skin, supports = [], []
     for time in times:
         operators = skin_matrices(data, clip, time)
         transform = np.einsum('nk,nkij->nij', weights, operators[joints])
@@ -499,6 +592,8 @@ def garment(data, shirt, clip, *, bind_only=False):
         else:
             pose = np.einsum('nij,nj->ni', linear, cloth) + transform[:,:3,3]
             surface = posed_vertices(data,clip.world(time))
+            shorts_skin.append(transform)
+            supports.append(surface)
             refit = drape(p, pose, matrix, surface, data, operators)
             adjusted = cloth + np.linalg.solve(linear,(refit-pose)[:,:,None])[:,:,0]
         posed = np.einsum('nij,nj->ni', linear, adjusted) + transform[:,:3,3]
@@ -580,6 +675,7 @@ def garment(data, shirt, clip, *, bind_only=False):
     else:
         # A turned-under hem and close inner thigh band. Fit the return
         # to the actual clipped section of each thigh, not its bounding box.
+        interior = start
         ids = np.flatnonzero(border & (y<.70))
         # A shallow arch at the outside seam. Carry the whole facing up
         # with the opening and allow for the increasing thigh radius.
@@ -609,6 +705,31 @@ def garment(data, shirt, clip, *, bind_only=False):
         rings.extend(facing_rows(data,clip,variants,times,joints,weights,ids,
                                  start,n,-travel[:,None]*down,
                                  (0.,.10,.23,.38,.57,.78,1.),.00085))
+        if not bind_only:
+            skin = np.asarray(shorts_skin)
+            linear = skin[:,:,:3,:3]
+            frames = np.einsum('tnij,tnj->tni',linear,variants) + skin[:,:,:3,3]
+            gap = panel_clearance(frames,supports,data['tri'])
+            shift = balance_panel(p,faces,matrix,frames,gap)
+            local = np.linalg.solve(linear,shift[...,None])[...,0]
+            settle = settle_cuffs(p,matrix,interior,ids,tuck,linear[:,ids,1])
+            moved = shift + np.einsum('tnij,tnj->tni',linear,settle)
+            if not np.all(np.linalg.norm(moved,axis=2) <= .015):
+                raise ValueError('Shorts correction exceeds 15 mm')
+            def area_vectors(points):
+                a,b,c = points[:,faces].transpose(2,0,1,3)
+                return np.cross(b-a,c-a)
+            before, after = area_vectors(frames), area_vectors(frames+moved)
+            if not np.all(np.sum(before*after,axis=2)>0):
+                raise ValueError('Reversed shorts panel')
+            for i, variant in enumerate(variants):
+                variant += local[i] + settle[i]
+            # Ring offsets are relative to the moving lip. Absorb the
+            # motion across its roll and leave the inner facing in place.
+            for i, fraction in enumerate((.04,.13,.24,.64,.84,.90)):
+                rings[i] = rings[i] - fraction*settle[:,ids]
+            for i in range(6,len(rings)):
+                rings[i] = rings[i] - settle[:,ids]
     variants, faces, joints, weights, edge, uv = turn_edge(
         variants, faces, joints, weights, edge, ids, rings, uv, single=shirt)
     if shirt:

@@ -1,5 +1,5 @@
 // A separate local benchmark. No package, contact or review verdict changes.
-import {athleteFiles, base, proof, fitProof} from './athlete_evidence.js';
+import {athleteFiles, base, proofFolder} from './athlete_evidence.js';
 
 const benchmarks = [
   {id:'clothed', label:'Clothed grayscale athlete', folder:'apparel-v11/', file:'apparel.glb',
@@ -12,16 +12,21 @@ const benchmarks = [
     sha:'60d61320385ce28406a7e4e3f7f290b3607e5c263d16b93d107482d1aa69f07c',
     record:'review.json', pin:'08517f32aeb79c82412551df9e288bf2b1b30f018035e35083f29b2ccb40fdc9'},
 ];
-const fitted = {id:'fit', label:'Neutral fit study · v13', folder:'apparel-v13/', file:'apparel.glb',
-  sha:'a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7',
-  record:'provenance.json', pin:'be640adc50497c97fa898e26c251bd565b508a1023f288dc7d77a785d5f02678'};
+const studies = [
+  {id:'fit', revision:'v13', label:'Neutral fit study · v13', folder:'apparel-v13/', file:'apparel.glb',
+    sha:'a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7',
+    record:'provenance.json', pin:'be640adc50497c97fa898e26c251bd565b508a1023f288dc7d77a785d5f02678'},
+  {id:'fit', revision:'v14', label:'Shorts fit study · v14', folder:'apparel-v14/', file:'apparel.glb',
+    sha:'4abcdab00866dd04ccdf7a2dc617dbffcaf515ac61f56b8c1a6cda33512fada6',
+    record:'provenance.json', pin:'034341b25681add310e143d85a4917f581d3578a0a589952d7a80072dddc926d'}
+];
 const dressed = asset => asset.id === 'clothed' || asset.id === 'fit';
 
 export function athletePreview(lifetime) {
   // Candidate discovery is opt-in. All ordinary Studio and recording links
   // retain the pinned v11 default even if the study is locally installed.
-  const variants = new URLSearchParams(location.search).get('fit') === 'v13' ?
-    [fitted, ...benchmarks] : benchmarks;
+  const revision = new URLSearchParams(location.search).get('fit');
+  const variants = [...studies.filter(asset=>asset.revision===revision), ...benchmarks];
   const el = id => document.getElementById('athlete-' + id);
   const panel = document.getElementById('athlete');
   const fallback = el('fallback'), retry = el('retry'), open = el('open');
@@ -175,7 +180,7 @@ export function athletePreview(lifetime) {
       el('record').href = base + asset.folder + asset.record;
       el('rights').href = base + asset.folder + 'ATTRIBUTION.md';
       el('owner').hidden = el('proof').hidden = !dressed(asset);
-      if (dressed(asset)) el('measurements').href = (asset.id === 'fit' ? fitProof : proof) + 'geometry.json';
+      if (dressed(asset)) el('measurements').href = proofFolder(asset) + 'geometry.json';
       else el('measurements').removeAttribute('href');
       availability();
     } catch (error) {
@@ -189,7 +194,7 @@ export function athletePreview(lifetime) {
         mode.querySelector('option[value="' + requested + '"]')?.remove();
         mode.selectedIndex = 0;
         fallback.textContent = mode.value === 'clothed' ? 'Show v11 clothing' :
-          mode.value === 'fit' ? 'Show v13 fit study' : 'Show skin for debugging';
+          mode.value === 'fit' ? 'Show '+revision+' fit study' : 'Show skin for debugging';
         fallback.hidden = !mode.length;
       }
       retry.hidden = false;

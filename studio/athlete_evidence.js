@@ -5,8 +5,13 @@ import {sha256} from './review/packet.js';
 export const base = '../outputs/realistic-athlete/';
 export const proof = base + 'apparel-v11-proof/';
 const manifest = 'a553ee4aef51444509fa6cd83ae238efb87ed1f1406ef72a5d68894f16e6ff9c';
-export const fitProof = base + 'apparel-v13-proof/';
-const fitManifest = '9ca63c96d32e899a48bd97857f5041db3cd0eb046b33fc82557ea474502e0907';
+const studies = {
+  v13: {folder:base+'apparel-v13-proof/', bind:'bind-v13.json', validation:'v13.glb.gltf.json',
+    pin:'9ca63c96d32e899a48bd97857f5041db3cd0eb046b33fc82557ea474502e0907'},
+  v14: {folder:base+'apparel-v14-proof/', bind:'bind-v14.json', validation:'v14.glb.gltf.json',
+    pin:'331548be9710cb4488c66241ebe07e71a91b4d0a3b69b2b061b3231fcc873867'}
+};
+export const proofFolder = asset => asset.id === 'fit' ? studies[asset.revision].folder : proof;
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes));
 
 // Check the measurements behind the swatches and the physical panel, not
@@ -209,10 +214,28 @@ export function checkNative(sha, native) {
     throw Error('Incomplete native athlete measurements.');
 }
 
+export function checkShorts(sha, panel, corners, native) {
+  const {prior, current} = panel;
+  const complete = row => [row.front_span_mm,row.witness_length_mm,row.witness_ring_median].every(
+    a => a.length===97 && a.every(x=>Number.isFinite(x) && x>0) && a[0]===a[96]);
+  if (panel.model!==sha || panel.control!=='a5a43da7988a58f65c3fcac4b4e63720671f2175797742acaefb60676322cfe7' ||
+      panel.frames!==97 || panel.edges!==17583 || panel.unchanged_controls!==291 ||
+      panel.unchanged_inner_rows!==1344 || panel.witness_faces.join('/')!=='5208/5211' ||
+      !(panel.minimum_face_dot>0 && panel.max_displacement_mm>0 && panel.max_displacement_mm<=15) ||
+      !complete(prior) || !complete(current) || panel.new_over_1_8!==0 ||
+      !(current.peak>1 && current.peak<prior.peak && current.over_1_8<prior.over_1_8 &&
+        current.below_half<prior.below_half && current.front_span_mm[0]===prior.front_span_mm[0] &&
+        current.front_span_mm[48]<prior.front_span_mm[48]) ||
+      corners.model!==sha || corners.samples.length!==native.samples.length ||
+      corners.samples.some((s,k) => s.t!==native.samples[k].seconds ||
+        ['Training tee','Gym shorts'].some(name=>s[name].negative!==0 || !(s[name].min_dot>0))))
+    throw Error('Incomplete shorts comparison or reversed fabric normals.');
+}
+
 async function measuredSquat(checked, source, asset, record) {
-  const fit = asset.id === 'fit';
-  const folder = fit ? fitProof : proof;
-  const review = decode(await checked(folder + 'manifest.json', fit ? fitManifest : manifest));
+  const fit = asset.id === 'fit' ? studies[asset.revision] : null;
+  const folder = proofFolder(asset);
+  const review = decode(await checked(folder + 'manifest.json', fit ? fit.pin : manifest));
   const member = name => review.members[name].sha256;
   if (review.model !== asset.sha || review.variation !== record.variation ||
       review.duration_s !== 4 || review.frames !== 96 || review.fps !== 24 ||
@@ -223,14 +246,18 @@ async function measuredSquat(checked, source, asset, record) {
       record.notices.some(r => member(r.path) !== r.sha256))
     throw Error('Wrong clothed squat review.');
   const reports = [fit ? 'native.json' : 'v11-native.json','geometry.json','quality.json','screens.json',
-    fit ? 'v13.glb.gltf.json' : 'v11.glb.gltf.json','coverage.json','openings.json','witness.json'];
+    fit ? fit.validation : 'v11.glb.gltf.json','coverage.json','openings.json','witness.json'];
   const read = async name => decode(await checked(folder + name, member('checks/' + name)));
   const [native, geometry, quality, screens, validation, coverage, openings, witness] =
     await Promise.all(reports.map(read));
   if (fit) {
-    const [bind, prints] = await Promise.all(['bind-v13.json','prints.json'].map(read));
+    const [bind, prints] = await Promise.all([fit.bind,'prints.json'].map(read));
     checkBind(asset.sha, bind);
     checkFitPrints(asset.sha, prints);
+    if (asset.revision==='v14') {
+      const [panel, corners] = await Promise.all(['panel.json','corners.json'].map(read));
+      checkShorts(asset.sha, panel, corners, native);
+    }
   }
   checkFabric(record, quality, screens);
   checkNative(asset.sha, native);
