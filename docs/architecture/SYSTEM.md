@@ -184,6 +184,16 @@ before changing the Studio selection. Browser proof checks require the
 native and playback time grids and distinct occlusion probes with valid
 receiving triangles, layer identities and distances.
 
+The [armhole pilot](../../studio/athlete_armhole.py) reuses upper-panel
+transport and the rear seam solver. It replaces the independent crease lift
+with a bounded fit over the complete set of triangles touching the moving
+vertices. Both standing references constrain stretch. The fit checks projected
+area, altitude and orientation after reconstructing the pre-skin morph between
+descent keys. The [export audit](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-007)
+also samples ascent, compares the same faces with v16 and tests the complete
+unmasked meshes. These local bounds do not establish whole-shirt quality.
+The pilot has no Studio selector or release approval.
+
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)

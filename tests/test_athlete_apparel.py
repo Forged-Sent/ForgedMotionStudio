@@ -13,6 +13,7 @@ from PIL import Image
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'studio'))
 import athlete_apparel as outfit
+import athlete_armhole as armhole
 from athlete_apparel_bind import components, piercings
 import athlete_proof as proof
 import athlete_frame_check as frame_check
@@ -44,6 +45,90 @@ SLIDING = LANE / 'apparel-v16'
 
 
 class ApparelTests(unittest.TestCase):
+    def test_armhole_keeps_every_fixed_neighbour_of_a_mobile_corner(self):
+        bind = np.array([[.198,1.31,0], [.28,1.31,0], [.27,1.28,0],
+                         [.29,1.28,0], [.19,1.30,0]])
+        faces = np.array([[0,1,2], [0,2,4], [2,1,3]])
+        # The last point is sewn trim inside the pocket. Vertex 3 belongs
+        # only to fixed faces, but all other perimeter points must remain.
+        ids, local, gain = armhole.armhole_patch(bind, faces, 4)
+        np.testing.assert_array_equal(ids[local], faces[:2])
+        np.testing.assert_array_equal(ids, [0,1,2,4])
+        np.testing.assert_array_equal(gain, [1,0,0,0])
+        with self.assertRaisesRegex(ValueError, 'Missing underarm'):
+            armhole.armhole_patch(bind, faces, 0)
+
+    def test_neighbour_can_collapse_while_the_donor_fold_improves(self):
+        # Moving the shared corner opens the wide face, but flattens
+        # the triangle on the opposite side of the same stitch.
+        points = np.array([[0.,0,0], [2.,0,0], [0.,2,0], [0.,-.2,0]])
+        faces = np.array([[0,1,2], [1,0,3]])
+        lifted = points.copy()
+        lifted[0,1] = -.19
+        armhole.check_fan(points, lifted, faces[:1])
+        with self.assertRaisesRegex(ValueError, 'fan'):
+            armhole.check_fan(points, lifted, faces)
+        # Absolute area alone misses a reflection and a long thin sliver.
+        for scale in ([1,-1,1], [3,1/3,1]):
+            with self.assertRaisesRegex(ValueError, 'fan'):
+                armhole.check_fan(points, points*scale, faces)
+        for value in (0, np.nan):
+            invalid = points.copy()
+            invalid[3,1] = value
+            with self.assertRaisesRegex(ValueError, 'triangle'):
+                armhole.check_fan(points, invalid, faces)
+
+    def test_armhole_guard_samples_actual_skin_between_safe_keys(self):
+        triangle = np.array([[0.,0,0], [1.,0,0], [.5,1.,0]])
+        faces = np.array([[0,1,2]])
+        before = np.stack([triangle, triangle])
+        after = before.copy()
+        after[:,2,1] -= .15
+        op = np.tile(np.eye(4), (2,3,1,1))
+        armhole.check_intervals(before, after, op, [0.,1.], lambda t: op[0], faces)
+
+        def skin(t):
+            matrix = op[0].copy()
+            matrix[2,1,3] = -.8*np.sin(t*np.pi)
+            return matrix
+
+        # Identical posed endpoints pass. Only the skeleton's motion
+        # reveals that the correction consumes most of the free altitude.
+        with self.assertRaisesRegex(ValueError, 'fan'):
+            armhole.check_intervals(before, after, op, [0.,1.], skin, faces)
+        with self.assertRaisesRegex(ValueError, 'sequence'):
+            armhole.check_intervals(before, after, op, [0.,0.], skin, faces)
+
+    def test_panel_energy_gradient_includes_shared_corners_and_both_standing_cuts(self):
+        faces = np.array([[0,1,2], [1,0,3]])
+        edges = np.array([[0,1], [1,2], [2,0], [0,3], [3,1]]).T
+        left, right, _ = hinges(faces)
+        base = np.array([[0.,0,0], [4.,0,0], [.3,1.7,0], [2.,1.,.8]])
+        gain = np.array([1.,.7,1.,0.])
+        charts = [armhole.standing_basis(base*scale, faces)
+                  for scale in ([.48,1.,1.], [1.,2.3,.8])]
+        evaluate = armhole.panel_energy(base, faces, edges, (left, right), gain,
+                                        charts, np.full(5, 3.))
+        x = np.array([.12,.2,-.08, .04,-.03,.05, -.25,-.27,.06, 0.,0.,0.])
+        value, grad = evaluate(x)
+        self.assertGreater(value, 0)
+        np.testing.assert_array_equal(grad[-3:], 0)
+        step = 1e-6
+        numerical = [(evaluate(x+h)[0]-evaluate(x-h)[0])/(2*step)
+                     for h in step*np.eye(len(x))]
+        np.testing.assert_allclose(grad, numerical, rtol=1e-6, atol=1e-7)
+
+    def test_panel_solve_preserves_unloaded_rigid_pose_and_refuses_failed_fit(self):
+        points = np.array([[0.,0,0], [4.,0,0], [0.,5,0], [4.,5,0]])
+        tri = np.array([[0,1,2], [2,1,3]])
+        frames = np.stack([points, points[:,[1,2,0]]+[3.,2.,1.]])
+        result = armhole.fit_panel(points, frames, tri, np.ones(4))
+        np.testing.assert_allclose(result, frames, atol=1e-12)
+        with patch.object(armhole, 'minimize') as solve:
+            solve.return_value.success = False
+            with self.assertRaisesRegex(ValueError, 'Underarm solve failed'):
+                armhole.fit_panel(points, frames, tri, np.ones(4))
+
     def test_underarm_altitude_catches_collapse_with_plausible_edge_lengths(self):
         tri = np.array([[0,1,2]])
         base = np.array([[0.,0,0],[.01,0,0],[.005,.005,0]])

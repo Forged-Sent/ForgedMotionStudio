@@ -32,11 +32,11 @@ can still vary. The matching four-second Counterbalance
 recording can open the same instant in this preview. The v11 cut cleared the
 standard, oblique and extended coverage checks. **Zoom to print** and
 **Unlit shirt** expose fit and color on the skinned tee. Preserve the measured
-neutral fit. [Yoke02](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-006)
-nearly collapses underarm faces 1783 and 8172 between frames. Keep it out of
-Studio. Test the rear seam separately and bound the areas of all triangles
-sharing a moved vertex. The doubled leg rim, rear corners and gusset
-strain need further work. Both loaded
+neutral fit. [Yoke03](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-007)
+addresses the yoke02 collapse on 1783 and 8172. Keep both pilots out of
+Studio. Check strain along the fabric grain on 1783 and the new compression
+on 332 and 6733 before promotion. The doubled leg rim, rear corners and gusset
+strain still need work. Both loaded
 transfers intersect the body and stay private.
 Human appearance, movement, final artwork and redistribution reviews remain pending.
 
