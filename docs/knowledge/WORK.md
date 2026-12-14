@@ -39,9 +39,11 @@ retains that tee and reduces stretched inseam edges. Keep both studies out
 of the appearance selector. Next check the full neighbourhood of shorts row
 1935 through the first gusset relaxation, especially 2182 and 2184. Preserve
 the margin at 1.376 s. Check 2171 and 5485 in both material directions.
-The private [bands02 experiment](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-009)
-passed 53 targeted native poses. Check its quantized strain and full cuff lining
-before considering integration.
+The [morning review](handoffs/ASTRA63-APPAREL-FIT-20261214.md#morning-review)
+reproduced bands02 in a fresh directory and extended the knee check to the full
+lining. Keep this study private. Next inspect the opposing strains on faces
+5496 and 5506 at depth and the new compression on 1966. Preserve the complete
+neutral pair map and all original motion controls.
 The doubled leg rim, rear corners and shirt compression on 332 and 6733
 remain open. Both loaded
 transfers intersect the body and stay private.

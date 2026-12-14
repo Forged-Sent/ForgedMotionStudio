@@ -244,9 +244,7 @@ def measure(model, intervals, browser=None):
     hem = edges[1]['hem']
     band, band_faces = hem_band(parts[1],hem)
     waist = edges[2]['waist']
-    # The lining now turns back up the leg. Its free edge alone would
-    # overstate the clearance of the lowest visible point of the cuff.
-    cuffs = np.flatnonzero(parts[2]['attributes']['POSITION'][:,1]<.75)
+    cuffs = athlete_frame_check.cuff_rows(parts[2]['attributes'], parts[2]['tri'])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.fps = 30

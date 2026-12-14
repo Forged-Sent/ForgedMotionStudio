@@ -1,5 +1,41 @@
 # Apparel fit · 14 December 2026
 
+## Morning review
+
+**PARTIAL · private review · 06:42 MST.** From `cb5c77d3be53652d984aa5cb905a222780c3f030`, a fresh [bands03 build](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/build.log) reproduced bands02 byte for byte, including [provenance](../../../outputs/realistic-athlete/apparel-bands03/provenance.json). The GLB SHA-256 is `437a6dd8112b5fc87f8dc45fc98ca1c5afc82373b2fb7ca248a22d70222d73f8`. V11 remains the default. [Studio v16](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v16#air-squat) remains opt-in. Curl and carry stay blocked.
+
+[Live Studio review](http://127.0.0.1:8765/outputs/realistic-athlete/apparel-bands03-review/review.html) · [Offline review](../../../outputs/realistic-athlete/apparel-bands03-review/review.html) · [GLB](../../../outputs/realistic-athlete/apparel-bands03/apparel.glb) · [Four-second MP4](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/hardware/Quick-Peek-bands03.mp4) · [Private ZIP](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/Review-bands03.zip)
+
+| Matched screenshots | Front | Rear | Side |
+| --- | --- | --- | --- |
+| A-pose 960 | [Chest](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-neutral-front-960.png) | [Back](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-neutral-rear-960.png) | [Fit](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-neutral-side-960.png) |
+| A-pose 320 | [Chest](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-neutral-front-320.png) | [Back](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-neutral-rear-320.png) | [Fit](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-neutral-side-320.png) |
+| Squat details | [Bottom 960](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-2-shorts-front-960.png) | [Standing 320](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-0-tee-rear-320.png) | [Rise 320](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-2.75-shorts-side-320.png) |
+
+**Technical · sampled geometry PASS.** Both controls reproduced the [same 724 face pairs](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/bind-ids.json) before animation, including v12’s active first morphs. Standing starts at 0 s. We tested the complete body, excluding self pairs sharing a welded corner. All 228 leg-facing midpoints were hidden front and rear. They still counted.
+
+| Proper crossings | v11 A-pose | v12 A-pose | Rebuild A-pose | Squat peak, each build |
+| --- | ---: | ---: | ---: | ---: |
+| Tee/body | 410 | 410 | 0 | 0 |
+| Shorts/body | 228 | 228 | 0 | 0 |
+| Tee/self | 86 | 86 | 0 | 0 |
+
+Tee/body involved 298 collar, 104 sleeve and eight underarm pairs. Tee/self involved nine upper-chest and 77 collar pairs. [Fresh checks](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/final.json) covered 489 matching instants per build. The [rebuild](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/review-summary.json) combined 442 native evaluations with 155 decoded samples. Between-sample contact remains unverified.
+
+[MPFB](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/asset-check.json) skins, 166 nodes, 163 joints, 489 source channels, hands, wrists and 6,673 sole vertices stayed unchanged. Separate skinned garments have valid UVs and outward normals. Only [shorts morphs and bounds](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/binary.json) differ from yoke03. The knee check now covers ten missed lining vertices. [Blender 4.5.11](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/native.json) measured 126.38 mm minimum axial clearance, 12.79 mm waist overlap, exact loop and 2.00 µm maximum Chromium difference. [Khronos](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/bands03.glb.gltf.json) found zero errors and one inherited warning.
+
+**Visual · PARTIAL.** [96 decoded frames](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/hardware/Quick-Peek-bands03-decoded.json), [descent](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-1.25-side-960.png) and [loop](../../../outputs/realistic-athlete/apparel-bands03-review/stills/bands03-4-front-320.png) show attached clothes and covered crotch. [Print checks](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/prints.json) confirm the unmirrored orange mark on the wearer’s left chest and readable FORGED & SENT on the back. Skin is grayscale. Shoulder facets, collar shadow, faint wrist line, right index ridge, doubled front rim and boxy rear remain. Visibility passed 13,847 views. Of [613 hip rays](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/outward.json) missing cloth within 120 mm at 1.878 s, 604 hit body first and nine reached shorts farther out.
+
+**Next action · deformation PARTIAL.** Constrain [separate inseam regions](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/inseam-focus.json) around 5496 (4.022× at 2 s) and 5506 (0.146× at 2.044 s). Against yoke03, face 1966 slipped from 0.5004× to 0.4988×, below half at sampled times from 1.976–2.024 s. Preserve the reduction from 65 to zero patch edges above 1.8× across [4,091 samples](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/dense.json).
+
+**Regression PASS · fresh replay PARTIAL.** [586 Python](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/python-final.log) including surface-normal controls and [47 Node](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/node-final.log) passed without skips. [Fixed ZIP and manifest](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/package.json) repeated exactly. [Fresh captures](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/repro.json) matched 388/388 buffers but differed in 55/1,880 PNGs and two of six films. [Four v11 pixels](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/isolate.json) reproduced on the floor before encoding. Driver cause and two separate standing pixels remain unresolved.
+
+[Live review](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/live-review/journey.json), [v11 fallback](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/default-v11/journey.json), [legacy appearances](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/legacy/athlete-e7i2YC/report.json) and [v13–16 switching](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/final.json) passed. Zero tracked resources remained after close at 960/320. [Six owner edits, backups and historical media](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/custody-final.json) and [862 newer files](../../../work/overnight/astra63-apparel-fit-20261214/independent-final/recent-final.json) retained hashes and timestamps.
+
+**User approval · pending** for appearance, anatomy, movement and artwork.
+
+**Public-ready · NO.** Graphics remain owner-reserved. No restricted third-party mesh or texture was identified.
+
 ## Cycle 009
 
 **Private seam experiment PARTIAL.** Start `1f2237bbf8a4da1b7efcc5bf43c1b4309b8bf85e` on the existing runner branch from `c160ebc`. Keep the [gusset01 film](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/Quick-Peek-gusset01.mp4), [GIF](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/yoke/Quick-Peek-gusset01.gif), [ZIP](../../../work/overnight/astra63-apparel-fit-20261214/cycle-008/Review-gusset01.zip) and [Studio v16 fallback](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v16#air-squat). V11 remains default. Those recordings predate this experiment.

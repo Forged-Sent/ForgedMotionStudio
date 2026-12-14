@@ -207,6 +207,15 @@ triangles, both directions of playback and full unmasked meshes. The private
 review uses the existing Studio renderer on loopback. Its hash check does
 not grant entry to the Exercise Studio appearance selector.
 
+The [native knee clearance check](../../studio/athlete_apparel_native.py)
+uses [all sewn cuff rows](../../studio/athlete_frame_check.py) together with
+the lower shell. The 6,557 shell faces precede the roll and lining on both
+84-station openings. The audit checks the strip count and fabric UV boundary
+before following every indexed corner, including split normals. Some lining
+vertices sit above 0.75 m at rest. Their height alone cannot identify the cuff.
+The [independent review](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#morning-review)
+separates that axial measurement from collision pairs and visible coverage.
+
 The athlete comparison uses a 50 mm near plane for depth precision and has
 its own clock, camera and resource lifetime. The clothed-only chest and rear
 print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)

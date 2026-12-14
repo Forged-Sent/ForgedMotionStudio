@@ -5,6 +5,25 @@ import json
 import numpy as np
 
 
+def cuff_rows(attributes, triangles):
+    """Keep the lower shell and every split corner of both turned leg openings."""
+    lower = np.flatnonzero(attributes['POSITION'][:, 1] < .75)
+    # The original cut has no trim or fabric UVs. Successive cuts append
+    # 5, 8 or 15 strips to two 84-station openings, two triangles per quad.
+    shell = 6557
+    if len(triangles) == shell:
+        return lower
+    strips, remainder = divmod(len(triangles) - shell, 2 * 84 * 2)
+    if remainder or strips not in (5, 8, 15):
+        raise ValueError('Unexpected shorts facing topology')
+    # trim_uv reserves V >= .75 for the shorts binding. Its inside edge
+    # can extend above Y = .75 m when the base mesh is fitted in A-pose.
+    v = attributes['TEXCOORD_0'][triangles, 1]
+    if not (np.all(v[:shell] < .75) and np.all(v[shell:] >= .75)):
+        raise ValueError('Unexpected shorts facing UV layout')
+    return np.union1d(lower, triangles[shell:])
+
+
 def frames(folder, model_sha, wrist_sha, surfaces=3):
     receipt = json.loads((folder/'journey.json').read_bytes())
     rows = receipt['surfaces']

@@ -45,6 +45,30 @@ SLIDING = LANE / 'apparel-v16'
 
 
 class ApparelTests(unittest.TestCase):
+    @unittest.skipUnless((SLIDING / outfit.MODEL).exists(), 'Requires local v16 shorts')
+    def test_cuffs_include_high_lining_and_keep_low_shell_rows(self):
+        doc, blob = load(SLIDING / outfit.MODEL)
+        part, = doc['meshes'][2]['primitives']
+        tri = accessor(doc, blob, part['indices']).reshape(-1, 3)
+        attrs = {k: accessor(doc, blob, part['attributes'][k])
+                 for k in ('POSITION', 'TEXCOORD_0')}
+        low = np.flatnonzero(attrs['POSITION'][:, 1] < .75)
+        trim = np.flatnonzero(attrs['TEXCOORD_0'][:, 1] >= .75)
+        self.assertEqual(len(np.setdiff1d(trim, low)), 10)
+        self.assertGreater(len(np.setdiff1d(low, trim)), 0)
+        np.testing.assert_array_equal(frame_check.cuff_rows(attrs, tri), np.union1d(low, trim))
+        with self.assertRaisesRegex(ValueError, 'facing topology'):
+            frame_check.cuff_rows(attrs, tri[:-1])
+        attrs['TEXCOORD_0'] = attrs['TEXCOORD_0'].copy()
+        attrs['TEXCOORD_0'][trim[-1], 1] = .5
+        with self.assertRaisesRegex(ValueError, 'facing UV'):
+            frame_check.cuff_rows(attrs, tri)
+
+    def test_early_shorts_keep_the_lower_shell_without_fabric_uvs(self):
+        attrs = {'POSITION': np.array([[0., .74, 0.], [0., .75, 0.], [0., .7, 0.]])}
+        shell = np.tile([0, 1, 2], (6557, 1))
+        np.testing.assert_array_equal(frame_check.cuff_rows(attrs, shell), [0, 2])
+
     def test_armhole_keeps_every_fixed_neighbour_of_a_mobile_corner(self):
         bind = np.array([[.198,1.31,0], [.28,1.31,0], [.27,1.28,0],
                          [.29,1.28,0], [.19,1.30,0]])
