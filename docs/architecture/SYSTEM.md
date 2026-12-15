@@ -447,6 +447,17 @@ neighboring crossings inside a tick. A single coarse tick can hide a unilateral
 phase. Tangencies and pairs of crossings within one interval can still go
 undetected. These observations never certify continuous support.
 
+The experimental [rolling refinement](../../studio/motion_clip_landing.py)
+requires an exact surface-fitted parent. It changes leg rotations and root
+translation on the existing clock, using a material point's displacement
+since contact entry and separate original left and right crossing times.
+The recipe replays the initial control before reconstructing the derivative.
+The [excursion check](../../studio/motion_clip_excursion.py) independently
+measures the largest separation between any two samples of one uninterrupted
+contact. A reversal can worsen that distance while entry drift improves.
+The first fit exhibits this regression and stays out of the default solve.
+[Landing evidence](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-4--two-flight-landing)
+
 After direct transfer, the checked profile selects a contact solver. The
 [stationary solve](../../studio/motion_clip_support.py) fixes four endpoints
 using bilateral reach and one root displacement. The [rolling solve](../../studio/motion_clip_flight.py)

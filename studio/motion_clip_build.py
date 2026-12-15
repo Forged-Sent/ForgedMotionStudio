@@ -21,14 +21,15 @@ from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, e
 SUBDIVISIONS = 8
 
 
-def build(run, variation, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None):
+def build(run, variation, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None,
+          rolling_fit=False):
     if variation not in PROFILES:
         raise ValueError('Expected registered variation')
     path = directory(wrist_fit) / 'wrist-fit.json' if wrist_fit is not None else None
     shoulder = directory(shoulder_fit) / 'shoulder-fit.json' if shoulder_fit is not None else None
     surface = directory(surface_fit) / 'surface-fit.json' if surface_fit is not None else None
     return build_folder(directory(run) / variation, path, normalized=normalized,
-                        shoulder_path=shoulder, surface_path=surface)
+                        shoulder_path=shoulder, surface_path=surface, rolling_fit=rolling_fit)
 
 
 def measure_source(folder, *, normalized=None):
@@ -63,8 +64,11 @@ def measure_source(folder, *, normalized=None):
     return request, dense, height, rows, times, holdouts, evidence
 
 
-def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, surface_path=None):
+def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, surface_path=None,
+                 rolling_fit=False):
     variation = folder.name
+    if rolling_fit and (PROFILES[variation].constraint != 'rolling-sole' or surface_path is None):
+        raise ValueError('Rolling fit requires the fitted rolling-sole control')
     fit = checked_fit(fit_path, variation) if fit_path is not None else None
     if shoulder_path is not None and fit is None:
         raise ValueError('Shoulder control requires the pinned wrist fit')
@@ -105,6 +109,10 @@ def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, 
             parent = shoulder_skin(wrist_skin, shoulder)
             solve['surface_fit'] = apply_surface(document, binary, parent, surface, folder)
             write(folder / 'surface-fit.json', surface)
+    if rolling_fit:
+        from motion_clip_landing import refine
+        document['asset']['extras']['diagnostic']['retarget_sha256'] = sha256(encoded(retarget) + b'\n').hexdigest()
+        document, binary = refine(folder, document, binary, rig, profile, rows, solve)
     write(folder / 'retarget.json', retarget)
     document['asset']['extras']['diagnostic']['retarget_sha256'] = sha(folder / 'retarget.json')
     save(folder / 'diagnostic.glb', document, binary)

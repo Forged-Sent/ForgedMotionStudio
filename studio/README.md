@@ -489,7 +489,9 @@ They return **2** after verifying a blocked diagnostic. A traceback is a failed
 run. Use the browser receipt's `route` on the local server for single-play review.
 The main archive includes the source pack, MPFB input, notices, normalized
 motion, GLB, MP4, 320 px screenshots and reports. Keep the paired
-`captures.zip` containing the 960 px stills and all frame PNGs. Its digest
+`captures.zip` containing the 960 px stills, all frame PNGs and the separate
+`preview-320.mp4`. Both widths render directly in Chromium. The receiver
+re-encodes both recordings and checks their decoded frames. The ZIP digest
 is inside the main recipe. The dedicated verify command checks both files
 and the loose recipe. Exact local recheck also needs the original inputs,
 tools, screenshots, frame PNGs and sampled vertex buffers on disk.
@@ -538,6 +540,27 @@ between crossings. Probes are evidence of sampled discrepancies. They cannot
 prove continuous contact. All three commands return 2 on completed
 diagnostics. Read the individual verdicts and keep approvals blocked.
 [Measured results and input hashes](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-3--source-playback)
+
+### Compare rolling support
+
+The optional `--rolling-fit` diagnostic requires the exact wrist, shoulder and
+surface controls. Its horizontal fit regressed within-contact excursion.
+Leave it disabled for ordinary comparisons. Original media and calibration
+inputs stay unchanged. Use fresh output names.
+
+~~~powershell
+python studio/motion_clip_review.py generate rolling-01 jumping-jack --wrist-fit thumb09 --shoulder-fit c1-shoulder-01 --surface-fit c2-surface-02 --rolling-fit
+python studio/motion_clip_excursion.py range-01 jumping-jack --review rolling-01 --glb-sha256 'GLB_SHA256'
+~~~
+
+Both commands return 2 for completed diagnostics. In `excursion.json`,
+`entry` starts at the first in-band sample of that vertex and `diameter`
+uses any two samples of the same uninterrupted contact. `translation_bound`
+uses the relative displacement of two vertices over their common interval.
+It applies only while the shapes, orientations and active sets stay fixed.
+Check both rigs, the earlier `supports` and `patch_slip` gates, and the
+fractional event probes. Neither video rate nor one passing trace establishes
+continuous support. [Observed conflict](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-4--two-flight-landing)
 
 ### Inspect the diagnostic
 

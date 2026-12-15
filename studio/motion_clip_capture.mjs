@@ -34,15 +34,15 @@ const route = '/studio/motion_clip_view.html?' + new URLSearchParams({run, varia
 const report = {status:'FAIL', variation, public_ready:false, glb_sha256:job.sha256, samples_sha256:hash(raw),
   route, tolerance_m:1e-5, samples:[], screenshots:[], errors:[]};
 
-function verifyVideo() {
-  const probe = JSON.parse(command('ffprobe', ['-v','error','-show_streams','-show_frames','-of','json','preview.mp4']));
+function verifyVideo(file, pixels, directory) {
+  const probe = JSON.parse(command('ffprobe', ['-v','error','-show_streams','-show_frames','-of','json',file]));
   const [video] = probe.streams;
-  if (probe.streams.length !== 1 || video.codec_name !== 'h264' || video.width !== 960 || video.height !== 960 ||
+  if (probe.streams.length !== 1 || video.codec_name !== 'h264' || video.width !== pixels || video.height !== pixels ||
       video.avg_frame_rate !== fps + '/1' || probe.frames.length !== count ||
       !probe.frames.every((frame, i) => Math.abs(Number(frame.pts_time) - i/fps) < 1e-6) ||
       !(Math.abs(Number(video.duration) - duration) < 1e-6)) throw Error('Encoded preview clock changed');
-  command('ffmpeg', ['-v','error','-i','preview.mp4','-framerate',String(fps),'-i','capture/frames/%04d.png',
-    '-filter_complex','[0:v][1:v]psnr=stats_file=capture/psnr.txt','-f','null','-']);
+  command('ffmpeg', ['-v','error','-i',file,'-framerate',String(fps),'-i',directory + '/%04d.png',
+    '-filter_complex','[0:v][1:v]psnr=stats_file=' + directory + '/psnr.txt','-f','null','-']);
 }
 
 const capture = join(folder, 'capture');
@@ -110,7 +110,7 @@ try {
         if (view === 'front' || view === 'side') {
           for (let i = 1; i <= 4; ++i) times.set('q' + i, duration * i / 4);
         }
-        if (view === 'front' || view.endsWith('-foot')) {
+        if (view === 'front' || view === 'side' || view.endsWith('-foot')) {
           for (const [phase, time] of Object.entries(job.contact_views)) {
             if (!/^(takeoff|landing)[1-9]\d*$/.test(phase) || !samples.some(s => s.time === time)) {
               throw Error('Unexpected or unsampled support event');
@@ -127,24 +127,30 @@ try {
     }
   }
   await compare(job, report, '');
-  await mkdir(join(capture, 'frames'));
-  const frames = [];
-  for (let i = 0; i < count; ++i) {
-    frames.push(await frame(i/fps, info.primary, 960, 'capture/frames/' + String(i).padStart(4,'0') + '.png'));
-  }
-  const start = report.screenshots.find(shot => shot.view === info.primary && shot.pixels === 960 && shot.time === 0);
-  if (start?.sha256 !== frames[0]) throw Error('Recording does not start at the primary camera');
-  if (new Set(frames).size < count * .9) throw Error('Insufficient distinct frames');
   report.ffmpeg = command('ffmpeg', ['-version']).split(/\r?\n/)[0];
-  command('ffmpeg', ['-n','-v','error','-framerate',String(fps),'-i','capture/frames/%04d.png','-an',
-    '-c:v','libx264','-threads','1','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart','preview.mp4']);
-  verifyVideo();
-  const quality = (await read('capture/psnr.txt')).toString();
-  const db = [...quality.matchAll(/psnr_avg:([\d.]+|inf)/g)].map(m => m[1] === 'inf' ? 100 : Number(m[1]));
-  if (db.length !== count || !(Math.min(...db) >= 34)) throw Error('Encoded preview differs from WebGL captures');
-  const video = await read('preview.mp4');
-  report.video = {file:'preview.mp4', sha256:hash(video), bytes:video.length, fps, duration_s:count / fps,
-    width:960, height:960, frames:count, view:info.primary, frame_hashes:frames, min_decoded_psnr_db:Math.min(...db)};
+  async function recording(pixels, file, directory) {
+    await page.setViewportSize({width:pixels, height:pixels + 220});
+    await page.waitForFunction(n => document.querySelector('canvas').width === n, pixels);
+    await mkdir(join(folder, directory));
+    const frames = [];
+    for (let i = 0; i < count; ++i) {
+      frames.push(await frame(i/fps, info.primary, pixels, directory + '/' + String(i).padStart(4,'0') + '.png'));
+    }
+    const start = report.screenshots.find(shot => shot.view === info.primary && shot.pixels === pixels && shot.time === 0);
+    if (start?.sha256 !== frames[0]) throw Error('Recording does not start at the primary camera');
+    if (new Set(frames).size < count * .9) throw Error('Insufficient distinct frames');
+    command('ffmpeg', ['-n','-v','error','-framerate',String(fps),'-i',directory + '/%04d.png','-an',
+      '-c:v','libx264','-threads','1','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',file]);
+    verifyVideo(file, pixels, directory);
+    const quality = (await read(directory + '/psnr.txt')).toString();
+    const db = [...quality.matchAll(/psnr_avg:([\d.]+|inf)/g)].map(m => m[1] === 'inf' ? 100 : Number(m[1]));
+    if (db.length !== count || !(Math.min(...db) >= 34)) throw Error('Encoded preview differs from WebGL captures');
+    const video = await read(file);
+    return {file, sha256:hash(video), bytes:video.length, fps, duration_s:count / fps,
+      width:pixels, height:pixels, frames:count, view:info.primary, frame_hashes:frames, min_decoded_psnr_db:Math.min(...db)};
+  }
+  report.video = await recording(960, 'preview.mp4', 'capture/frames');
+  report.mobile_video = await recording(320, 'preview-320.mp4', 'capture/frames-320');
   const sourceRaw = await read('source-plan.json');
   const source = JSON.parse(sourceRaw);
   await page.goto(origin + route + '&source=1&capture=1');

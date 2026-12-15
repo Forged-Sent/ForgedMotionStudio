@@ -25,6 +25,7 @@ from squat_review_archive import archive_bytes
 
 TOOLS = ('studio/motion_clips.py', 'studio/motion_clip_build.py', 'studio/motion_clip_rig.py',
          'studio/motion_clip_support.py', 'studio/motion_clip_distal.py', 'studio/motion_clip_flight.py',
+         'studio/motion_clip_landing.py',
          'studio/motion_clip_wrist_fit.py', 'studio/motion_clip_shoulder.py',
          'studio/motion_clip_surface.py', 'studio/motion_clip_strain.py',
          'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
@@ -227,15 +228,15 @@ def consumer(report, expected, browser=False, source=False, rows=()):
                 and all(bounded(actual[key]) for key in ('skin_m', 'joint_m')), 'Consumer parity mismatch')
 
 
-def verify_encoding(folder, video):
+def verify_encoding(folder, video, directory='frames'):
     """Reject a stale MP4 even when its own size and checksum are consistent."""
-    frames = str(folder / 'capture/frames/%04d.png')
+    frames = str(folder / 'capture' / directory / '%04d.png')
     with TemporaryDirectory(dir=OUTPUT, prefix='encode-') as scratch:
         def run(*args):
             return subprocess.check_output(['ffmpeg', *args], cwd=scratch, timeout=120, text=True)
         run('-n', '-v', 'error', '-framerate', str(FPS), '-i', frames, '-an', '-c:v', 'libx264',
             '-threads', '1', '-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'preview.mp4')
-        require((Path(scratch) / 'preview.mp4').read_bytes() == (folder / 'preview.mp4').read_bytes(),
+        require((Path(scratch) / 'preview.mp4').read_bytes() == (folder / video['file']).read_bytes(),
                 'Recording differs from retained frames')
         run('-v', 'error', '-i', 'preview.mp4', '-framerate', str(FPS), '-i', frames,
             '-filter_complex', '[0:v][1:v]psnr=stats_file=psnr.txt', '-f', 'null', '-')
@@ -249,15 +250,6 @@ def media(folder, browser, count):
     route = f"/studio/motion_clip_view.html?run={folder.parent.name}&variation={folder.name}&sha256={plan['sha256']}"
     fields(browser, errors=[], route=route)
     primary = 'side' if PROFILES[folder.name].contact == 'palm-toe-support' else 'front'
-    video = browser['video']
-    fields(video, file='preview.mp4', width=960, height=960, fps=FPS, frames=count, view=primary,
-           duration_s=count / FPS, sha256=digest((folder / 'preview.mp4').read_bytes()))
-    require(video['bytes'] == (folder / 'preview.mp4').stat().st_size and
-            math.isfinite(video['min_decoded_psnr_db']) and video['min_decoded_psnr_db'] >= 34 and
-            len(video['frame_hashes']) == count and len(set(video['frame_hashes'])) >= count * .9,
-            'Missing or invalid recording evidence')
-    for i, expected in enumerate(video['frame_hashes']):
-        verify_file(dict(path=f'capture/frames/{i:04}.png', sha256=expected), folder)
     first = plan['samples'][0]['joints']
     def excursion(sample):
         return max(abs(sample['joints'][name][1] - first[name][1]) for name in ('wrist.L', 'wrist.R', 'neck01'))
@@ -269,7 +261,7 @@ def media(folder, browser, count):
                      for view in ('front', 'side', 'left', 'right', 'left-foot', 'right-foot') for pixels in (960, 320)
                      for phase in (times if view in ('front', 'side') else ('start', 'extreme'))}
         remaining.update({f'capture/{prefix}{view}-{phase}-{pixels}.png': (view, pixels, time)
-                          for view in ('front', 'left-foot', 'right-foot') for pixels in (960, 320)
+                          for view in ('front', 'side', 'left-foot', 'right-foot') for pixels in (960, 320)
                           for phase, time in plan['contact_views'].items()})
         for shot in report['screenshots']:
             name = shot['path']
@@ -281,9 +273,24 @@ def media(folder, browser, count):
                     'Wrong screenshot dimensions')
             shots[name] = fingerprint(folder / name)
         require(not remaining, 'Missing diagnostic views')
-    require(shots[f'capture/{primary}-start-960.png']['sha256'] == video['frame_hashes'][0],
-            'Recording does not start at the primary camera')
-    verify_encoding(folder, video)
+    for key, pixels, suffix in [('video', 960, ''), ('mobile_video', 320, '-320')]:
+        video = browser[key]
+        file, directory = f'preview{suffix}.mp4', f'frames{suffix}'
+        fields(video, file=file, width=pixels, height=pixels, fps=FPS, frames=count, view=primary,
+               duration_s=count / FPS, sha256=digest((folder / file).read_bytes()))
+        require(video['bytes'] == (folder / file).stat().st_size and
+                math.isfinite(video['min_decoded_psnr_db']) and video['min_decoded_psnr_db'] >= 34 and
+                len(video['frame_hashes']) == count and len(set(video['frame_hashes'])) >= count * .9,
+                'Missing or invalid recording evidence')
+        for i, expected in enumerate(video['frame_hashes']):
+            path = f'capture/{directory}/{i:04}.png'
+            verify_file(dict(path=path, sha256=expected), folder)
+            header = (folder / path).read_bytes()[:24]
+            require(header.startswith(b'\x89PNG\r\n\x1a\n') and header[16:] == pixels.to_bytes(4, 'big') * 2,
+                    'Recording input dimensions differ')
+        require(shots[f'capture/{primary}-start-{pixels}.png']['sha256'] == video['frame_hashes'][0],
+                'Recording does not start at the primary camera')
+        verify_encoding(folder, video, directory)
     return shots
 
 
@@ -298,14 +305,15 @@ def replay(folder):
         fit = folder / 'wrist-fit.json'
         shoulder = folder / 'shoulder-fit.json'
         surface = folder / 'surface-fit.json'
+        rolling = 'rolling_fit' in read(folder / 'retarget.json')['solve']
         build_folder(fresh, fit if fit.exists() else None, shoulder_path=shoulder if shoulder.exists() else None,
-                     surface_path=surface if surface.exists() else None)
+                     surface_path=surface if surface.exists() else None, rolling_fit=rolling)
         for path in sorted(fresh.iterdir()):
             require((folder / path.name).read_bytes() == path.read_bytes(),
                     'Recomputed motion evidence differs: ' + path.name)
 
 
-def capture_archive(folder, shots, frame_hashes, create):
+def capture_archive(folder, shots, frame_hashes, create, mobile=None):
     """Bind full-size stills and every recording input in a second bounded ZIP.
 
     Generate the exact expected bytes on reopen. Never unpack an untrusted
@@ -313,6 +321,9 @@ def capture_archive(folder, shots, frame_hashes, create):
     """
     expected = {name: record['sha256'] for name, record in shots.items() if name.endswith('-960.png')}
     expected.update({f'capture/frames/{i:04}.png': value for i, value in enumerate(frame_hashes)})
+    if mobile is not None:
+        expected['preview-320.mp4'] = mobile['sha256']
+        expected.update({f'capture/frames-320/{i:04}.png': h for i, h in enumerate(mobile['frame_hashes'])})
     files = {}
     remaining = MAX_BYTES
     for name, sha in expected.items():
@@ -398,7 +409,7 @@ def local_recipe(folder, create=False):
     plan.update(samples_sha256=fingerprint(folder / 'source-plan.json')['sha256'], motion_sha256=motion_sha)
     consumer(browser['source'], plan, browser=True, source=True, rows=rows)
     shots = media(folder, browser, count)
-    captures = capture_archive(folder, shots, browser['video']['frame_hashes'], create)
+    captures = capture_archive(folder, shots, browser['video']['frame_hashes'], create, browser['mobile_video'])
     small = {name: record for name, record in shots.items() if name.endswith('-320.png')}
     reports = ('source.json', 'source-plan.json', 'bake.json', 'retarget.json', 'diagnostic.glb.gltf.json',
                'browser.json', 'blender-parity.json', 'parity-samples.json')
@@ -440,8 +451,9 @@ def check_archive(raw, expected_hash, expected_recipe):
     require(encoded(recipe) == encoded(expected_recipe), 'Archive differs from the checked local diagnostic')
 
 
-def generate(run, key, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None):
-    build(run, key, wrist_fit, normalized=normalized, shoulder_fit=shoulder_fit, surface_fit=surface_fit)
+def generate(run, key, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None, rolling_fit=False):
+    build(run, key, wrist_fit, normalized=normalized, shoulder_fit=shoulder_fit, surface_fit=surface_fit,
+          rolling_fit=rolling_fit)
     path = (directory(run) / key).relative_to(ROOT).as_posix()
     for command in (['node', 'studio/validate_gltf.mjs', path + '/diagnostic.glb'],
                     [str(BLENDER), '-b', '--factory-startup', '--python-exit-code', '1',
@@ -481,7 +493,7 @@ def checked_batch(path, expected_hash):
 
 
 def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expected_hash=None, shoulder_fit=None,
-             surface_fit=None):
+             surface_fit=None, rolling_fit=False):
     """A diagnostic batch has no Studio dispatch. Each member still seals independently."""
     inputs = inventory_inputs(inventory, inventory_sha256, assets)
     out = directory(run)
@@ -489,7 +501,8 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
     receipt = out / 'batch.json'
     verifying = expected_hash is not None
     if verifying:
-        require(wrist_fit is None and shoulder_fit is None and surface_fit is None, 'Replays use the sealed fit')
+        require(wrist_fit is None and shoulder_fit is None and surface_fit is None and not rolling_fit,
+                'Replays use the sealed fit')
         batch = checked_batch(receipt, expected_hash)
         fields(batch, inventory=inventory, inventory_sha256=inventory_sha256)
         require([r['asset'] for r in batch['results']] == list(assets), 'Batch asset list differs')
@@ -507,6 +520,9 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
         from motion_clip_surface import checked_surface
         require(shoulder_fit is not None, 'Surface control requires the pinned shoulder fit')
         checked_surface(directory(surface_fit) / 'surface-fit.json')
+    if rolling_fit:
+        require(surface_fit is not None and any(PROFILES[k].constraint == 'rolling-sole' for k in inputs),
+                'No fitted rolling-sole control in this batch')
     if not verifying:
         out.mkdir(parents=True)
     results = []
@@ -517,6 +533,8 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
             options = {} if shoulder_fit is None else dict(shoulder_fit=shoulder_fit)
             if surface_fit is not None:
                 options['surface_fit'] = surface_fit
+            if rolling_fit and PROFILES[key].constraint == 'rolling-sole':
+                options['rolling_fit'] = True
             generate(run, key, wrist_fit, normalized=raw, **options)
         archive_sha = seal_or_verify(folder, batch['results'][index]['archive_sha256'] if verifying else None)
         require((folder / 'motion.json').read_bytes() == raw, 'Export changed the normalized source')
@@ -545,6 +563,7 @@ def main():
     parser.add_argument('--wrist-fit', help='Opt into the pinned wrist fit when generating')
     parser.add_argument('--shoulder-fit', help='Add the pinned experimental shoulder fit to its wrist control')
     parser.add_argument('--surface-fit', help='Add the pinned hip and shoulder weights to their shoulder control')
+    parser.add_argument('--rolling-fit', action='store_true', help='Refine the fitted rolling sole on its source clock')
     args = parser.parse_args()
     if args.command in ('retarget', 'verify-batch'):
         if not args.inventory or not args.inventory_sha256:
@@ -552,17 +571,19 @@ def main():
         if (args.command == 'verify-batch') != (args.sha256 is not None):
             parser.error('Supply the independent batch --sha256 only for verify-batch')
         retarget(args.run, args.inventory, args.inventory_sha256, args.ids, args.wrist_fit,
-                 expected_hash=args.sha256, shoulder_fit=args.shoulder_fit, surface_fit=args.surface_fit)
+                 expected_hash=args.sha256, shoulder_fit=args.shoulder_fit, surface_fit=args.surface_fit,
+                 rolling_fit=args.rolling_fit)
         return 2
     if args.inventory is not None or args.inventory_sha256 is not None or len(args.ids) != 1 or args.ids[0] not in PROFILES:
         parser.error('Expected one exact variation ID without inventory options')
     if (args.command == 'verify') != (args.sha256 is not None) or args.sha256 == '':
         parser.error('Only verify requires --sha256')
-    if any(x is not None for x in (args.wrist_fit, args.shoulder_fit, args.surface_fit)) and args.command != 'generate':
+    if (args.rolling_fit or any(x is not None for x in (args.wrist_fit, args.shoulder_fit, args.surface_fit))) and args.command != 'generate':
         parser.error('Only generate takes fit options. Replays use the sealed calibration.')
     key, = args.ids
     if args.command == 'generate':
-        generate(args.run, key, args.wrist_fit, shoulder_fit=args.shoulder_fit, surface_fit=args.surface_fit)
+        generate(args.run, key, args.wrist_fit, shoulder_fit=args.shoulder_fit, surface_fit=args.surface_fit,
+                 rolling_fit=args.rolling_fit)
     seal_or_verify(directory(args.run) / key, args.sha256)
     return 2
 

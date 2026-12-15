@@ -26,8 +26,11 @@ Both exercises remain **BLOCKED**. The isolated `thumb09` fit passes the
 sampled hand checks on the two clips used to fit it. Whole-body strain and
 loop closure fail on both. The [dense comparison](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-3--source-playback)
 confirms the original jump Blender failure and the separate adapted action.
-Obtain landing evidence and address the relative heel and toe motion. A
-horizontal translation leaves excessive drift even for each foot separately.
+The [two-flight fit](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-4--two-flight-landing)
+restores the source crossing order. Reject its horizontal correction for
+general use. The forefoot and distal big toe move apart while both touch.
+Measure a source-supported articulation change against the full contact
+excursion, whole stance, knee strain and frozen off-grid times.
 Check the push-up wrist crease,
 trunk and forefoot while keeping four supports. Test each profile on a
 held-out source before expanding it. Keep the fit separate from apparel and
