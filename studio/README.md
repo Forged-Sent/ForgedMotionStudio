@@ -781,3 +781,9 @@ bodyweight capture through this same pipeline, with no weighted variation work.
 ## Planted and crossing diagnostics
 
 The motion review retarget command accepts `--planted-fit` for the pinned Pushup parent and `--crossings-only` for Jumping Jacks. The latter excludes the experimental horizontal adjustment. Both are opt-in. Use a fresh run name and keep the source, fit and inventory hashes. The [recorded commands and evidence](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-5--planted-repeat) include a slower comparison of the join, expanded off-grid playback, the isolated forearm test and rejected variants. Diagnostic exit 2 remains PARTIAL. Neither exercise is approved.
+
+### Screen the bundled actions
+
+Run `python studio/motion_clip_screen.py screen-01 --inventory fresh-registry --inventory-sha256 $digest` using a fresh output name and the SHA-256 from your checked inventory. In `screen.json`, inspect exclusions for both policies. A null exclusion means the action still needs exact reference, contact and rights review. The report does not register exercises. It retains below-floor ticks and the invalid action separately.
+
+The optional `--elbow-fit` run ID refers to a frozen weight experiment on the two contact derivatives. **Rejected for general use.** Compare the parent and output using `motion_clip_intersections.py` even when area improves. Use `motion_clip_holdout.py` for unregistered skin stress tests only. [Commands, required parents and measured failures](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-6--third-source-screen-and-elbow-transfer)

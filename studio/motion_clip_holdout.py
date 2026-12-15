@@ -18,7 +18,7 @@ from locomotion import point, write_tracks
 from motion_clip_build import SUBDIVISIONS
 from motion_clip_rig import (ATHLETE_SHA, BODY_NOTICE, CanonicalRig, EXPORT_NOTICE, SEGMENTS,
                              bind_body, yup)
-from motion_clip_shoulder import CONTROLS, FIT_SHA, checked_shoulder, control, shoulder_skin
+from motion_clip_shoulder import CONTROLS, FIT_SHA, checked_shoulder, control, replace_skin, shoulder_skin
 from motion_clip_strain import SHARED_SHA, fixed_tracks, scan, shared_pairs, trace
 from motion_clip_surface import SURFACE_SHA, checked_surface, surface_skin
 from motion_clips import (ADDON, BASIC, FPS, LIBRARY_PATH, NOTICE, ROOT, checked_assets, directory, encoded,
@@ -29,6 +29,9 @@ from squat_portable import json_record, require
 CONTROLS_ONLY = {
     'crawl': (ADDON, 11, 'Crawl'),
     'jog': (BASIC, 30, 'Jog'),
+    'sprint': (BASIC, 66, 'Sprint'),
+    'meditate': (ADDON, 47, 'Meditate'),
+    'walk': (BASIC, 80, 'Walk'),
 }
 
 
@@ -109,7 +112,11 @@ def witnesses(isolation):
     return shared_pairs(sets)
 
 
-def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None):
+def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fit=None):
+    if elbow_fit is not None:
+        from motion_clip_elbow import ELBOW_SHA, checked_elbow, elbow_skin
+        require(surface_fit is not None and key != 'crawl', 'Expected a non-calibration surface control')
+        elbow = checked_elbow(directory(elbow_fit) / 'elbow-fit.json')
     record = checked_shoulder(directory(fit) / 'shoulder-fit.json')
     surface = checked_surface(directory(surface_fit) / 'surface-fit.json') if surface_fit is not None else None
     pairs = witnesses(isolation) if isolation is not None else None
@@ -130,17 +137,27 @@ def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None):
                   public_ready=False, contacts='unqualified', motion_license=receipt['license'])
     doc['asset']['extras'] = dict(diagnostic=header)
     baseline, output = folder / 'control.glb', folder / 'diagnostic.glb'
-    save(baseline, doc, blob)
+    unfitted = baseline if elbow_fit is None else folder / 'unfitted.glb'
+    save(unfitted, doc, blob)
     expected = transfer(doc, blob, rig.skin, record, surface)
-    header.update(shoulder_fit_sha256=FIT_SHA, control_sha256=sha(baseline))
+    header.update(shoulder_fit_sha256=FIT_SHA, control_sha256=sha(unfitted))
     if surface is not None:
         header.update(surface_fit_sha256=SURFACE_SHA, used_for_calibration=key == 'crawl')
+    control_skin = rig.skin
+    if elbow_fit is not None:
+        # Compare to the identical shoulder/surface transfer. Only the elbow
+        # weights change in this pair. Keep the original direct solve as well.
+        save(baseline, doc, blob)
+        control_skin = expected
+        expected = elbow_skin(control_skin, elbow, transfer=True)
+        replace_skin(doc, blob, control_skin, expected)
+        header.update(elbow_fit_sha256=ELBOW_SHA, control_sha256=sha(baseline))
     save(output, doc, blob)
     original, revised = (Clip(*load(p)) for p in (baseline, output))
     fixed_tracks(original, revised)
     skin = body(original.gltf, original.blob)
     edited = body(revised.gltf, revised.blob)
-    preservation(skin, rig.skin)
+    preservation(skin, control_skin)
     preservation(edited, expected)
     errors = []
     for frame in dense['frames']:
@@ -170,6 +187,9 @@ def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None):
                   notices=[fingerprint(p) for p in (BODY_NOTICE, NOTICE, ROOT / 'LICENSE')])
     if surface is not None:
         report.update(surface_fit_sha256=SURFACE_SHA, used_for_calibration=key == 'crawl')
+    if elbow_fit is not None:
+        report.update(elbow_fit_sha256=ELBOW_SHA, unfitted_sha256=sha(unfitted),
+                      comparison='surface-to-elbow', used_for_elbow_calibration=False)
     if pairs is not None:
         before, after = [trace(original, s, operators, pairs, times) for s in (skin, edited)]
         path = folder / 'edges.json'
@@ -189,7 +209,9 @@ if __name__ == '__main__':
     parser.add_argument('fit')
     parser.add_argument('--control', choices=CONTROLS_ONLY, default='crawl')
     parser.add_argument('--surface-fit', help='Recheck Crawl calibration or test a held-out source')
+    parser.add_argument('--elbow-fit', help='Compare frozen elbow weights with their surface control')
     parser.add_argument('--isolation', help='Compare the original 50 edges from motion_clip_strain')
     args = parser.parse_args()
-    holdout(args.run, args.fit, args.isolation, key=args.control, surface_fit=args.surface_fit)
+    holdout(args.run, args.fit, args.isolation, key=args.control, surface_fit=args.surface_fit,
+            elbow_fit=args.elbow_fit)
     raise SystemExit(2)

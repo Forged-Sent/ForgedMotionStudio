@@ -27,7 +27,7 @@ TOOLS = ('studio/motion_clips.py', 'studio/motion_clip_build.py', 'studio/motion
          'studio/motion_clip_support.py', 'studio/motion_clip_distal.py', 'studio/motion_clip_flight.py',
          'studio/motion_clip_landing.py', 'studio/motion_clip_planted.py',
          'studio/motion_clip_wrist_fit.py', 'studio/motion_clip_shoulder.py',
-         'studio/motion_clip_surface.py', 'studio/motion_clip_strain.py',
+         'studio/motion_clip_surface.py', 'studio/motion_clip_strain.py', 'studio/motion_clip_elbow.py',
          'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
          'studio/motion_clip_geometry.py', 'studio/motion_clip_contacts.py',
          'studio/motion_clip_native.py', 'studio/motion_clip_capture.mjs',
@@ -305,11 +305,13 @@ def replay(folder):
         fit = folder / 'wrist-fit.json'
         shoulder = folder / 'shoulder-fit.json'
         surface = folder / 'surface-fit.json'
+        elbow = folder / 'elbow-fit.json'
         solve = read(folder / 'retarget.json')['solve']
         vertical = solve.get('rolling_fit', {}).get('crossings_only', False)
         rolling = 'rolling_fit' in solve and not vertical
         build_folder(fresh, fit if fit.exists() else None, shoulder_path=shoulder if shoulder.exists() else None,
                      surface_path=surface if surface.exists() else None, rolling_fit=rolling,
+                     elbow_path=elbow if elbow.exists() else None,
                      planted_fit='planted_fit' in solve, crossings_only=vertical)
         for path in sorted(fresh.iterdir()):
             require((folder / path.name).read_bytes() == path.read_bytes(),
@@ -431,6 +433,11 @@ def local_recipe(folder, create=False):
         fields(retarget['solve']['surface_fit'], sha256=fingerprint(folder / 'surface-fit.json')['sha256'],
                public_ready=False)
         fields(geometry['preservation'], compared_with_surface_fit=retarget['solve']['surface_fit'])
+    if 'elbow_fit' in retarget['solve']:
+        reports += ('elbow-fit.json',)
+        fields(retarget['solve']['elbow_fit'], sha256=fingerprint(folder / 'elbow-fit.json')['sha256'],
+               public_ready=False)
+        fields(geometry['preservation'], compared_with_elbow_fit=retarget['solve']['elbow_fit'])
     return dict(schema=SCHEMA, variation_id=key, rig=dict(id=RIG, source=fingerprint(ATHLETE)),
                 motion=dict(kind='synthetic', derivation='Retarget of Mesh2Motion ' + profile['clip'],
                             source=fingerprint(folder / 'motion.json'), duration_s=count / FPS),
@@ -454,10 +461,10 @@ def check_archive(raw, expected_hash, expected_recipe):
     require(encoded(recipe) == encoded(expected_recipe), 'Archive differs from the checked local diagnostic')
 
 
-def generate(run, key, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None,
+def generate(run, key, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None, elbow_fit=None,
              rolling_fit=False, planted_fit=False, crossings_only=False):
     build(run, key, wrist_fit, normalized=normalized, shoulder_fit=shoulder_fit, surface_fit=surface_fit,
-          rolling_fit=rolling_fit, planted_fit=planted_fit, crossings_only=crossings_only)
+          rolling_fit=rolling_fit, planted_fit=planted_fit, crossings_only=crossings_only, elbow_fit=elbow_fit)
     path = (directory(run) / key).relative_to(ROOT).as_posix()
     for command in (['node', 'studio/validate_gltf.mjs', path + '/diagnostic.glb'],
                     [str(BLENDER), '-b', '--factory-startup', '--python-exit-code', '1',
@@ -497,7 +504,7 @@ def checked_batch(path, expected_hash):
 
 
 def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expected_hash=None, shoulder_fit=None,
-             surface_fit=None, rolling_fit=False, planted_fit=False, crossings_only=False):
+             surface_fit=None, elbow_fit=None, rolling_fit=False, planted_fit=False, crossings_only=False):
     """A diagnostic batch has no Studio dispatch. Each member still seals independently."""
     inputs = inventory_inputs(inventory, inventory_sha256, assets)
     out = directory(run)
@@ -505,7 +512,7 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
     receipt = out / 'batch.json'
     verifying = expected_hash is not None
     if verifying:
-        require(wrist_fit is None and shoulder_fit is None and surface_fit is None and
+        require(wrist_fit is None and shoulder_fit is None and surface_fit is None and elbow_fit is None and
                 not (rolling_fit or planted_fit or crossings_only),
                 'Replays use the sealed fit')
         batch = checked_batch(receipt, expected_hash)
@@ -526,6 +533,12 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
         require(shoulder_fit is not None, 'Surface control requires the pinned shoulder fit')
         checked_surface(directory(surface_fit) / 'surface-fit.json')
     require(not (rolling_fit and crossings_only), 'Choose one rolling correction')
+    if elbow_fit is not None:
+        from motion_clip_elbow import checked_elbow
+        controls = {'rolling-sole': crossings_only, 'stationary-palm-toe': planted_fit}
+        require(surface_fit is not None and all(controls.get(PROFILES[k].constraint) for k in inputs),
+                'Elbow fit requires the pinned surface and contact controls')
+        checked_elbow(directory(elbow_fit) / 'elbow-fit.json')
     if planted_fit:
         require(surface_fit is not None and any(PROFILES[k].constraint == 'stationary-palm-toe' for k in inputs),
                 'No fitted stationary control in this batch')
@@ -542,6 +555,8 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
             options = {} if shoulder_fit is None else dict(shoulder_fit=shoulder_fit)
             if surface_fit is not None:
                 options['surface_fit'] = surface_fit
+            if elbow_fit is not None:
+                options['elbow_fit'] = elbow_fit
             if (rolling_fit or crossings_only) and PROFILES[key].constraint == 'rolling-sole':
                 options['crossings_only' if crossings_only else 'rolling_fit'] = True
             if planted_fit and PROFILES[key].constraint == 'stationary-palm-toe':
@@ -574,6 +589,7 @@ def main():
     parser.add_argument('--wrist-fit', help='Opt into the pinned wrist fit when generating')
     parser.add_argument('--shoulder-fit', help='Add the pinned experimental shoulder fit to its wrist control')
     parser.add_argument('--surface-fit', help='Add the pinned hip and shoulder weights to their shoulder control')
+    parser.add_argument('--elbow-fit', help='Test the shared elbow weights on the pinned contact derivatives')
     parser.add_argument('--rolling-fit', action='store_true', help='Refine the fitted rolling sole on its source clock')
     parser.add_argument('--planted-fit', action='store_true', help='Repeat the fitted stationary diagnostic')
     parser.add_argument('--crossings-only', action='store_true', help='Transfer sole crossings without horizontal fitting')
@@ -585,19 +601,21 @@ def main():
             parser.error('Supply the independent batch --sha256 only for verify-batch')
         retarget(args.run, args.inventory, args.inventory_sha256, args.ids, args.wrist_fit,
                  expected_hash=args.sha256, shoulder_fit=args.shoulder_fit, surface_fit=args.surface_fit,
+                 elbow_fit=args.elbow_fit,
                  rolling_fit=args.rolling_fit, planted_fit=args.planted_fit, crossings_only=args.crossings_only)
         return 2
     if args.inventory is not None or args.inventory_sha256 is not None or len(args.ids) != 1 or args.ids[0] not in PROFILES:
         parser.error('Expected one exact variation ID without inventory options')
     if (args.command == 'verify') != (args.sha256 is not None) or args.sha256 == '':
         parser.error('Only verify requires --sha256')
-    fits = (args.wrist_fit, args.shoulder_fit, args.surface_fit)
+    fits = (args.wrist_fit, args.shoulder_fit, args.surface_fit, args.elbow_fit)
     if (args.rolling_fit or args.planted_fit or args.crossings_only or
             any(x is not None for x in fits)) and args.command != 'generate':
         parser.error('Only generate takes fit options. Replays use the sealed calibration.')
     key, = args.ids
     if args.command == 'generate':
         generate(args.run, key, args.wrist_fit, shoulder_fit=args.shoulder_fit, surface_fit=args.surface_fit,
+                 elbow_fit=args.elbow_fit,
                  rolling_fit=args.rolling_fit, planted_fit=args.planted_fit, crossings_only=args.crossings_only)
     seal_or_verify(directory(args.run) / key, args.sha256)
     return 2

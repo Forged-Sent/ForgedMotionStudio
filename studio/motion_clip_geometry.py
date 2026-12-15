@@ -387,6 +387,9 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
         expected = shoulder_skin(expected, checked_shoulder(folder / 'shoulder-fit.json'))
     if 'surface_fit' in solve:
         expected = surface_skin(expected, checked_surface(folder / 'surface-fit.json'))
+    if 'elbow_fit' in solve:
+        from motion_clip_elbow import checked_elbow, elbow_skin
+        expected = elbow_skin(expected, checked_elbow(folder / 'elbow-fit.json'))
     preserved = preservation(skin, expected)
     if 'wrist_fit' in solve:
         preserved['compared_with_wrist_fit'] = solve['wrist_fit']
@@ -394,6 +397,8 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
         preserved['compared_with_shoulder_fit'] = solve['shoulder_fit']
     if 'surface_fit' in solve:
         preserved['compared_with_surface_fit'] = solve['surface_fit']
+    if 'elbow_fit' in solve:
+        preserved['compared_with_elbow_fit'] = solve['elbow_fit']
     areas = patches(skin, profile.contact, False)
     floor = FloorAudit(skin, areas, profile.contact, False)
     prepared = prepare_deformation(rig.bind.points, skin['tri'], np.ones(len(rig.bind.points), bool))

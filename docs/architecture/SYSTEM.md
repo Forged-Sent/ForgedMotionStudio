@@ -401,8 +401,9 @@ separates rotation blending from changes in weight across each edge. The
 existing geometry gate still measures edge lengths and triangle areas against
 the reconstructed bind. A further opt-in [surface fit](../../studio/motion_clip_surface.py)
 changes weights on the checked shoulder control. It uses Crawl for calibration
-and fails to transfer cleanly to Jog. Both [stress controls](../../studio/motion_clip_holdout.py)
-remain outside exercise profiles and support policies.
+and fails to transfer cleanly to Jog. The [stress controls](../../studio/motion_clip_holdout.py)
+remain outside exercise profiles and support policies. The direct solve also
+supports Walk, Sprint and Meditate for transfer tests.
 [Measured limits and commands](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md).
 
 The source-only path measures the original skin before loading MPFB. The
@@ -742,3 +743,7 @@ there is no pose generation or animation write path. See the
 The shared motion review preserves its default solve. The optional [planted derivative](../../studio/motion_clip_planted.py) checks its exact four-contact parent, retains source times and inserts keys only in the initial hold and final interval. The stationary support solve is shared with the parent. Review replays the selected flags and records new measurements independently of source floor and stock Blender results. A closed position does not imply matched velocity or acceptable skin. The [forearm experiment](../../studio/motion_clip_forearm.py) consumes matched control and planted exports outside packaging.
 
 For two-flight motion, crossing transfer can run separately from the rejected horizontal fit. Keep per-foot order, whole stance, entry displacement and pairwise excursion distinct. [Cycle 5 evidence and limits](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-5--planted-repeat) include off-grid disagreements and independent wrist and elbow regressions. Both paths remain blocked for authoring.
+
+The [source screen](../../studio/motion_clip_screen.py) authenticates the inventory and samples the two original skins. It can rule out a contact pattern at a key, then checks every bake interval for remaining bilateral candidates. A null exclusion leaves an action for review. Penetration, anatomical interpretation, contact stability, exact reference and rights evidence remain separate. Screening cannot create a profile or dispatch a build.
+
+The [elbow experiment](../../studio/motion_clip_elbow.py) runs after the pinned contact controls. A scalar per welded point shifts weight between the two existing bones on each side of the joint. The objective includes edge length, area and orientation relative to a constant-weight tangent frame. Replay checks the exact parent and calibrated rows. A stress test compares the same transfer against the directly transported surface control. The separate [intersection audit](../../studio/motion_clip_intersections.py) checks incident triangles against the whole skin, retains disagreements between the two proper intersection tests and tracks newly intersecting pairs at each time. A clean sampled area result cannot establish clearance. [Cycle 6 rejection](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-6--third-source-screen-and-elbow-transfer)

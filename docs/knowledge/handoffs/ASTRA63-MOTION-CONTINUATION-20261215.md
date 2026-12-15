@@ -1,5 +1,100 @@
 # Motion continuation · 15 December 2026
 
+## Cycle 6 · Third source screen and elbow transfer
+
+**PARTIAL. No third eligible exercise. Reject the new elbow fit for general use.** The fit removes the measured Pushup area collapses, but the inside of the elbow develops a sharper notch at depth. Sprint gains two collapsed faces. Jumping Jacks still slips. Both diagnostic exercises remain **BLOCKED**. No generator, catalog promotion, default fit, clothing change or movement approval.
+
+The runner supplied `codex/astra63-motion-continuation-20261214-235506` at `9d09f35da1a5dda78452e194997b7d4815ccd24d`, descended from `f877fe6`. No staging, commit, push or publication by Codex. Independent source and surface reviewers used the inherited model. No cost comparison was established. The cycle review is separate from the runner’s scheduled overnight review and human review.
+
+### Which source can use these supports?
+
+The [new exclusion report](../../../outputs/motion-clips/c6-screen-01/screen.json) and [independent census](../../../work/overnight/astra63-motion-continuation-20261214/c6-independent/README.md) agree. The [fresh registry](../../../outputs/motion-clips/c6-registry/inventory.json) matches the historical bytes, SHA-256 `bf5c2c5f824c507595acafa2d1464f04b1cf9f2adee745bddcee1bdee27fd1a5`. Of 162 actions, base 78 still fails with 396 channels and 198 distinct targets. The remaining 161 supply 7,010 nominal samples. The screen hashes both packs, checks inventory identity and measures independent minima on the original skinned surfaces. It can only exclude a candidate. A penetrated patch can be non-clear without supporting the body.
+
+- **Rolling soles.** 59 actions have a clear foot at an endpoint and another 36 have unilateral clearance at a key. Across all 21,714 bake ticks of the other 66, 65 have no bilateral flight. Jumping Jacks alone has two, at inclusive ticks 50–142 and 145–238 on the 192 Hz clock. This does not resolve subframe splits.
+- **Stationary palms and toes.** 152 fail the current prone ordering. Of the remaining nine, eight lift at least one palm to 155.369 mm or higher. Only Pushup survives this exclusion. No action places all four patch minima in the ±1 mm band at even one nominal sample. Source support qualification remains blocked.
+- **Other policies.** The [exact packets and 384 Hz checks](../../../work/overnight/astra63-motion-continuation-20261214/c6-independent/README.md#exact-reference-checks) cover 13,637 observations on 21 candidates. Neither strafe brings the ankles closer than 388 mm horizontally. Jump_2 and Jump_2_RM lack a supported box landing and step down. Crawl lifts both palms. Ledge Hang has no evidenced bar grip. The StrengthLog previews corroborate gross positions only. The [jump packet](../../../work/overnight/astra63-motion-continuation-20261214/c6-independent/jumping-jack.md) lacks usable cached imagery. The [Pushup packet](../../../work/overnight/astra63-motion-continuation-20261214/c6-independent/push-up.md) does not establish wrist pressure, toe force or measured angles. Empty conflict lists do not settle these gaps.
+
+### Compare the fitted athletes
+
+| Private evidence | Pushup · addon 50 | Jumping Jacks · addon 40 |
+| --- | --- | --- |
+| MPFB | [GLB](../../../outputs/motion-clips/c6-20261215/push-up/diagnostic.glb) · [960 movie](../../../outputs/motion-clips/c6-20261215/push-up/preview.mp4) · [320 movie](../../../outputs/motion-clips/c6-20261215/push-up/preview-320.mp4) | [GLB](../../../outputs/motion-clips/c6-20261215/jumping-jack/diagnostic.glb) · [960 movie](../../../outputs/motion-clips/c6-20261215/jumping-jack/preview.mp4) · [320 movie](../../../outputs/motion-clips/c6-20261215/jumping-jack/preview-320.mp4) |
+| Matched views | [Original](../../../outputs/motion-clips/c6-20261215/push-up/capture/source-front-extreme-960.png) · [MPFB](../../../outputs/motion-clips/c6-20261215/push-up/capture/front-extreme-960.png) · [side](../../../outputs/motion-clips/c6-20261215/push-up/capture/side-extreme-320.png) | [Original](../../../outputs/motion-clips/c6-20261215/jumping-jack/capture/source-front-start-960.png) · [MPFB](../../../outputs/motion-clips/c6-20261215/jumping-jack/capture/front-start-960.png) · [side](../../../outputs/motion-clips/c6-20261215/jumping-jack/capture/side-extreme-320.png) |
+| Hand and wrist | [Original](../../../outputs/motion-clips/c6-20261215/push-up/capture/source-right-extreme-320.png) · [MPFB](../../../outputs/motion-clips/c6-20261215/push-up/capture/right-extreme-320.png) | [Original](../../../outputs/motion-clips/c6-20261215/jumping-jack/capture/source-right-extreme-320.png) · [MPFB](../../../outputs/motion-clips/c6-20261215/jumping-jack/capture/right-extreme-960.png) |
+| Decoded evidence | [Whole body](../../../outputs/motion-clips/c6-20261215/push-up/geometry.json) · [C5 comparison](../../../work/overnight/astra63-motion-continuation-20261214/c6/push-up-compare.json) · [piercings](../../../outputs/motion-clips/c6-cross-01/push-up/intersections.json) | [Whole body](../../../outputs/motion-clips/c6-20261215/jumping-jack/geometry.json) · [C5 comparison](../../../work/overnight/astra63-motion-continuation-20261214/c6/jumping-jack-compare.json) · [piercings](../../../outputs/motion-clips/c6-cross-01/jumping-jack/intersections.json) |
+
+Pushup’s palms and fingers stay spread. The gray wrist still bends into a sharp crease and the toe support looks narrow. In Jumping Jacks the open gray thumb projects farther sideways than the source thumb. The wrist looks angular alongside the thigh. At 24 fps the last encoded jump frame precedes the second landing. Consult the endpoint samples and the [slower earlier comparison](#cycle-4--two-flight-landing) for timing.
+
+The [elbow fitter](../../../studio/motion_clip_elbow.py) samples both cycle 5 solves together, 25 Pushup and 17 Jump poses. It transfers mass between existing upperarm02 and lowerarm01 slots at 867 welded points, 1,015 exported rows. It penalizes loss of edge length, triangle area and orientation against a transported local frame. The [frozen result](../../../outputs/motion-clips/c6-elbow-01/elbow-fit.json) reproduced twice, SHA-256 `9c39fd561bc6893478fece411173ddbfd9031ba164d55b8a5243af0d4bc26a06`. The [independent readback](../../../work/overnight/astra63-motion-continuation-20261214/c6-surface-review/README.md) found 68 majority-forearm label changes inside the patch, maximum bind displacement 0.0551 µm and identical binary data outside WEIGHTS_0. Positions, inverse binds, 163 joints and all 64 Pushup or 60 jump channels match their parents. The 489-channel canonical model remains unchanged. Hand, wrist and foot memberships and measured contacts are unchanged.
+
+| Standard samples, cycle 5 → 6 | Pushup | Jumping Jacks |
+| --- | --- | --- |
+| Whole-body failed samples | 375 → 299 of 602 | 498 of 498 both |
+| Whole-body minimum and maximum edge ratios | 0.035601 → 0.182392, maximum 1.990621× both | 0.200093–2.992544× both |
+| Short / long edge events | 31,247 → 19,758 / zero | 19,282 / 52,867 both |
+| Collapsed triangle events | 3,828 → 0 | 0 both |
+| Original 50 shared edge failures | 0 both | 0 both |
+| Source → MPFB seam | 21.026 → 0 mm | 55.978 → 58.529 mm |
+| Source below floor | 593/593 | 98/481 |
+
+Pushup keeps 3.574–125.486° elbow motion, all 258 boundary checks and four patches over 4,737 ticks. Maximum gap ≤0.102 mm. Toe drift 0.104415 mm still exceeds the earlier 0.080 mm result. The position seam closes with a 0.011241 m/s velocity step. Jump’s peak elbow stretch improves from 1.977 to 1.900×, yet the maximum elbow normal turn rises from 23.43° to 24.45°. Entry slip stays at 1.093/1.079 mm, 210 failing ticks per foot. Whole-stance drift stays at 7.935/7.901 mm with 26/27 failures. The knee regression is unchanged.
+
+### Why the fit is rejected
+
+- At 6,144 Hz, [Pushup](../../../work/overnight/astra63-motion-continuation-20261214/c6-surface-review/push-up-6144.json) loses all 60,653 area collapses. Edge 16053–29115 improves from 0.035400 to 0.182418× but spends 4,055 ticks below half length, up from 2,778. The two new cycle 5 compression IDs clear. Twelve others start failing, including 16076–66552 at 0.482453×. Eight newly sharp adjacent face pairs remain.
+- At 0.75 s compare the [Blender parent](../../../outputs/motion-clips/c6-elbow-views/push-up/parent-bottom-front.png) and [candidate](../../../outputs/motion-clips/c6-elbow-views/push-up/candidate-bottom-front.png). The narrow crease develops a dark triangular notch and stepped lip. The [48 Hz test](../../../studio/motion_clip_intersections.py) checks all 1,930 incident triangles against the whole body. Across 75 poses, confirmed disjoint pair events fall from 4,427 to 2,965, with 2,573 new pair events. At depth the count rises from 130 to 168. All 61 jump poses are clear in this limited test. One extra off-grid parent sliver disagrees between two methods. The [independent witness](../../../work/overnight/astra63-motion-continuation-20261214/c6-surface-review/witness.json) retains it. No coplanar or continuous clearance claim.
+- [Two additional unexported trials](../../../work/overnight/astra63-motion-continuation-20261214/c6/guard-check.json) penalized adjacent folds and protected previously sound edges. They still introduced 14 and six short IDs respectively and worsened depth intersections to 198 and 212. Reject both.
+- **Transfer fails.** [Walk 80](../../../outputs/motion-clips/c6-transfer-01/walk-control/diagnostic.glb) was first tested with the field frozen. Its elbows remain clear but the local range widens. [Meditate 47](../../../outputs/motion-clips/c6-transfer-01/meditate-control/diagnostic.glb) clears all 35 short elbow IDs. [Sprint 66](../../../outputs/motion-clips/c6-transfer-01/sprint-control/diagnostic.glb) gains 45 failed IDs and two collapsed faces. Compare its [parent](../../../outputs/motion-clips/c6-elbow-views/sprint-control/parent-stride-oblique.png) and [new double crease](../../../outputs/motion-clips/c6-elbow-views/sprint-control/candidate-stride-oblique.png). Sprint and Meditate were observed in exploratory comparisons. Neither entered calibration. Sprint resembles the earlier Jog arm motion. All three direct transports still fail every whole-body strain sample, at peaks 2.387×, 6.083× and 4.077× respectively. [Exact normalized, source, output, direction and Blender evidence](../../../work/overnight/astra63-motion-continuation-20261214/c6/stress.json). No contact policy, exercise recipe or human approval applies to these controls.
+
+### Playback, packaging and independent review
+
+[Batch](../../../outputs/motion-clips/c6-20261215/batch.json) SHA-256 `5854a7562aba3e2c425c02baed6d1aedfcd89dabc67a0baaa937c194a924e025`. [Verified inputs, tools, GLBs, archives and frame times](../../../work/overnight/astra63-motion-continuation-20261214/c6/results.json) · [Independent visual and archive inspection](../../../work/overnight/astra63-motion-continuation-20261214/c6-independent/visual.md) · [Pushup ZIP](../../../outputs/motion-clips/c6-20261215/push-up/diagnostic.zip) and [captures](../../../outputs/motion-clips/c6-20261215/push-up/captures.zip) · [Jump ZIP](../../../outputs/motion-clips/c6-20261215/jumping-jack/diagnostic.zip) and [captures](../../../outputs/motion-clips/c6-20261215/jumping-jack/captures.zip).
+
+Both archives reproduced their GLBs during replay. Each contains the checked Mesh2Motion and MPFB CC0 notices, project and Three licenses. All 43 tool hashes per recipe match. The two H.264 sizes have 37 frames for Pushup and 30 for Jump at 24 fps. Seven otherwise unchanged source stills differ from cycle 5 by one pixel each. Pixel and archive reproducibility remain unproven. No owner art, new capture rights, exercise approval or commercial clearance.
+
+| Immutable parent or normalized motion | SHA-256 |
+| --- | --- |
+| MPFB elbow-blend | `3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da` |
+| Mesh2Motion base CC0 | `406eb0a8dc4ab366e623b79b6e3005a4951392e1bda78ae39c1099d31147733c` |
+| Mesh2Motion addon CC0 | `a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95` |
+| Pushup 50 | `a376b734a8b077a585328a418245aa83c403509a6daa00ddae082a96dd42dcca` |
+| Jumping Jacks 40 | `38ac0c1c4792da1b581d965f27aefa8b395c9dae67313edfa025c656689de44c` |
+
+- **Playback PASS for the adapted actions.** With the same 10 µm limit, the stock [Jump](../../../outputs/motion-clips/c6-dense-01/jumping-jack/dense.json) import still fails 3,023/3,863 against CPU and 3,018 against Chromium, peak 949.687 µm. Stock [Pushup](../../../outputs/motion-clips/c6-dense-01/push-up/dense.json) passes 4,765 at 7.921 µm. Reopened adapted actions peak at 1.454 and 1.609 µm against CPU respectively. MPFB Chromium versus Blender passes 499 and 825 poses, peaks 3.205 and 3.584 µm. See [Jump](../../../outputs/motion-clips/c6-native-jumping-jack/renders.json) and [Pushup](../../../outputs/motion-clips/c6-native-push-up/renders.json) for 64 Blender 4.5.11 views in addition to 34 close views. The three controls each passed 17 native poses. All seven Khronos reports show zero errors and one warning each. [Jump event timing](../../../outputs/motion-clips/c6-events-01/jumping-jack/support-events.json) still gives seven CPU clearance disagreements across 13 interior probes.
+- **Regression PASS.** [Python](../../../work/overnight/astra63-motion-continuation-20261214/c6/python.log) 720 before adding the [four intersection tests](../../../work/overnight/astra63-motion-continuation-20261214/c6/cross-tests.log), then [all motion clip tests](../../../work/overnight/astra63-motion-continuation-20261214/c6/motion-final.log) 105 and [Node](../../../work/overnight/astra63-motion-continuation-20261214/c6/node-final.log) 47. Fresh [Chromium journeys](../../../work/overnight/astra63-motion-continuation-20261214/c6/builders/journey.json) and [600 decoded frames](../../../work/overnight/astra63-motion-continuation-20261214/c6/builder-readback/readback.json) cover the 3 and 4 s squat and 1.6 and 2 s carry at 960 and 320. [Research](../../../work/overnight/astra63-motion-continuation-20261214/c6/research/journey.json), disabled high-bar, [review-only curl ZIP](../../../work/overnight/astra63-motion-continuation-20261214/c6/curl/journey.json) and [v16 with v11 fallback](../../../work/overnight/astra63-motion-continuation-20261214/c6/fit/journey.json) pass. No changes to those paths.
+- **Refused as expected.** [Wrong registry](../../../work/overnight/astra63-motion-continuation-20261214/c6/red-screen.log), [wrong GLB](../../../work/overnight/astra63-motion-continuation-20261214/c6/red-cross.log) and [missing parent](../../../work/overnight/astra63-motion-continuation-20261214/c6/red-fit.log). The first Pushup source run caught a mid-run change to the tools. A fresh run used the final pins. The first calibration was refused before its digest was registered. The repeat matches it byte for byte. Diagnostic exit 2 preserves the failed technical and exercise gates.
+
+### Reproduction and next decision
+
+Recorded commands use occupied run names. Choose fresh names for reruns and carry the resulting digests forward. The [post-export script](../../../work/overnight/astra63-motion-continuation-20261214/c6/after.ps1) records the dense, Blender, event and excursion commands with [Pushup](../../../work/overnight/astra63-motion-continuation-20261214/c6/push-up-pins.txt) and [Jump](../../../work/overnight/astra63-motion-continuation-20261214/c6/jumping-jack-pins.txt) pins. Run the control command separately for walk, meditate and sprint, and the intersection check for each exported variation. Here `$d` denotes a fresh ignored evidence folder. The batch used the first frozen `c6-elbow-dev` file, identical to the separately reproduced `c6-elbow-01`. `$glb` is the SHA-256 of the corresponding diagnostic GLB.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS='1'
+$env:OMP_NUM_THREADS='1'
+$env:FMS_CURL_REVIEW_ZIP=(Resolve-Path outputs/hand-capabilities/curl-path-evening-013-review/review.zip).Path
+$env:FMS_CURL_REVIEW_SHA256='5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf'
+python studio/motion_clips.py c6-registry
+python studio/motion_clip_screen.py c6-screen-01 --inventory c6-registry --inventory-sha256 bf5c2c5f824c507595acafa2d1464f04b1cf9f2adee745bddcee1bdee27fd1a5
+python studio/motion_clip_elbow.py c6-elbow-01 c5-20261215
+python studio/motion_clip_review.py retarget c6-20261215 motion/cc0/pushup motion/cc0/jumping-jacks --inventory c6-registry --inventory-sha256 bf5c2c5f824c507595acafa2d1464f04b1cf9f2adee745bddcee1bdee27fd1a5 --wrist-fit thumb09 --shoulder-fit c1-shoulder-01 --surface-fit c2-surface-02 --planted-fit --crossings-only --elbow-fit c6-elbow-dev
+python studio/motion_clip_holdout.py c6-transfer-01 c1-shoulder-01 --control $control --surface-fit c2-surface-02 --elbow-fit c6-elbow-01 --isolation c1-isolation
+python studio/motion_clip_source_curve.py c6-source-02 push-up --support-clock
+python studio/motion_clip_source_curve.py c6-source-01 jumping-jack --support-clock
+python studio/motion_clip_intersections.py c6-cross-01 $key --parent c5-20261215 --review c6-20261215 --glb-sha256 $glb
+python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p "test_motion_clip*.py" -v
+node --test tests/*.test.mjs
+node studio/exercise_studio_smoke.mjs "$d/builders"
+python studio/exercise_journey_check.py "$d/builders" "$d/builder-readback"
+node studio/exercise_research_smoke.mjs "$d/research"
+node studio/curl_review_smoke.mjs $env:FMS_CURL_REVIEW_ZIP $env:FMS_CURL_REVIEW_SHA256 "$d/curl"
+node studio/athlete_fit_smoke.mjs "$d/fit" v16
+```
+
+[Trace across all five decoded exports](../../../work/overnight/astra63-motion-continuation-20261214/c6/fold-trace.json) · [192 Hz measurement script](../../../work/overnight/astra63-motion-continuation-20261214/c6/fold-trace.py). Edge 38163–66488 joins faces 75081 and 75086. Its normal turn exceeds the parent clip’s maximum at 280/297 Pushup samples and all 161 Sprint samples. Sprint peaks at 88.91° at 80/192 s, earlier than the reviewed still. Jump, Walk and Meditate also exceed their parent maxima at every sample, peaking at 14.10°, 10.94° and 8.36° respectively. These are geometric measurements. Visibility depends on the view.
+
+**Next test.** Measure curvature and clearance together across the full elbow patch. Keep the independently visible edge 38163–66488 as a witness. Its fold grows from 2.23° to 57.42° in Pushup and 2.51° to 75.84° in Sprint. Faces 75212 and 75573 intersect along 1.546 mm at depth. Preserve the wrist, toe, knee, landing and stock importer vetoes. For the [25, 50 and 100 variation milestones](#next-milestones), source a rights-cleared third motion with exact reference semantics and observable contacts first. The registry still has 139 qualitative rows in 91 families, two blocked diagnostic profiles and 137 without one.
+
 ## Cycle 5 · Planted repeat
 
 **PARTIAL. Both exercises remain BLOCKED.** Starting HEAD `1acc1b107b0518ac39f4a6446abedcf406b07a76` on `codex/astra63-motion-continuation-20261214-235506`. The Pushup derivative now repeats in position through full elbow travel with the same four measured floor patches. Velocity still changes at the join. Two new compressed elbow edges, a visible wrist fold and limited toe support rule out adoption. No changes to default motion, catalog, wearer, owner files, original assets or acceptance limits. No staging, commit, publication or human approval.
