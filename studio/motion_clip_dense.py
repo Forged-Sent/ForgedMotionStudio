@@ -16,7 +16,7 @@ import sys
 import numpy as np
 
 
-def capture_mpfb(dest, digest):
+def capture_native(dest, digest):
     """Record native vertices by index and joint heads, before any comparison."""
     import bpy
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,19 +27,21 @@ def capture_mpfb(dest, digest):
     if sha256(raw).hexdigest() != digest:
         raise ValueError('Changed native dense plan')
     job = json.loads(raw)
-    plan = job['mpfb']
-    folder = dest.parent.parent / job['review'] / dest.name
-    checked(folder, 'diagnostic.glb', job['sha256'])
+    lane = 'playback' if 'playback' in job else 'mpfb'
+    plan = job[lane]
+    folder = dest if lane == 'playback' else dest.parent.parent / job['review'] / dest.name
+    filename = 'playback.glb' if lane == 'playback' else 'diagnostic.glb'
+    checked(folder, filename, job['sha256'])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.fps = job['fps']
-    bpy.ops.import_scene.gltf(filepath=str(folder / 'diagnostic.glb'), bone_heuristic='BLENDER',
+    bpy.ops.import_scene.gltf(filepath=str(folder / filename), bone_heuristic='BLENDER',
                               merge_vertices=False, disable_bone_shape=True)
     rig, = [o for o in scene.objects if o.type == 'ARMATURE']
     mesh, = [o for o in scene.objects if o.type == 'MESH']
     if mesh.find_armature() != rig or sorted(rig.pose.bones.keys()) != plan['joints']:
-        raise ValueError('Changed MPFB rig')
-    with (dest / 'mpfb-native.f32').open('xb') as stream:
+        raise ValueError('Changed native rig')
+    with (dest / f'{lane}-native.f32').open('xb') as stream:
         for t in plan['times']:
             frame = t * job['fps']
             scene.frame_set(math.floor(frame), subframe=frame - math.floor(frame))
@@ -50,7 +52,7 @@ def capture_mpfb(dest, digest):
             if xyz.shape != (plan['vertices'], 3):
                 raise ValueError('Changed native vertex count')
             stream.write(np.vstack((xyz, heads[:, (0, 2, 1)] * [1., 1., -1.])).astype('<f4').tobytes())
-    with (dest / 'mpfb-native.json').open('x', encoding='utf-8') as stream:
+    with (dest / f'{lane}-native.json').open('x', encoding='utf-8') as stream:
         json.dump(dict(inputs_sha256=digest, blender=bpy.app.version_string,
                        build=bpy.app.build_hash.decode()), stream)
 
@@ -144,14 +146,39 @@ def boundary_probes(duration, rate, fps):
     return {tick / rate for i in range(span + 1) for tick in (i, end - i)}
 
 
-def check_browser(browser, job, digest):
+def driver_probes(model, rate):
+    """A separate morph clock also needs the reversals and both adjacent arcs."""
+    from heatsy_gltf import accessor
+    from motion_clip_shapes import separate_clock
+
+    g, b = model
+    action, = g['animations']
+    weights = [c for c in action['channels'] if c['target']['path'] == 'weights']
+    if not weights or not separate_clock(action):
+        return set()
+    base, = {action['samplers'][c['sampler']]['input'] for c in action['channels'] if c not in weights}
+    keys = accessor(g, b, base)[:, 0].astype(float)
+    times = accessor(g, b, action['samplers'][weights[0]['sampler']]['input'])[:, 0].astype(float)
+    probes = set()
+    for t in set(times) - set(keys):
+        i = np.searchsorted(keys, t)
+        if not 0 < i < len(keys):
+            raise ValueError('Morph key outside authored motion')
+        a, btime = keys[i-1:i+1]
+        probes.update([a, (a+t)/2, t, (t+btime)/2, btime])
+        probes.update(tick/rate for tick in range(math.ceil(a*rate), math.floor(btime*rate)+1))
+    return probes
+
+
+def check_browser(browser, job, digest, *, lanes=('source', 'mpfb')):
     from squat_portable import fields, require
 
     fields(browser, inputs_sha256=digest, errors=[])
     expected = {}
-    for lane in ('source', 'mpfb'):
+    for lane in lanes:
         info, section = browser[lane], job[lane]
-        fields(info, source=lane == 'source', source_sha256=job['source_sha256'], motion_sha256=job['motion_sha256'],
+        fields(info, source=lane == 'source', playback=lane == 'playback',
+               source_sha256=job['source_sha256'], motion_sha256=job['motion_sha256'],
                **{k: section[k] for k in ('clip', 'duration', 'vertices', 'joints')})
         rows = info['measurements']
         require(len(rows) == 2, 'Missing dense viewport')
@@ -242,7 +269,7 @@ def run():
         require(boundary.issubset(times), 'Missing source boundary probes')
         midpoint = rate // (2 * FPS)
         views.update(launch=(midpoint-1) / rate, brake=(round(clip.duration * rate)-midpoint+1) / rate)
-    target_plan = plan(target, sorted(set(probes).union(views.values(), boundary)), 163)
+    target_plan = plan(target, sorted(set(probes).union(views.values(), boundary, driver_probes(target, rate))), 163)
     fields(target_plan, clip=key)
     job = dict(review=args.review, variation=key, sha256=args.glb_sha256, fps=FPS, views=views,
                motion_sha256=meta['motion_sha256'], source_sha256=profile.pack.sha256,
@@ -296,6 +323,6 @@ def run():
 if __name__ == '__main__':
     if '--' in sys.argv and 'bpy' in sys.modules:
         path, digest = sys.argv[sys.argv.index('--') + 1:]
-        capture_mpfb(Path(path), digest)
+        capture_native(Path(path), digest)
     else:
         sys.exit(run())

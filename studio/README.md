@@ -541,6 +541,21 @@ prove continuous contact. All three commands return 2 on completed
 diagnostics. Read the individual verdicts and keep approvals blocked.
 [Measured results and input hashes](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-3--source-playback)
 
+### Open the source in Blender at fractional times
+
+Use the [cycle 9 scenes](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-9--source-playback-at-key-boundaries) for inspection. Each opens at frame 0. One second is 192 frames. Play the timeline or seek to `seconds × 192`. Importing the playback GLB into a 24 fps scene can lose motion within a small fraction of a frame. The original source remains independently assessed.
+
+To rebuild, start with the full `--support-clock` curve run above. Supply fresh run names and the SHA-256 of each preceding report. Substitute `push-up` throughout for the other source.
+
+~~~powershell
+python studio/motion_clip_playback.py playback-01 jumping-jack --curve curve-01 --curve-sha256 'CURVE_REPORT_SHA256'
+python studio/motion_clip_scene.py scene-01 jumping-jack --playback playback-01 --sha256 'PLAYBACK_JSON_SHA256'
+~~~
+
+The first command writes `playback.glb` and `playback.json`. In Studio's loopback server open `/studio/motion_clip_view.html?run=playback-01&variation=jumping-jack&playback=1&sha256=PLAYBACK_GLB_SHA256` using the **GLB** hash. The copy is labeled separately and excluded from source and MPFB assessment. In the report, `ordinary` is Blender at 24 fps, `native` is Blender at 192 fps, `original` is the untouched CPU decode and `copy` is the derivative CPU decode. Inspect the separate patch-state disagreements as well as the skin and joint distances.
+
+The second command writes `playback.blend` and `scene.json` under the scene run's variation folder. A successful reopen reproduces the native coordinate digest over all queries. Both commands return **2** on completed diagnostics. Both exercises remain blocked.
+
 ### Compare rolling support
 
 The optional `--rolling-fit` diagnostic requires the exact wrist, shoulder and

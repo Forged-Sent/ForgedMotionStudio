@@ -38,20 +38,60 @@ def targets(skin, record):
             yield dict(POSITION=delta.astype('<f4'), NORMAL=shading.astype('<f4'))
 
 
-def driver(clip, skin):
+def reversal_times(times, values, evaluate):
+    """Locate a zero of the signed hinge turn, independently on each arm.
+
+    Interpolating clipped positive and negative turns across zero blends two
+    incompatible shapes. Only split intervals with opposite endpoint signs.
+    Two near-simultaneous reversals share a key to avoid near-duplicate
+    scalar keys in the native importer. Re-evaluate at the stored second.
+    """
+    def signed(v):
+        return v[:, ::2] - v[:, 1::2]
+
+    turns = signed(values)
+    intervals, arms = np.nonzero(turns[:-1] * turns[1:] < 0)
+    if not len(intervals):
+        return times, values
+    left, right = times[intervals].astype(float), times[intervals + 1].astype(float)
+    positive = turns[intervals, arms] > 0
+    for _ in range(24):
+        mid = (left + right) / 2
+        same = (signed(evaluate(mid))[np.arange(len(mid)), arms] > 0) == positive
+        left, right = np.where(same, mid, left), np.where(same, right, mid)
+    extra = []
+    for i in np.unique(intervals):
+        roots = mid[intervals == i]
+        extra.extend([roots.mean()] if np.ptp(roots) < 1e-6 else roots)
+    added = np.asarray(extra, dtype='<f4')
+    clock = np.sort(np.r_[times, added])
+    require(np.isfinite(clock).all() and (np.diff(clock) > 0).all(), 'Unrepresentable hinge reversal')
+    weights = np.empty((len(clock), values.shape[1]), dtype='<f4')
+    weights[np.searchsorted(clock, times)] = values
+    weights[np.searchsorted(clock, added)] = evaluate(added.astype(float))
+    return clock, weights
+
+
+def driver(clip, skin, *, align=False):
     animation, = clip.gltf['animations']
-    clocks = {s['input'] for s in animation['samplers']}
+    clocks = {animation['samplers'][c['sampler']]['input'] for c in animation['channels']
+              if c['target']['path'] != 'weights'}
     require(len(clocks) == 1, 'Expected one authored clock')
     index, = clocks
     times = accessor(clip.gltf, clip.blob, index)[:, 0]
     require(times[0] == 0 and (np.diff(times) > 0).all() and times[-1] == clip.duration,
             'Unexpected corrective clock')
-    values = drive(skin, operators_at(clip, skin, times.astype(float))).astype('<f4')
+    def evaluate(t):
+        return drive(skin, operators_at(clip, skin, t))
+
+    values = evaluate(times.astype(float)).astype('<f4')
+    if align:
+        times, values = reversal_times(times, values, evaluate)
     require(np.isfinite(values).all(), 'Invalid corrective driver')
     return index, times, values
 
 
-def append_shapes(document, binary, skin, record):
+def append_shapes(document, binary, skin, record, *, align=False):
     mesh, = document['meshes']
     primitive, = mesh['primitives']
     animation, = document['animations']
@@ -60,16 +100,29 @@ def append_shapes(document, binary, skin, record):
             and 'weights' not in document['nodes'][node]
             and all(c['target']['path'] in ('rotation', 'translation', 'scale') for c in animation['channels']),
             'Existing morph or unexpected motion channel')
-    clock, times, values = driver(Clip(document, binary), skin)
+    clock, times, values = driver(Clip(document, binary), skin, align=align)
     primitive['targets'] = [{key: sparse(document, binary, array) for key, array in target.items()}
                             for target in targets(skin, record)]
     mesh.update(weights=[0.] * len(NAMES), extras=dict(targetNames=NAMES))
+    original = document['accessors'][clock]['count']
+    if len(times) != original:
+        clock = add(document, binary, times, 'SCALAR')
     animation['channels'].append(dict(sampler=len(animation['samplers']), target=dict(node=node, path='weights')))
     animation['samplers'].append(dict(input=clock, interpolation='LINEAR',
                                       output=add(document, binary, values.ravel(), 'SCALAR')))
     document['buffers'][0]['byteLength'] = len(binary)
-    return dict(targets=NAMES, samples=len(times), driver_sha256=digest(values),
-                rows=int(region(skin)[1].sum()), channels=1)
+    result = dict(targets=NAMES, samples=len(times), driver_sha256=digest(values),
+                  rows=int(region(skin)[1].sum()), channels=1)
+    if len(times) != original:
+        result.update(reversal_keys=len(times) - original, clock_sha256=digest(times))
+    return result
+
+
+def separate_clock(animation):
+    """Distinguish the original shared-clock field from a reversal-aligned one."""
+    weight, = [c for c in animation['channels'] if c['target']['path'] == 'weights']
+    inputs = [animation['samplers'][c['sampler']]['input'] for c in animation['channels'] if c != weight]
+    return animation['samplers'][weight['sampler']]['input'] not in inputs
 
 
 def verify_derivative(before, after, record, *, transfer=False):
@@ -82,7 +135,7 @@ def verify_derivative(before, after, record, *, transfer=False):
     revised = elbow_skin(skin, record, transfer=transfer)
     replace_skin(doc, binary, skin, revised)
     fixed_tracks(before, Clip(doc, binary))
-    append_shapes(doc, binary, revised, record)
+    append_shapes(doc, binary, revised, record, align=separate_clock(after.gltf['animations'][0]))
     # The new receipt is checked by the caller. Compare every other field.
     doc['asset']['extras'] = after.gltf['asset']['extras']
     require(doc == after.gltf and binary == after.blob, 'Changed pose corrective or control')
@@ -113,8 +166,9 @@ class Playback:
                 and sampler['interpolation'] == 'LINEAR', 'Unexpected corrective binding')
         self.times = accessor(g, b, sampler['input'])[:, 0]
         self.values = accessor(g, b, sampler['output']).reshape(len(self.times), len(NAMES))
-        index, times, weights = driver(clip, skin)
-        require(sampler['input'] == index and np.array_equal(self.times, times)
+        align = separate_clock(animation)
+        index, times, weights = driver(clip, skin, align=align)
+        require(align == (len(times) != g['accessors'][index]['count']) and np.array_equal(self.times, times)
                 and np.array_equal(self.values, weights), 'Changed elbow driver')
         _, self.active = region(skin)
         decoded = [{k: accessor(g, b, i) for k, i in target.items()} for target in primitive['targets']]

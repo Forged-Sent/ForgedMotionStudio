@@ -283,7 +283,7 @@ def apply_elbow(document, binary, record, folder):
         receipt.update(joints_sha256=record['joints_sha256'])
     if receipt['sha256'] == CORRECTIVE_SHA:
         from motion_clip_shapes import append_shapes
-        receipt.update(corrective=append_shapes(document, binary, result, record))
+        receipt.update(corrective=append_shapes(document, binary, result, record, align=True))
     return receipt
 
 

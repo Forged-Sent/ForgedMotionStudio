@@ -40,18 +40,26 @@ async function sourceAsset(diagnostic) {
 
 async function open() {
   if (!id.test(run ?? '') || !id.test(variation ?? '')) throw Error('Invalid diagnostic path');
-  const bytes = await checked('diagnostic.glb', params.get('sha256'));
+  const playback = params.get('playback') === '1';
+  const bytes = await checked(playback ? 'playback.glb' : 'diagnostic.glb', params.get('sha256'));
   let asset = await parseAthleteModel(bytes);
-  const diagnostic = asset.parser.json.asset.extras?.diagnostic;
+  const diagnostic = asset.parser.json.asset.extras?.[playback ? 'playback' : 'diagnostic'];
   let [clip] = asset.animations;
-  if (asset.animations.length !== 1 || clip.name !== variation || !(clip.duration > 0) ||
+  if (asset.animations.length !== 1 || clip.name !== (playback ? diagnostic?.source_clip : variation) ||
+      !(clip.duration > 0) ||
       diagnostic?.variation !== variation || diagnostic.public_ready !== false ||
       !/^[a-f0-9]{64}$/.test(diagnostic.motion_sha256)) throw Error('Unexpected diagnostic clip');
   const source = params.get('source') === '1';
-  if (source) {
+  if (playback) {
+    if (source || diagnostic.schema !== 'fms-source-playback/1' || diagnostic.movement_approved !== false ||
+        diagnostic.eligible_for_assessment !== false || diagnostic.engineering !== 'BLOCKED' ||
+        !/^[a-f0-9]{64}$/.test(diagnostic.source_sha256)) throw Error('Unexpected playback derivative');
+    await checked('motions/cc0/mesh2motion/LICENSE-CC0.md', diagnostic.notice_sha256, '../');
+  } else if (source) {
     releaseModel(asset.scene);
     ({asset, clip} = await sourceAsset(diagnostic));
   }
+  const mannequin = source || playback;
   const scene = new THREE.Scene();
   const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:params.has('capture')});
   lightAthleteScene(THREE, renderer, scene);
@@ -61,7 +69,7 @@ async function open() {
   const meshes = [];
   asset.scene.traverse(node => { if (node.isMesh) meshes.push(node); });
   const [body] = meshes;
-  if (meshes.length !== 1 || !body.isSkinnedMesh || body.skeleton.bones.length !== (source ? 66 : 163)) {
+  if (meshes.length !== 1 || !body.isSkinnedMesh || body.skeleton.bones.length !== (mannequin ? 66 : 163)) {
     throw Error('Unexpected skin or skeleton');
   }
   body.castShadow = body.receiveShadow = true;
@@ -97,9 +105,9 @@ async function open() {
     let eye = view === 'front' ? [0, .10, 1] : [1, .10, 0];
     if (detail) {
       const left = view.startsWith('left');
-      const side = source ? (left ? '_l' : '_r') : (left ? '.L' : '.R');
-      const [a,b] = foot ? ['foot', source ? 'ball' : 'toe3-1'] :
-        (source ? ['hand','middle_01'] : ['wrist','finger3-1']);
+      const side = mannequin ? (left ? '_l' : '_r') : (left ? '.L' : '.R');
+      const [a,b] = foot ? ['foot', mannequin ? 'ball' : 'toe3-1'] :
+        (mannequin ? ['hand','middle_01'] : ['wrist','finger3-1']);
       joints.get(a + side).getWorldPosition(target);
       target.lerp(joints.get(b + side).getWorldPosition(new THREE.Vector3()), .60);
       eye = [left ? 1 : -1, foot ? .13 : .32, foot ? .26 : .46];
@@ -116,6 +124,7 @@ async function open() {
   }
 
   async function parity(sample) {
+    if (playback) throw Error('Playback derivatives are excluded from source and MPFB assessments');
     if (!/^(source-)?(quarter|sample)-[0-9]+(-surface)?\.f32$/.test(sample.surface)) throw Error('Invalid surface path');
     const expected = new Float32Array(await checked(sample.surface, sample.sha256));
     if (sample.vertices !== body.geometry.attributes.position.count || expected.length !== 3 * sample.vertices ||
@@ -139,10 +148,10 @@ async function open() {
   }
 
   $('main').append(renderer.domElement);
-  $('#status').textContent = variation + (source ? ' · source' : ' · MPFB');
+  $('#status').textContent = variation + (playback ? ' · Blender playback copy' : source ? ' · source' : ' · MPFB');
   const slider = $('input'), view = $('select'), button = $('button');
   const compare = $('#compare');
-  compare.hidden = !diagnostic.source_receipt_sha256;
+  compare.hidden = playback || !diagnostic.source_receipt_sha256;
   compare.textContent = source ? 'Show MPFB' : 'Show source';
   function link() {
     const alternate = new URL(location.href);
@@ -190,7 +199,7 @@ async function open() {
   $('footer').hidden = false;
   if (params.has('capture')) window.motionClip = {
     duration:clip.duration, primary, motion_sha256:diagnostic.motion_sha256, revision:THREE.REVISION,
-    source, clip:clip.name, source_sha256:diagnostic.source_sha256,
+    source, playback, clip:clip.name, source_sha256:diagnostic.source_sha256,
     // Offline dense readback uses the same action and world space as draw().
     // Keep the rendered, double-precision parity checks above independent.
     vertices:body.geometry.attributes.position.count, joints:[...joints.keys()].sort(),

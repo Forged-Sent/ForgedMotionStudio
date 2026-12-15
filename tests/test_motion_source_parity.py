@@ -181,7 +181,7 @@ class SourceCurveTests(unittest.TestCase):
         result = dict(inputs_sha256='job', errors=[], screenshots=[])
         for lane in ('source', 'mpfb'):
             job[lane] = dict(info, times=[0., .25, 1.])
-            result[lane] = dict(info, source=lane == 'source', motion_sha256='m', source_sha256='s',
+            result[lane] = dict(info, source=lane == 'source', playback=False, motion_sha256='m', source_sha256='s',
                                 measurements=[dict(width=w, count=3, sha256=lane) for w in (320, 960)])
             for w in (320, 960):
                 for view in ('front', 'side', 'right'):

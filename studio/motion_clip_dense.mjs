@@ -42,17 +42,19 @@ try {
   const report = {chromium:browser.version(), inputs_sha256:hash(raw), screenshots:[], errors:[]};
   const page = await browser.newPage({deviceScaleFactor:1});
   page.on('pageerror', error => report.errors.push(error.message));
-  for (const lane of ['source', 'mpfb']) {
+  for (const lane of job.playback ? ['playback'] : ['source', 'mpfb']) {
     const plan = job[lane], source = lane === 'source';
     const query = new URLSearchParams({run:job.review, variation, sha256:job.sha256, capture:1, source:Number(source)});
+    if (lane === 'playback') query.set('playback', '1');
     await page.goto(origin + '/studio/motion_clip_view.html?' + query);
     await page.waitForFunction(() => !!window.motionClip || !!window.motionClipError);
     const info = await page.evaluate(() => {
       if (window.motionClipError) throw Error(window.motionClipError);
-      const {source, clip, revision, motion_sha256, source_sha256, duration, vertices, joints} = window.motionClip;
-      return {source, clip, revision, motion_sha256, source_sha256, duration, vertices, joints};
+      const {source, playback, clip, revision, motion_sha256, source_sha256, duration, vertices, joints} = window.motionClip;
+      return {source, playback, clip, revision, motion_sha256, source_sha256, duration, vertices, joints};
     });
-    if (info.source !== source || info.clip !== plan.clip || info.duration !== plan.duration ||
+    if (info.source !== source || info.playback !== (lane === 'playback') ||
+        info.clip !== plan.clip || info.duration !== plan.duration ||
         info.motion_sha256 !== job.motion_sha256 || info.source_sha256 !== job.source_sha256 ||
         info.vertices !== plan.vertices || JSON.stringify(info.joints) !== JSON.stringify(plan.joints)) {
       throw Error('Viewer loaded a different clip, clock or skin');

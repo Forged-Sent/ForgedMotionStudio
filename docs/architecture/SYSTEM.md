@@ -432,6 +432,19 @@ directly with Blender and the CPU decoder, retaining separate stock, adapted
 and MPFB results. The diagnostic uses Three.js CPU skinning. Rendered checks,
 video and the existing source assessment keep their own gates.
 
+The optional [playback copy](../../studio/motion_clip_playback.py) starts
+from that same isolated source and its pinned full clock. It retains the
+binary prefix and all authored keys. Only LINEAR rotation intervals whose
+ideal normalized chord exceeds a local angular target get extra keys. Each
+added rotation follows the shorter arc at the stored float32 second. The
+copy has a separate viewer mode, no assessment entry point and a distinct
+receipt. Blender imports the same bytes at 24 and 192 fps before seeking
+identical seconds. Near-key queries expose native frame snapping that the
+support sweep misses. Skin and joint gates remain strictly below 10 µm.
+The [review scene](../../studio/motion_clip_scene.py) carries the faster
+timeline and must reproduce the entire measured position stream on reopen.
+The original Blender comparison remains binding for source qualification.
+
 The [floor audit](../../studio/motion_clip_contacts.py) also retains each
 patch's signed minimum at every slip sample on both rigs. The reader
 reconstructs the sample ranges from those minima. A jump needs bilateral
@@ -752,6 +765,8 @@ The [second elbow fit](../../studio/motion_clip_crease.py) also reaches points o
 
 The [local feasibility check](../../studio/motion_clip_crease_limits.py) bounds each endpoint's static transfer using neighbor lengths that currently pass. It bounds the largest possible remaining edge length at each sampled pose over an enclosing rectangle. An upper bound below half length excludes that isolated repair with fixed neighbors. Other edges are undecided. This test cannot certify clearance, pose quality or a coordinated change to several vertices. [Cycle 7 evidence](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-7--elbow-clearance-across-motions)
 
-The experimental [pose corrective](../../studio/motion_clip_corrective.py) retains the second fit’s skin. It solves neighboring elbow displacements together in bind coordinates. Each arm has two sparse glTF targets for opposite bend directions. A single weight channel samples the signed relative bend on the original animation clock. Bind weights are zero. [Playback](../../studio/motion_clip_shapes.py) interpolates those stored values and applies position deltas before skinning. Verification reconstructs the extension on a copy of the parent and checks the original controls and appended bytes. The contact audit excludes any overlap with affected points. The default export and the strict checks for ordinary clips remain in place.
+The experimental [pose corrective](../../studio/motion_clip_corrective.py) retains the second fit’s skin. It solves neighboring elbow displacements together in bind coordinates. Each arm has two sparse glTF targets for opposite bend directions. A single weight channel samples the signed relative bend at every original key. Bind weights are zero. [Playback](../../studio/motion_clip_shapes.py) interpolates those stored values and applies position deltas before skinning. Verification reconstructs the extension on a copy of the parent and checks the original controls and appended bytes. The contact audit excludes any overlap with affected points. The default export and the strict checks for ordinary clips remain in place.
+
+Fresh corrective exports also locate sign changes by bisecting the decoded hinge turn. The weight sampler alone gains a clock when a reversal needs extra keys. Nearly simultaneous left and right changes share a sample evaluated at its stored float32 second. Old shared-clock files retain their own reconstruction. Dense readback includes the new seconds, adjacent midpoints and nearby support ticks. Sealing still requires byte-for-byte replay of the current producer.
 
 The [separate driver audit](../../studio/motion_clip_driver.py) measures the skinned difference between the continuous pose function and the sampled weights. It can add keys where the bend changes sign in a research copy. This is a different question from agreement among readers of the same GLB. The copy cannot replace a sealed export. [Cycle 8 measurements and adoption blockers](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-8--pose-driven-elbow-correction)

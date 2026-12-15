@@ -177,7 +177,7 @@ def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fi
         expected = elbow_skin(control_skin, elbow, transfer=True)
         replace_skin(doc, blob, control_skin, expected)
         if 'offsets_m' in elbow:
-            header.update(corrective=append_shapes(doc, blob, expected, elbow))
+            header.update(corrective=append_shapes(doc, blob, expected, elbow, align=True))
         header.update(elbow_fit_sha256=elbow_sha, control_sha256=sha(baseline))
     save(output, doc, blob)
     original, revised = (Clip(*load(p)) for p in (baseline, output))
