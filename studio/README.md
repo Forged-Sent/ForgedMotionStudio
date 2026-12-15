@@ -510,6 +510,37 @@ prediction explains a possible failure mode. The 10 µm comparison against
 the authored action still decides source parity. Preserve old reports in
 their original runs. [Two-clip readback](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-08)
 
+### Diagnose a subframe discrepancy
+
+For either registered clip, start with a local diagnostic and its recorded
+**GLB** digest. The following checks use separate fresh directories. Keep the
+stock result for assessment. The curve command saves a private Blender action
+whose imported rotation curves follow the source arc, then reopens it. Use
+the SHA-256 of its `source-curve.json` together with the diagnostic GLB digest
+for dense comparison. The event check only needs the diagnostic.
+
+~~~powershell
+python studio/motion_clip_source_curve.py curve-01 jumping-jack --support-clock
+python studio/motion_clip_dense.py dense-01 jumping-jack --review review-01 --glb-sha256 'GLB_SHA256' --curve curve-01 --curve-sha256 'CURVE_REPORT_SHA256'
+python studio/motion_clip_events.py events-01 jumping-jack --review review-01 --glb-sha256 'GLB_SHA256'
+~~~
+
+Allow several GB per clip for raw coordinate buffers. Inspect `stock` and
+`reopened` separately in the curve report. In `dense.json`, the source
+`native_cpu` measurement refers to the reopened action. Its `reopened.f32`
+is in the curve folder. The `stock_cpu` and `stock_browser` measurements
+retain the original failure. The MPFB measurements refer to a fresh native
+import of the export. Both 320 and 960 px runs seek the full comparison
+clock. The peak renders supplement the normal camera checks.
+
+`support-events.json` reports both signed floor boundaries and extra probes
+between crossings. Probes are evidence of sampled discrepancies. They cannot
+prove continuous contact. All three commands return 2 on completed
+diagnostics. Read the individual verdicts and keep approvals blocked.
+[Measured results and input hashes](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-3--source-playback)
+
+### Inspect the diagnostic
+
 The isolated viewer switches between **Show source** and **Show MPFB** at the
 same time, view and width. Use the wrist and foot close-ups to check limitations
 that a patch minimum can hide. A planted derivative has separate

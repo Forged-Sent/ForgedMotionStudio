@@ -399,8 +399,11 @@ original solve when sealing or reopening. The [edge diagnostic](../../studio/mot
 uses the original position accessor to recover historical edge IDs, then
 separates rotation blending from changes in weight across each edge. The
 existing geometry gate still measures edge lengths and triangle areas against
-the reconstructed bind. The [Crawl stress test](../../studio/motion_clip_holdout.py)
-has no exercise profile or support policy. [Measured limits and commands](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md).
+the reconstructed bind. A further opt-in [surface fit](../../studio/motion_clip_surface.py)
+changes weights on the checked shoulder control. It uses Crawl for calibration
+and fails to transfer cleanly to Jog. Both [stress controls](../../studio/motion_clip_holdout.py)
+remain outside exercise profiles and support policies.
+[Measured limits and commands](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md).
 
 The source-only path measures the original skin before loading MPFB. The
 isolated viewer can replay that exact action from the pinned pack, using a
@@ -415,8 +418,18 @@ of a point that slides later in the same stance.
 The separate [Blender source action comparison](../../studio/motion_clip_source_curve.py)
 captures stock playback first. It adapts scalar rotation curves, checks the
 imported keys after saving and reopening the scene, and compares both
-evaluations to the untouched source. The adapted scene is ineligible for
-the original-source assessment.
+evaluations to the untouched source. On the pinned unmerged sources it checks
+vertex indices as well as bidirectional surface distances. The support clock
+includes the exact float32 accessor times, nominal frames and off-grid probes.
+The adapted scene is ineligible for the original-source assessment.
+
+[Dense readback](../../studio/motion_clip_dense.py) requires the GLB and
+source-curve report digests. The [Chromium runner](../../studio/motion_clip_dense.mjs)
+seeks the actual viewer at both widths and checks that all world-space vertex
+and sorted joint coordinates reproduce. The receiver compares these buffers
+directly with Blender and the CPU decoder, retaining separate stock, adapted
+and MPFB results. The diagnostic uses Three.js CPU skinning. Rendered checks,
+video and the existing source assessment keep their own gates.
 
 The [floor audit](../../studio/motion_clip_contacts.py) also retains each
 patch's signed minimum at every slip sample on both rigs. The reader
@@ -427,6 +440,12 @@ penetrated minimum can count as a pass. The full-body grid and additional
 probes independently test the remaining skin for incidental contact. A
 stationary contact needs a whole in-band triangle with positive projected
 area. These witnesses cannot establish pressure or load distribution.
+
+The supplemental [event probe](../../studio/motion_clip_events.py) brackets
+changes in the signed minimum of each patch, then decodes both rigs between
+neighboring crossings inside a tick. A single coarse tick can hide a unilateral
+phase. Tangencies and pairs of crossings within one interval can still go
+undetected. These observations never certify continuous support.
 
 After direct transfer, the checked profile selects a contact solver. The
 [stationary solve](../../studio/motion_clip_support.py) fixes four endpoints

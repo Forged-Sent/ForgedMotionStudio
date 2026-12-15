@@ -1,7 +1,8 @@
 """Compare stock Blender source playback with a key-preserving local action.
 
 Run `python studio/motion_clip_source_curve.py <fresh-run> <variation>`.
-Add `--support-clock` to compare every material-contact tick as well.
+Add `--support-clock` to compare every material-contact tick and each exact
+float32 sampler timestamp as well. See motion_clip_dense.py for viewer replay.
 The corrected .blend is a separate, private diagnostic. The GLB and the
 original import gate are untouched. Exit 2 denotes a diagnostic, even when
 the reopened scene passes its own sampled position checks.
@@ -166,18 +167,25 @@ def compare(folder, clip, skin, times):
     from animation_recipe import fingerprint
 
     n, names = len(skin['attributes']['POSITION']), sorted(skin['names'])
+    if not times or not all(math.isfinite(t) and 0 <= t <= clip.duration + 1e-6 for t in times) or any(
+            a >= b for a, b in zip(times, times[1:])):
+        raise ValueError('Invalid native evaluation clock')
     results = {}
     poses = {}
     for label in ('stock', 'reopened'):
         file = folder / f'{label}.f32'
-        poses[label] = np.fromfile(file, dtype='<f4').reshape(len(times), n + len(names), 3)
+        shape = (len(times), n + len(names), 3)
+        if file.stat().st_size != 4 * math.prod(shape):
+            raise ValueError('Wrong native evaluation length')
+        poses[label] = np.memmap(file, dtype='<f4', mode='r', shape=shape)
         if not np.isfinite(poses[label]).all():
             raise ValueError('Nonfinite native evaluation')
         results[label] = dict(evaluated=fingerprint(file, folder), samples=[])
+    keys = sampler_times(clip)
     for index, time in enumerate(times):
         # Both registered sources have every animated rotation keyed at
         # the nominal FPS, with a one-frame hold before the first key.
-        if (abs(time * FPS - round(time * FPS)) < 1e-6 and
+        if ((time in keys or abs(time * FPS - round(time * FPS)) < 1e-6) and
                 not np.array_equal(poses['stock'][index], poses['reopened'][index])):
             raise ValueError('Changed native pose at a source frame')
         world = clip.world(time)
@@ -187,17 +195,29 @@ def compare(folder, clip, skin, times):
         for label, frames in poses.items():
             actual = frames[index, :n]
             surface = float(max(target_tree.query(actual)[0].max(), cKDTree(actual).query(target)[0].max()))
+            # The pinned, single-primitive sources import unmerged in accessor
+            # order. Swapping two rows can leave both nearest distances zero.
+            indexed = np.linalg.norm(actual.astype(float) - target, axis=1)
+            worst = int(indexed.argmax())
             errors = np.linalg.norm(frames[index, n:] - joints, axis=1)
             joint = float(errors.max())
             results[label]['samples'].append(dict(time=time, skin_m=surface, joint_m=joint,
+                                                  indexed_m=float(indexed[worst]), worst_vertex=worst,
+                                                  failed_vertices=int(np.count_nonzero(indexed >= LIMIT)),
                                                   worst_joint=names[int(errors.argmax())],
-                                                  passed=max(surface, joint) < LIMIT))
+                                                  passed=max(surface, joint, float(indexed[worst])) < LIMIT))
     for row in results.values():
         samples = row['samples']
         failures = sum(not s['passed'] for s in samples)
         row.update(status='FAIL' if failures else 'PASS', failures=failures,
+                   max_indexed_m=max(s['indexed_m'] for s in samples),
                    max_skin_m=max(s['skin_m'] for s in samples), max_joint_m=max(s['joint_m'] for s in samples))
     return results
+
+
+def sampler_times(clip):
+    """Original accessor seconds, without rounding onto the nominal FPS grid."""
+    return {t for tracks in clip.tracks.values() for times, _, _ in tracks.values() for t in times}
 
 
 def support_times(probes, duration, trace, rate):
@@ -259,6 +279,7 @@ def run():
     if args.support_clock:
         rate = FPS * SUBDIVISIONS * SLIP_SUBSTEPS
         times = support_times(times, clip.duration, source['evidence']['patch_slip'], rate)
+        times = sorted(sampler_times(clip).union(times))
     inputs = dest / 'curve-input.json'
     write(inputs, dict(glb_sha256=digest, fps=FPS, joints=sorted(skin['names']), times=times))
     job = fingerprint(inputs, dest)
@@ -271,12 +292,13 @@ def run():
     for record in tools:
         fields(fingerprint(ROOT / record['path']), **record)
     curves = read(dest / 'curves.json')
-    report = dict(schema='fms-source-curve/1', variation=args.variation, clip=profile.clip, inputs=job,
+    report = dict(schema='fms-source-curve/2', variation=args.variation, clip=profile.clip, inputs=job,
                   pack=source['source'], notice=source['notice'], animation_sha256=source['animation_sha256'],
                   source=fingerprint(dest / 'source.json', dest), validator=fingerprint(validator, dest),
                   scene=fingerprint(dest / 'source-curve.blend', dest), curves=fingerprint(dest / 'curves.json', dest),
                   tolerance_m=LIMIT, vertices=len(skin['attributes']['POSITION']), joints=len(skin['names']),
-                  unchanged_frames=frames, changed_intervals=len(curves['intervals']),
+                  unchanged_frames=frames, unchanged_sampler_times=len(sampler_times(clip).intersection(times)),
+                  changed_intervals=len(curves['intervals']),
                   movement_approved=False, public_ready=False,
                   eligible_for_assessment=False, tools=tools, **results)
     if args.support_clock:

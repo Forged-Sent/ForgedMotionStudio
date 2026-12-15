@@ -191,6 +191,20 @@ async function open() {
   if (params.has('capture')) window.motionClip = {
     duration:clip.duration, primary, motion_sha256:diagnostic.motion_sha256, revision:THREE.REVISION,
     source, clip:clip.name, source_sha256:diagnostic.source_sha256,
+    // Offline dense readback uses the same action and world space as draw().
+    // Keep the rendered, double-precision parity checks above independent.
+    vertices:body.geometry.attributes.position.count, joints:[...joints.keys()].sort(),
+    coordinates(t) {
+      pose(t);
+      const n = body.geometry.attributes.position.count;
+      const xyz = new Float32Array(3 * (n + joints.size));
+      const point = new THREE.Vector3();
+      for (let i = 0; i < n; ++i) {
+        body.getVertexPosition(i, point).applyMatrix4(body.matrixWorld).toArray(xyz, 3*i);
+      }
+      this.joints.forEach((name, i) => joints.get(name).getWorldPosition(point).toArray(xyz, 3*(n+i)));
+      return {time:action.time, xyz};
+    },
     parity, frame(t, name) {
       // A capture can follow a different pose, camera or viewport. Draw
       // once at the requested state before reading back its repeated pose.
