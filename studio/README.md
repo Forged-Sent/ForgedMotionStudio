@@ -777,3 +777,7 @@ visible through standing, descent, bottom, ascent and return; a matching front
 view helps evaluate knee tracking. A named movement/anatomy reviewer and an
 appearance reference are also needed. The next smallest task is one reviewed
 bodyweight capture through this same pipeline, with no weighted variation work.
+
+## Planted and crossing diagnostics
+
+The motion review retarget command accepts `--planted-fit` for the pinned Pushup parent and `--crossings-only` for Jumping Jacks. The latter excludes the experimental horizontal adjustment. Both are opt-in. Use a fresh run name and keep the source, fit and inventory hashes. The [recorded commands and evidence](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-5--planted-repeat) include a slower comparison of the join, expanded off-grid playback, the isolated forearm test and rejected variants. Diagnostic exit 2 remains PARTIAL. Neither exercise is approved.

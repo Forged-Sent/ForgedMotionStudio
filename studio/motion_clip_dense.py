@@ -133,6 +133,15 @@ def plan(model, times, count):
                 vertices=len(skin['attributes']['POSITION']))
 
 
+def boundary_probes(duration, rate, fps):
+    """Both outside intervals at support rate, including the sub-key midpoints."""
+    end = round(duration * rate)
+    span = rate // fps
+    if rate % fps or span < 2 or end <= 2*span or abs(duration - end / rate) >= 1e-6:
+        raise ValueError('Invalid boundary clock')
+    return {tick / rate for i in range(span + 1) for tick in (i, end - i)}
+
+
 def check_browser(browser, job, digest):
     from squat_portable import fields, require
 
@@ -225,7 +234,13 @@ def run():
         return max(clock, key=lambda t: by_time[t]['skin_m'])
 
     views = dict(grid=peak(probes), dense=peak(times))
-    target_plan = plan(target, sorted(set(probes).union(views.values())), 163)
+    boundary = set()
+    if profile.constraint == 'stationary-palm-toe':
+        boundary = boundary_probes(clip.duration, rate, FPS)
+        require(boundary.issubset(times), 'Missing source boundary probes')
+        midpoint = rate // (2 * FPS)
+        views.update(launch=(midpoint-1) / rate, brake=(round(clip.duration * rate)-midpoint+1) / rate)
+    target_plan = plan(target, sorted(set(probes).union(views.values(), boundary)), 163)
     fields(target_plan, clip=key)
     job = dict(review=args.review, variation=key, sha256=args.glb_sha256, fps=FPS, views=views,
                motion_sha256=meta['motion_sha256'], source_sha256=profile.pack.sha256,

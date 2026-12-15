@@ -736,3 +736,9 @@ its private contact sheets and comparison JSON record input/output hashes and
 camera/phase mismatches. Observations and proposed adjustments remain separate;
 there is no pose generation or animation write path. See the
 [workflow](../../reference-library/packets/README.md) and [review](../REFERENCE_INTEGRATION_REVIEW.md).
+
+## Diagnostic motion boundaries
+
+The shared motion review preserves its default solve. The optional [planted derivative](../../studio/motion_clip_planted.py) checks its exact four-contact parent, retains source times and inserts keys only in the initial hold and final interval. The stationary support solve is shared with the parent. Review replays the selected flags and records new measurements independently of source floor and stock Blender results. A closed position does not imply matched velocity or acceptable skin. The [forearm experiment](../../studio/motion_clip_forearm.py) consumes matched control and planted exports outside packaging.
+
+For two-flight motion, crossing transfer can run separately from the rejected horizontal fit. Keep per-foot order, whole stance, entry displacement and pairwise excursion distinct. [Cycle 5 evidence and limits](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-5--planted-repeat) include off-grid disagreements and independent wrist and elbow regressions. Both paths remain blocked for authoring.

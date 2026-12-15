@@ -125,6 +125,29 @@ class RealLandingTests(unittest.TestCase):
         start, end = [posed_vertices(self.skin, self.after.world(t)) for t in (0., 1.25)]
         self.assertAlmostEqual(np.linalg.norm(end - start, axis=1).max(), .058528817, places=8)
 
+    def test_crossings_only_keeps_horizontal_goals_and_control_slip(self):
+        solve = read(CONTROL / 'retarget.json')['solve']
+        with TemporaryDirectory(dir=OUTPUT) as tmp:
+            folder = Path(tmp) / CONTROL.name
+            folder.mkdir()
+            new, data = refine(folder, self.doc, self.binary, CanonicalRig(*bind_body()),
+                               PROFILES[CONTROL.name], read(CONTROL / 'source.json')['samples'], solve,
+                               crossings_only=True)
+        vertical = Clip(new, data)
+        fit = solve['rolling_fit']
+        self.assertTrue(fit['crossings_only'])
+        self.assertEqual(fit['events'], self.solve['rolling_fit']['events'])
+        for offsets in fit['ankle_offsets_m'].values():
+            np.testing.assert_array_equal(np.asarray(offsets)[:, [0, 2]], 0.)
+        for event in fit['events']:
+            t = np.mean(event['source_bracket_s'])
+            xyz = posed_vertices(self.skin, vertical.world(t))
+            self.assertLess(abs(xyz[self.areas[event['patch']], 1].min() - .001), 1e-6)
+        # No horizontal intervention in the previously regressed reversal.
+        for tick in [546, 559, 606]:
+            before, after = [posed_vertices(self.skin, c.world(tick/3072)) for c in (self.before, vertical)]
+            np.testing.assert_array_equal(before, after)
+
     def test_preserves_source_splits_and_resolves_real_slip_witnesses(self):
         fit = self.solve['rolling_fit']
         self.assertEqual(len(fit['events']), 8)

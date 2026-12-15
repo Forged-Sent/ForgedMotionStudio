@@ -163,7 +163,7 @@ def adjust_key(rig, tracks, index, world, delta):
     return shift, goals, directions, root_goal, flex
 
 
-def refine(folder, document, binary, rig, profile, rows, solve):
+def refine(folder, document, binary, rig, profile, rows, solve, *, crossings_only=False):
     """Rebuild only the rolling motion after verifying the entire fitted parent."""
     check_parent(document, binary, folder, CONTROLS)
     clip, skin = Clip(document, binary), body(document, binary)
@@ -187,6 +187,10 @@ def refine(folder, document, binary, rig, profile, rows, solve):
     spans = constraint['stance_key_ranges']
     indices = [clock.index(t) for t in grid]
     for s, values in offsets.items():
+        if crossings_only:
+            require(not values[:, XZ].any() and np.max(abs(values)) <= SLIP_LIMIT_M and
+                    not values[[0, -1]].any(), 'Expected bounded vertical corrections')
+            continue
         for first, last in spans:
             points = np.stack([target[s](row['time_s']) for row in rows[2*first:2*last+1]])
             shifts = patch_offsets(points)
@@ -222,6 +226,8 @@ def refine(folder, document, binary, rig, profile, rows, solve):
     solve['rolling_fit'] = dict(schema='fms-rolling-fit/1', control_sha256=CONTROLS[folder.name],
                                 events=events, flex_keys=flex_keys, public_ready=False,
                                 ankle_offsets_m={s: v.tolist() for s, v in offsets.items()})
+    if crossings_only:
+        solve['rolling_fit']['crossings_only'] = True
     fresh, buffer = bind_body()
     fresh['asset'] = document['asset']
     replace_skin(fresh, buffer, rig.skin, skin)

@@ -527,6 +527,35 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
                   supports=supports, contact_pass=support_pass, minimum_body_y_m=low,
                   strain_pass=all(row['strain']['passed'] for row in rows + extra), holdouts=extra,
                   loop_surface_m=seam, loop_pass=seam < 1e-5, samples=rows, public_ready=False)
+    if 'planted_fit' in solve:
+        # The regular grid no longer covers every added boundary key. Decode
+        # the keys and intervening skin at the slip rate across the wrap.
+        rate = data['fps'] * SLIP_SUBSTEPS
+        last_tick = round(times[-1] * rate)
+        span = rate // FPS
+        clock = [*range(last_tick-span, last_tick+1), *range(span+1)]
+        if not set(keyed) <= {i / rate for i in clock}:
+            raise ValueError('Unobserved boundary key')
+        boundary, history, endpoints = [], ContactTrace(areas), {}
+        for tick in clock:
+            t = tick / rate
+            world = clip.world(t)
+            points = posed_vertices(skin, world)
+            if tick in (0, 1, last_tick-1, last_tick):
+                endpoints[tick] = points
+            if t in keyed and np.linalg.norm(point(world, rig.bind.root) - keyed[t]) >= 1e-5:
+                raise ValueError('Missed stationary transition root')
+            row = surface(points, dict(time_s=t, flight=False, clearance_m=0.), history)
+            if (row['body_min_m'] < -FLOOR_BAND_M or not row['strain']['passed'] or
+                    not all(p['passed'] for p in row['supports'].values())):
+                raise ValueError('Invalid exported stationary transition')
+            boundary.append(row)
+        if not floor_summary(boundary, profile.contact)['passed']:
+            raise ValueError('Missing stationary transition footprint')
+        incoming = rate * (endpoints[last_tick] - endpoints[last_tick-1])
+        outgoing = rate * (endpoints[1] - endpoints[0])
+        report['boundary'] = dict(rate_hz=rate, samples=boundary,
+            velocity_jump_m_s=float(np.linalg.norm(outgoing - incoming, axis=1).max()))
     write(folder / 'geometry.json', report)
     write(folder / 'parity-samples.json', dict(glb=glb.name, sha256=sha(glb), variation=folder.name,
                                                duration_s=clip.duration, fps=FPS, samples=samples,

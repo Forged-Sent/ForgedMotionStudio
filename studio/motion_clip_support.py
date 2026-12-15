@@ -45,6 +45,30 @@ def root_shift(centers, radii):
     return min((center - offset, center + offset), key=np.linalg.norm)
 
 
+def stationary_shift(world, chains, goals):
+    # In the sagittal plane, preserving each reach is a circle constraint
+    # on root displacement. Both sides must agree independently.
+    shifts = []
+    for side in SIDES:
+        centers, radii = [], []
+        for kind in CHAINS:
+            key = kind + '.' + side
+            start, _, end = chains[key]
+            origin = point(world, start)
+            reach = point(world, end) - origin
+            center = goals[key] - origin
+            radius2 = reach @ reach - center[0]**2
+            if radius2 <= 0:
+                raise ValueError('Lateral support exceeds limb reach')
+            centers.append(center[1:])
+            radii.append(np.sqrt(radius2))
+        shifts.append(root_shift(centers, radii))
+    shift = np.array([0., *np.mean(shifts, axis=0)])
+    if np.linalg.norm(shifts[0] - shifts[1]) >= 1e-5:
+        raise ValueError('Asymmetric support requires a different solve')
+    return shift
+
+
 def palm_plane(points):
     """Maximize the supporting triangle, independent of vertex density.
 
@@ -180,26 +204,7 @@ class PlantedSupport:
         return turn
 
     def apply(self, pose, world, directions, index=0):
-        # In the sagittal plane, preserving each reach is a circle constraint
-        # on root displacement. Both sides must agree independently.
-        shifts = []
-        for side in SIDES:
-            centers, radii = [], []
-            for kind in CHAINS:
-                key = kind + '.' + side
-                start, _, end = self.chains[key]
-                origin = point(world, start)
-                reach = point(world, end) - origin
-                center = self.goals[key] - origin
-                radius2 = reach @ reach - center[0]**2
-                if radius2 <= 0:
-                    raise ValueError('Lateral support exceeds limb reach')
-                centers.append(center[1:])
-                radii.append(np.sqrt(radius2))
-            shifts.append(root_shift(centers, radii))
-        shift = np.array([0., *np.mean(shifts, axis=0)])
-        if np.linalg.norm(shifts[0] - shifts[1]) >= 1e-5:
-            raise ValueError('Asymmetric support requires a different solve')
+        shift = stationary_shift(world, self.chains, self.goals)
         root = self.rig.bind.root
         pose.move(root, point(world, root) + shift)
         for key, (start, middle, end) in self.chains.items():

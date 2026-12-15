@@ -1,5 +1,75 @@
 # Motion continuation · 15 December 2026
 
+## Cycle 5 · Planted repeat
+
+**PARTIAL. Both exercises remain BLOCKED.** Starting HEAD `1acc1b107b0518ac39f4a6446abedcf406b07a76` on `codex/astra63-motion-continuation-20261214-235506`. The Pushup derivative now repeats in position through full elbow travel with the same four measured floor patches. Velocity still changes at the join. Two new compressed elbow edges, a visible wrist fold and limited toe support rule out adoption. No changes to default motion, catalog, wearer, owner files, original assets or acceptance limits. No staging, commit, publication or human approval.
+
+### Watch the exported result
+
+- [Full repetition at quarter speed](../../../outputs/motion-clips/c5-repeat-01/repeat-960.mp4) · [320](../../../outputs/motion-clips/c5-repeat-01/repeat-320.mp4) · [Wrap at 1/16 speed](../../../outputs/motion-clips/c5-repeat-01/seam-960.mp4) · [320](../../../outputs/motion-clips/c5-repeat-01/seam-320.mp4). Three simultaneous columns show Mesh2Motion, cycle 4 MPFB and cycle 5 MPFB. [Browser sampling](../../../work/overnight/astra63-motion-continuation-20261214/c5/repeat.mjs) and [assembly](../../../work/overnight/astra63-motion-continuation-20261214/c5/movie.py) use 149 views at 96 Hz and 65 at 384 Hz around the join. [Decoded clocks and hashes](../../../outputs/motion-clips/c5-repeat-01/movies.json).
+- Pushup [GLB](../../../outputs/motion-clips/c5-20261215/push-up/diagnostic.glb) · [movie](../../../outputs/motion-clips/c5-20261215/push-up/preview.mp4) · [ZIP](../../../outputs/motion-clips/c5-20261215/push-up/diagnostic.zip) · [side](../../../outputs/motion-clips/c5-20261215/push-up/capture/side-extreme-960.png) · [source wrist](../../../outputs/motion-clips/c5-20261215/push-up/capture/source-right-extreme-320.png) · [MPFB wrist](../../../outputs/motion-clips/c5-20261215/push-up/capture/right-extreme-320.png) · [Blender views](../../../outputs/motion-clips/c5-native-push-up/renders.json). At depth the gray athlete’s pelvis sits lower. Fingers remain spread on both rigs. A sharp pinch persists where the gray hand meets the forearm. Only the first two toes dominate the contact rows. No inference of pressure or load distribution.
+- Jumping Jacks [GLB](../../../outputs/motion-clips/c5-20261215/jumping-jack/diagnostic.glb) · [movie](../../../outputs/motion-clips/c5-20261215/jumping-jack/preview.mp4) · [ZIP](../../../outputs/motion-clips/c5-20261215/jumping-jack/diagnostic.zip) · [side](../../../outputs/motion-clips/c5-20261215/jumping-jack/capture/side-extreme-960.png) · [source hand](../../../outputs/motion-clips/c5-20261215/jumping-jack/capture/source-right-extreme-320.png) · [MPFB hand](../../../outputs/motion-clips/c5-20261215/jumping-jack/capture/right-extreme-320.png) · [Blender views](../../../outputs/motion-clips/c5-native-jumping-jack/renders.json). Both hands open overhead. The gray thumb splays farther and the wrist looks angular. Heels lift at takeoff and knees flex on landing.
+
+### Boundaries, geometry and independent evidence
+
+[Pushup reference lookup](../../../work/overnight/astra63-motion-continuation-20261214/c5/push.md) and [jump lookup](../../../work/overnight/astra63-motion-continuation-20261214/c5/jump.md). The six inspected StrengthLog frames support qualitative palm and toe placement only. The NASM link supplies no inspected jump visual. Reference media stays outside all packages. [Independent control](../../../work/overnight/astra63-motion-continuation-20261214/c5-independent/README.md), [rejected prototype](../../../work/overnight/astra63-motion-continuation-20261214/c5-independent/prototype.md), [candidate](../../../work/overnight/astra63-motion-continuation-20261214/c5-independent/candidate.md) and [forearm control](../../../work/overnight/astra63-motion-continuation-20261214/c5-independent/split.md) distinguish measurements from movement approval.
+
+Pushup 50 has 23 LINEAR channels first keyed at 1/24 s. The initial hold at 12.025° and terminal extension at 3.574° are different phases. A cut at 1.44227 s loses 8.451° and still leaves 1.779 mm. The [planted solver](../../../studio/motion_clip_planted.py) uses the held interval for bounded acceleration into descent, eases the final interval and preserves all 297 previous key times with 112 added transition keys. It rotates the trunk, solves bilateral reach against fixed supports and turns both arms around the reach axis. The original source still has a 21.026 mm seam and penetrates the floor at 593/593 checks.
+
+| Decoded Pushup metric | Cycle 4 | Cycle 5 |
+| --- | ---: | ---: |
+| Surface seam across 70,325 vertices | 19.715 mm | 0 mm |
+| Velocity difference across true last key, 1/3072 s each side | 0.082293 m/s | 0.011250 m/s |
+| Velocity change at 1/24 s | 0.595990 m/s | 0.028882 m/s |
+| Hip midpoint above shoulder–ankle line at depth | 60.171 mm | 13.195 mm |
+| Rig root above same line | 107.865 mm | 60.919 mm |
+| Knee midpoint relative to line, source −32.227 mm | −9.148 mm | −33.325 mm |
+| Maximum toe drift | 0.079904 mm | 0.104415 mm |
+| Peak wrist fold left / right | 129.070° / 120.544° | 128.890° / 120.134° |
+| Wrist pairs above 90° by time | 3,182 / 3,480 | 3,205 / 3,461 |
+| Edge ratio extrema | 0.032903–1.981676× | 0.035601–1.990621× |
+| Short edge / face collapse events | 31,323 / 3,946 | 31,247 / 3,828 |
+| Failed whole-body poses | 375/602 | 375/602 |
+
+[Geometry](../../../outputs/motion-clips/c5-20261215/push-up/geometry.json) · [excursions](../../../outputs/motion-clips/c5-range-01/push-up/excursion.json) · [independent 6,144 Hz motion](../../../work/overnight/astra63-motion-continuation-20261214/c5-independent/motion-6144.json). Both elbows strictly flex then extend over 9,473 samples, 3.573814° → 125.485840° at 0.75 s → 3.573814°. Initial departure from held source is 8.451°, then ≤0.00000582° difference from cycle 4 at frames 1–36. All four patches retain 32/30 palm and 40/40 toe vertices at 4,737 ticks plus 4,736 midpoints. Gap ≤0.102 mm, palm drift ≤0.0077 mm, excursion ≤0.104453 mm. The 258 boundary probes include 224 extra times clear of strain failures. Mesh, inverse binds, 163 joints and skin accessors match the parent. [The original 50 shared edges](../../../work/overnight/astra63-motion-continuation-20261214/c5/shared.json) have zero failures on both exports and the forearm control.
+
+**Reject general use.** The first transition stretched wrist edge 5759–22853 to 2.000032× for 16 ticks. The sealed version clears that edge but compresses 5265–59961 and 16019–66502 to about 0.4978× for 148 ticks each. The left fold count increases. Three local skin trials [compressed edges](../../../work/overnight/astra63-motion-continuation-20261214/c5/check.log), [also missed 0.5×](../../../work/overnight/astra63-motion-continuation-20261214/c5/inspect-crease.log) or [worsened folds](../../../work/overnight/astra63-motion-continuation-20261214/c5/inspect-guard.log). The first forearm split displaced the wrist 115 µm. A corrected [separate GLB](../../../outputs/motion-clips/c5-forearm-01/push-up/diagnostic.glb) moves ≤0.783° to lowerarm02, realigns the wrist ray and counterturns the hand. [Buffer comparison](../../../work/overnight/astra63-motion-continuation-20261214/c5/metrics.log) matches the independent split except for the receipt digest. All cycle 4 failed edge and face identities by time return, including 5274–59981 and 16028–66522. Strain 375/602, 0.032903–1.993714×, 3,946 collapses, folds 128.788°/120.049°, seam zero. This is an unsealed experiment.
+
+### Jump control and consumer checks
+
+The opt-in vertical-only transfer excludes cycle 4’s rejected horizontal change. [Events](../../../outputs/motion-clips/c5-events-01/jumping-jack/support-events.json) retain all four split orders within 0.215 µs. [Off-grid tests](../../../outputs/motion-clips/c5-event-views/jumping-jack/off-grid.json) show zero frozen misses out of 14 but 7/1/1 out of 13 fresh CPU/Chromium/Blender tests. Across 3,841 ticks, entry drift rises from 0.821/0.826 to 1.093/1.079 mm with 210 failures each. [Excursion](../../../outputs/motion-clips/c5-range-01/jumping-jack/excursion.json) falls from 1.299/1.223 to 1.093/1.079 mm. Whole stance reaches 7.935/7.901 mm with 26/27 failures. Source below floor 98/481, seam 55.978 → 58.529 mm. Strain fails 498/498 at 0.200093–2.99254× with zero collapses and 19,281 → 19,282 short events. The knee regression persists.
+
+[Pushup dense](../../../outputs/motion-clips/c5-dense-01/push-up/dense.json) · [jump dense](../../../outputs/motion-clips/c5-dense-01/jumping-jack/dense.json) · [forearm dense](../../../outputs/motion-clips/c5-forearm-dense/push-up/dense.json). At 10 µm, stock Blender 4.5 Pushup passes 4,765 times at 7.921 µm. Stock jump fails 3,023/3,863 at 949.687 µm. Reopened adapted curves pass at 1.609/1.454 µm. MPFB Chromium 145 / Three r170 versus Blender passes 825/499/825 times at 3.584/3.205/3.584 µm. Native renders cover 32 views per clip. Both rigs checked at 960 and 320. Khronos reports zero errors and one warning each for two originals, two derivatives and forearm. Seven unchanged-source stills differ by eight pixels total versus cycle 4.
+
+### Reproduction and custody
+
+[Batch](../../../outputs/motion-clips/c5-20261215/batch.json) `30978a1d1479b55745fc8dd236a923a34bddc43628a7b10811d133cd04eca0c4`. [Full source, animation, artifact and movie hashes](../../../work/overnight/astra63-motion-continuation-20261214/c5/results.json), [ZIP and video verification](../../../work/overnight/astra63-motion-continuation-20261214/c5/verify.log). Both archives reopened with 42 tool pins each. MPFB elbow-blend `3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da`, Mesh2Motion CC0 addon `a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95`. Unchanged normalized Pushup 50 `a376b734a8b077a585328a418245aa83c403509a6daa00ddae082a96dd42dcca`, Jumping Jacks 40 `38ac0c1c4792da1b581d965f27aefa8b395c9dae67313edfa025c656689de44c`. CC0 motion notice `52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f`, MPFB CC0, project MIT and Three notices preserved. No apparel or third-party reference footage included. Rights review, safety, movement, appearance and commercial readiness remain pending.
+
+Use fresh output names for reruns. Commands below document the recorded names. For each key use the corresponding GLB and curve digests from the results above. Jump dense and event checks used the [preflight](../../../work/overnight/astra63-motion-continuation-20261214/c5/vertical.py) `c5-vertical-01` with identical output GLB, source, bake, motion and retarget. Pushup used the batch. Diagnostic exit 2 means PARTIAL.
+
+```powershell
+python -u studio/motion_clip_review.py retarget c5-20261215 motion/cc0/pushup motion/cc0/jumping-jacks --inventory final-registry --inventory-sha256 bf5c2c5f824c507595acafa2d1464f04b1cf9f2adee745bddcee1bdee27fd1a5 --wrist-fit thumb09 --shoulder-fit c1-shoulder-01 --surface-fit c2-surface-02 --planted-fit --crossings-only
+python studio/motion_clip_source_curve.py c5-source-01 $key --support-clock
+python studio/motion_clip_dense.py c5-dense-01 $key --review $review --glb-sha256 $glb --curve c5-source-01 --curve-sha256 $curve
+python studio/motion_clip_events.py c5-events-01 $key --review $review --glb-sha256 $glb
+python studio/motion_clip_excursion.py c5-range-01 $key --review c5-20261215 --glb-sha256 $glb
+python studio/motion_clip_forearm.py c5-forearm-01 push-up --control c4-20261215 --planted c5-20261215
+node studio/validate_gltf.mjs outputs/motion-clips/c5-forearm-01/push-up/diagnostic.glb
+python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p "test_motion_clip*.py" -v
+node --test tests/*.test.mjs
+```
+
+[Python 704 PASS](../../../work/overnight/astra63-motion-continuation-20261214/c5/python.log) before the separate forearm tool, then [89 motion tests PASS](../../../work/overnight/astra63-motion-continuation-20261214/c5/motion-final.log) including [four forearm checks](../../../work/overnight/astra63-motion-continuation-20261214/c5/forearm-final.log). [Node 47 PASS](../../../work/overnight/astra63-motion-continuation-20261214/c5/node.log). [Swapped control](../../../work/overnight/astra63-motion-continuation-20261214/c5/red-control.log) and [wrong range digest](../../../work/overnight/astra63-motion-continuation-20261214/c5/red-range.log) rejected. Chromium [research](../../../work/overnight/astra63-motion-continuation-20261214/c5/research/journey.json), [curl archive](../../../work/overnight/astra63-motion-continuation-20261214/c5/curl/journey.json) and [apparel v16/v11](../../../work/overnight/astra63-motion-continuation-20261214/c5/fit/journey.json) PASS. [Historical squat and both carry timings](../../../work/overnight/astra63-motion-continuation-20261214/c5/builder-readback/readback.json) read back 600 frames. High-bar remains disabled. No new generator or promotion of 139 research records.
+
+### Why the left elbow still collapses
+
+All 156 failing edges and 58 collapsed faces touch mixed upperarm/lowerarm rows. A [read-only decomposition](../../../work/overnight/astra63-motion-continuation-20261214/c5/elbow-transport.py) evaluates seven witnesses at 6,144 Hz in four exported GLBs. It reconstructs each posed edge from its vector transformed with the mean endpoint weights plus the difference in weights acting on the transformed midpoint. The sum agrees with direct vertex subtraction within 10⁻¹² m. [Per-joint weights, vectors, exact times and digests](../../../work/overnight/astra63-motion-continuation-20261214/c5/elbow-transport.json).
+
+Left edge 16053–29115 is 5.438 mm in bind. Its upperarm02.L weight drops from 0.554807 to 0.425005 across the edge, with the inverse change on lowerarm01.L. At 1.12158203125 s the two contributions are 0.929968× and 0.927629× bind length in almost opposite directions (cosine −0.999277). This leaves **0.035400×**, worse than the 0.035601× seen on the standard clock. The edge fails at 2,778/9,473 samples versus 2,772 for cycle 4 and the split. On jump the same edge clears all 7,681 checks. Its two terms reinforce each other even at minimum length, 1.342016×. This identifies cancellation from the weight gradient. Equalizing just two vertices would shift the gradient into neighboring faces.
+
+Next test a local weight change across the surrounding triangles on both clips and a fresh held-out motion with frozen wrist, elbow and contact witnesses. Revisit relative toe articulation only with new evidence. Preserve the [25/50/100 milestones](#next-milestones) and independent overnight review.
+
 ## Cycle 4 · Two-flight landing
 
 **PARTIAL. Both exercises remain BLOCKED.** The new diagnostic restores the order of all four left/right transitions. It passes the existing displacement-from-entry check but makes a reversal worse during the first takeoff. **Reject the horizontal fit for general use.** Whole-stance slip, strain, source playback and repeat remain independent checks. The historical solve stays the default. No human approval, new exercise, apparel, source edits, staging, commits or publishing.
