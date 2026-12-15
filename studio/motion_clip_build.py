@@ -1,6 +1,7 @@
 """Build a fresh local diagnostic from one exact, checked source profile."""
 
 import argparse
+from copy import deepcopy
 from hashlib import sha256
 import numpy as np
 
@@ -22,7 +23,8 @@ SUBDIVISIONS = 8
 
 
 def build(run, variation, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None, elbow_fit=None,
-          rolling_fit=False, planted_fit=False, crossings_only=False, toe_roll=False):
+          rolling_fit=False, planted_fit=False, crossings_only=False, toe_roll=False,
+          distal_fit=False, ease_repeat=False):
     if variation not in PROFILES:
         raise ValueError('Expected registered variation')
     path = directory(wrist_fit) / 'wrist-fit.json' if wrist_fit is not None else None
@@ -31,7 +33,8 @@ def build(run, variation, wrist_fit=None, *, normalized=None, shoulder_fit=None,
     elbow = directory(elbow_fit) / 'elbow-fit.json' if elbow_fit is not None else None
     return build_folder(directory(run) / variation, path, normalized=normalized,
                         shoulder_path=shoulder, surface_path=surface, elbow_path=elbow, rolling_fit=rolling_fit,
-                        planted_fit=planted_fit, crossings_only=crossings_only, toe_roll=toe_roll)
+                        planted_fit=planted_fit, crossings_only=crossings_only, toe_roll=toe_roll,
+                        distal_fit=distal_fit, ease_repeat=ease_repeat)
 
 
 def measure_source(folder, *, normalized=None):
@@ -67,8 +70,13 @@ def measure_source(folder, *, normalized=None):
 
 
 def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, surface_path=None, elbow_path=None,
-                 rolling_fit=False, planted_fit=False, crossings_only=False, toe_roll=False):
+                 rolling_fit=False, planted_fit=False, crossings_only=False, toe_roll=False,
+                 distal_fit=False, ease_repeat=False):
     variation = folder.name
+    if ease_repeat and not (distal_fit and planted_fit):
+        raise ValueError('Eased repeat requires the fitted stationary derivative')
+    if distal_fit and (elbow_path is None or not (planted_fit or toe_roll)):
+        raise ValueError('Distal fit requires the shaped planted or toe-roll control')
     if toe_roll and (not crossings_only or elbow_path is None):
         raise ValueError('Toe roll requires the fitted crossing and elbow control')
     if elbow_path is not None and not (surface_path is not None and (crossings_only or planted_fit)):
@@ -119,10 +127,13 @@ def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, 
             parent = shoulder_skin(wrist_skin, shoulder)
             solve['surface_fit'] = apply_surface(document, binary, parent, surface, folder)
             write(folder / 'surface-fit.json', surface)
+    restart = None
     if rolling_fit or crossings_only or planted_fit:
         document['asset']['extras']['diagnostic']['retarget_sha256'] = sha256(encoded(retarget) + b'\n').hexdigest()
         if planted_fit:
             from motion_clip_planted import refine
+            if ease_repeat:
+                restart = (deepcopy(document), binary, rig, profile, rows, deepcopy(solve))
             document, binary = refine(folder, document, binary, rig, profile, rows, solve)
         else:
             from motion_clip_landing import refine
@@ -138,6 +149,11 @@ def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, 
             from motion_clip_toe_roll import refine
             document['asset']['extras']['diagnostic']['retarget_sha256'] = sha256(encoded(retarget) + b'\n').hexdigest()
             document, binary = refine(folder, document, binary, rig, profile, rows, solve, elbow)
+        if distal_fit:
+            from motion_clip_distal_fit import refine
+            document['asset']['extras']['diagnostic']['retarget_sha256'] = sha256(encoded(retarget) + b'\n').hexdigest()
+            document, binary = refine(folder, document, binary, solve,
+                                      restart=(*restart, elbow) if restart is not None else None)
     write(folder / 'retarget.json', retarget)
     document['asset']['extras']['diagnostic']['retarget_sha256'] = sha(folder / 'retarget.json')
     save(folder / 'diagnostic.glb', document, binary)

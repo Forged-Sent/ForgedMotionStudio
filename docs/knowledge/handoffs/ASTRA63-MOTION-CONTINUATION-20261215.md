@@ -1,5 +1,57 @@
 # Motion continuation · 15 December 2026
 
+## Cycle 11 · Digit weights and Pushup entry
+
+**PARTIAL. Both exercises remain BLOCKED.** Starting HEAD `90fd12a4bba587dd76706f989a8c85fd9609bf8b` on the runner's child `codex/astra63-motion-continuation-20261214-235506`, descended from `f877fe6`. The six owner files are excluded. No staging, commits, new registrations, clothing changes, publication or human approvals. Two independent engineering reviewers used the inherited model. No lower-cost capability or price comparison was established.
+
+### Inspect the exports
+
+| Local result | Pushup | Jumping Jacks |
+| --- | --- | --- |
+| Gray athlete | [GLB](../../../outputs/motion-clips/c11-20261215/push-up/diagnostic.glb) · [960 MP4](../../../outputs/motion-clips/c11-20261215/push-up/preview.mp4) · [320 MP4](../../../outputs/motion-clips/c11-20261215/push-up/preview-320.mp4) | [GLB](../../../outputs/motion-clips/c11-direct-01/jumping-jack/diagnostic.glb) · [960 MP4](../../../outputs/motion-clips/c11-direct-01/jumping-jack/preview.mp4) · [320 MP4](../../../outputs/motion-clips/c11-direct-01/jumping-jack/preview-320.mp4) |
+| Chromium | [Original](../../../outputs/motion-clips/c11-20261215/push-up/capture/source-right-extreme-320.png) · [wrist](../../../outputs/motion-clips/c11-20261215/push-up/capture/right-extreme-960.png) · [toes](../../../outputs/motion-clips/c11-20261215/push-up/capture/right-foot-extreme-320.png) | [Original](../../../outputs/motion-clips/c11-direct-01/jumping-jack/capture/source-right-extreme-320.png) · [hand](../../../outputs/motion-clips/c11-direct-01/jumping-jack/capture/right-extreme-960.png) · [front](../../../outputs/motion-clips/c11-direct-01/jumping-jack/capture/front-landing1-320.png) |
+| Blender 4.5.11 | [32 views](../../../outputs/motion-clips/c11-native-push-up/renders.json) · [depth](../../../outputs/motion-clips/c11-native-push-up/push-up/mpfb-side-bottom-960.png) | [48 views](../../../outputs/motion-clips/c11-native-jumping-jack/renders.json) · [landing](../../../outputs/motion-clips/c11-native-jumping-jack/jumping-jack/mpfb-front-landing-320.png) |
+| Decoded evidence | [Geometry](../../../outputs/motion-clips/c11-20261215/push-up/geometry.json) · [independent review](../../../work/overnight/astra63-motion-continuation-20261214/c11-push/README.md) | [Geometry](../../../outputs/motion-clips/c11-direct-01/jumping-jack/geometry.json) · [independent review](../../../work/overnight/astra63-motion-continuation-20261214/c11-jump/README.md) |
+
+The [checked file hashes and pixel comparison](../../../work/overnight/astra63-motion-continuation-20261214/c11/results.json) identify the two live runs. MPFB elbow-blend `3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da` and Mesh2Motion CC0 addon `a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95` remain unchanged. Pushup 50 normalized `a376b734a8b077a585328a418245aa83c403509a6daa00ddae082a96dd42dcca`, Jumping Jacks 40 `38ac0c1c4792da1b581d965f27aefa8b395c9dae67313edfa025c656689de44c`. Both retain byte-identical source, normalized motion, bake and prior fit inputs. [Pushup](../../../work/overnight/astra63-motion-continuation-20261214/c11/pushup.txt) has six inspected cached preview frames with palms and toes visible. Detailed placement, timing and redistribution rights for that media remain unknown. [Jump](../../../work/overnight/astra63-motion-continuation-20261214/c11/jump.txt) has no local demonstration. Neither external reference is bundled.
+
+### What changed
+
+The [shared projection](../../../studio/motion_clip_distal_fit.py) authenticates the cycle 10 controls and removes small weights that transmit shin rotation across a planted ankle and forearm rotation across a planted wrist. The two largest Pushup toe drifts were at 70026 and 63377. The selection uses bone membership on the bind mesh. It changes 225 toe and 59 right thumb rows at 208 welded points, preserving ratios of the remaining weights, all four support sets, all 163 joints and the unmodified bind. Eight right thumb rows leave the derived wrist mask. The geometry audit keeps them in its original witness set. The original MPFB and 489-channel control remain unchanged.
+
+| Measured on exported geometry | Cycle 10 | Cycle 11 |
+| --- | --- | --- |
+| Pushup peak toe drift, left / right, mm | 0.104415 / 0.104412 | 0.000969 / 0.000983 |
+| Pushup right thumb incident edge ratios | 0.620237–1.811858 | 0.966167–1.042275 |
+| Pushup skin velocity step at wrap, nominal 3,072 Hz | 0.011241 m/s | 0.000804 m/s |
+| Worst step across both boundary intervals, independent reader | 0.028882 m/s | 0.032867 m/s |
+| Jump right thumb incident edge ratios | 0.507421–1.747473 | 0.999936–1.000107 |
+| Jump entry slip, left / right, mm | 0.750841 / 0.747864 | 0.734017 / 0.733236 |
+
+**Pushup.** The held first pose at 12.025° differs from the terminal 3.574°. The extra entry option integrates a cubic speed ramp in the hold, retaining the distance, terminal slope, all authored times and the original deceleration interval. Bilateral reach and the elbow driver are solved again. Source seam 21.026 mm, below floor 593/593. MPFB seam zero. Both elbows flex then extend through 3.574–125.486° over 9,473 samples, with the hip midpoint 13.195 mm above the shoulder–ankle line at depth. Peak gap ≤0.102 mm and palm drift ≤0.0077 mm. The same 14 complete faces per palm and 26 per foot remain in band. Per-foot projected sum at launch decreases slightly from 75.916 to 75.902 mm². No claim of wider contact or load. Whole-body strain 0/602 failures, 0.500896–1.990621× and no collapsed faces. All 258 wrap probes pass.
+
+The angled gray wrist remains pinched at the base of the palm. The dorsal ridge and narrow toe tips are visible at depth. Peak wrist folds remain 128.890° / 120.134°. The thumb correction is subtle at 960 px. Both ordinary Pushup videos match cycle 10 because the entry change occurs before the first nonzero movie timestamp. **Do not promote the timing option.** The largest speed change moved inside the ramp at 9.115 ms. A separate [trapezoidal acceleration trial](../../../work/overnight/astra63-motion-continuation-20261214/c11/trapezoid.py) on the same four anchors tapers acceleration over one eighth of the ramp at either end. Its [unsealed GLB](../../../outputs/motion-clips/c11-trapezoid-01/push-up/diagnostic.glb) passes Khronos and [independent boundary readback](../../../work/overnight/astra63-motion-continuation-20261214/c11/c11-trapezoid-01-boundary.json) at 0.001234 m/s wrap and 0.028882 m/s worst step. Full geometry, consumer and package review of that alternative remain outstanding.
+
+**Jump.** Cycle 10's rising toe cue reduced entry slip from 1.093 / 1.079 mm. Its first batch stopped during Pushup review without a batch receipt. The shape-aware scene reopen and 1/16-speed reel have separate evidence in the independent review. The new projection retains every cycle 10 floor minimum on 3,841 ticks and both flights. There are 200 changes in individual toe vertex membership across the clock. Narrow stance has only seven ticks with complete faces on both sides. Whole-stance drift remains 6.790 / 6.769 mm. The original and fitted seams remain 55.978 and 58.529 mm. Strain fails 498/498 plus 48 additional probes at 0.200093–2.992544× with zero collapses. The same 50 historical shared edges stay clear. The gray thumb extends across the thigh silhouette while the source thumb stays closer to the fingers. Wrist turn matches at narrow stance but thumb spread differs. The original 24 fps Blender source still fails 3,023/3,863 at 949.687 µm. Keep [cycle 9's playback correction](#cycle-9--source-playback-at-key-boundaries) separate. The source and its interpolators did not change.
+
+**Transfer limit.** The [unfitted holdout skin](../../../work/overnight/astra63-motion-continuation-20261214/c11/holdouts.log) correctly refuses the projection. The [five held-out pose sequences](../../../work/overnight/astra63-motion-continuation-20261214/c11/held-poses.json) instead drive the two matched calibrated skins with verified joint, inverse bind, mesh and clock inputs. No affected edge or face failures before or after. Floor-band membership changes on Swim_Idle, Walk and Sprint. This local test cannot qualify a third exercise. Keep all 139 research records separate.
+
+### Reproduction and checks
+
+From the repository root use fresh run names. The [batch invocation](../../../work/overnight/astra63-motion-continuation-20261214/c11/batch-command.txt) starts with Pushup. The separately verified Jump path runs independently. A diagnostic exit 2 is PARTIAL. Require both ZIPs and a successful replay before claiming a seal.
+
+~~~powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+python studio/motion_clip_review.py generate fresh-jump jumping-jack --wrist-fit thumb09 --shoulder-fit c1-shoulder-01 --surface-fit c2-surface-02 --crossings-only --elbow-fit c8-shape-02 --toe-roll --distal-fit
+python -m unittest discover -s tests -p 'test_motion*.py' -v
+python -m unittest discover -s tests -v
+node --test tests/*.test.mjs
+~~~
+
+Both new GLBs have zero Khronos errors and one warning each. Blender sampled peaks 3.412 µm Pushup and 2.743 µm Jump. Chromium 145 captured 224 stills at 320 and 960 px. Five unchanged-source 960 px stills vary across six pixels. [New tests](../../../work/overnight/astra63-motion-continuation-20261214/c11/fit-tests.log) 8 PASS, [Node](../../../work/overnight/astra63-motion-continuation-20261214/c11/node.log) 47 PASS. [Research](../../../work/overnight/astra63-motion-continuation-20261214/c11/research/journey.json), [curl](../../../work/overnight/astra63-motion-continuation-20261214/c11/curl/journey.json), [v16/v11](../../../work/overnight/astra63-motion-continuation-20261214/c11/fit/journey.json) and [600 historical frames](../../../work/overnight/astra63-motion-continuation-20261214/c11/builder-readback/readback.json) PASS. Recheck the [full discovery log](../../../work/overnight/astra63-motion-continuation-20261214/c11/python.log) before counting it.
+
+Next validate the trapezoid against all four material patches, including wrist folds and toe area. Keep shoulder and flank strain and fractional landing disagreements as separate Jump vetoes. For 25 variations require rights and exact reference matches with a replay per support family. For 50 require held-out shape and continuous contact challenges. For 100 require reproducible packages and per-variation human review.
+
 ## Cycle 9 · Source playback at key boundaries
 
 **PARTIAL. Both exercises remain BLOCKED.** At 742/768 s the original Jumping Jacks import is 939.065 µm from the project CPU skin. The separate, reopened Blender playback copy is 1.068 µm away. Two independent effects matter. Large rotations require shorter interpolation intervals. Close to a key, Blender can return the exact key pose even when the requested time differs. This also affects the gray MPFB export.

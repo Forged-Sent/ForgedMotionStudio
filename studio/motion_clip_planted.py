@@ -96,7 +96,7 @@ def planted_pose(rig, pose, chains, goals, rotations, target):
     return angle
 
 
-def transition(flexion, subdivisions):
+def transition(flexion, subdivisions, *, ease=False):
     """Return (left key, right key, blend) on the unmodified bake clock.
 
     There is no authored pose at zero. Accelerate from the terminal pose
@@ -113,12 +113,21 @@ def transition(flexion, subdivisions):
     braking = (values[-3] - values[-2]) / (values[-2] - values[-1])
     require(1 < speed <= 2 and braking >= 1, 'Incompatible planted boundary speeds')
     ramp = 2 * (1 - 1 / speed)
+    if ease:
+        # With the capped incoming slope of three the final cubic is
+        # 1-(1-u)^3. Its acceleration, as well as speed, vanishes at rest.
+        require(braking >= 3 and ramp * subdivisions > 2, 'Unresolved planted acceleration')
     last = (len(values)-1) * subdivisions
     plan = [(i, i, 0.) for i in range(last+1)]
     plan[0] = plan[last]
     for i in range(1, subdivisions):
         u = i / subdivisions
         fraction = speed * (u*u / (2*ramp) if u < ramp else u - ramp/2)
+        if ease and u < ramp:
+            # Integrate smoothstep velocity. Both ramps cover half the
+            # rectangle, so every pose beyond the ramp remains unchanged.
+            x = u / ramp
+            fraction = speed * ramp * x**3 * (1 - x / 2)
         plan[i] = (last, subdivisions, float(fraction))
         # The monotone cubic with a flat terminal tangent allows at most
         # three times the secant slope at the other end.
@@ -127,10 +136,10 @@ def transition(flexion, subdivisions):
     return plan
 
 
-def clock(angles, step):
+def clock(angles, step, *, ease=False):
     """Emit extra solved poses near the seam, retaining every old key index."""
     scale = BOUNDARY_STEPS
-    for i, (left, right, t) in enumerate(transition(angles, step * scale)):
+    for i, (left, right, t) in enumerate(transition(angles, step * scale, ease=ease)):
         if left != right or i % scale == 0:
             yield i / (FPS * step * scale), (None if i % scale else i // scale), (
                 left // scale, right // scale, t)
@@ -159,7 +168,7 @@ def sample_pose(rig, tracks, left, right, fraction):
     return pose
 
 
-def refine(folder, document, binary, rig, profile, rows, solve):
+def refine(folder, document, binary, rig, profile, rows, solve, *, ease=False):
     """Keep all source key times, the athlete skin and the four calibrated anchors."""
     check_parent(document, binary, folder, CONTROLS)
     clip, skin = Clip(document, binary), body(document, binary)
@@ -174,7 +183,7 @@ def refine(folder, document, binary, rig, profile, rows, solve):
             len(rows) == 2*len(times)-1 and np.array_equal(times, np.asarray(
                 [r['time_s'] for r in rows[::2]], dtype='<f4')), 'Wrong planted clock or anchors')
     angles = [sum(row['sides'][s]['elbow_flexion_deg'] for s in SIDES) / 2 for row in rows[::2*step]]
-    plan = list(clock(angles, step))
+    plan = list(clock(angles, step, ease=ease))
     require([i for _, i, _ in plan if i is not None] == list(range(len(times))),
             'Incomplete source intervals')
     depth = int(np.argmax(angles)) * step
@@ -214,6 +223,8 @@ def refine(folder, document, binary, rig, profile, rows, solve):
         control_depth_m=bottom, pitch_deg=pitches, public_ready=False,
         transitions=[dict(time_s=time, left=a, right=b, fraction=t)
                      for time, i, (a, b, t) in plan if i != a or i != b])
+    if ease:
+        solve['planted_fit']['entry_velocity'] = 'integrated-smoothstep'
     fresh, buffer = bind_body()
     fresh['asset'] = document['asset']
     replace_skin(fresh, buffer, rig.skin, skin)

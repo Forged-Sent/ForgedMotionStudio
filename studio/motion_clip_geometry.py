@@ -395,6 +395,14 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
         from motion_clip_elbow import checked_elbow, elbow_skin
         elbow = checked_elbow(folder / 'elbow-fit.json')
         expected = elbow_skin(expected, elbow)
+    before_distal = expected
+    if 'distal_fit' in solve:
+        from motion_clip_distal_fit import CONTROLS, distal_skin
+        expected, info = distal_skin(before_distal)
+        receipt = solve['distal_fit']
+        if (receipt['control_sha256'] != CONTROLS[folder.name] or
+                any(receipt[k] != v for k, v in info.items())):
+            raise ValueError('Changed distal control or projection')
     preserved = preservation(skin, expected)
     from motion_clip_shapes import Playback
     playback = Playback(clip, skin, elbow)
@@ -408,10 +416,17 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
         preserved['compared_with_surface_fit'] = solve['surface_fit']
     if 'elbow_fit' in solve:
         preserved['compared_with_elbow_fit'] = solve['elbow_fit']
+    if 'distal_fit' in solve:
+        preserved['compared_with_distal_fit'] = solve['distal_fit']
     areas = patches(skin, profile.contact, False)
     floor = FloorAudit(skin, areas, profile.contact, False)
     prepared = prepare_deformation(rig.bind.points, skin['tri'], np.ones(len(rig.bind.points), bool))
     hands = {s: masks(skin, s) for s in SIDES}
+    if 'distal_fit' in solve:
+        # Removing the remote forearm weights changes the derived wrist
+        # mask. Keep every old boundary witness in the deformation audit.
+        for s in SIDES:
+            hands[s]['wrist_boundary'] |= masks(before_distal, s)['wrist_boundary']
     wrists = {s: prepare_deformation(rig.bind.points, skin['tri'], h['wrist_boundary'])
               for s, h in hands.items()}
     # The audit grid contains every baked key and midpoint. Preserve the
