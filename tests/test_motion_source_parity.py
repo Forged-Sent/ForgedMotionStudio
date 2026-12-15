@@ -1,0 +1,137 @@
+"""Source interpolation controls. These checks grant no exercise approval."""
+
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
+from animation_recipe import ROOT, fingerprint
+from hand_capabilities_validate import body, posed_vertices
+from heatsy_gltf import save
+from motion_clip_review import BLENDER, read
+from motion_clip_source_curve import compare, rotation_handles
+from motion_clip_source_native import component_prediction
+from motion_clips import ADDON, Clip, FPS, OUTPUT, open_pack, write
+from qa_glb import q_slerp
+
+
+class SourceCurveTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        g, cls.blob, _ = open_pack(ADDON)
+        cls.skin = body(g, cls.blob)
+        cls.sources = {g['animations'][i]['name']: dict(g, animations=[g['animations'][i]])
+                       for i in (40, 50)}
+
+    def test_jump_peak_is_between_keys_and_predicted_by_component_interpolation(self):
+        doc = self.sources['Jumping Jacks']
+        clip = Clip(doc, self.blob)
+        clock, _, mode = clip.tracks[clip.by_name['upperarm_r']]['rotation']
+        self.assertEqual(mode, 'LINEAR')
+        self.assertEqual(clock[0], float(np.float32(1/24)))
+        self.assertEqual(clock[22:24], [float(np.float32(23/24)), 1.0])
+        # Two independent off-grid poses, including the old 939 µm Blender
+        # failure. Neighboring authored keys and the lead hold are controls.
+        times = [0., clock[0], 121/768, clock[22], 742/768, clock[23]]
+        plan = dict(clip='Jumping Jacks', samples=[
+            dict(time=t, vertices=7399, joints=self.skin['names']) for t in times])
+        prediction = np.frombuffer(component_prediction(doc, self.blob, plan), '<f4').reshape(len(times), 7465, 3)
+        for i, time in enumerate(times):
+            xyz = posed_vertices(self.skin, clip.world(time)).astype('<f4')
+            error = np.linalg.norm(prediction[i, :7399] - xyz, axis=1)
+            if i in (2, 4):
+                self.assertEqual(error.argmax(), 7225 if i == 2 else 7379)
+                self.assertAlmostEqual(float(error.max()) * 1e6, 89.13 if i == 2 else 938.66, delta=.2)
+            elif i in (3, 5):
+                # At interior keys the predictor normalizes every imported
+                # quaternion. The spherical branch keeps its float32 norm.
+                self.assertLess(error.max(), 2e-7)
+            else:
+                self.assertEqual(error.max(), 0.)
+
+    def test_cubic_direction_matches_spherical_decoder_on_both_sources(self):
+        for name, expected in [('Jumping Jacks', 244), ('Pushup', 132)]:
+            clip = Clip(self.sources[name], self.blob)
+            changed = 0
+            for tracks in clip.tracks.values():
+                _, values, mode = tracks['rotation']
+                if mode != 'LINEAR':
+                    continue
+                q = np.asarray(values)
+                for a, b in zip(q, q[1:]):
+                    if a @ b < 0:
+                        b = -b  # Blender selects the shortest path on import.
+                    handles = rotation_handles(a, b)
+                    if handles is None:
+                        continue
+                    changed += 1
+                    left, right = handles
+                    for t in (.1, .3, .5, .7, .9):
+                        u = 1. - t
+                        cubic = u**3*a + 3*u**2*t*left + 3*u*t**2*right + t**3*b
+                        target = q_slerp(a, b, t)
+                        delta = cubic/np.linalg.norm(cubic) - target/np.linalg.norm(target)
+                        self.assertLess(np.linalg.norm(delta), 1e-8)
+            self.assertEqual(changed, expected)
+
+    def test_rejects_bad_or_sign_discontinuous_rotation_keys(self):
+        q = [1., 0., 0., 0.]
+        self.assertIsNone(rotation_handles(q, q))
+        for bad in ([0.] * 4, [np.nan, 0., 0., 0.], [-1., 0., 0., 0.], q[:3]):
+            with self.subTest(key=bad), self.assertRaises(ValueError):
+                rotation_handles(q, bad)
+
+    def test_reopened_control_rejects_even_a_subthreshold_change_at_a_key(self):
+        OUTPUT.mkdir(exist_ok=True, parents=True)
+        with TemporaryDirectory(dir=OUTPUT) as directory:
+            dest = Path(directory)
+            clip = Clip(self.sources['Jumping Jacks'], self.blob)
+            world = clip.world(0.)
+            heads = [np.asarray(world[clip.by_name[name]])[:3, 3] for name in sorted(self.skin['names'])]
+            pose = np.vstack((posed_vertices(self.skin, world), heads)).astype('<f4')
+            pose.tofile(dest / 'stock.f32')
+            for offset, message in [(1e-6, 'Changed native pose'), (np.nan, 'Nonfinite')]:
+                changed = pose.copy()
+                changed[0, 0] += offset
+                changed.tofile(dest / 'reopened.f32')
+                with self.assertRaisesRegex(ValueError, message):
+                    compare(dest, clip, self.skin, [0.])
+
+    @unittest.skipUnless(BLENDER.is_file(), 'Local Blender 4.5 toolchain unavailable')
+    def test_stock_failure_and_reopened_blender_skin(self):
+        # 426/768 exposes Blender moving tangents if the opposite side
+        # remains automatic. The right hand peaks at 742/768.
+        OUTPUT.mkdir(exist_ok=True, parents=True)
+        for name, ticks, count in [('Jumping Jacks', (0, 121, 426, 721, 736, 742, 750, 960), 3756),
+                                   ('Pushup', (0, 576, 889, 936, 1184), 4505)]:
+            with self.subTest(clip=name), TemporaryDirectory(dir=OUTPUT) as directory:
+                dest = Path(directory)
+                doc = self.sources[name]
+                glb = dest / 'original.glb'
+                save(glb, doc.copy(), self.blob)
+                times = [tick/768 for tick in ticks]
+                inputs = dest / 'curve-input.json'
+                write(inputs, dict(glb_sha256=fingerprint(glb)['sha256'], fps=FPS,
+                                   joints=sorted(self.skin['names']), times=times))
+                proc = subprocess.run([str(BLENDER), '-b', '--factory-startup', '-t', '4',
+                                       '--python-exit-code', '1', '-P', 'studio/motion_clip_source_curve.py',
+                                       '--', str(dest), fingerprint(inputs)['sha256']],
+                                      cwd=ROOT, capture_output=True, timeout=120)
+                self.assertEqual(proc.returncode, 0, (proc.stdout, proc.stderr))
+                keys = read(dest / 'curves.json')['imported_keys']
+                self.assertEqual((keys['curves'], keys['scalar_keys']), (660, count))
+                result = compare(dest, Clip(doc, self.blob), self.skin, times)
+                self.assertEqual(result['reopened']['status'], 'PASS')
+                self.assertLess(result['reopened']['max_skin_m'], 3e-6)
+                if name == 'Jumping Jacks':
+                    peak = result['stock']['samples'][ticks.index(742)]
+                    self.assertFalse(peak['passed'])
+                    self.assertEqual(peak['worst_joint'], 'middle_04_leaf_r')
+                    self.assertAlmostEqual(peak['skin_m'] * 1e6, 939.065, delta=.5)
+                    self.assertEqual(result['stock']['failures'], 5)
+                else:
+                    self.assertEqual(result['stock']['status'], 'PASS')

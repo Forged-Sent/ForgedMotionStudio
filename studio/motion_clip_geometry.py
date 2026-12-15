@@ -12,6 +12,7 @@ from motion_clips import CONTACTS, FPS, encoded, open_pack, write
 from motion_clip_contacts import FloorAudit, floor_summary, phase_audit
 from motion_clip_distal import canonical_yaw, digit_errors, foot_heights, foot_regions, source_extremities
 from motion_clip_rig import SEGMENTS, yup
+from motion_clip_shoulder import checked_shoulder, shoulder_skin
 from motion_clip_support import region
 from motion_clip_wrist_fit import checked_fit, fitted_skin
 
@@ -381,9 +382,13 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
     expected = rig.skin
     if 'wrist_fit' in solve:
         expected = fitted_skin(rig.skin, checked_fit(folder / 'wrist-fit.json', folder.name))
+    if 'shoulder_fit' in solve:
+        expected = shoulder_skin(expected, checked_shoulder(folder / 'shoulder-fit.json'))
     preserved = preservation(skin, expected)
     if 'wrist_fit' in solve:
         preserved['compared_with_wrist_fit'] = solve['wrist_fit']
+    if 'shoulder_fit' in solve:
+        preserved['compared_with_shoulder_fit'] = solve['shoulder_fit']
     areas = patches(skin, profile.contact, False)
     floor = FloorAudit(skin, areas, profile.contact, False)
     prepared = prepare_deformation(rig.bind.points, skin['tri'], np.ones(len(rig.bind.points), bool))

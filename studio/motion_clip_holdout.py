@@ -1,0 +1,174 @@
+"""Cross-check a frozen shoulder field on an unregistered, unloaded motion.
+
+Use the checked CC0 Crawl asset solely as a skin stress test. No stance
+solver, wrist fitting, exercise profile, registration, or approval here.
+"""
+
+import argparse
+from hashlib import sha256
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+from animation_recipe import fingerprint
+from carry_geometry import expected_pose
+from hand_capabilities_validate import Clip, body, posed_vertices, preservation, sha
+from heatsy_gltf import load, save
+from locomotion import point, write_tracks
+from motion_clip_build import SUBDIVISIONS
+from motion_clip_rig import (ATHLETE_SHA, BODY_NOTICE, CanonicalRig, EXPORT_NOTICE, SEGMENTS,
+                             bind_body, yup)
+from motion_clip_shoulder import CONTROLS, FIT_SHA, checked_shoulder, control, shoulder_skin
+from motion_clip_strain import SHARED_SHA, fixed_tracks, scan, shared_pairs, trace
+from motion_clips import (ADDON, FPS, LIBRARY_PATH, NOTICE, ROOT, checked_assets, directory, encoded,
+                          normalize, open_pack, structure, write)
+from squat_portable import json_record, require
+
+
+def source():
+    asset = checked_assets(LIBRARY_PATH.read_bytes())['cc0/mesh2motion/human-addon-animations.glb#Crawl']
+    doc, blob, pack = open_pack(ADDON)
+    action = doc['animations'][11]
+    require(asset['id'] == 'motion/cc0/crawl' and action['name'] == asset['clip'], 'Wrong held-out action')
+    info = structure(doc, blob, action)
+    data = normalize(ADDON, asset['clip'], doc, blob, info)
+    dense = normalize(ADDON, asset['clip'], doc, blob, info, FPS * SUBDIVISIONS)
+    require(data['frames'] == dense['frames'][::SUBDIVISIONS], 'Changed source key')
+    receipt = dict(**pack, **info, asset=asset['id'], index=11, clip=asset['clip'],
+                   animation_sha256=sha256(encoded(action)).hexdigest(), generation_state='research-only',
+                   movement_approved=False, public_ready=False)
+    return data, dense, receipt, Clip(doc, blob, asset['clip']), body(doc, blob)
+
+
+def bake(rig, dense, clip, skin):
+    """Direct common solve only. Preserve scaled minimum height without inferring support."""
+    bind = Clip(dict(clip.gltf, animations=[]), clip.blob).world(0.)
+    scale = point(rig.bind.world, rig.bind.root)[1] / point(bind, clip.by_name['pelvis'])[1]
+    origin = point(rig.bind.world, rig.bind.root).copy()
+    origin[1] = dense['pelvis_origin_m'][2] * scale
+    tracks, times = {}, []
+    for sample in dense['frames']:
+        time = sample['time_s']
+        clearance = posed_vertices(skin, clip.world(time))[:, 1].min()
+        changes, _ = rig.apply(sample, origin, scale, scale * clearance)
+        for node, local in changes.items():
+            q = Rotation.from_matrix(local[:3, :3]).as_quat()
+            keys = tracks.setdefault((node, 'rotation'), [])
+            keys.append(-q if keys and np.dot(q, keys[-1]) < 0 else q)
+        root = rig.bind.root
+        tracks.setdefault((root, 'translation'), []).append(changes[root][:3, 3].copy())
+        times.append(time)
+    return np.array(times, dtype='<f4'), tracks
+
+
+def transfer(doc, blob, skin, record):
+    """Transfer only the audited rows onto an otherwise original MPFB skin."""
+    _, frozen = control(directory('final-proof') / 'jumping-jack')
+    revised = shoulder_skin(frozen, record)
+    rows = record['vertices']
+    attrs = dict(skin['attributes'])
+    for name in ('JOINTS_0', 'WEIGHTS_0'):
+        original = attrs[name]
+        require(np.array_equal(original[rows], frozen['attributes'][name][rows]), 'Different shoulder bind')
+        index = doc['meshes'][0]['primitives'][0]['attributes'][name]
+        view = doc['bufferViews'][doc['accessors'][index]['bufferView']]
+        start = view['byteOffset']
+        end = start + view['byteLength']
+        require(blob[start:end] == original.tobytes(), 'Changed MPFB storage')
+        values = original.copy()
+        values[rows] = revised['attributes'][name][rows]
+        attrs[name] = values
+        blob[start:end] = values.tobytes()
+    return dict(skin, attributes=attrs)
+
+
+def witnesses(isolation):
+    """Read only the original persistent IDs. Neither trial strain nor poses feed the fit."""
+    sets = []
+    for key, digest in CONTROLS.items():
+        with (directory(isolation) / (key + '.json')).open('rb') as stream:
+            raw = stream.read(2**20)
+        require(len(raw) < 2**20, 'Oversize edge report')
+        report = json_record(raw)
+        require(report['control_sha256'] == digest, 'Different shoulder control')
+        sets.append(set(map(tuple, report['persistent_before'])))
+    return shared_pairs(sets)
+
+
+def holdout(run, fit, isolation=None):
+    record = checked_shoulder(directory(fit) / 'shoulder-fit.json')
+    pairs = witnesses(isolation) if isolation is not None else None
+    folder = directory(run) / 'crawl-control'
+    folder.mkdir(parents=True)
+    data, dense, receipt, src, src_skin = source()
+    write(folder / 'motion.json', data)
+    write(folder / 'bake.json', dense)
+    write(folder / 'source.json', receipt)
+    doc, blob = bind_body()
+    rig = CanonicalRig(doc, blob)
+    clock, tracks = bake(rig, dense, src, src_skin)
+    write_tracks(doc, blob, clock, tracks, folder.name)
+    doc['asset']['copyright'] = EXPORT_NOTICE
+    header = dict(variation=folder.name, source_clip=receipt['clip'], source_sha256=ADDON.sha256,
+                  motion_sha256=sha(folder / 'motion.json'), source_receipt_sha256=sha(folder / 'source.json'),
+                  athlete_sha256=ATHLETE_SHA, generation_state='research-only', movement_approved=False,
+                  public_ready=False, contacts='unqualified', motion_license=receipt['license'])
+    doc['asset']['extras'] = dict(diagnostic=header)
+    baseline, output = folder / 'control.glb', folder / 'diagnostic.glb'
+    save(baseline, doc, blob)
+    expected = transfer(doc, blob, rig.skin, record)
+    header.update(shoulder_fit_sha256=FIT_SHA, control_sha256=sha(baseline))
+    save(output, doc, blob)
+    original, revised = (Clip(*load(p)) for p in (baseline, output))
+    fixed_tracks(original, revised)
+    skin = body(original.gltf, original.blob)
+    edited = body(revised.gltf, revised.blob)
+    preservation(skin, rig.skin)
+    preservation(edited, expected)
+    errors = []
+    for frame in dense['frames']:
+        world = revised.world(frame['time_s'])
+        errors.extend(np.linalg.norm(rig.direction(world, k) - yup(frame['dirs'][k]) /
+                                     np.linalg.norm(yup(frame['dirs'][k]))) for k in SEGMENTS)
+    require(max(errors) < 1e-5, 'Direct held-out retarget changed direction')
+    last = (len(dense['frames']) - 1) * 2
+    rate = dense['fps'] * 2
+    grid = [i / rate for i in range(last + 1)]
+    probes = sorted({round(last * i / 8) for i in range(9)})
+    extras = [(i + .5) / rate for i in probes[:-1]]
+    samples = []
+    for i, time in enumerate(sorted([grid[i] for i in probes] + extras)):
+        world = revised.world(time)
+        samples.append(expected_pose(folder, 'sample', i, time, posed_vertices(edited, world),
+                                     revised, world, [], None))
+    write(folder / 'parity-samples.json', dict(glb=output.name, sha256=sha(output), variation=folder.name,
+                                               duration_s=revised.duration, fps=FPS, samples=samples,
+                                               contact_views={}))
+    times = sorted(grid + extras)
+    report, operators = scan(original, skin, edited, times, src, src_skin)
+    report.update(schema='fms-skin-holdout/1', engineering='BLOCKED', public_ready=False, contacts='unqualified',
+                  movement_approved=False, control_sha256=sha(baseline), candidate_sha256=sha(output),
+                  signed_off=False, wrist_fit=False, shoulder_fit_sha256=FIT_SHA, channels=len(tracks),
+                  joints=len(skin['joints']), source=receipt, direction_error=float(max(errors)),
+                  notices=[fingerprint(p) for p in (BODY_NOTICE, NOTICE, ROOT / 'LICENSE')])
+    if pairs is not None:
+        before, after = [trace(original, s, operators, pairs, times) for s in (skin, edited)]
+        path = folder / 'edges.json'
+        write(path, dict(pairs_sha256=SHARED_SHA, control_sha256=report['control_sha256'],
+                         candidate_sha256=report['candidate_sha256'], times_s=times,
+                         before=before, after=after, public_ready=False))
+        report['shared'] = dict(evidence=fingerprint(path, folder), pairs_sha256=SHARED_SHA,
+                                failures_before=sum(e['failed'] for e in before['edges']),
+                                failures_after=sum(e['failed'] for e in after['edges']))
+    write(folder / 'study.json', report)
+    print(output, report['candidate_sha256'], report['ever_before'], report['ever_after'], flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('run')
+    parser.add_argument('fit')
+    parser.add_argument('--isolation', help='Compare the original 50 edges from motion_clip_strain')
+    args = parser.parse_args()
+    holdout(args.run, args.fit, args.isolation)
+    raise SystemExit(2)

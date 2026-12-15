@@ -25,7 +25,7 @@ from squat_review_archive import archive_bytes
 
 TOOLS = ('studio/motion_clips.py', 'studio/motion_clip_build.py', 'studio/motion_clip_rig.py',
          'studio/motion_clip_support.py', 'studio/motion_clip_distal.py', 'studio/motion_clip_flight.py',
-         'studio/motion_clip_wrist_fit.py',
+         'studio/motion_clip_wrist_fit.py', 'studio/motion_clip_shoulder.py',
          'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
          'studio/motion_clip_geometry.py', 'studio/motion_clip_contacts.py',
          'studio/motion_clip_native.py', 'studio/motion_clip_capture.mjs',
@@ -295,7 +295,8 @@ def replay(folder):
     with TemporaryDirectory(dir=OUTPUT, prefix='replay-') as scratch:
         fresh = Path(scratch) / folder.name
         fit = folder / 'wrist-fit.json'
-        build_folder(fresh, fit if fit.exists() else None)
+        shoulder = folder / 'shoulder-fit.json'
+        build_folder(fresh, fit if fit.exists() else None, shoulder_path=shoulder if shoulder.exists() else None)
         for path in sorted(fresh.iterdir()):
             require((folder / path.name).read_bytes() == path.read_bytes(),
                     'Recomputed motion evidence differs: ' + path.name)
@@ -403,6 +404,11 @@ def local_recipe(folder, create=False):
         fields(retarget['solve']['wrist_fit'], sha256=fingerprint(folder / 'wrist-fit.json')['sha256'],
                parent_sha256=fingerprint(ATHLETE)['sha256'], public_ready=False)
         fields(geometry['preservation'], compared_with_wrist_fit=retarget['solve']['wrist_fit'])
+    if 'shoulder_fit' in retarget['solve']:
+        reports += ('shoulder-fit.json',)
+        fields(retarget['solve']['shoulder_fit'], sha256=fingerprint(folder / 'shoulder-fit.json')['sha256'],
+               public_ready=False)
+        fields(geometry['preservation'], compared_with_shoulder_fit=retarget['solve']['shoulder_fit'])
     return dict(schema=SCHEMA, variation_id=key, rig=dict(id=RIG, source=fingerprint(ATHLETE)),
                 motion=dict(kind='synthetic', derivation='Retarget of Mesh2Motion ' + profile['clip'],
                             source=fingerprint(folder / 'motion.json'), duration_s=count / FPS),
@@ -426,8 +432,8 @@ def check_archive(raw, expected_hash, expected_recipe):
     require(encoded(recipe) == encoded(expected_recipe), 'Archive differs from the checked local diagnostic')
 
 
-def generate(run, key, wrist_fit=None, *, normalized=None):
-    build(run, key, wrist_fit, normalized=normalized)
+def generate(run, key, wrist_fit=None, *, normalized=None, shoulder_fit=None):
+    build(run, key, wrist_fit, normalized=normalized, shoulder_fit=shoulder_fit)
     path = (directory(run) / key).relative_to(ROOT).as_posix()
     for command in (['node', 'studio/validate_gltf.mjs', path + '/diagnostic.glb'],
                     [str(BLENDER), '-b', '--factory-startup', '--python-exit-code', '1',
@@ -466,7 +472,7 @@ def checked_batch(path, expected_hash):
     return batch
 
 
-def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expected_hash=None):
+def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expected_hash=None, shoulder_fit=None):
     """A diagnostic batch has no Studio dispatch. Each member still seals independently."""
     inputs = inventory_inputs(inventory, inventory_sha256, assets)
     out = directory(run)
@@ -474,7 +480,7 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
     receipt = out / 'batch.json'
     verifying = expected_hash is not None
     if verifying:
-        require(wrist_fit is None, 'Replays use the sealed fit')
+        require(wrist_fit is None and shoulder_fit is None, 'Replays use the sealed fit')
         batch = checked_batch(receipt, expected_hash)
         fields(batch, inventory=inventory, inventory_sha256=inventory_sha256)
         require([r['asset'] for r in batch['results']] == list(assets), 'Batch asset list differs')
@@ -484,6 +490,10 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
         from motion_clip_wrist_fit import checked_fit
         for key in inputs:
             checked_fit(directory(wrist_fit) / 'wrist-fit.json', key)
+    if shoulder_fit is not None:
+        from motion_clip_shoulder import checked_shoulder
+        require(wrist_fit is not None, 'Shoulder control requires the pinned wrist fit')
+        checked_shoulder(directory(shoulder_fit) / 'shoulder-fit.json')
     if not verifying:
         out.mkdir(parents=True)
     results = []
@@ -491,7 +501,8 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
         folder = out / key
         require(folder.resolve() == folder, 'Unexpected batch member path')
         if not verifying:
-            generate(run, key, wrist_fit, normalized=raw)
+            options = {} if shoulder_fit is None else dict(shoulder_fit=shoulder_fit)
+            generate(run, key, wrist_fit, normalized=raw, **options)
         archive_sha = seal_or_verify(folder, batch['results'][index]['archive_sha256'] if verifying else None)
         require((folder / 'motion.json').read_bytes() == raw, 'Export changed the normalized source')
         results.append(dict(asset=PROFILES[key].asset, variation_id=key, normalized_sha256=digest(raw),
@@ -517,23 +528,25 @@ def main():
     parser.add_argument('--inventory')
     parser.add_argument('--inventory-sha256')
     parser.add_argument('--wrist-fit', help='Opt into the pinned wrist fit when generating')
+    parser.add_argument('--shoulder-fit', help='Add the pinned experimental shoulder fit to its wrist control')
     args = parser.parse_args()
     if args.command in ('retarget', 'verify-batch'):
         if not args.inventory or not args.inventory_sha256:
             parser.error('A batch requires --inventory and --inventory-sha256')
         if (args.command == 'verify-batch') != (args.sha256 is not None):
             parser.error('Supply the independent batch --sha256 only for verify-batch')
-        retarget(args.run, args.inventory, args.inventory_sha256, args.ids, args.wrist_fit, expected_hash=args.sha256)
+        retarget(args.run, args.inventory, args.inventory_sha256, args.ids, args.wrist_fit,
+                 expected_hash=args.sha256, shoulder_fit=args.shoulder_fit)
         return 2
     if args.inventory is not None or args.inventory_sha256 is not None or len(args.ids) != 1 or args.ids[0] not in PROFILES:
         parser.error('Expected one exact variation ID without inventory options')
     if (args.command == 'verify') != (args.sha256 is not None) or args.sha256 == '':
         parser.error('Only verify requires --sha256')
-    if args.wrist_fit is not None and args.command != 'generate':
-        parser.error('Only generate takes --wrist-fit. Replays use the sealed calibration.')
+    if (args.wrist_fit is not None or args.shoulder_fit is not None) and args.command != 'generate':
+        parser.error('Only generate takes fit options. Replays use the sealed calibration.')
     key, = args.ids
     if args.command == 'generate':
-        generate(args.run, key, args.wrist_fit)
+        generate(args.run, key, args.wrist_fit, shoulder_fit=args.shoulder_fit)
     seal_or_verify(directory(args.run) / key, args.sha256)
     return 2
 

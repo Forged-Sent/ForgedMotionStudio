@@ -392,6 +392,16 @@ binds schema, native and browser readbacks to a local recipe and ZIP. It always
 keeps the exercise blocked. [Developer workflow](../../studio/README.md#add-a-source-clip-for-internal-review)
 and [two-source results](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md).
 
+An optional [shoulder calibration](../../studio/motion_clip_shoulder.py) follows
+the wrist fit. It checks the complete control GLB before editing two skin
+accessors. The receiver reconstructs the expected field and replays the
+original solve when sealing or reopening. The [edge diagnostic](../../studio/motion_clip_strain.py)
+uses the original position accessor to recover historical edge IDs, then
+separates rotation blending from changes in weight across each edge. The
+existing geometry gate still measures edge lengths and triangle areas against
+the reconstructed bind. The [Crawl stress test](../../studio/motion_clip_holdout.py)
+has no exercise profile or support policy. [Measured limits and commands](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md).
+
 The source-only path measures the original skin before loading MPFB. The
 isolated viewer can replay that exact action from the pinned pack, using a
 separate 66-joint consumer plan and the same time and camera selection. The
@@ -401,6 +411,12 @@ quarter-key probes. The original whole-stance drift and adjacent-step limits
 still apply. A second, denser trace follows each measured support vertex
 from entry to exit of the floor band. Sparse snapshots can miss the entry
 of a point that slides later in the same stance.
+
+The separate [Blender source action comparison](../../studio/motion_clip_source_curve.py)
+captures stock playback first. It adapts scalar rotation curves, checks the
+imported keys after saving and reopening the scene, and compares both
+evaluations to the untouched source. The adapted scene is ineligible for
+the original-source assessment.
 
 The [floor audit](../../studio/motion_clip_contacts.py) also retains each
 patch's signed minimum at every slip sample on both rigs. The reader
