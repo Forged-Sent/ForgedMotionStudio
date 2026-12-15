@@ -65,6 +65,7 @@ def motion_sources(research, references):
             identity = source(key, research, references, packs)
             profile = identity['profile']
             clips.append(dict(variation_id=key, asset=profile['asset'], clip=profile['clip'],
+                              reference_evidence=identity['evidence'],
                               family=profile['family'], reference_family=profile['reference_family'],
                               contact=profile['contact'], surfaces=profile['required_surfaces'],
                               license=identity['license'], index=identity['index'], fps=identity['fps'],

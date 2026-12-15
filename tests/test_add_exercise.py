@@ -101,6 +101,7 @@ class ExerciseIntakeTests(unittest.TestCase):
         for key, name, index, frames, surfaces, normalized in cases:
             row, request = motions[key], self.recipes[key]
             self.assertEqual((row['clip'], row['index'], row['surfaces']), (name, index, surfaces))
+            self.assertEqual(row['reference_evidence'], request['source']['evidence'])
             self.assertEqual((request['frames'], request['normalized_sha256']), (frames, normalized))
             self.assertEqual((row['source_sha256'], row['notice_sha256'], row['license']),
                              (motion_clips.ADDON.sha256, motion_clips.NOTICE_SHA, 'CC0-1.0'))

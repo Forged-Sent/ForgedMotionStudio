@@ -128,9 +128,11 @@ async function index(data, signal) {
       await digest(data.variations, data.families, data.equipment) !== data.projection_sha256)
     throw Error('Mismatched research sources');
   if (signal.aborted) return;
-  const seen = new Set(), motions = new Map();
+  const seen = new Set(), motions = new Map(), assets = new Set(), clips = new Set(), indices = new Set();
   for (const m of data.motions ?? []) {
+    const clip = m.source_sha256 + '#' + m.clip, index = m.source_sha256 + '#' + m.index;
     if (motions.has(m.variation_id) || m.license !== 'CC0-1.0' || m.generation_state !== 'diagnostic' ||
+        assets.has(m.asset) || clips.has(clip) || indices.has(index) ||
         m.technique_match !== 'unverified' || m.movement_approved !== false || m.public_ready !== false ||
         claimsApproval(m) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(m.variation_id) ||
         !m.clip || !m.asset || !m.family || !m.contact || !Array.isArray(m.surfaces) ||
@@ -139,6 +141,9 @@ async function index(data, signal) {
         ![m.source_sha256, m.notice_sha256, m.animation_sha256].every(value => fingerprint.test(value)))
       throw Error('Invalid motion candidate');
     checkAssessment(m.assessment);
+    assets.add(m.asset);
+    clips.add(clip);
+    indices.add(index);
     motions.set(m.variation_id, m);
   }
   const cited = new Set();
@@ -163,7 +168,10 @@ async function index(data, signal) {
       cited.add(id);
     }
     const motion = motions.get(row.id);
-    if (motion && (motion.reference_family !== row.family || row.equipment.length))
+    // Different load paths can share a family and require no equipment.
+    if (motion && (motion.reference_family !== row.family || row.equipment.length ||
+        Object.keys(motion.reference_evidence ?? {}).length !== refs.length ||
+        refs.some(ref => motion.reference_evidence[ref.id] !== ref.sha256)))
       throw Error('Mismatched motion profile');
     const evidence = [row.inspected_references ? 'limited' : 'unseen'];
     if (data.motions) evidence.push(motion ? 'clip' : 'unmapped');

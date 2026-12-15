@@ -346,7 +346,10 @@ digests for source records and the displayed rows and labels. The API omits
 media paths and remote links. A separate optional list resolves exact motion
 profiles against the local packs and rights notices. The
 [browser](../../studio/exercise_research.js) checks the combined source digest
-and shows inspection depth, evidence gaps and pinned historical measurements.
+and matches the candidate's exact reference IDs and hashes to the variation.
+It rejects repeated assets, clip names or indices within a pack. A shared
+family alone cannot attach push-up evidence to a kneeling variation.
+The panel shows inspection depth, evidence gaps and pinned historical measurements.
 It reloads on open. A failed motion check leaves reference search available.
 Only the separately checked capabilities below authorize generation.
 

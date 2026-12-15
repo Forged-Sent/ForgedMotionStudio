@@ -20,25 +20,15 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 ## Waiting for review or input
 
 **FMS-07 · [Motion source intake and two MPFB diagnostics](handoffs/ASTRA63-MOTION-SCALE-20261214.md) · PARTIAL.**
-Use the [source replay and wrist comparison](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-08)
-for exact asset rows and matched diagnostics. Keep the fitted skin isolated.
-Use [measured jump errors](handoffs/ASTRA63-MOTION-SCALE-20261214.md#dense-source-playback)
-to select intervals for a resampling control. Four fixed channels still
-miss 198 poses in simulation. Retain the failed original. Both fitted
-wrist boundaries pass while whole hand strain still fails. Inspect the
-remaining failing thumb edges first.
-Check the crease and thumb-to-palm transition against the original hand,
-including the separate curl weights, before considering any transfer.
-The [source search and Add Exercise workflow](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-05)
-connect exact candidates to blocked assessments. Preserve the two builders.
-Qualify another source against an existing policy before expanding the family.
-The [contact and native comparison](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-04)
-finds two flights separated by roughly 6 ms of bilateral contact.
-The original jump fails Blender subframes. MPFB still slips. The push-up
-keeps all four sampled supports but the original wrists fail strain. Check the
-loaded wrist crease, trunk alignment and distal toes before expanding this
-profile. Seek independent landing evidence and preserve both failed loop
-checks. Both exercises stay blocked.
+Start with the [independent final review](handoffs/ASTRA63-MOTION-SCALE-20261214.md#independent-final-review).
+Both exercises remain **BLOCKED**. The isolated `thumb09` fit passes the
+sampled hand checks on the two clips used to fit it. Whole-body strain and
+loop closure fail on both. Preserve the original jump Blender failure, obtain
+landing evidence and resolve stance slip. Check the push-up wrist crease,
+trunk and forefoot while keeping four supports. Test each profile on a
+held-out source before expanding it. Keep the fit separate from apparel and
+curl. The [research workflow](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-05)
+still exposes historical measurements. Preserve the two Studio builders.
 
 **FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
 Choose **Preview athlete** under Air squat or open the
