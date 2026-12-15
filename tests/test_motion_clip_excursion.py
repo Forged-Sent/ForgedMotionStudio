@@ -7,10 +7,28 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from motion_clip_excursion import excursions
+from motion_clip_excursion import endpoint_step, excursions
 
 
 class ExcursionTests(unittest.TestCase):
+    def test_travel_includes_reversals_but_not_missing_samples(self):
+        result = excursions([0, 1, 2, 5, 6], [8]*5,
+                            [[0., 0.], [.0004, .0004], [0., 0.], [1., 0.], [1., .0001]])
+        self.assertEqual(result['runs'], 2)
+        self.assertTrue(result['within_limit'])
+        self.assertEqual(result['paths_over_slip_distance'], 1)
+        self.assertAlmostEqual(result['longest_path']['distance_m'], .0008*np.sqrt(2))
+        self.assertEqual(result['longest_path']['end'], 2)
+
+    def test_restart_only_measures_the_same_material_in_band_at_both_ends(self):
+        first = np.array([[0., .001, 0.], [0., .00101, 0.], [0., 0., 0.]])
+        last = np.array([[.003, -.001, .004], [1., 0., 0.], [1., -.002, 0.]])
+        step = endpoint_step([8, 5, 12], first, last)
+        self.assertEqual(step, dict(shared_vertices=1, above_limit=1, horizontal_m=.005, vertex=8))
+        self.assertIsNone(endpoint_step([5, 12], first[1:], last[1:])['horizontal_m'])
+        with self.assertRaises(ValueError):
+            endpoint_step([8], first, last)
+
     def test_unordered_samples_can_pass_entry_and_fail_within_the_same_run(self):
         result = excursions([6, 4, 5], [7, 7, 7], [[0., -.0006], [0., 0.], [0., .0007]])
         self.assertAlmostEqual(result['entry']['distance_m'], .0007)

@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -17,7 +18,7 @@ from motion_clip_dense import check_browser, driver_probes, error, plan, summary
 from motion_clip_geometry import patches
 from motion_clip_playback import ANGLE_RAD, SCHEMA, band, chord_peak, extrema, key_neighbors, playback_copy, split
 from motion_clip_review import BLENDER, LIMIT
-from motion_clip_scene import check_comparisons
+from motion_clip_scene import check_comparisons, diagnostic_keys, diagnostic_times
 from motion_clip_shapes import Playback, reversal_times
 from motion_clip_source_native import component_prediction
 from motion_clips import ADDON, BASIC, OUTPUT, PROFILES, ROOT, directory, encoded, open_pack, pinned_glb, rig_hash, write
@@ -30,6 +31,47 @@ def metadata(action):
 
 
 class ArcTests(unittest.TestCase):
+    def test_body_and_shape_slots_have_independent_key_fingerprints(self):
+        body_slot, shape_slot = [SimpleNamespace(identifier=k) for k in ('rig', 'driver')]
+        action = SimpleNamespace(slots=[body_slot, shape_slot])
+        def owner(slot):
+            return SimpleNamespace(animation_data=SimpleNamespace(action=action, action_slot=slot))
+        def curve(name):
+            point = SimpleNamespace(co=(1., .5), interpolation='LINEAR')
+            return SimpleNamespace(data_path=name, array_index=0, keyframe_points=[point])
+        bags = {s.identifier: SimpleNamespace(fcurves=[curve(s.identifier)]) for s in action.slots}
+        def snapshot():
+            return diagnostic_keys(owner(body_slot), owner(shape_slot), lambda a, s: bags[s.identifier])
+        before = snapshot()
+        bags['driver'].fcurves[0].keyframe_points[0].interpolation = 'CONSTANT'
+        self.assertEqual(before['body'], snapshot()['body'])
+        self.assertNotEqual(before['shapes'], snapshot()['shapes'])
+        bags['driver'].fcurves.clear()
+        with self.assertRaisesRegex(ValueError, 'Missing diagnostic curves'):
+            snapshot()
+        with self.assertRaisesRegex(ValueError, 'separate body and shape'):
+            diagnostic_keys(owner(body_slot), owner(body_slot), None)
+
+    def test_near_key_probes_include_both_clocks_and_nonuniform_shape_times(self):
+        reversal = float(np.float32(.1887938976))
+        knots = {0., float(np.float32(1/24)), reversal, 1.25}
+        clock = diagnostic_times(knots, 1.25, 24, 192)
+        self.assertEqual(clock, sorted(set(clock)))
+        self.assertEqual(len(clock), 4 * len(knots) - 2)
+        self.assertEqual((clock[0], clock[-1]), (0., 1.25))
+        for t in knots:
+            for rate in (24, 192):
+                for direction in (-1, 1):
+                    probe = t + direction * .000099 / rate
+                    self.assertEqual(probe in clock, 0 < probe < 1.25)
+
+    def test_incomplete_diagnostic_clock_cannot_be_measured(self):
+        for keys in (set(), {1.}, {0., .9}, {0., 1., np.nan}, {0., 1., 2.}):
+            with self.assertRaises(ValueError):
+                diagnostic_times(keys, 1., 24, 192)
+        with self.assertRaises(ValueError):
+            diagnostic_times({0., 1.}, 1., 24, 24)
+
     def test_chord_extremum_matches_direct_numerical_search(self):
         t = np.linspace(0., 1., 40001)
         for theta in (.00002, .01, .25, .407, math.pi/2):

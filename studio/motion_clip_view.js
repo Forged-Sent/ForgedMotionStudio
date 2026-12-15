@@ -9,17 +9,22 @@ const run = params.get('run'), variation = params.get('variation');
 const id = /^[a-z0-9][a-z0-9_-]*$/;
 const folder = '../outputs/motion-clips/' + run + '/' + variation + '/';
 
-async function checked(name, digest, base = folder) {
+async function checked(name, digest, base = folder, allowMissing = false) {
   if (!/^[a-f0-9]{64}$/.test(digest)) throw Error('Missing SHA-256');
   const reply = await fetch(base + name, {cache:'no-store'});
+  if (allowMissing && reply.status === 404) return null;
   if (!reply.ok) throw Error('Missing ' + name);
   const bytes = await reply.arrayBuffer();
   if (await sha256(bytes) !== digest) throw Error('Changed ' + name);
   return bytes;
 }
 
-async function sourceAsset(diagnostic) {
-  const receipt = JSON.parse(new TextDecoder().decode(await checked('source.json', diagnostic.source_receipt_sha256)));
+async function sourceReceipt(diagnostic, optional) {
+  // Older standalone GLBs can play without a sidecar. Never offer
+  // phase or source controls on a missing file or ignore a bad digest.
+  const bytes = await checked('source.json', diagnostic.source_receipt_sha256, folder, optional);
+  if (!bytes) return null;
+  const receipt = JSON.parse(new TextDecoder().decode(bytes));
   const path = receipt.source.path;
   if (receipt.schema !== 'fms-source-clip/2' || receipt.profile.variation_id !== variation ||
       receipt.profile.movement_approved !== false || receipt.profile.public_ready !== false ||
@@ -28,8 +33,12 @@ async function sourceAsset(diagnostic) {
       !/^motions\/cc0\/mesh2motion\/human-(addon|base)-animations\.glb$/.test(path)) {
     throw Error('Unexpected source receipt');
   }
+  return receipt;
+}
+
+async function sourceAsset(diagnostic, receipt) {
   await checked('motions/cc0/mesh2motion/LICENSE-CC0.md', diagnostic.notice_sha256, '../');
-  const asset = await parseAthleteModel(await checked(path, diagnostic.source_sha256, '../'));
+  const asset = await parseAthleteModel(await checked(receipt.source.path, diagnostic.source_sha256, '../'));
   const clip = asset.animations[receipt.index];
   if (clip?.name !== diagnostic.source_clip || asset.animations.filter(a => a.name === clip.name).length !== 1) {
     releaseModel(asset.scene);
@@ -50,6 +59,8 @@ async function open() {
       diagnostic?.variation !== variation || diagnostic.public_ready !== false ||
       !/^[a-f0-9]{64}$/.test(diagnostic.motion_sha256)) throw Error('Unexpected diagnostic clip');
   const source = params.get('source') === '1';
+  const rolling = !playback && diagnostic.constraint === 'rolling-sole' && diagnostic.source_receipt_sha256;
+  const receipt = !playback && (source || rolling) ? await sourceReceipt(diagnostic, !source) : null;
   if (playback) {
     if (source || diagnostic.schema !== 'fms-source-playback/1' || diagnostic.movement_approved !== false ||
         diagnostic.eligible_for_assessment !== false || diagnostic.engineering !== 'BLOCKED' ||
@@ -57,7 +68,7 @@ async function open() {
     await checked('motions/cc0/mesh2motion/LICENSE-CC0.md', diagnostic.notice_sha256, '../');
   } else if (source) {
     releaseModel(asset.scene);
-    ({asset, clip} = await sourceAsset(diagnostic));
+    ({asset, clip} = await sourceAsset(diagnostic, receipt));
   }
   const mannequin = source || playback;
   const scene = new THREE.Scene();
@@ -149,14 +160,18 @@ async function open() {
 
   $('main').append(renderer.domElement);
   $('#status').textContent = variation + (playback ? ' · Blender playback copy' : source ? ' · source' : ' · MPFB');
-  const slider = $('input'), view = $('select'), button = $('button');
+  const slider = $('input'), view = $('select'), button = $('#play'), speed = $('#speed');
+  const stops = new Map();
+  speed.value = params.get('speed') ?? '1';
+  if (!speed.value) throw Error('Invalid playback speed');
   const compare = $('#compare');
-  compare.hidden = playback || !diagnostic.source_receipt_sha256;
+  compare.hidden = playback || !diagnostic.source_receipt_sha256 || (rolling && !receipt);
   compare.textContent = source ? 'Show MPFB' : 'Show source';
   function link() {
     const alternate = new URL(location.href);
     alternate.searchParams.set('view', view.value);
     alternate.searchParams.set('time', slider.value);
+    alternate.searchParams.set('speed', speed.value);
     alternate.searchParams.set('source', source ? '0' : '1');
     compare.href = alternate;
   }
@@ -166,7 +181,44 @@ async function open() {
     draw(time, view.value);
     slider.value = String(time);
     $('output').value = time.toFixed(3) + ' s';
+    for (const [t, control] of stops) control.setAttribute('aria-pressed', String(Math.abs(t-time) < 1e-9));
     link();
+  }
+
+  // Use the same source samples as the checked stills. A landing may
+  // occur between video frames or after the last recorded pose.
+  if (rolling && receipt) {
+    const {samples, evidence, profile} = receipt;
+    const panel = $('#landings');
+    if (profile.contact !== 'stance-flight' || evidence.floor_band_m !== .001 ||
+        !Array.isArray(samples) || samples.length < 3 || samples[0].time_s !== 0 ||
+        Math.abs(samples.at(-1).time_s - clip.duration) > 1e-6) throw Error('Missing source phase evidence');
+    function stop(name, time) {
+      const control = document.createElement('button');
+      control.type = 'button';
+      control.textContent = name;
+      control.onclick = () => { pause(); seek(time); };
+      panel.append(control);
+      stops.set(time, control);
+    }
+    const note = document.createElement('span');
+    note.textContent = evidence.loop_pass ? 'Source phases · Plays once' :
+      'Source phases · Plays once because the source endpoints differ';
+    panel.append(note);
+    stop('Start', 0);
+    let flights = 0;
+    for (const [i, row] of samples.entries()) {
+      const gaps = ['sole.L','sole.R'].map(k => row.gaps_m[k]);
+      if (!gaps.every(Number.isFinite) || row.flight !== gaps.every(v => v > evidence.floor_band_m) ||
+          row.time_s !== i/384) throw Error('Inconsistent source phase');
+      if (i && samples[i-1].flight !== row.flight) {
+        if (row.flight) stop('Takeoff ' + (++flights), samples[i-1].time_s);
+        else stop('Landing ' + flights, row.time_s);
+      }
+    }
+    if (samples[0].flight || samples.at(-1).flight || flights !== 2) throw Error('Unexpected flight sequence');
+    stop('End', clip.duration);
+    panel.hidden = false;
   }
   function resize() {
     renderer.setSize($('main').clientWidth, $('main').clientWidth, false);
@@ -181,12 +233,14 @@ async function open() {
     request = null;
     button.textContent = 'Play';
   }
+  speed.onchange = () => { pause(); link(); };
   button.onclick = () => {
     if (request) return pause();
-    const start = performance.now() - 1000 * (slider.valueAsNumber >= clip.duration ? 0 : slider.valueAsNumber);
+    const rate = Number(speed.value);
+    const start = performance.now() - 1000 * (slider.valueAsNumber >= clip.duration ? 0 : slider.valueAsNumber) / rate;
     button.textContent = 'Pause';
     function tick(now) {
-      const time = Math.min(clip.duration, Math.max(0, (now - start) / 1000));
+      const time = Math.min(clip.duration, Math.max(0, (now - start) * rate / 1000));
       seek(time);
       if (time >= clip.duration) pause();
       else request = requestAnimationFrame(tick);

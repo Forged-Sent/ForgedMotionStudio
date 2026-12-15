@@ -37,13 +37,21 @@ def excursions(ticks, vertices, xz):
     require(not np.any((ids[1:] == ids[:-1]) & (t[1:] == t[:-1])), 'Repeated point at one tick')
     cuts = np.flatnonzero((ids[1:] != ids[:-1]) | (t[1:] != t[:-1]+1)) + 1
     runs = []
-    entry, diameter = None, None
+    entry, diameter, travel = None, None, None
+    long_paths = 0
     for indices in np.split(np.arange(len(t)), cuts):
         if not len(indices):
             continue
         points = p[indices]
         vertex, start = int(ids[indices[0]]), int(t[indices[0]])
         runs.append((start, vertex, points))
+        # Sum every horizontal step before pruning the diameter search.
+        # Reversals count twice here. This is sensitive to sample density
+        # and noise, so keep it distinct from the displacement threshold.
+        length = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
+        long_paths += int(length > SLIP_LIMIT_M)
+        if travel is None or length > travel['distance_m']:
+            travel = dict(distance_m=length, vertex=vertex, start=start, end=start+len(points)-1)
         distance = np.linalg.norm(points - points[0], axis=1)
         if entry is None or distance.max() > entry['distance_m']:
             entry = dict(distance_m=float(distance.max()), vertex=vertex, start=start,
@@ -71,7 +79,19 @@ def excursions(ticks, vertices, xz):
             bound = dict(lower_bound_m=value, vertices=[first, second], start=lo, end=hi)
     return dict(active_rows=len(set(ids.tolist())), active_row_ticks=len(t), runs=len(runs),
                 entry=entry, diameter=diameter, translation_bound=bound,
+                longest_path=travel, paths_over_slip_distance=long_paths,
                 within_limit=diameter is not None and diameter['distance_m'] <= SLIP_LIMIT_M)
+
+
+def endpoint_step(ids, first, last):
+    """A straight restart is a separate experiment, never a new contact run."""
+    require(first.shape == last.shape == (len(ids), 3) and np.isfinite(first).all()
+            and np.isfinite(last).all(), 'Incomplete endpoint surface')
+    common = (abs(first[:, 1]) <= FLOOR_BAND_M) & (abs(last[:, 1]) <= FLOOR_BAND_M)
+    steps = np.linalg.norm((last[common] - first[common])[:, [0, 2]], axis=1)
+    return dict(shared_vertices=len(steps), above_limit=int((steps > SLIP_LIMIT_M).sum()),
+                horizontal_m=float(steps.max()) if len(steps) else None,
+                vertex=int(np.asarray(ids)[common][steps.argmax()]) if len(steps) else None)
 
 
 def measure(clip, skin, areas, rate):
@@ -80,12 +100,17 @@ def measure(clip, skin, areas, rate):
     subset = dict(skin, attributes={k: v[ids] for k, v in skin['attributes'].items()})
     count = round(clip.duration * rate) + 1
     active = {name: [] for name in areas}
+    first, wrap = {}, {}
     for tick in range(count):
         xyz = posed_vertices(subset, clip.world(tick / rate))
         require(np.isfinite(xyz).all(), 'Nonfinite patch')
         offset = 0
         for name, rows in areas.items():
             local = xyz[offset:offset+len(rows)]
+            if tick == 0:
+                first[name] = local.copy()
+            if tick == count-1:
+                wrap[name] = endpoint_step(rows, first[name], local)
             indices = np.flatnonzero(abs(local[:, 1]) <= FLOOR_BAND_M)
             if len(indices):
                 active[name].append((np.full(len(indices), tick), rows[indices], local[indices][:, [0, 2]]))
@@ -94,6 +119,7 @@ def measure(clip, skin, areas, rate):
     for name, samples in active.items():
         require(samples, 'No in-band support on ' + name)
         result[name] = excursions(*(np.concatenate(group) for group in zip(*samples, strict=True)))
+        result[name]['hard_restart'] = wrap[name]
     return dict(samples=count, patches=result)
 
 
