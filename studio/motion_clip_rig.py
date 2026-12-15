@@ -12,9 +12,8 @@ from scipy.spatial.transform import Rotation
 from hand_capabilities_validate import Clip, body, posed_vertices
 from hand_deformation_lab import unit
 from hand_grip_rig import direction_frame, perpendicular
-from heatsy_gltf import load
 from locomotion import SIDES, StandingRig, basis, point, write_tracks
-from motion_clips import ROOT, checked_profile, encoded, motion, pinned, validate_frames
+from motion_clips import ROOT, checked_profile, encoded, motion, pinned, pinned_glb, validate_frames
 from motion_clip_distal import canonical_yaw, extension
 from motion_clip_flight import RollingSupport, contact_keys
 from motion_clip_support import PlantedSupport, align
@@ -52,9 +51,8 @@ def yup(vector):
 
 def bind_body():
     """Retain only the pinned skin, its original geometry and bind data."""
-    pinned(ATHLETE, ATHLETE_SHA)
     pinned(BODY_NOTICE, BODY_NOTICE_SHA)
-    g, b = load(ATHLETE)
+    g, b, _ = pinned_glb(ATHLETE, ATHLETE_SHA)
     g.pop('animations')
     # The pinned GLB stores geometry and binds first. No historical motion,
     # PNGs, apparel or graphics should travel inside a diagnostic.
@@ -173,13 +171,23 @@ class CanonicalRig:
                 pose.orient(start, turn @ origin[:3, :3])
 
     def bake(self, document, binary, data, request, bind_height, source, areas):
+        # Geometry also inspects completed rigs. Defer this import until bake.
+        from motion_clip_geometry import check_source_samples, patches
+
         profile = checked_profile(request)
         rows = source[::2]
-        if (data['clip'] != profile.clip or data['source_sha256'] != profile.pack.sha256 or
+        if (type(data['fps']) is not int or data['fps'] <= 0 or not rows or
+                data['clip'] != profile.clip or data['source_sha256'] != profile.pack.sha256 or
                 set(areas) != set(request['required_surfaces']) or len(source) != 2 * len(data['frames']) - 1 or
                 any(row['time_s'] != i / (2*data['fps']) for i, row in enumerate(source))):
             raise ValueError('Canonical motion, clock or support differs from the profile')
+        expected = patches(self.skin, profile.contact, False)
+        if any(not np.array_equal(areas[k], vertices) for k, vertices in expected.items()):
+            raise ValueError('Target support mapping differs from the MPFB skin')
         validate_frames(data, rows[-1]['time_s'], data['fps'])
+        # The solver also consumes observations outside the 16 segments,
+        # including mid-key clearance and distal cues. Check those separately.
+        check_source_samples(profile, bind_height, source, 2 * data['fps'])
         yaw = canonical_yaw(data)
         times = np.array([s['time_s'] for s in data['frames']], dtype='<f4')
         scale = point(self.bind.world, self.bind.root)[1] / bind_height

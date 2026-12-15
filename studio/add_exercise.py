@@ -82,7 +82,8 @@ def verify_native_source(native, review, identity, expected_hash):
     from heatsy_gltf import load
     from motion_clip_build import SUBDIVISIONS
     from motion_clip_review import read
-    from motion_clip_source_native import subdivide_rotations, verify_native
+    from motion_clip_source_native import (PREDICTION, SCHEMA as NATIVE_SCHEMA, TOOLS, component_prediction,
+                                           subdivide_rotations, verify_native)
 
     raw = (native / 'source-native.json').read_bytes()
     require(digest(raw) == expected_hash, 'Original Blender report fingerprint differs')
@@ -94,12 +95,15 @@ def verify_native_source(native, review, identity, expected_hash):
     g, b, _ = open_pack(checked_profile(identity['profile']).pack)
     original = dict(g, animations=[g['animations'][identity['index']]])
     control, binary, changed = subdivide_rotations(original, b, SUBDIVISIONS)
-    fields(job, schema='fms-source-native/1', variation=key, clip=identity['profile']['clip'],
+    fields(job, schema=NATIVE_SCHEMA, variation=key, clip=identity['profile']['clip'],
            pack=identity['pack'], notice=identity['notice'], animation_sha256=identity['animation_sha256'],
            source=fingerprint(native / 'source.json', native), binary_sha256=digest(b),
            subdivisions=SUBDIVISIONS, rotation_samplers=changed, public_ready=False, movement_approved=False)
     plan = read(review / 'source-plan.json')
-    verify_native(job, report, plan)
+    fields(job, tools=[fingerprint(ROOT / path) for path in TOOLS],
+           component_prediction=dict(path=PREDICTION, sha256=digest(component_prediction(original, b, plan))))
+    verify_file(job['component_prediction'], native)
+    verify_native(job, report, plan, native)
     for sample in plan['samples']:
         require(re.fullmatch(r'source-(sample|quarter)-[0-9]+-surface\.f32', sample['surface']),
                 'Unexpected native surface')

@@ -13,10 +13,11 @@ from animation_recipe_archive import digest, package, read_members
 from heatsy_gltf import load
 from motion_clip_build import SUBDIVISIONS, build, build_folder
 from motion_clip_contacts import floor_summary, phase_audit
-from motion_clip_geometry import (FLOOR_BAND_M, SLIP_LIMIT_M, SLIP_SUBSTEPS, contact_views, motion_range, parity_indices,
+from motion_clip_geometry import (FLOOR_BAND_M, SLIP_LIMIT_M, SLIP_SUBSTEPS, check_source_samples,
+                                  contact_views, motion_range, parity_indices,
                                   pattern_evidence, phases, source_evidence, support_passes, support_summary)
 from motion_clip_rig import ATHLETE, BODY_NOTICE, MAPPING_SHA, RIG, SEGMENTS
-from motion_clips import FPS, NOTICE, OUTPUT, PROFILES, candidate, directory, encoded, write
+from motion_clips import FPS, NOTICE, OUTPUT, PROFILES, candidate, directory, encoded, selected, write
 from squat_portable import MAX_BYTES, fields, json_record, require
 from squat_review_archive import archive_bytes
 
@@ -110,8 +111,16 @@ def check_dense(trace, policy, rows, extra, original=None, scale=1.):
 
 
 def check_source(source, profile):
+    key = source['profile']['variation_id']
+    require(PROFILES.get(key) == profile, 'Source and profile disagree')
+    data, receipt = selected(candidate(key))
+    fields(source, **receipt, normalized=dict(path='motion.json', sha256=digest(encoded(data) + b'\n')))
     rows, extras = source['samples'], source['holdouts']
     evidence = source['evidence']
+    rate = FPS * SUBDIVISIONS
+    check_source_samples(profile, source['bind_pelvis_m'], rows, 2 * rate)
+    expected_times = [t for t, name in schedule(receipt['duration_s'], rows) if name.startswith('quarter-')]
+    require([r['time_s'] for r in extras] == expected_times, 'Missing source holdout or changed clock')
     dense = check_dense(evidence['patch_slip'], profile.contact, rows, extras)
     floor = floor_summary(rows + extras, profile.contact)
     expected = source_evidence(rows, profile)

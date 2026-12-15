@@ -20,8 +20,13 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 ## Waiting for review or input
 
 **FMS-07 · [Motion source intake and two MPFB diagnostics](handoffs/ASTRA63-MOTION-SCALE-20261214.md) · PARTIAL.**
-Use the [source and wrist comparison](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-07)
+Use the [source replay and wrist comparison](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-08)
 for exact asset rows and matched diagnostics. Keep the fitted skin isolated.
+Use [measured jump errors](handoffs/ASTRA63-MOTION-SCALE-20261214.md#dense-source-playback)
+to select intervals for a resampling control. Four fixed channels still
+miss 198 poses in simulation. Retain the failed original. Both fitted
+wrist boundaries pass while whole hand strain still fails. Inspect the
+remaining failing thumb edges first.
 Check the crease and thumb-to-palm transition against the original hand,
 including the separate curl weights, before considering any transfer.
 The [source search and Add Exercise workflow](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-05)

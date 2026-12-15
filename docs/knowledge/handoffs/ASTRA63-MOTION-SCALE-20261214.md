@@ -1,5 +1,245 @@
 # Motion source intake and MPFB diagnostics | 14 December 2026
 
+## Cycle 08
+
+**PARTIAL · 14 December 2026 MST.** Runner checkpoint
+`0a83b683eb63a7950c3fd24e734c1781e06858f9` on
+`codex/astra63-motion-scale-20261214-131213` from `e709740`. Both private
+diagnostic packages replayed with integrity **PASS** and exercise **BLOCKED**
+(exit 2). No movement, appearance, anatomy, rights-for-release or commercial
+approval. Neither candidate is a Studio generator.
+The [full native comparison](#dense-source-playback) uncovered a 939.06 µm
+jump error between the standard probes.
+
+### What changed and what the source actually does
+
+[Clip intake](../../../studio/motion_clips.py) decodes a single verified pack
+snapshot and gives those bytes to the unchanged `pipeline.motion.from_m2m`.
+Separate reads had allowed a 10 mm hip change to retain the original digest.
+The receiver rechecks heading, legacy root and relative height, 16 directions,
+axial references and actual world travel against the named clip. The
+[adapter](../../../studio/motion_clip_rig.py) binds segment mapping, athlete,
+support vertices and source samples. [Review](../../../studio/motion_clip_review.py)
+replays exact source times, contact rows and holdouts. A swapped side or
+invented contact can be numerically plausible and still fail this comparison.
+
+[Inventory](../../../outputs/motion-clips/registry08/inventory.json) reproduced
+161/162 normalized actions. Base index 78 still fails with 198 duplicate targets.
+The 101-key Walk input matched three historical carries. Addon indices 40 and 50
+each have 66 joints and 198 distinct channels. The first key at 1/24 s is held
+back to zero. [Independent source readback](../../../work/overnight/astra63-motion-scale-20261214/review08/verified08.json)
+reconstructed the 7,399-vertex skin at 1,100 poses and 8,608 direction and
+roll pairs at bake keys. Worst vector differences were below 0.000009.
+These are source observations, separate from the qualitative references.
+
+| Observation | Jumping Jacks | Pushup |
+| --- | --- | --- |
+| Candidate packet | [jumping-jack](../../../work/overnight/astra63-motion-scale-20261214/packet08-jumping-jack.json) | [push-up](../../../work/overnight/astra63-motion-scale-20261214/packet08-push-up.json) |
+| 24 Hz normalized / 192 Hz baked / 384 Hz sampled + off-grid | 31 / 241 / 481 + 17 | 38 / 297 / 593 + 9 |
+| Original motion | Starts and ends overhead. Ankle span 0.179–0.849 m. Wrist relative to head −0.685 to +0.463 m. | Elbow flexion 3.57–125.49°. Lowest head at 0.75 s. |
+| Original floor | 98/481 penetrate, worst 7.633 mm. Only eight bilateral samples in band. Flights at indices 99–285 and 289–476. | 593/593 penetrate, worst 9.259 mm. |
+| MPFB supports | Only 20 middle landing ticks at 3,072 Hz. Slip 1.093/1.079 mm exceeds 1 mm. | All 4,737 readings per palm and toe pass, maximum gap under 0.102 mm. Only the first two distal toes on each side reach the floor. |
+| Source / MPFB loop seam | 55.98 / 58.53 mm | 21.03 / 19.72 mm |
+| Largest constrained deviation | Right foot 11.913° | Right hand 7.942° |
+
+The jack packet describes a feet-together, arms-down reset. No local video
+confirmed this clip's landing or phase. Six cached oblique push-up frames
+suggest palm and toe support but cannot establish finger depth, pressure
+or return timing. The hip still looks raised at depth. The side-line offsets
+are 66.2 mm on source and 107.9 mm at the MPFB root, with different landmarks.
+Neither reference establishes exercise equivalence. Both 70,325-vertex,
+163-joint technical exports fail body strain at every regular sample.
+[Measured geometry](../../../work/overnight/astra63-motion-scale-20261214/readback08.json) · [Input and archive audit](../../../work/overnight/astra63-motion-scale-20261214/audit08.json)
+
+### Wrist and hand inspection
+
+[18 matched stills](../../../outputs/motion-clips/cycle08/wrist-comparison.html)
+compare source, prior control and the isolated `fold07` fit. In the
+[front jump](../../../work/overnight/astra63-motion-scale-20261214/wrist-browser08/jumping-jack-960.png) the hands stay apart
+above the head. The wrist still looks narrow in profile. At
+[push-up depth](../../../work/overnight/astra63-motion-scale-20261214/wrist-browser08/push-up-320.png) fingers spread flat
+and the outer wrist looks rounder, with a small angular fold at the wrist.
+[Comparison hashes](../../../work/overnight/astra63-motion-scale-20261214/images08.json) · [Skin differences](../../../work/overnight/astra63-motion-scale-20261214/surfaces08.json)
+
+Relative to `baseline07` the fit changes 1,478 weight rows. Jump wrist
+boundary failures drop from 54 left and 51 right to zero. Push-up drops
+from 593 per side to zero. All off-grid wrist boundaries pass. No clothing
+or new fit was applied in this cycle. The [whole-hand readback](../../../work/overnight/astra63-motion-scale-20261214/hand-residual08.json)
+isolates a different issue. Right jump edge 4364–59457 compresses to 0.446
+of bind length at 1 s and fails at 12 poses. Nine thumb-region edges per
+push-up hand fail all 602 poses, reaching 2.288 times bind length. None
+touches a refitted vertex. Preserve the wrist control and investigate the
+thumb pose before changing weights again.
+
+### Independent gates
+
+[Source Blender v2](../../../studio/motion_clip_source_native.py) saves actual
+evaluated skin and joint heads. [Add Exercise](../../../studio/add_exercise.py)
+recomputes distances and rebuilds the separate normalized component-linear
+quaternion prediction from pinned bytes. The rotation-only subdivision
+control remains separate. Original, predicted and control errors below are
+maximum skin distances in µm. The original still has to pass 10 µm.
+
+| Gate | Jump | Push-up |
+| --- | --- | --- |
+| Blender original | **FAIL** 22/35, 149.358 skin, 148.473 joints | PASS 19/19, 5.700 skin, 6.000 joints or less |
+| Same Blender poses vs component prediction | 1.124 skin, 1.094 joints or less | 1.350 skin, 1.601 joints or less |
+| Rotation control | PASS 2.238 or less | PASS 1.518 or less |
+| MPFB Blender | PASS 2.744 or less | PASS 3.301 or less |
+| Both rigs in Chromium 960/320 | PASS ≤0.530, 35 poses per layout | PASS ≤0.323, 19 poses per layout |
+| MP4 at 24 fps / stills | 30 frames / 128 stills | 37 frames / 80 stills |
+| Primary / captures ZIP members | 85 / 94 | 61 / 77 |
+
+The subframe error is consistent with component interpolation. This does
+not prove Blender internals or repair the original. [Independent prediction](../../../work/overnight/astra63-motion-scale-20261214/review08/verified-native.json)
+agreed within 0.123 µm. All six GLBs passed Khronos 2.0.0-dev.3.10 with
+zero errors and one warning each. Blender 4.5.11 LTS `4db51e9d1e1e`,
+Chromium 145.0.7632.6, Three r170, FFmpeg `2025-10-01-git-1a02412170`,
+Python 3.13.7 and Node 22.19.0 were used.
+
+[Independent review](../../../work/overnight/astra63-motion-scale-20261214/review08/checked08.json) caught the separate pack
+reads. Additional checks exposed an exchange of reported error values and
+an extra approval field inside a pose. The v2 reader verifies measured
+coordinates and exact pose fields. [Final native mutations](../../../work/overnight/astra63-motion-scale-20261214/review08/verified-native-controls.json)
+were rejected with and without the receipt hash.
+[30 witness controls](../../../work/overnight/astra63-motion-scale-20261214/witness08-final.json) · [41 consumer controls](../../../work/overnight/astra63-motion-scale-20261214/consumer08/controls.json)
+· [24 archive controls](../../../work/overnight/astra63-motion-scale-20261214/seal08.json) · [645 Python](../../../work/overnight/astra63-motion-scale-20261214/python08-final.log)
+· [47 Node](../../../work/overnight/astra63-motion-scale-20261214/node08.log) · [4,527 custody checks](../../../work/overnight/astra63-motion-scale-20261214/custody08.json).
+
+### Dense source playback
+
+The [additional local Blender run](../../../work/overnight/astra63-motion-scale-20261214/native-sweep08.py)
+reused the two verified actions and controls at every 384 Hz skin sample
+and off-grid holdout. All original 35/19 probe measurements reproduced
+exactly on both actions and both controls. The standard probe maxima
+understate the largest observed subframe errors.
+
+| Original source | Failing poses at 10 µm | Peak skin / joint (µm) | Time of peak skin | Largest residual against the separate prediction |
+| --- | --- | --- | --- | --- |
+| [Jump](../../../outputs/motion-clips/native08-sweep/jumping-jack/sweep.json) | **373 / 498** | 939.065 / 934.392 | 0.966146 s | 1.353 µm |
+| [Push-up](../../../outputs/motion-clips/native08-sweep/push-up/sweep.json) | 0 / 602 | 7.630 / 7.236 | 1.218750 s | 1.813 µm |
+
+Both rotation-only controls passed all of these times. Neither can replace
+the original. The [single-channel experiment](../../../work/overnight/astra63-motion-scale-20261214/peak-groups08.json)
+isolated the jump peak between source keys at 0.958333 s and 1.0 s.
+The two upper arms rotate about 46.55° and the hands about 40.08° there.
+In an in-memory prediction, using spherical interpolation on the upper
+arms alone left 162.25 µm maximum point error. Including both hands brought
+that one pose to 4.01 µm. The [same four channels over the full clock](../../../work/overnight/astra63-motion-scale-20261214/arm-transfer08.json)
+still exceeded 10 µm at 198/498 poses, reaching 111.64 µm at 0.157552 s.
+That experiment compares corresponding points in memory. It supplies no
+Blender approval. A fixed four-channel correction is insufficient. Test
+intervals selected by measured error, with both the unmodified original
+and full subdivision control retained. No source clip was changed.
+
+Independent review matched all 1,100 source times and surface hashes,
+the previous probe values, both evaluated runs and their prediction
+buffers. For push-up the simulated maximum was at 1.216146 s. The
+measured skin maximum occurred at 1.218750 s.
+
+Reproduce the supplemental run with
+`python "$w/native-sweep08.py" $id $nativeSha` using the local evidence
+directory as `$w`, the corresponding standard native digest below and a
+fresh destination in a copy of the script. The [isolation script](../../../work/overnight/astra63-motion-scale-20261214/peak-isolate08.py)
+uses both sweep directories. The sweep reports and scripts are local
+evidence only. The hash-bound inputs to the assessment remain the standard
+reports. Each sweep summary contains the SHA-256 of its full native report.
+
+### Local review and regeneration
+
+Serve with `python studio/serve.py --port 8765`. [Checked links](../../../work/overnight/astra63-motion-scale-20261214/wrist-browser08/journey.json)
+use the original review clock. The comparison page also opens from disk.
+
+- [jumping-jack 960](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle08&variation=jumping-jack&sha256=39b861a5ec417158412f6782087ef421d5e763f50cc92763a1e9c480853a6d76&width=960&view=front&time=0)
+- [push-up 960](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle08&variation=push-up&sha256=a46198569b08c6750d9eb13bdb944e43a05ade359cba6a2bb625c2ccfe71fb22&width=960&view=side&time=0.7708333333333334)
+- [jumping-jack 320](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle08&variation=jumping-jack&sha256=39b861a5ec417158412f6782087ef421d5e763f50cc92763a1e9c480853a6d76&width=320&view=right&time=0)
+- [push-up 320](http://127.0.0.1:8765/studio/motion_clip_view.html?run=cycle08&variation=push-up&sha256=a46198569b08c6750d9eb13bdb944e43a05ade359cba6a2bb625c2ccfe71fb22&width=320&view=left&time=0.7708333333333334)
+
+Use fresh run names to regenerate. The observed names below already exist.
+Use the environment from the Reproduce section of Cycle 01 and the
+[experimental wrist fit](../../../studio/README.md#reproduce-the-experimental-wrist-fit). Keep
+`TEMP`, `TMP` and `CHROME_LOG_FILE` in the ignored evidence directory.
+Run each per-clip command for `jumping-jack` and `push-up`. Supply the
+matching independently recorded ZIP and native hashes. The mixed inventory,
+diagnostic generation, native probe and blocked check return 2.
+
+```powershell
+python -m unittest discover -s tests -v
+node --test tests/*.test.mjs
+python studio/motion_clips.py registry08
+$id = 'jumping-jack'
+python reference-library/tools/lookup.py --variation $id --format json
+python studio/add_exercise.py prepare intake08-final $id
+python studio/motion_clip_review.py generate cycle08 $id --wrist-fit fold07
+python studio/motion_clip_source_native.py native08-final $id
+python studio/add_exercise.py check intake08-final $id --review cycle08 --sha256 $zipSha --native native08-final --native-sha256 $nativeSha
+```
+
+For a source-only inspection without loading the athlete, the same
+measurement routine is available through
+`python studio/motion_clip_build.py fresh-source $id --source-only`.
+The native run above also executes that routine. Exit 2 retains the
+experimental status.
+
+### Input and artifact SHA-256
+
+- Addon `a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95`
+- Base `406eb0a8dc4ab366e623b79b6e3005a4951392e1bda78ae39c1099d31147733c`
+- Local CC0 notice `52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f`
+- Source rig `73d4bbb7ed60006ff1964442c95d07c43569bcc77e29b038d129dc91cb91db3b`
+- MPFB parent `3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da`
+- Wrist fit `b0b4462156e3d65d534403a8b736a5d6528ac95202dde9a45d3ff8340ae90790`
+
+| jumping-jack | SHA-256 |
+| --- | --- |
+| Selected animation descriptor | `34654ea26139ecb04a050f0a06dde6a5bfa70f35c76573a051579af97ae75306` |
+| [source.json](../../../outputs/motion-clips/cycle08/jumping-jack/source.json) | `4f3b651622207adbd8df012797c4a1265761f252ab103963c5b894f56234f237` |
+| [motion.json](../../../outputs/motion-clips/cycle08/jumping-jack/motion.json) | `38ac0c1c4792da1b581d965f27aefa8b395c9dae67313edfa025c656689de44c` |
+| [bake.json](../../../outputs/motion-clips/cycle08/jumping-jack/bake.json) | `585c33aa85ad70f765fbbe89b60f804d4992e40b33bae23bb3fb874d09e47520` |
+| [diagnostic.glb](../../../outputs/motion-clips/cycle08/jumping-jack/diagnostic.glb) | `39b861a5ec417158412f6782087ef421d5e763f50cc92763a1e9c480853a6d76` |
+| [preview.mp4](../../../outputs/motion-clips/cycle08/jumping-jack/preview.mp4) | `3f564a593abc64241b81ae614ae0193d14c94ef99bf1e083ddd41d2f8e85ca2d` |
+| [captures.zip](../../../outputs/motion-clips/cycle08/jumping-jack/captures.zip) | `de1344edad6785248b8ab2ba61d2dc13e2917b1e99d73a69d4c160dbdb46d6c7` |
+| [diagnostic.zip](../../../outputs/motion-clips/cycle08/jumping-jack/diagnostic.zip) | `c135dc1c17802ef28042bfe519dec4be23540024818204da5d19fc4b69d70efc` |
+| [source-native.json](../../../outputs/motion-clips/native08-final/jumping-jack/source-native.json) | `b1fe82302b99bd1bf2ebe64869a7ec44ba9d5a6e441c6245df893c81a8ad66f0` |
+| [assessment.json](../../../outputs/motion-clips/intake08-final/jumping-jack/assessment.json) | `8ae6aae34b656929c4e6420567b14ad82a00cb843da831e2b77fe17754882c9b` |
+
+| push-up | SHA-256 |
+| --- | --- |
+| Selected animation descriptor | `0d2d88617fc7f2a9e77ecce010a6dbd1e7cf6237eebf5a39ed17830678355bb8` |
+| [source.json](../../../outputs/motion-clips/cycle08/push-up/source.json) | `e5d3c5988b02bc235d4adb3b77af468e681abe7b82a03b05c463a2395573d6b3` |
+| [motion.json](../../../outputs/motion-clips/cycle08/push-up/motion.json) | `a376b734a8b077a585328a418245aa83c403509a6daa00ddae082a96dd42dcca` |
+| [bake.json](../../../outputs/motion-clips/cycle08/push-up/bake.json) | `35dc2f145ca404ab1ad6a84dd5a4ac44425ddf95704d058efaa638f82b787a91` |
+| [diagnostic.glb](../../../outputs/motion-clips/cycle08/push-up/diagnostic.glb) | `a46198569b08c6750d9eb13bdb944e43a05ade359cba6a2bb625c2ccfe71fb22` |
+| [preview.mp4](../../../outputs/motion-clips/cycle08/push-up/preview.mp4) | `27a5ae34e8629b2152d15ba685dbc4b7dba292044cd0c76bd6b7fc840c093de0` |
+| [captures.zip](../../../outputs/motion-clips/cycle08/push-up/captures.zip) | `890ddffe7eabfdc5b6035d5cefc4bc18e9db9e908fe731c651d4d9243030decc` |
+| [diagnostic.zip](../../../outputs/motion-clips/cycle08/push-up/diagnostic.zip) | `d9ac3002936c75f6c6378ee00fc10bb91e7c8a537c4939be8f381291e598d83e` |
+| [source-native.json](../../../outputs/motion-clips/native08-final/push-up/source-native.json) | `ae46e2308df399ae8ea5b904a004c540c1f269d22a96744db2fdc1155c6f8d59` |
+| [assessment.json](../../../outputs/motion-clips/intake08-final/push-up/assessment.json) | `cf7b46acace5a883a41f7d7925cfb242d927648e06e677b34eedfbbc03011af9` |
+
+### Product and next work
+
+[600 frames and recent runs](../../../work/overnight/astra63-motion-scale-20261214/receipt08/readback.json) · [Nine downloads](../../../work/overnight/astra63-motion-scale-20261214/product08.json)
+· [Curl](../../../work/overnight/astra63-motion-scale-20261214/curl08/journey.json) · [Apparel](../../../work/overnight/astra63-motion-scale-20261214/fit08/journey.json)
+· [139 variations, 170 sources, two candidates](../../../work/overnight/astra63-motion-scale-20261214/research/cycle08/journey.json).
+Only air squat and two-dumbbell carry generate. Loaded carry remains blocked,
+curl review-only and high-bar planned. Search issued no build or media request.
+To reach 25, qualify one further rights-checked clip per support policy,
+get independent landing evidence and resolve hand, loop and trunk failures.
+For 50, replay held-out clips and batch assessments across families. At 100,
+count distinct passing variation IDs with independent review decisions.
+Camera settings and diagnostic exports never increase that count.
+
+## Cycle 07
+
+**PARTIAL · recovered from the runner checkpoint.** The opt-in
+[wrist fit](../../../studio/motion_clip_wrist_fit.py) and catalog guards
+survived. One jump capture differed by [one pixel](../../../work/overnight/astra63-motion-scale-20261214/mismatch07.json).
+The interrupted final push-up run lacked a recording. Cycle 08 reproduced
+both earlier GLBs, the `cycle07-final` jump MP4 and `cycle07-review` push-up
+MP4 byte for byte. Fresh receipts and archives reflect the new runs. Both
+captures passed this time. The intermittent pixel discrepancy is unresolved.
+No change to the default athlete or redistribution status.
+
 ## Cycle 06
 
 **PARTIAL · independent regression, 14 December 2026 MST.** From runner checkpoint

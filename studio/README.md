@@ -501,6 +501,15 @@ rotation keys. Both use the same original skin and pose plan. Exit 2
 means diagnostic evidence was recorded. Inspect the statuses even when
 the control passes. Neither copy can authorize an exercise.
 
+Keep the v2 report beside its original and control GLBs, expected poses,
+`original-evaluated.f32`, `rotation-control-evaluated.f32` and
+`component-linear.f32`. Supply the independently recorded report SHA-256
+to `add_exercise.py check`. It replays the measured skin and joint errors
+and checks the interpolation prediction against the pinned source. A closer
+prediction explains a possible failure mode. The 10 µm comparison against
+the authored action still decides source parity. Preserve old reports in
+their original runs. [Two-clip readback](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-08)
+
 The isolated viewer switches between **Show source** and **Show MPFB** at the
 same time, view and width. Use the wrist and foot close-ups to check limitations
 that a patch minimum can hide. A planted derivative has separate

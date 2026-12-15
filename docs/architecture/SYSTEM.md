@@ -376,8 +376,11 @@ and v4 open in Exercise Studio. [Regression evidence](../knowledge/handoffs/ASTR
 
 The [clip intake](../../studio/motion_clips.py) resolves named assets against
 the existing asset library, checks the local CC0 notice, pack, rig and selected
-channels, then calls `pipeline/motion.py`. Its timestamped canonical output
-restores measured world pelvis travel for floor and airborne motion. The
+channels. The decoder and the filename-based `pipeline/motion.from_m2m`
+consume the same verified bytes via a private snapshot. Intake checks the
+original root convention, heading, 16 directions and projected roll before
+restoring measured world pelvis travel. A bake replays the named clip and
+its contact samples against the pinned target bind and patch indices. The
 [MPFB adapter](../../studio/motion_clip_rig.py) starts at the frozen skin bind,
 aims all 16 segments and bakes local TRS via the existing pose and export code.
 The [decoded comparison](../../studio/motion_clip_geometry.py) measures separate
@@ -440,7 +443,11 @@ The separate [source Blender probe](../../studio/motion_clip_source_native.py)
 selects one original animation without changing its binary buffer. It
 compares that action and a rotation-subdivided control with the same
 source plan. Each gets its own verdict. Success of the control or MPFB
-export cannot override a failed original. [Observed differences](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-04)
+export cannot override a failed original. Version 2 stores Blender's evaluated
+skin and joint heads for both actions. The receiver recomputes the errors
+from those coordinates and reproduces a separate component interpolation
+prediction from the original pack. Only the authored pose comparison sets
+the original verdict. [Measured differences](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-08)
 
 The [variation registry](../../studio/exercise_variations.py) supplies
 `GET /api/exercises` and `GET /api/exercises/{variation_id}`. Its revision digest

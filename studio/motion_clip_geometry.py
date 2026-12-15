@@ -8,7 +8,7 @@ from hand_cycle_validate import measure_deformation, prepare_deformation
 from hand_deformation_lab import unit
 from heatsy_gltf import load
 from locomotion import SIDES, point
-from motion_clips import CONTACTS, FPS, write
+from motion_clips import CONTACTS, FPS, encoded, open_pack, write
 from motion_clip_contacts import FloorAudit, floor_summary, phase_audit
 from motion_clip_distal import canonical_yaw, digit_errors, foot_heights, foot_regions, source_extremities
 from motion_clip_rig import SEGMENTS, yup
@@ -206,6 +206,14 @@ def source_samples(g, b, profile, times):
                          flight=flight, clearance_m=min(gaps.values()) if flight else 0.,
                          **anatomy(world, clip, True)))
     return float(height), rows
+
+
+def check_source_samples(profile, height, rows, rate):
+    """Reconstruct each named patch, its actual witness, pose and slip from the original skin."""
+    g, b, _ = open_pack(profile.pack)
+    bind, observed = source_samples(g, b, profile, np.arange(len(rows)) / rate)
+    if bind != height or encoded(observed) != encoded(rows):
+        raise ValueError('Source bind, contact or pose differs from the selected clip')
 
 
 def phases(rows):

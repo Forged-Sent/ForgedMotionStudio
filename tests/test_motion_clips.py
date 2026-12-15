@@ -13,13 +13,14 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 import motion_clips as intake
 from motion_clip_contacts import FloorAudit, floor_summary, footprint, phase_audit
-from motion_clip_geometry import (ContactTrace, contact_views, distal_regions, motion_range, patch_slip, patches,
+from motion_clip_geometry import (ContactTrace, check_source_samples, contact_views, distal_regions, motion_range, patch_slip, patches,
                                   pattern_evidence, phases, source_evidence, source_samples, support_summary)
 from motion_clip_distal import canonical_yaw, digit_errors, extension
 from motion_clip_flight import contact_keys, intervals
 from motion_clip_review import capture_archive, check_contacts, check_dense, check_slip, consumer, schedule
 from motion_clip_rig import ATHLETE, CanonicalRig, SEGMENTS, bind_body, posed_vertices, unit, yup
-from motion_clip_source_native import subdivide_rotations, verify_native
+from motion_clip_source_native import (PREDICTION, SCHEMA as NATIVE_SCHEMA, component_prediction,
+                                       subdivide_rotations, verify_native)
 from motion_clip_support import PlantedSupport, root_shift
 from exercise_variations import VARIATIONS
 
@@ -151,6 +152,102 @@ class ClipTests(unittest.TestCase):
             with patch.object(intake.motion, 'from_m2m', changed), self.subTest(field=field), self.assertRaises(ValueError):
                 intake.selected(intake.candidate('push-up'))
 
+    def test_importer_must_read_the_verified_pack_even_if_the_original_is_replaced(self):
+        path = intake.ADDON.path
+        original = path.read_bytes()
+        read = Path.read_bytes
+        for key, profile in intake.PROFILES.items():
+            animation = self.anims[profile.clip]
+            index = next(c['sampler'] for c in animation['channels']
+                         if c['target']['path'] == 'translation' and
+                         self.g['nodes'][c['target']['node']]['name'] == 'pelvis')
+            a = self.g['accessors'][animation['samplers'][index]['output']]
+            start = len(original) - len(self.b) + self.g['bufferViews'][a['bufferView']]['byteOffset']
+            altered = bytearray(original)
+            np.frombuffer(altered, '<f4', 3, start + a.get('byteOffset', 0) + 8 * 12)[1] += .01
+            reads = 0
+            def replace(p):
+                nonlocal reads
+                if p != path:
+                    return read(p)
+                reads += 1
+                return bytes(altered) if reads in (2, 3) else original
+            with self.subTest(key=key), patch.object(Path, 'read_bytes', replace):
+                try:
+                    data, _ = intake.selected(intake.candidate(key))
+                except ValueError as error:
+                    self.assertIn('bytes', str(error))
+                else:
+                    self.assertEqual(data['frames'][9]['root'], self.motions[key]['frames'][9]['root'])
+
+    def test_raw_import_is_checked_before_world_root_replacement(self):
+        real = intake.motion.from_m2m
+        for key in intake.PROFILES:
+            for corrupt in (lambda d: d.update(movement_approved=True),
+                            lambda d: d.update(public_ready=True),
+                            lambda d: d['frames'][8].update(hip_height=9.99),
+                            lambda d: d['frames'][8].update(root=[np.nan, 0., 0.]),
+                            lambda d: d['frames'][8].update(root=[0., 0., .001]),
+                            lambda d: d['frames'][8].update(time_s=9.),
+                            lambda d: d['frames'][8]['dirs'].update(spine=[1.])):
+                def changed(*args, **kwargs):
+                    data = real(*args, **kwargs)
+                    corrupt(data)
+                    return data
+                with self.subTest(key=key, line=corrupt.__code__.co_firstlineno), patch.object(
+                        intake.motion, 'from_m2m', changed), self.assertRaises(ValueError):
+                    intake.selected(intake.candidate(key))
+
+    def test_shared_facing_and_roll_helpers_cannot_certify_themselves(self):
+        for key in intake.PROFILES:
+            for name, bad in (('_yaw_to_face_minus_y', [[-1., 0., 0.], [0., -1., 0.], [0., 0., 1.]]),
+                              ('twist_ref', (1., 0., 0.))):
+                with self.subTest(key=key, helper=name), patch.object(
+                        intake.motion, name, return_value=bad), self.assertRaises(ValueError):
+                    intake.selected(intake.candidate(key))
+
+    def test_canonical_identity_requires_a_real_pack_action_and_exact_clock(self):
+        for key, data in self.motions.items():
+            duration = data['frames'][-1]['time_s']
+            for change in (dict(clip='Walk'), dict(movement_approved=True), dict(tool='manual'),
+                           dict(root_policy='foot-relative'), dict(generation_state='human-approved'),
+                           dict(source_sha256=intake.BASIC.sha256, rig_sha256=intake.BASIC.rig_sha256,
+                                source='Mesh2Motion human-base-animations.glb#' + data['clip'])):
+                with self.subTest(key=key, fields=list(change)), self.assertRaises(ValueError):
+                    intake.validate_frames({**data, **change}, duration)
+            with self.assertRaises(ValueError):
+                intake.validate_frames(data, duration + .01)
+
+    def test_replay_rejects_geometrically_valid_but_foreign_bone_data(self):
+        for key, data in self.motions.items():
+            duration = data['frames'][-1]['time_s']
+            for field in ('side', 'roll', 'travel', 'height'):
+                other = copy.deepcopy(data)
+                frame = other['frames'][10]
+                if field == 'side':
+                    for values in (frame['dirs'], frame['twists']):
+                        values['forearm.L'], values['forearm.R'] = values['forearm.R'], values['forearm.L']
+                elif field == 'roll':
+                    frame['twists']['hand.R'] = [-x for x in frame['twists']['hand.R']]
+                elif field == 'travel':
+                    frame['root'][0] += .01
+                else:
+                    frame['hip_above_foot_joints_m'] += .01
+                with self.subTest(key=key, field=field), self.assertRaisesRegex(ValueError, 'selected source'):
+                    intake.validate_frames(other, duration)
+
+    def test_skin_replay_rejects_wrong_side_or_missing_witness_at_a_midpoint(self):
+        for key, profile in intake.PROFILES.items():
+            times = np.arange(2 * len(self.motions[key]['frames']) - 1) / 48
+            height, rows = source_samples(self.g, self.b, profile, times)
+            left, right = intake.CONTACTS[profile.contact][:2]
+            support = rows[11]['supports']
+            for change in (dict(witness=None), dict(witness=support[right]['witness']),
+                           dict(expected_floor=not support[left]['expected_floor'])):
+                changed = dict(rows[11], supports={**support, left: {**support[left], **change}})
+                with self.subTest(key=key, change=change), self.assertRaisesRegex(ValueError, 'contact'):
+                    check_source_samples(profile, height, rows[:11] + [changed] + rows[12:], 48)
+
     def test_native_control_changes_only_linear_rotation_density(self):
         for label, expected in [('Jumping Jacks', 21), ('Pushup', 22)]:
             original = dict(self.g, animations=[self.anims[label]])
@@ -177,6 +274,34 @@ class ClipTests(unittest.TestCase):
         for invalid in (0, 1, True, 1.5, 17):
             with self.assertRaises(ValueError):
                 subdivide_rotations(original, self.b, invalid)
+
+    def test_component_interpolation_is_an_independent_off_grid_prediction(self):
+        from hand_capabilities_validate import body
+
+        skin = body(self.g, self.b)
+        names = sorted(skin['names'])
+        for action, tick in [('Jumping Jacks', 721), ('Pushup', 889)]:
+            doc = dict(self.g, animations=[self.anims[action]])
+            clip = intake.Clip(doc, self.b)
+            times = [0., tick / 768, clip.duration]
+            plan = dict(clip=action, samples=[dict(time=t, joints=dict.fromkeys(names), vertices=7399)
+                                              for t in times])
+            predicted = np.frombuffer(component_prediction(doc, self.b, plan), '<f4').reshape(3, 7465, 3)
+            for i, t in enumerate(times):
+                world = clip.world(t)
+                heads = [np.asarray(world[clip.by_name[n]])[:3, 3] for n in names]
+                real = np.vstack((posed_vertices(skin, world), heads)).astype('<f4')
+                if i != 1:
+                    np.testing.assert_array_equal(predicted[i], real)
+                else:
+                    delta = np.linalg.norm(predicted[i, :7399] - real[:7399], axis=1).max()
+                    self.assertGreater(delta, 1e-6)
+                    self.assertEqual(delta > 1e-5, action == 'Jumping Jacks')
+            with self.assertRaisesRegex(ValueError, 'selected clip'):
+                component_prediction(doc, self.b, dict(plan, clip='Walk'))
+            plan['samples'][1]['joints'].pop('hand_l')
+            with self.assertRaisesRegex(ValueError, 'skin'):
+                component_prediction(doc, self.b, plan)
 
     def test_normalized_metadata_is_finite_and_pinned(self):
         for change in (dict(source_sha256='0' * 64), dict(rig_sha256=intake.BASIC.rig_sha256),
@@ -339,6 +464,12 @@ class ClipTests(unittest.TestCase):
                 bake(dict(data, clip='Walk'), rows)
             with self.assertRaisesRegex(ValueError, 'clock'):
                 bake(data, rows[1:])
+            left, right = intake.CONTACTS[profile.contact][:2]
+            with patch.dict(areas, {left: areas[right], right: areas[left]}), self.assertRaisesRegex(
+                    ValueError, 'support mapping'):
+                bake(data, rows)
+            with self.assertRaisesRegex(ValueError, 'contact'):
+                bake(data, [rows[0], dict(rows[1], clearance_m=.1), *rows[2:]])
             solve = bake(data, rows)
             self.assertLess(solve['direct_direction_error'], 1e-5)
             clip = intake.Clip(g, b, key)
@@ -401,6 +532,56 @@ class EvidenceTests(unittest.TestCase):
             change(fake)
             with self.assertRaises(ValueError):
                 verify_native(job, fake, plan)
+
+    def test_native_distances_are_bound_to_the_evaluated_skin_and_named_heads(self):
+        # An exact match to the prediction can coexist with a failed original.
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            def store(name, xyz):
+                raw = xyz.astype('<f4').tobytes()
+                (folder / name).write_bytes(raw)
+                return dict(path=name, sha256=sha256(raw).hexdigest())
+
+            target = np.array([[0., 0., 0.], [1., 0., 0.], [.5, 0., 0.]])
+            shifted = target[[1, 0, 2]].copy()  # reordered vertices
+            difference = 2. ** -12
+            shifted[:, 1] += difference
+            skin = store('source-quarter-1-surface.f32', target[:2])
+            sample = dict(time=.5, surface=skin['path'], vertices=2)
+            plan = dict(samples=[dict(sample, sha256=skin['sha256'], joints={'pelvis': target[2].tolist()})])
+            job = dict(schema=NATIVE_SCHEMA, component_prediction=store(PREDICTION, shifted),
+                       original=dict(file='original.glb', sha256='a'*64),
+                       rotation_control=dict(file='rotation-control.glb', sha256='b'*64),
+                       plan_sha256=sha256(intake.encoded(plan) + b'\n').hexdigest())
+            report = copy.deepcopy(job)
+            for label, error, positions in [('original', difference, shifted), ('rotation_control', 0., target)]:
+                row = dict(sample, joints=1, skin_m=error, joint_m=error, worst_joint='pelvis', passed=not error)
+                name = report[label]['file'].replace('.glb', '-evaluated.f32')
+                report[label].update(samples=[row], tolerance_m=1e-5, blender='fixture',
+                                     status='FAIL' if error else 'PASS', evaluated=store(name, positions))
+            report['original']['samples'][0]['component_residual'] = dict(skin_m=0., joint_m=0.)
+            verify_native(job, report, plan, folder)
+            forged = copy.deepcopy(report)
+            forged['original'].update(status='PASS')
+            forged['original']['samples'][0].update(skin_m=0., joint_m=0., passed=True,
+                                                     component_residual=dict(skin_m=difference, joint_m=difference))
+            with self.assertRaisesRegex(ValueError, 'evaluated native pose'):
+                verify_native(job, forged, plan, folder)
+            for change in (lambda r: r.update(validated_export=True),
+                           lambda r: r['original']['samples'][0].update(movement_approved=True),
+                           lambda r: r['component_prediction'].update(sha256='d'*64),
+                           lambda r: r['original'].update(evaluated=r['rotation_control']['evaluated']),
+                           lambda r: r['original']['samples'][0].pop('component_residual'),
+                           lambda r: r['original']['samples'][0]['component_residual'].update(skin_m=False),
+                           lambda r: r['original']['samples'][0]['component_residual'].update(joint_m=.004),
+                           lambda r: r['rotation_control']['samples'][0].update(component_residual={})):
+                fake = copy.deepcopy(report)
+                change(fake)
+                with self.assertRaises(ValueError):
+                    verify_native(job, fake, plan, folder)
+            store('original-evaluated.f32', target)
+            with self.assertRaisesRegex(ValueError, 'pose bytes'):
+                verify_native(job, report, plan, folder)
 
     def test_stationary_minimum_must_remain_supported_even_when_slip_passes(self):
         policy = 'palm-toe-support'

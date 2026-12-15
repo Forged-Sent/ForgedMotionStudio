@@ -9,12 +9,13 @@ import math
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
 from animation_recipe import ROOT, fingerprint
 from exercise_research import BUILDER, STATUS_FIELDS, indexed, research_snapshot
-from heatsy_gltf import accessor, load
+from heatsy_gltf import accessor
 from squat_portable import fields, json_record, require
 
 sys.path.insert(0, str(ROOT / 'pipeline'))
@@ -32,6 +33,7 @@ LICENSE = 'CC0-1.0'
 PACK_INDEX_SHA = '872be3b2421f1cdb3c577ad681b3e84b682de6abd6a6c98c5b71a891cbdd95a0'
 # The pack digest cannot catch an edit to the importer's endpoint table.
 MAPPING_SHA = '01f6a77f874a699226d2989703827ed7e4ab11438f678c9750460d9617986cff'
+ROOT_POLICY = 'world pelvis displacement from frame zero'
 
 
 @dataclass(frozen=True)
@@ -119,6 +121,21 @@ def pinned(path, expected):
     return dict(record, bytes=path.stat().st_size)
 
 
+def pinned_glb(path, expected):
+    """Decode the same immutable bytes that were hashed, also for read-only lookup.
+
+    Both registered packs and the MPFB bind have exactly two chunks. The
+    trusted whole-file digest fixes the headers and lengths before slicing.
+    """
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != expected:
+        raise ValueError(f'Unexpected GLB bytes: {path.name}')
+    end = 20 + int.from_bytes(raw[12:16], 'little')
+    require(raw[:4] == b'glTF' and raw[16:20] == b'JSON' and raw[end+4:end+8] == b'BIN\0'
+            and end + 8 + int.from_bytes(raw[end:end+4], 'little') == len(raw), 'Unexpected GLB layout')
+    return json.loads(raw[20:end]), raw[end+8:], raw
+
+
 def rig_hash(g, b):
     """Bind name, side, hierarchy, local rest TRS, joint order and inverse binds."""
     skin, = g['skins']
@@ -141,8 +158,8 @@ def open_pack(pack):
     if pack not in (ADDON, BASIC) or sha256(encoded(motion.M2M_SEG)).hexdigest() != MAPPING_SHA:
         raise ValueError('Unregistered source pack or canonical joint mapping')
     notice = pinned(NOTICE, NOTICE_SHA)
-    file = pinned(pack.path, pack.sha256)
-    g, b = load(pack.path)
+    g, b, raw = pinned_glb(pack.path, pack.sha256)
+    file = dict(path=pack.path.relative_to(ROOT).as_posix(), sha256=pack.sha256, bytes=len(raw))
     names = [a['name'] for a in g['animations']]
     if not all(names) or len(names) != pack.count or len(set(names)) != pack.count:
         raise ValueError('Missing or duplicate animation identity')
@@ -219,20 +236,62 @@ def structure(g, b, animation):
                 clocks=sorted(clocks), duration_s=duration, fps=FPS)
 
 
+def check_header(data, pack, name, fps, *, normalized):
+    """The adapter may supply motion only. Reject additional verdicts at either boundary."""
+    header = dict(format=motion.FORMAT, skeleton=motion.SKELETON, license=LICENSE, fps=fps,
+                  clip=name, source=f'Mesh2Motion {pack.path.name}#{name}',
+                  tool='pipeline/motion.py from_m2m', axial_rotation='from the source rig')
+    keys = {'frames'}
+    if normalized:
+        header.update(source_sha256=pack.sha256, rig_sha256=pack.rig_sha256, notice_sha256=NOTICE_SHA,
+                      public_ready=False, root_policy=ROOT_POLICY)
+        keys.update(('pelvis_origin_m', 'source_to_canonical_yaw'))
+    require(type(fps) is int and fps > 0 and set(data) == keys | header.keys()
+            and isinstance(data['frames'], list), 'Unexpected canonical metadata or clock')
+    fields(data, **header)
+
+
+def check_frame_shape(frame, *, normalized):
+    keys = {'hip_height', 'root', 'pelvis', 'dirs', 'twists'}
+    if normalized:
+        keys.update(('time_s', 'hip_above_foot_joints_m'))
+    require(set(frame) == keys and set(frame['pelvis']) == {'left', 'forward', 'up'}
+            and all(set(frame[k]) == set(motion.DIR_BONES) for k in ('dirs', 'twists')),
+            'Missing or unexpected canonical bone or field')
+    vectors = [frame['root'], *frame['pelvis'].values(), *frame['dirs'].values(), *frame['twists'].values()]
+    require(all(isinstance(v, list) and len(v) == 3 and all(type(x) in (float, int) and math.isfinite(x)
+                                                          for x in v) for v in vectors),
+            'Expected finite three-component canonical vectors')
+
+
 def validate_frames(data, duration, fps=FPS):
+    """Rebind an incoming canonical document to its real action, including rolls and root."""
+    pack = next((p for p in (BASIC, ADDON) if p.sha256 == data.get('source_sha256')), None)
+    require(pack is not None, 'Unknown normalized source')
+    name = data.get('clip')
+    _check_frames(data, duration, fps, pack, name)
+    g, b, _ = open_pack(pack)
+    actions = [a for a in g['animations'] if a['name'] == name]
+    require(len(actions) == 1, 'Unknown action in the selected pack')
+    info = structure(g, b, actions[0])
+    require(abs(info['duration_s'] - duration) < 1e-6, 'Unexpected source duration')
+    expected = normalize(pack, name, g, b, info, fps)
+    require(encoded(expected) == encoded(data), 'Canonical motion differs from the selected source')
+
+
+def _check_frames(data, duration, fps, pack, name):
+    check_header(data, pack, name, fps, normalized=True)
     frames = data['frames']
     origin = np.asarray(data['pelvis_origin_m'])
     yaw = np.asarray(data['source_to_canonical_yaw'])
-    pack = next((p for p in (BASIC, ADDON) if p.sha256 == data['source_sha256']), None)
-    if (data['format'] != motion.FORMAT or data['skeleton'] != motion.SKELETON or data['fps'] != fps or
-            pack is None or data['rig_sha256'] != pack.rig_sha256 or data['notice_sha256'] != NOTICE_SHA or
-            data['public_ready'] is not False or not math.isfinite(duration) or duration <= 0 or
+    if (not math.isfinite(duration) or duration <= 0 or
             origin.shape != (3,) or not np.isfinite(origin).all() or
             yaw.shape != (3, 3) or not np.isfinite(yaw).all() or np.linalg.det(yaw) < .999999 or
             np.max(abs(yaw @ yaw.T - np.eye(3))) > 1e-7 or not np.array_equal(yaw[2], [0., 0., 1.]) or
-            len(frames) != round(duration * fps) + 1 or data['license'] != LICENSE):
+            len(frames) != round(duration * fps) + 1 or abs((len(frames) - 1) / fps - duration) > 1e-6):
         raise ValueError('Invalid canonical contract or clock')
     for i, frame in enumerate(frames):
+        check_frame_shape(frame, normalized=True)
         if (type(frame['time_s']) not in (int, float) or frame['time_s'] != i / fps or
                 type(frame['hip_height']) not in (int, float) or not math.isfinite(frame['hip_height']) or
                 type(frame['hip_above_foot_joints_m']) not in (int, float) or
@@ -241,14 +300,13 @@ def validate_frames(data, duration, fps=FPS):
                 (not i and any(frame['root'])) or
                 abs(frame['hip_height'] - data['pelvis_origin_m'][2] - frame['root'][2]) > 1e-7):
             raise ValueError('Invalid normalized clock or root')
-        if any(set(frame[name]) != set(motion.DIR_BONES) for name in ('dirs', 'twists')):
-            raise ValueError('Missing or unexpected canonical bone')
         pelvis = np.array([frame['pelvis'][key] for key in ('left', 'up', 'forward')])
         axes = np.array([list(frame[key][b] for b in motion.DIR_BONES) for key in ('dirs', 'twists')])
         if (axes.shape != (2, 16, 3) or not np.isfinite(axes).all() or
                 np.max(abs(np.linalg.norm(axes, axis=2) - 1)) > 2e-5 or
                 np.max(abs(np.sum(axes[0] * axes[1], axis=1))) > 5e-4 or
                 pelvis.shape != (3, 3) or not np.isfinite(pelvis).all() or
+                (not i and (abs(pelvis[2, 0]) > 1e-5 or pelvis[2, 1] > 0.)) or
                 np.linalg.det(pelvis) < .9999 or np.max(abs(pelvis @ pelvis.T - np.eye(3))) > 3e-5):
             raise ValueError('Invalid canonical direction, roll or pelvis handedness')
 
@@ -272,19 +330,42 @@ def check_pose(frame, positions, origin, yaw):
             raise ValueError('Source direction mismatch for ' + bone)
 
 
+def importer_copy(pack, g, b, scratch):
+    """The legacy from_m2m accepts a pathname. Never let it reopen the mutable source."""
+    require(pack in (ADDON, BASIC), 'Unregistered source pack')
+    doc, blob, raw = pinned_glb(pack.path, pack.sha256)
+    require(doc == g and blob == b, 'Decoded source differs from pinned bytes')
+    path = Path(scratch) / pack.path.name
+    with path.open('xb') as stream:
+        stream.write(raw)
+    return path
+
+
 def normalize(pack, name, g, b, channel_info, fps=FPS):
+    actions = [a for a in g['animations'] if a['name'] == name]
+    require(len(actions) == 1, 'Expected one named animation')
+    fields(channel_info, **structure(g, b, actions[0]))
+    pinned(NOTICE, NOTICE_SHA)
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=OUTPUT, prefix='import-') as scratch:
+        path = importer_copy(pack, g, b, scratch)
+        return _normalize(path, pack, name, g, b, channel_info, fps)
+
+
+def _normalize(path, pack, name, g, b, channel_info, fps):
     """Keep from_m2m's orientation convention. Restore actual world travel.
 
     The legacy in-place adapter subtracts a different foot height on every
     frame. Keep that measurement separately so a jump cannot lose its flight.
     """
     clip = Clip(g, b, animation=name)
-    data = motion.from_m2m(pack.path, name, fps=fps)
-    if (data['clip'] != name or data['source'] != f'Mesh2Motion {pack.path.name}#{name}'
+    if (type(fps) is not int or fps <= 0 or clip.duration != channel_info['duration_s']
             or sha256(encoded(motion.M2M_SEG)).hexdigest() != MAPPING_SHA):
         raise ValueError('Wrong canonical source or mapping')
+    data = motion.from_m2m(path, name, fps=fps)
+    check_header(data, pack, name, fps, normalized=False)
     data.update(source_sha256=pack.sha256, notice_sha256=NOTICE_SHA, rig_sha256=pack.rig_sha256,
-                root_policy='world pelvis displacement from frame zero', public_ready=False)
+                root_policy=ROOT_POLICY, public_ready=False)
     names = {'pelvis'} | {joint for pair in motion.M2M_SEG.values() for joint in pair}
     rest = Clip(dict(g, animations=[]), b).world(0.)
     axes = np.array([[1., 0., 0.], [0., 0., -1.], [0., 1., 0.]])
@@ -293,20 +374,34 @@ def normalize(pack, name, g, b, channel_info, fps=FPS):
     for bone, (start, end) in motion.M2M_SEG.items():
         head, tail = (np.asarray(rest[clip.by_name[n]]) for n in (start, end))
         direction = axes @ (tail[:3, 3] - head[:3, 3])
-        rolls[bone] = (axes @ head[:3, :3]).T @ motion.twist_ref(motion._n(direction))
+        direction /= np.linalg.norm(direction)
+        # Independent copy of build_exercise's ordered rest cues. Sharing
+        # the adapter's twist_ref would certify a flipped roll on both rigs.
+        for cue in ([0., -1., 0.], [0., 0., 1.], [1., 0., 0.]):
+            side = cue - direction * (direction @ cue)
+            if np.linalg.norm(side) > .3:
+                rolls[bone] = (axes @ head[:3, :3]).T @ (side / np.linalg.norm(side))
+                break
     for i, frame in enumerate(data['frames']):
+        check_frame_shape(frame, normalized=False)
         t = i / fps
         w = clip.world(t)
         if not np.isfinite(list(w.values())).all():
             raise ValueError('Nonfinite source world matrices')
-        positions = {j: np.asarray(motion.yup_to_blender(motion.qa_glb.m_pos(w[clip.by_name[j]]))) for j in names}
+        positions = {j: axes @ np.asarray(w[clip.by_name[j]])[:3, 3] for j in names}
         pelvis = positions['pelvis']
+        relative = float(pelvis[2] - min(positions[k][2] for k in ('foot_l', 'foot_r', 'ball_l', 'ball_r')))
         if i == 0:
             origin = pelvis
+            initial_height = relative
             forward = np.cross(positions['thigh_l'] - positions['thigh_r'], positions['spine_03'] - pelvis)
             yaw = np.array(motion._yaw_to_face_minus_y(forward))
+            require(np.allclose((yaw @ forward)[:2], [0., -np.linalg.norm(forward[:2])], rtol=0, atol=1e-10),
+                    'Initial heading must face canonical -Y')
             data['source_to_canonical_yaw'] = yaw.tolist()
             data['pelvis_origin_m'] = origin.tolist()
+        # Both values are rounded independently in motion.make_frame.
+        fields(frame, hip_height=round(relative, 5), root=[0., 0., round(relative - initial_height, 5)])
         frame.update(time_s=t, hip_above_foot_joints_m=frame['hip_height'],
                      hip_height=float(pelvis[2]), root=(yaw @ (pelvis - origin)).tolist())
         check_pose(frame, positions, origin, yaw)
@@ -322,7 +417,7 @@ def normalize(pack, name, g, b, channel_info, fps=FPS):
             if np.linalg.norm(projected) < 1e-4:
                 raise ValueError('Degenerate source roll')
             frame['twists'][bone] = motion._r(motion._n(projected))
-    validate_frames(data, channel_info['duration_s'], fps)
+    _check_frames(data, channel_info['duration_s'], fps, pack, name)
     return data
 
 
@@ -431,6 +526,12 @@ def selected(request):
 
 
 def inventory(run):
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=OUTPUT, prefix='inventory-') as scratch:
+        return _inventory(run, scratch)
+
+
+def _inventory(run, scratch):
     registry, catalog = fingerprint(LIBRARY_PATH), fingerprint(CATALOG)
     raw = LIBRARY_PATH.read_bytes()
     fields(registry, sha256=sha256(raw).hexdigest())
@@ -446,6 +547,7 @@ def inventory(run):
     folder.mkdir(parents=True)
     for pack in (ADDON, BASIC):
         g, b, entry = open_pack(pack)
+        path = importer_copy(pack, g, b, scratch)
         entry['clips'] = []
         for index, anim in enumerate(g['animations']):
             name = anim['name']
@@ -461,7 +563,7 @@ def inventory(run):
             try:
                 info = structure(g, b, anim)
                 item.update(info)
-                data = normalize(pack, name, g, b, info)
+                data = _normalize(path, pack, name, g, b, info, FPS)
                 item.update(status='PASS', normalized_sha256=sha256(encoded(data) + b'\n').hexdigest(),
                             frames=len(data['frames']))
                 if profile:
