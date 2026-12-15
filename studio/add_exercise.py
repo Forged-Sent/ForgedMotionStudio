@@ -7,8 +7,7 @@ import sys
 
 from animation_recipe import ROOT, fingerprint, verify_file
 from animation_recipe_archive import digest
-from exercise_research import research_index
-from exercise_research_sources import provenance
+from exercise_research import research_snapshot
 from motion_clips import (CATALOG, LIBRARY_PATH, LICENSE, OUTPUT, PROFILES, candidate, checked_profile,
                           directory, encoded, open_pack, selected, structure, write)
 from squat_portable import MAX_BYTES, fields, json_record, require
@@ -50,12 +49,12 @@ def source(key, research, references, packs):
 
 def recipe(key):
     """Compile immutable inputs from the actual source, without needing any MPFB exports."""
-    research = research_index()
-    identity = source(key, research, provenance(research), {})
+    research, references = research_snapshot()
+    identity = source(key, research, references, {})
     motion, receipt = selected(identity['profile'])
     fields(receipt, **{k: identity[k] for k in ('profile', 'index', 'animation_sha256', 'notice',
            'license', 'duration_s', 'fps', 'targets', 'catalog', 'rig', 'mapping_sha256')},
-           source=identity['pack'])
+           source=identity['pack'], reference_evidence=identity['evidence'])
     fields(receipt['registry'], sha256=identity['registry_sha256'])
     return dict(schema=SCHEMA, source=identity, normalized_sha256=digest(encoded(motion) + b'\n'),
                 frames=len(motion['frames']), format=motion['format'], retarget='pending',

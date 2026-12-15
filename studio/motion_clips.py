@@ -13,13 +13,13 @@ import sys
 import numpy as np
 
 from animation_recipe import ROOT, fingerprint
-from exercise_research import indexed, research_index
+from exercise_research import BUILDER, STATUS_FIELDS, indexed, research_snapshot
 from heatsy_gltf import accessor, load
 from squat_portable import fields, json_record, require
 
 sys.path.insert(0, str(ROOT / 'pipeline'))
 import motion
-from asset_library import Library, LIBRARY_PATH
+from asset_library import LIBRARY_PATH
 from qa_glb import Clip
 
 BASE = ROOT / 'motions/cc0/mesh2motion'
@@ -77,8 +77,15 @@ PROFILES = {
                        'bf16a4ba372209a33156525df060217efd7df84b14aa4e2e2b28f636037a5e12',
                        constraint='stationary-palm-toe'),
 }
-STATUS_FIELDS = {'action', 'generation_state', 'movement_approved', 'appearance_approved', 'human_approved',
-                 'public_ready', 'validated_export', 'engineering', 'human_review', 'technique_match'}
+# Existing library rows without a diagnostic profile still make rights claims.
+# Pin just their records. Never derive exercise capabilities from these IDs.
+RESEARCH_ASSET_HASHES = {
+    'motion/cc0/crawl': '7036703030f399edb544df60a216cec8e7973f41a6a71246fc868ea882545689',
+    'motion/cc0/meditate': '00a1694baa48197b2afb4b9aa80b11c79a4703e5d4697b23f6b501259b645a1d',
+    'motion/cc0/jog': '5ac0c110e31d811b869f8cecec9491de19bf28b321f0c0389ab680f72e39de58',
+    'motion/cc0/sprint': '81288a143b3a66876818f5b8cdc256d9ef7e88861cdd48e09833b6afe6cf19bc',
+    'motion/cc0/walk': '79f5635c46dc31cea7bbe774df93a1c564b5dbad1112c6cbbd57884730a31d3e',
+}
 # Editorial family, motion family, grip and solver must agree on every entry path.
 POLICIES = {
     'stance-flight': ('jumping-jack', 'jump', 'no-hand-load', 'rolling-sole'),
@@ -319,16 +326,19 @@ def normalize(pack, name, g, b, channel_info, fps=FPS):
     return data
 
 
-def references():
-    # Direct builds, the inventory and Studio must all reject an altered
-    # approval, empty evidence or a reference that belongs to another ID.
+def reference_inputs():
     raw = CATALOG.read_bytes()
-    fields(research_index(), variations_sha256=sha256(raw).hexdigest())
-    return indexed(raw)
+    index, evidence = research_snapshot()
+    fields(index, variations_sha256=sha256(raw).hexdigest())
+    return indexed(raw), {rid: record['sha256'] for rid, record in evidence.items()}
 
 
-def checked_asset(raw, profile):
-    """Resolve both registry spellings against one strict snapshot, including rights."""
+def references():
+    return reference_inputs()[0]
+
+
+def checked_assets(raw):
+    """Validate every local pack link before sampling, including legacy file#clip aliases."""
     registry = json_record(raw)
     fields(registry, format='opengym3d-asset-library/1')
     assets = registry['assets']
@@ -336,22 +346,35 @@ def checked_asset(raw, profile):
     index, = [a for a in assets if a['id'] == 'motion/cc0/pack-index']
     fields(index, type='reference', license=LICENSE, commercial_use=True)
     require(sha256(encoded(index)).hexdigest() == PACK_INDEX_SHA, 'Changed pack provenance')
+    pins = {p.asset: p.asset_sha256 for p in PROFILES.values()}
+    require(len(pins) == len(PROFILES), 'Repeated profile asset')
+    pins.update(RESEARCH_ASSET_HASHES)
+    paths = {pack.path.relative_to(ROOT / 'motions').as_posix() for pack in (ADDON, BASIC)}
+    by_ref = {}
+    for asset in assets:
+        file = asset.get('file', '')
+        if asset['id'] not in pins and (asset['type'] != 'motion' or file.partition('#')[0] not in paths):
+            continue
+        # Both spellings can match Library.motion_for_ref. No first-match wins.
+        ref = file + '#' + asset['clip'] if asset.get('clip') else file
+        require(ref not in by_ref, 'Missing or ambiguous motion asset')
+        by_ref[ref] = asset
+    require({a['id'] for a in by_ref.values()} == pins.keys(), 'Missing or unregistered pack asset')
+    for asset in by_ref.values():
+        fields(asset, type='motion', format='glb', rig='ue-mannequin', license=LICENSE, commercial_use=True)
+        require(asset['file'] in paths and asset['clip'] and
+                not (asset.keys() | index.keys()) & (STATUS_FIELDS | {'approval'}),
+                'Invalid motion link or exercise status')
+        require(isinstance(asset['source'], str) and asset['source'].strip(), 'Missing source provenance')
+        require(sha256(encoded(asset)).hexdigest() == pins[asset['id']], 'Changed motion asset provenance')
+    return by_ref
+
+
+def checked_asset(raw, profile):
     path = profile.pack.path.relative_to(ROOT / 'motions').as_posix()
-
-    def matches(a):
-        # Library.motion_for_ref selects the first match, including legacy file#clip.
-        ref = f"{a.get('file')}#{a['clip']}" if a.get('clip') else a.get('file')
-        return a['id'] == profile.asset or (a['type'] == 'motion' and ref == path + '#' + profile.clip)
-
-    found = [a for a in assets if matches(a)]
-    require(len(found) == 1, 'Missing or ambiguous motion asset')
-    asset, = found
-    fields(asset, id=profile.asset, type='motion', file=path, clip=profile.clip, format='glb',
-           rig='ue-mannequin', license=LICENSE, commercial_use=True)
-    require(not (asset.keys() | index.keys()) & (STATUS_FIELDS | {'approval'}),
-            'An asset cannot supply exercise status')
-    require(isinstance(asset['source'], str) and asset['source'].strip(), 'Missing source provenance')
-    require(sha256(encoded(asset)).hexdigest() == profile.asset_sha256, 'Changed motion asset provenance')
+    asset = checked_assets(raw).get(path + '#' + profile.clip)
+    require(asset is not None and asset['id'] == profile.asset and
+            sha256(encoded(asset)).hexdigest() == profile.asset_sha256, 'Missing or ambiguous motion asset')
     return asset
 
 
@@ -389,6 +412,9 @@ def checked_profile(request):
 def selected(request):
     registry, catalog = fingerprint(LIBRARY_PATH), fingerprint(CATALOG)
     profile = checked_profile(request)
+    rows, evidence = reference_inputs()
+    row = rows[request['variation_id']]
+    fields(request, reference_sha256=sha256(encoded(row)).hexdigest())
     g, b, record = open_pack(profile.pack)
     (index, anim), = [(i, a) for i, a in enumerate(g['animations']) if a['name'] == profile.clip]
     info = structure(g, b, anim)
@@ -397,20 +423,24 @@ def selected(request):
     pinned(NOTICE, NOTICE_SHA)
     pinned(LIBRARY_PATH, registry['sha256'])
     pinned(CATALOG, catalog['sha256'])
+    require(reference_inputs()[1] == evidence, 'Reference evidence changed during sampling')
     return data, dict(schema='fms-source-clip/2', **record, **info, profile=request,
                       index=index, animation_sha256=sha256(encoded(anim)).hexdigest(),
-                      registry=registry, catalog=catalog)
+                      registry=registry, catalog=catalog,
+                      reference_evidence={rid: evidence[rid] for rid in row['reference_ids']})
 
 
 def inventory(run):
     registry, catalog = fingerprint(LIBRARY_PATH), fingerprint(CATALOG)
-    profiles = {p.asset: candidate(key) for key, p in PROFILES.items()}
-    require(len(profiles) == len(PROFILES), 'Repeated profile asset')
-    library = Library()
-    rows = references()
+    raw = LIBRARY_PATH.read_bytes()
+    fields(registry, sha256=sha256(raw).hexdigest())
+    assets = checked_assets(raw)
+    profiles = {p.asset: candidate(key, registry=raw) for key, p in PROFILES.items()}
+    rows, evidence = reference_inputs()
     report = dict(schema='fms-source-inventory/1', library=registry,
                   catalog=catalog, variations=sorted(rows),
                   families=sorted({row['family'] for row in rows.values()}),
+                  reference_evidence=evidence, pack_index_sha256=PACK_INDEX_SHA,
                   canonical_bones=motion.DIR_BONES, packs=[], public_ready=False)
     folder = directory(run)
     folder.mkdir(parents=True)
@@ -420,12 +450,14 @@ def inventory(run):
         for index, anim in enumerate(g['animations']):
             name = anim['name']
             ref = pack.path.relative_to(ROOT / 'motions').as_posix() + '#' + name
-            asset = library.motion_for_ref(ref)
-            profile = profiles.get(asset.id) if asset else None
+            asset = assets.pop(ref, None)
+            profile = profiles.get(asset['id']) if asset else None
             targets = {(ch['target']['node'], ch['target']['path']) for ch in anim['channels']}
             item = dict(index=index, clip=name, channels=len(anim['channels']), reference=ref,
                         distinct_targets=len(targets), animation_sha256=sha256(encoded(anim)).hexdigest(),
-                        asset=asset.id if asset else None, profile=profile, generation_state='research-only')
+                        asset=asset['id'] if asset else None, profile=profile, generation_state='research-only')
+            if asset:
+                item.update(asset_record_sha256=sha256(encoded(asset)).hexdigest(), asset_source=asset['source'])
             try:
                 info = structure(g, b, anim)
                 item.update(info)
@@ -440,11 +472,14 @@ def inventory(run):
             entry['clips'].append(item)
         pinned(pack.path, pack.sha256)
         report['packs'].append(entry)
+    require(not assets, 'Asset references an absent animation')
+    require(reference_inputs()[1] == evidence, 'Reference evidence changed during inventory')
     pinned(LIBRARY_PATH, registry['sha256'])
     pinned(CATALOG, catalog['sha256'])
     pinned(NOTICE, NOTICE_SHA)
     report['tools'] = [fingerprint(Path(path)) for path in
-                       (__file__, motion.__file__, motion.qa_glb.__file__, ROOT / 'studio/heatsy_gltf.py')]
+                       (__file__, motion.__file__, motion.qa_glb.__file__, ROOT / 'studio/heatsy_gltf.py',
+                        ROOT / 'studio/exercise_research.py', BUILDER)]
     write(folder / 'inventory.json', report)
     failures = [(c['clip'], c['reason']) for p in report['packs'] for c in p['clips'] if c['status'] != 'PASS']
     print(folder, len(rows), 'references;', sum(len(p['clips']) for p in report['packs']), 'clips;', failures)

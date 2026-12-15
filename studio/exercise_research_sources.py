@@ -3,7 +3,7 @@
 from hashlib import sha256
 import json
 
-from exercise_research import DATA, indexed, require
+from exercise_research import DATA, indexed, reference_record, require
 
 
 # A historical measurement is optional. Only reviewed receipt fingerprints
@@ -20,22 +20,15 @@ def provenance(research):
     """Keep reference rights, inspection depth and publishers separate from motion rights."""
     refs = indexed((DATA / 'references.json').read_bytes())
     sources = indexed((DATA / 'sources.json').read_bytes())
+    media = indexed((DATA / 'local-media.json').read_bytes(), 'reference_id')
     records = {}
     for row in research['variations']:
         inspected = 0
         for rid in row['reference_ids']:
             ref = refs[rid]
-            source = sources[ref['source_id']]
-            require(rid not in records and ref['owner_type'] == 'variation' and ref['owner_id'] == row['id']
-                    and ref['source_url'] == source['url'] and ref['rights'] == source['rights']
-                    and ref['full_cycle_reviewed'] is False and type(ref['visual_inspected']) is bool
-                    and all(isinstance(ref[k], str) and ref[k].strip() for k in ('type', 'organization', 'rights')))
+            require(rid not in records)
+            records[rid] = reference_record(ref, sources, row['id'], media)
             inspected += ref['visual_inspected']
-            # Do not send remote media URLs, file paths or uninspected pose descriptions.
-            item = {k: ref[k] for k in ('owner_id', 'organization', 'type', 'source_id', 'visual_inspected')}
-            raw = json.dumps([ref, source], sort_keys=True, allow_nan=False, separators=(',', ':')).encode()
-            item.update(view=ref['view'] if ref['visual_inspected'] else None, sha256=sha256(raw).hexdigest())
-            records[rid] = item
         require(inspected == row['inspected_references'])
     return records
 
@@ -89,6 +82,11 @@ def with_sources(research):
     motions = motion_sources(research, references)
     # Bind the two projections to the same catalog for the browser. The
     # developer receiver separately checks local bytes and trusted ZIP hashes.
-    raw = json.dumps([research['variations_sha256'], references, motions], ensure_ascii=False,
-                     allow_nan=False, sort_keys=True, separators=(',', ':')).encode()
-    return dict(research, references=references, motions=motions, sources_sha256=sha256(raw).hexdigest())
+    def digest(*values):
+        raw = json.dumps(values, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(',', ':')).encode()
+        return sha256(raw).hexdigest()
+
+    revision = research['variations_sha256']
+    return dict(research, references=references, motions=motions,
+                sources_sha256=digest(revision, references, motions),
+                projection_sha256=digest(revision, research['variations'], research['families'], research['equipment']))

@@ -9,7 +9,7 @@ const results = element('results'), status = element('status'), clear = element(
 const normalize = value => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 const fingerprint = /^[a-f0-9]{64}$/;
 const claimsApproval = row => ['action','human_approved','appearance_approved','validated_export',
-  'approval','engineering','capability_sha256'].some(key => key in row);
+  'approval','engineering','human_review','capability_sha256'].some(key => key in row);
 let rows, request;
 
 function text(tag, value) {
@@ -122,8 +122,10 @@ async function index(data, signal) {
     throw Error('Unsupported research index');
   const sorted = (_, value) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value;
-  const raw = JSON.stringify([data.variations_sha256, data.references, data.motions], sorted);
-  if (!fingerprint.test(data.variations_sha256) || await sha256(new TextEncoder().encode(raw)) !== data.sources_sha256)
+  const digest = (...parts) => sha256(new TextEncoder().encode(JSON.stringify([data.variations_sha256, ...parts], sorted)));
+  if (!fingerprint.test(data.variations_sha256) ||
+      await digest(data.references, data.motions) !== data.sources_sha256 ||
+      await digest(data.variations, data.families, data.equipment) !== data.projection_sha256)
     throw Error('Mismatched research sources');
   if (signal.aborted) return;
   const seen = new Set(), motions = new Map();
@@ -139,6 +141,7 @@ async function index(data, signal) {
     checkAssessment(m.assessment);
     motions.set(m.variation_id, m);
   }
+  const cited = new Set();
   const items = data.variations.map(row => {
     if (seen.has(row.id) || row.review_status !== 'unreviewed' || claimsApproval(row) ||
         'public_ready' in row || 'movement_approved' in row || 'generation_state' in row ||
@@ -149,11 +152,16 @@ async function index(data, signal) {
       throw Error('Invalid research record');
     seen.add(row.id);
     const group = data.families[row.family];
+    if (!group || row.equipment.some(id => !data.equipment[id])) throw Error('Unknown research label');
     const tools = row.equipment.map(id => data.equipment[id]).join(', ') || 'No equipment listed';
     const refs = row.reference_ids.map(id => ({id, ...data.references[id]}));
-    if (refs.some(r => r.owner_id !== row.id || !r.organization || typeof r.visual_inspected !== 'boolean' ||
+    if (refs.some(r => r.owner_id !== row.id || claimsApproval(r) || !r.organization || typeof r.visual_inspected !== 'boolean' ||
         !fingerprint.test(r.sha256)) || refs.filter(r => r.visual_inspected).length !== row.inspected_references)
       throw Error('Invalid reference owner or inspection');
+    for (const id of row.reference_ids) {
+      if (cited.has(id)) throw Error('Duplicate reference');
+      cited.add(id);
+    }
     const motion = motions.get(row.id);
     if (motion && (motion.reference_family !== row.family || row.equipment.length))
       throw Error('Mismatched motion profile');
@@ -165,7 +173,8 @@ async function index(data, signal) {
       .map(normalize).join(' ');
     return {...row, group, tools, search, refs, motion, evidence};
   });
-  if ([...motions.keys()].some(key => !seen.has(key))) throw Error('Unknown motion reference');
+  if (cited.size !== Object.keys(data.references).length ||
+      [...motions.keys()].some(key => !seen.has(key))) throw Error('Unknown motion or source reference');
   const missing = data.motions === null;
   unavailable.hidden = !missing;
   for (const option of evidence.options) {

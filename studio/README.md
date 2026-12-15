@@ -392,7 +392,10 @@ python studio/motion_clip_review.py generate review-01 push-up
    [profile](motion_clips.py) with its variation ID, contact policy and tests.
    After independently reviewing the source and its rights, record the SHA-256
    of the complete asset row serialized with `motion_clips.encoded` as
-   `Profile.asset_sha256`. The pack index is pinned separately. Resolve any
+   `Profile.asset_sha256`. The pack index is pinned separately. Five older
+   research assets also have exact row hashes in `RESEARCH_ASSET_HASHES`.
+   A research asset without a profile stays ineligible for retargeting.
+   Resolve any
    second ID for the same file and clip, including a legacy `file#clip` entry.
    The [shared intake checks](motion_clips.py) pair each supported policy with an
    editorial family, motion family, grip and required surfaces. A different
@@ -409,7 +412,7 @@ python studio/motion_clip_review.py generate review-01 push-up
    receipt or usage error is a failure. Exit code alone cannot identify success.
 4. Substitute those fingerprints below. Never derive the trusted values from a
    package being checked. For the installed examples, use the
-   [recorded commands](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-06).
+   [recorded commands](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-07).
 
 ~~~powershell
 python studio/add_exercise.py check candidate-01 push-up --review review-01 --sha256 'TRUSTED_ZIP_SHA256' --native native-01 --native-sha256 'TRUSTED_SOURCE_REPORT_SHA256'
@@ -471,6 +474,11 @@ python studio/motion_clip_review.py verify review-01 jumping-jack --sha256 'TRUS
 Replace the final argument with the saved ZIP fingerprint from the original run.
 The inventory writes `outputs/motion-clips/source-check-01/inventory.json`.
 Exit 2 identifies the blocked duplicate-target animation in the base pack.
+The inventory binds every matched asset row, the pack index and the
+variation-owned reference records. A conflicting registry, publisher,
+inspection claim or tracked media identity fails before normalization.
+Reference hashes describe research provenance only. Use the exact lookup
+packet to verify local media availability separately.
 Use `--source-only` to inspect a selected action without loading an athlete or
 running the consumers. Read `source.json` for the original clock, joint mapping,
 phase ordering, contact windows, displacement and support failures. The raw
@@ -520,6 +528,32 @@ The source and MPFB plans add matching views around measured phase changes.
 Verification rebuilds the motion and all geometry evidence in temporary output
 and re-encodes the retained frames with the same FFmpeg build. Keep the trusted
 ZIP digest separately. Use the producing checkout for historic receipts.
+
+### Reproduce the experimental wrist fit
+
+Use new run names on the qualified local toolchain. The two baseline
+commands each exit 2 after writing the unmodified-skin diagnostic.
+The offline fit takes both controls and produces one immutable weight field.
+It checks the exact resulting bytes. A different numerical result is a failed
+reproduction. Keep the failed output and investigate the toolchain.
+
+~~~powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+python studio/motion_clip_build.py wrist-base jumping-jack
+python studio/motion_clip_build.py wrist-base push-up
+python studio/motion_clip_wrist_fit.py wrist-base wrist-calibration
+python studio/motion_clip_review.py generate wrist-review jumping-jack --wrist-fit wrist-calibration
+python studio/motion_clip_review.py generate wrist-review push-up --wrist-fit wrist-calibration
+~~~
+
+Both reviews stay **BLOCKED**. The fit is optional and confined to those
+two exact control animations. Each review packages `wrist-fit.json` and
+checks it on replay. Use the usual `verify` and `add_exercise.py check`
+commands without the fit option. Compare loaded folds and full-hand strain
+even when the wrist boundary passes. Never transfer this calibration to the
+original athlete, clothing, carry or curl.
+
+### Qualify another input
 
 1. Retrieve the exact [reference packet](../reference-library/integration-guide.md#targeted-lookup).
    Inspect available views and record conflicts and missing evidence. Never infer

@@ -13,6 +13,7 @@ from motion_clip_contacts import FloorAudit, floor_summary, phase_audit
 from motion_clip_distal import canonical_yaw, digit_errors, foot_heights, foot_regions, source_extremities
 from motion_clip_rig import SEGMENTS, yup
 from motion_clip_support import region
+from motion_clip_wrist_fit import checked_fit, fitted_skin
 
 
 SLIP_SUBSTEPS = 16  # per baked interval, including the regular full-skin probes
@@ -369,7 +370,12 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
     g, b = load(glb)
     clip = Clip(g, b)
     skin = body(g, b)
-    preserved = preservation(skin, rig.skin)
+    expected = rig.skin
+    if 'wrist_fit' in solve:
+        expected = fitted_skin(rig.skin, checked_fit(folder / 'wrist-fit.json', folder.name))
+    preserved = preservation(skin, expected)
+    if 'wrist_fit' in solve:
+        preserved['compared_with_wrist_fit'] = solve['wrist_fit']
     areas = patches(skin, profile.contact, False)
     floor = FloorAudit(skin, areas, profile.contact, False)
     prepared = prepare_deformation(rig.bind.points, skin['tri'], np.ones(len(rig.bind.points), bool))

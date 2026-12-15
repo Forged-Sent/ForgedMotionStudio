@@ -20,16 +20,17 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 ## Waiting for review or input
 
 **FMS-07 · [Motion source intake and two MPFB diagnostics](handoffs/ASTRA63-MOTION-SCALE-20261214.md) · PARTIAL.**
-Use the [batch replay](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-06)
-for exact source, rights and consumer regressions. Test a coherent change to
-loaded wrist weights against both clips and the preserved grip studies.
+Use the [source and wrist comparison](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-07)
+for exact asset rows and matched diagnostics. Keep the fitted skin isolated.
+Check the crease and thumb-to-palm transition against the original hand,
+including the separate curl weights, before considering any transfer.
 The [source search and Add Exercise workflow](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-05)
 connect exact candidates to blocked assessments. Preserve the two builders.
 Qualify another source against an existing policy before expanding the family.
 The [contact and native comparison](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-04)
 finds two flights separated by roughly 6 ms of bilateral contact.
 The original jump fails Blender subframes. MPFB still slips. The push-up
-keeps all four sampled supports but both wrists fail strain. Check the
+keeps all four sampled supports but the original wrists fail strain. Check the
 loaded wrist crease, trunk alignment and distal toes before expanding this
 profile. Seek independent landing evidence and preserve both failed loop
 checks. Both exercises stay blocked.

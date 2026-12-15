@@ -338,7 +338,11 @@ The shared `fms-animation-recipe/1` contract binds local review inputs, contacts
 The [research index](../../studio/exercise_research.py) joins the curated
 variation, family, equipment and reference records for `GET /api/exercise-research`.
 The [read-only source projection](../../studio/exercise_research_sources.py)
-joins variation-owned references to publishers by source ID and URL. It omits
+joins variation-owned references to publishers by source ID and URL. The
+same checks apply to inventory, direct sampling and developer recipes. The
+catalog builder's ID and inspection rules, tracked cache metadata and reverse
+family and grip membership constrain the join. The browser checks separate
+digests for source records and the displayed rows and labels. The API omits
 media paths and remote links. A separate optional list resolves exact motion
 profiles against the local packs and rights notices. The
 [browser](../../studio/exercise_research.js) checks the combined source digest
@@ -419,6 +423,18 @@ binds a second stored ZIP containing the 960 px views and every recording
 input. Both keep the 32 MiB per-archive limit. The dedicated reader rebuilds
 the capture ZIP, compares the loose recipe and requires a trusted main ZIP
 digest. The generic recipe reader alone checks only the main envelope.
+
+The optional [wrist study](../../studio/motion_clip_wrist_fit.py) fits one
+four-influence weight field to the two pinned control GLBs. It welds split
+positions for calibration, holds neighboring vertices fixed and penalizes
+edge strain, projected face collapse and sharp bends. The normal retargeter
+still uses the original skin. Opting in reconstructs the complete control
+GLB before replacing only its weight accessor in a fresh buffer. A changed
+control, calibration, joint assignment or contact mask fails closed. The
+dedicated replay applies the sealed fit and checks the resulting bytes.
+Re-running the offline optimizer is a separate reproducibility check.
+The wrist boundary, whole hand and full-body checks cover different
+triangles. [Measured limitations](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-07)
 
 The separate [source Blender probe](../../studio/motion_clip_source_native.py)
 selects one original animation without changing its binary buffer. It

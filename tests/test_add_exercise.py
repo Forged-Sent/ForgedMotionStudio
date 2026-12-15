@@ -42,7 +42,8 @@ class ExerciseIntakeTests(unittest.TestCase):
             altered = deepcopy({r['id']: r for r in refs})
             altered['ref.543f04ef593d'][field] = value
             with self.subTest(field=field), patch.object(sources, 'indexed', side_effect=[
-                    altered, sources.indexed((DATA / 'sources.json').read_bytes())]), self.assertRaises(ValueError):
+                    altered, sources.indexed((DATA / 'sources.json').read_bytes()),
+                    sources.indexed((DATA / 'local-media.json').read_bytes(), 'reference_id')]), self.assertRaises(ValueError):
                 sources.provenance(self.index)
 
     def test_exact_motion_join_and_immutable_normalization(self):
@@ -151,6 +152,80 @@ class ExerciseIntakeTests(unittest.TestCase):
             reader.assert_called_once()
             with self.assertRaisesRegex(ValueError, 'sha256'):
                 intake.checked_report(path, expected)
+
+    def test_inventory_cannot_accept_unchecked_assets_outside_the_two_profiles(self):
+        raw = intake.LIBRARY_PATH.read_bytes()
+        for name, changes in [('Walk', {'license': 'restricted'}), ('Walk', {'commercial_use': False}),
+                              ('Crawl', {'rig': 'other'}), ('Meditate', {'source': 'Another source'}),
+                              ('Sprint', {'public_ready': True}), ('Jog', {'clip': 'Unknown'}),
+                              ('Jog', 'alias'), ('Walk', 'legacy'), ('Crawl', 'delete')]:
+            registry = json.loads(raw)
+            assets = registry['assets']
+            row = next(a for a in assets if a.get('clip') == name)
+            if changes == 'delete':
+                assets.remove(row)
+            elif isinstance(changes, str):
+                alias = dict(row, id='motion/cc0/alternate')
+                if changes == 'legacy':
+                    alias['file'] += '#' + alias.pop('clip')
+                assets.insert(0, alias)
+            else:
+                row.update(changes)
+            with self.subTest(clip=name, changes=changes), TemporaryDirectory() as tmp:
+                read = Path.read_bytes
+                with patch.object(Path, 'read_bytes', lambda p:
+                        intake.encoded(registry) if p == intake.LIBRARY_PATH else read(p)), patch.object(
+                        motion_clips, 'OUTPUT', Path(tmp)), patch.object(motion_clips, 'open_pack',
+                        side_effect=AssertionError('Sampling before validating asset rows')), self.assertRaises(ValueError):
+                    motion_clips.inventory('negative')
+                self.assertFalse((Path(tmp) / 'negative').exists())
+
+    def test_direct_source_and_studio_reject_conflicting_evidence(self):
+        read = Path.read_bytes
+        for file, key, changes in [
+                ('exercise-families', 'jumping-jack', {'variation_ids': ['jumping-jack', 'push-up']}),
+                ('exercise-families', 'jumping-jack', {'reference_status': 'approved'}),
+                ('grip-archetypes', 'palm-support', {'reference_status': 'human-approved'}),
+                ('exercise-variations', 'incline-push-up', {'validated_export': True}),
+                ('exercise-variations', 'incline-push-up', {'grip_id': 'no-hand-load'}),
+                ('references', 'ref.543f04ef593d', {'source_id': 'unrelated'}),
+                ('references', 'ref.543f04ef593d', {'organization': 'Unrelated'}),
+                ('references', 'ref.543f04ef593d', {'organization': 'StrengthLog / Other'}),
+                ('references', 'ref.543f04ef593d', {'local_sha256': 'a' * 64}),
+                ('references', 'ref.543f04ef593d', {'reference_status': 'complete'}),
+                ('references', 'ref.543f04ef593d', {'human_approved': True}),
+                ('references', 'ref.543f04ef593d', {'rights': 'CC0-1.0'}),
+                ('references', 'ref.543f04ef593d', {'full_cycle_verified': True}),
+                ('references', 'ref.543f04ef593d', {'media_url': 'different'}),
+                ('references', 'ref.8947c4a1f892', {'visual_inspected': True, 'view': 'front'})]:
+            path = DATA / (file + '.json')
+            rows = {r['id']: r for r in json.loads(read(path))}
+            rows[key].update(changes)
+            if changes.get('visual_inspected'):
+                # The aggregate still reports 38. A link alone cannot establish a visual.
+                rows['ref.543f04ef593d']['visual_inspected'] = False
+            changed = intake.encoded(list(rows.values()))
+            with self.subTest(file=file, key=key, changes=changes), patch.object(Path, 'read_bytes',
+                    lambda p: changed if p == path else read(p)):
+                with self.assertRaises(ValueError):
+                    motion_clips.candidate('push-up')
+                with self.assertRaises(ValueError):
+                    sources.with_sources(research_index())
+
+    def test_coverage_cannot_promote_or_change_research_counts(self):
+        path = DATA / 'coverage.json'
+        read = Path.read_bytes
+        for field, value in [('human_approved', False), ('complete_variations', 139), ('partial_variations', 0)]:
+            raw = json.loads(read(path))
+            raw[field] = value
+            with self.subTest(field=field), patch.object(Path, 'read_bytes',
+                    lambda p: intake.encoded(raw) if p == path else read(p)), self.assertRaises(ValueError):
+                research_index()
+
+    def test_selected_source_binds_same_evidence_as_developer_recipe(self):
+        for key, recipe in self.recipes.items():
+            _, receipt = motion_clips.selected(motion_clips.candidate(key))
+            self.assertEqual(receipt['reference_evidence'], recipe['source']['evidence'])
 
     def test_reject_recipe_substitution_before_reading_an_export(self):
         expected = self.recipes['push-up']

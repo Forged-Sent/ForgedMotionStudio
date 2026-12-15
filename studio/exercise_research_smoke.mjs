@@ -7,11 +7,12 @@ import {studioJourney} from './capture_evidence.mjs';
 const squat = 'air-squat', carry = 'farmers-carry-two-dumbbells';
 const curl = 'standing-single-arm-dumbbell-supinated-biceps-curl', planned = 'high-bar-barbell-back-squat';
 const diagnosticIds = ['jumping-jack', 'push-up'];
-function rehash(index, motions) {
+function rehash(index, motions = index.motions) {
   const sorted = (_, value) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value;
-  const raw = JSON.stringify([index.variations_sha256, index.references, motions], sorted);
-  return {...index, motions, sources_sha256:createHash('sha256').update(raw).digest('hex')};
+  const digest = (...values) => createHash('sha256').update(JSON.stringify([index.variations_sha256, ...values], sorted)).digest('hex');
+  return {...index, motions, sources_sha256:digest(index.references, motions),
+    projection_sha256:digest(index.variations, index.families, index.equipment)};
 }
 
 await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
@@ -24,6 +25,8 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
   assert.equal(index.variations.length, 139);
   assert.equal(Object.keys(index.references).length, 170);
   assert.equal(index.sources_sha256, rehash(index, index.motions).sources_sha256);
+  assert.equal(index.projection_sha256, rehash(index).projection_sha256);
+  report.projection_sha256 = index.projection_sha256;
   assert.deepEqual(index.motions.map(m => m.variation_id).sort(), diagnosticIds);
   report.motions = index.motions;
   report.sources_sha256 = index.sources_sha256;
@@ -161,8 +164,17 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     await page.reload();
     await page.locator('#editor').waitFor();
     const [a,b] = index.motions;
+    const changePush = patch => ({...index, variations:index.variations.map(row =>
+      row.id === 'push-up' ? {...row, ...patch} : row)});
     const bad = [
-      {...index, variations:[{...index.variations[0], action:'generate'}]},
+      changePush({name:'Different exercise'}),
+      changePush({missing_evidence:['No further evidence needed']}),
+      {...index, variations:index.variations.slice(1)},
+      {...index, families:{...index.families, 'push-up':'Different family'}},
+      {...index, equipment:{...index.equipment, bench:'Changed label'}},
+      rehash(changePush({action:'generate'})), rehash(changePush({human_review:'approved'})),
+      rehash({...index, variations:index.variations.slice(1)}),
+      rehash({...index, equipment:{}}),
       {...index, motions:[{...a, clip:b.clip}, b]},
       rehash(index, [a, a]), rehash(index, [a, {...b, license:'MIT'}]),
       rehash(index, [{...a, action:'generate'}, b]),

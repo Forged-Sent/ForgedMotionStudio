@@ -1,6 +1,7 @@
 """Build a fresh local diagnostic from one exact, checked source profile."""
 
 import argparse
+from hashlib import sha256
 import numpy as np
 
 from animation_recipe import fingerprint
@@ -9,7 +10,8 @@ from heatsy_gltf import save
 from motion_clip_contacts import floor_summary
 from motion_clip_geometry import inspect, patches, source_evidence, source_plan, source_samples
 from motion_clip_rig import ATHLETE, BODY_NOTICE, RIG, CanonicalRig, bind_body
-from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, normalize, open_pack, selected, write
+from motion_clip_wrist_fit import apply_fit, checked_fit
+from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, encoded, normalize, open_pack, selected, write
 
 
 # Bound the angular span of LINEAR quaternion keys for native subframe
@@ -17,8 +19,9 @@ from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, n
 SUBDIVISIONS = 8
 
 
-def build(run, variation):
-    return build_folder(directory(run) / variation)
+def build(run, variation, wrist_fit=None):
+    path = directory(wrist_fit) / 'wrist-fit.json' if wrist_fit is not None else None
+    return build_folder(directory(run) / variation, path)
 
 
 def measure_source(folder):
@@ -50,25 +53,30 @@ def measure_source(folder):
     return request, dense, height, rows, times, holdouts, evidence
 
 
-def build_folder(folder):
+def build_folder(folder, fit_path=None):
     variation = folder.name
+    fit = checked_fit(fit_path, variation) if fit_path is not None else None
     request, dense, height, rows, times, holdouts, evidence = measure_source(folder)
     profile = checked_profile(request)
     document, binary = bind_body()
     rig = CanonicalRig(document, binary)
     solve = rig.bake(document, binary, dense, request, height, rows, patches(rig.skin, profile.contact, False))
-    write(folder / 'retarget.json', dict(schema='fms-clip-retarget/2', profile=request,
-                                        rig=RIG, body=fingerprint(ATHLETE), notice=fingerprint(BODY_NOTICE),
-                                        source=fingerprint(folder / 'source.json', folder),
-                                        bake=fingerprint(folder / 'bake.json', folder),
-                                        solve=solve, public_ready=False))
+    retarget = dict(schema='fms-clip-retarget/2', profile=request, rig=RIG, body=fingerprint(ATHLETE),
+                    notice=fingerprint(BODY_NOTICE), source=fingerprint(folder / 'source.json', folder),
+                    bake=fingerprint(folder / 'bake.json', folder), solve=solve, public_ready=False)
     document['asset']['extras'] = dict(diagnostic=dict(
         variation=variation, motion_sha256=sha(folder / 'motion.json'), source_clip=profile.clip,
-        source_sha256=profile.pack.sha256, retarget_sha256=sha(folder / 'retarget.json'),
+        source_sha256=profile.pack.sha256, retarget_sha256=sha256(encoded(retarget) + b'\n').hexdigest(),
         source_receipt_sha256=sha(folder / 'source.json'),
         constraint=profile.constraint, source_contacts_pass=evidence['contact_pass'],
         movement_approved=False, notice_sha256=request['notice_sha256'],
         motion_license='CC0-1.0', generation_state='diagnostic', public_ready=False))
+    if fit is not None:
+        # Verify the complete control before modifying the fresh buffer.
+        solve['wrist_fit'] = apply_fit(document, binary, rig.skin, fit, folder)
+        write(folder / 'wrist-fit.json', fit)
+    write(folder / 'retarget.json', retarget)
+    document['asset']['extras']['diagnostic']['retarget_sha256'] = sha(folder / 'retarget.json')
     save(folder / 'diagnostic.glb', document, binary)
     report = inspect(folder, profile, rig, dense, solve, rows, times, holdouts,
                      evidence['patch_slip']['gaps_m'])
@@ -81,7 +89,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run')
     parser.add_argument('variation', choices=PROFILES)
-    parser.add_argument('--source-only', action='store_true', help='Stop before loading the MPFB athlete')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--source-only', action='store_true', help='Stop before loading the MPFB athlete')
+    mode.add_argument('--wrist-fit', help='Run containing the pinned experimental wrist fit')
     opts = parser.parse_args()
     if opts.source_only:
         folder = directory(opts.run) / opts.variation
@@ -89,5 +99,5 @@ if __name__ == '__main__':
         print(folder / 'source.json', {k: v for k, v in evidence.items() if k != 'patch_slip'},
               'dense phases', evidence['patch_slip']['phases'])
     else:
-        build(opts.run, opts.variation)
+        build(opts.run, opts.variation, opts.wrist_fit)
     raise SystemExit(2)  # A diagnostic sample is not a qualified exercise.

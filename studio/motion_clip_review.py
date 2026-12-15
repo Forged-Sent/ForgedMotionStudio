@@ -23,12 +23,14 @@ from squat_review_archive import archive_bytes
 
 TOOLS = ('studio/motion_clips.py', 'studio/motion_clip_build.py', 'studio/motion_clip_rig.py',
          'studio/motion_clip_support.py', 'studio/motion_clip_distal.py', 'studio/motion_clip_flight.py',
+         'studio/motion_clip_wrist_fit.py',
          'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
          'studio/motion_clip_geometry.py', 'studio/motion_clip_contacts.py',
          'studio/motion_clip_native.py', 'studio/motion_clip_capture.mjs',
          'studio/squat_portable.py', 'studio/squat_review_archive.py',
          'studio/motion_clip_view.js', 'studio/motion_clip_view.html', 'studio/motion_clip_review.py',
-         'studio/exercise_research.py', 'studio/animation_recipe.py', 'studio/animation_recipe_archive.py',
+         'studio/exercise_research.py', 'reference-library/tools/build.py',
+         'studio/animation_recipe.py', 'studio/animation_recipe_archive.py',
          'studio/locomotion.py', 'studio/carry_geometry.py', 'studio/carry_native.py',
          'studio/hand_capabilities_validate.py', 'studio/hand_cycle_validate.py', 'studio/hand_lab_export.py',
          'studio/athlete_appearance.js', 'studio/review/packet.js', 'studio/hand_grip_motion_native.py',
@@ -282,7 +284,8 @@ def replay(folder):
     """
     with TemporaryDirectory(dir=OUTPUT, prefix='replay-') as scratch:
         fresh = Path(scratch) / folder.name
-        build_folder(fresh)
+        fit = folder / 'wrist-fit.json'
+        build_folder(fresh, fit if fit.exists() else None)
         for path in sorted(fresh.iterdir()):
             require((folder / path.name).read_bytes() == path.read_bytes(),
                     'Recomputed motion evidence differs: ' + path.name)
@@ -384,6 +387,11 @@ def local_recipe(folder, create=False):
     small = {name: record for name, record in shots.items() if name.endswith('-320.png')}
     reports = ('source.json', 'source-plan.json', 'bake.json', 'retarget.json', 'diagnostic.glb.gltf.json',
                'browser.json', 'blender-parity.json', 'parity-samples.json')
+    if 'wrist_fit' in retarget['solve']:
+        reports += ('wrist-fit.json',)
+        fields(retarget['solve']['wrist_fit'], sha256=fingerprint(folder / 'wrist-fit.json')['sha256'],
+               parent_sha256=fingerprint(ATHLETE)['sha256'], public_ready=False)
+        fields(geometry['preservation'], compared_with_wrist_fit=retarget['solve']['wrist_fit'])
     return dict(schema=SCHEMA, variation_id=key, rig=dict(id=RIG, source=fingerprint(ATHLETE)),
                 motion=dict(kind='synthetic', derivation='Retarget of Mesh2Motion ' + profile['clip'],
                             source=fingerprint(folder / 'motion.json'), duration_s=count / FPS),
@@ -407,8 +415,8 @@ def check_archive(raw, expected_hash, expected_recipe):
     require(encoded(recipe) == encoded(expected_recipe), 'Archive differs from the checked local diagnostic')
 
 
-def generate(run, key):
-    build(run, key)
+def generate(run, key, wrist_fit=None):
+    build(run, key, wrist_fit)
     path = (directory(run) / key).relative_to(ROOT).as_posix()
     for command in (['node', 'studio/validate_gltf.mjs', path + '/diagnostic.glb'],
                     [str(BLENDER), '-b', '--factory-startup', '--python-exit-code', '1',
@@ -423,11 +431,14 @@ def main():
     parser.add_argument('run')
     parser.add_argument('variation', choices=PROFILES)
     parser.add_argument('--sha256')
+    parser.add_argument('--wrist-fit', help='Opt into the pinned wrist fit when generating')
     args = parser.parse_args()
     if (args.command == 'verify') != bool(args.sha256):
         parser.error('Only verify requires --sha256')
+    if args.wrist_fit is not None and args.command != 'generate':
+        parser.error('Only generate takes --wrist-fit. Replays use the sealed calibration.')
     if args.command == 'generate':
-        generate(args.run, args.variation)
+        generate(args.run, args.variation, args.wrist_fit)
     folder = directory(args.run) / args.variation
     recipe = local_recipe(folder, create=args.command != 'verify')
     archive = folder / 'diagnostic.zip'
