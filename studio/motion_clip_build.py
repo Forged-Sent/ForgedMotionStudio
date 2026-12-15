@@ -9,7 +9,7 @@ from hand_capabilities_validate import sha
 from heatsy_gltf import save
 from motion_clip_contacts import floor_summary
 from motion_clip_geometry import inspect, patches, source_evidence, source_plan, source_samples
-from motion_clip_rig import ATHLETE, BODY_NOTICE, RIG, CanonicalRig, bind_body
+from motion_clip_rig import ATHLETE, BODY_NOTICE, EXPORT_NOTICE, RIG, CanonicalRig, bind_body
 from motion_clip_wrist_fit import apply_fit, checked_fit
 from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, encoded, normalize, open_pack, selected, write
 
@@ -19,23 +19,28 @@ from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, e
 SUBDIVISIONS = 8
 
 
-def build(run, variation, wrist_fit=None):
+def build(run, variation, wrist_fit=None, *, normalized=None):
+    if variation not in PROFILES:
+        raise ValueError('Expected registered variation')
     path = directory(wrist_fit) / 'wrist-fit.json' if wrist_fit is not None else None
-    return build_folder(directory(run) / variation, path)
+    return build_folder(directory(run) / variation, path, normalized=normalized)
 
 
-def measure_source(folder):
+def measure_source(folder, *, normalized=None):
     """Write source evidence even when the target body or consumers are absent."""
     variation = folder.name
     request = candidate(variation)
     profile = checked_profile(request)
-    data, receipt = selected(request)
+    data, receipt = selected(request, normalized)
     g, b, _ = open_pack(profile.pack)
     folder.mkdir(parents=True)
     write(folder / 'motion.json', data)
     dense = normalize(profile.pack, profile.clip, g, b, receipt, FPS * SUBDIVISIONS)
     if dense['frames'][::SUBDIVISIONS] != data['frames']:
         raise ValueError('Resampling changed a source key')
+    # Preserve the supplied canonical keys. Reconstruct only the missing
+    # subframes and surface evidence from the verified named action.
+    dense['frames'][::SUBDIVISIONS] = data['frames']
     write(folder / 'bake.json', dense)
     times = np.arange(2 * (len(dense['frames']) - 1) + 1, dtype=float) / (2 * dense['fps'])
     height, rows = source_samples(g, b, profile, times)
@@ -53,10 +58,10 @@ def measure_source(folder):
     return request, dense, height, rows, times, holdouts, evidence
 
 
-def build_folder(folder, fit_path=None):
+def build_folder(folder, fit_path=None, *, normalized=None):
     variation = folder.name
     fit = checked_fit(fit_path, variation) if fit_path is not None else None
-    request, dense, height, rows, times, holdouts, evidence = measure_source(folder)
+    request, dense, height, rows, times, holdouts, evidence = measure_source(folder, normalized=normalized)
     profile = checked_profile(request)
     document, binary = bind_body()
     rig = CanonicalRig(document, binary)
@@ -76,6 +81,10 @@ def build_folder(folder, fit_path=None):
         solve['wrist_fit'] = apply_fit(document, binary, rig.skin, fit, folder)
         write(folder / 'wrist-fit.json', fit)
     write(folder / 'retarget.json', retarget)
+    # The pinned historical control above inherits the old synthetic-motion
+    # notice. Only the corrected source notice belongs on the new export.
+    document['asset']['copyright'] = EXPORT_NOTICE
+    document['asset']['extras']['diagnostic']['asset_id'] = profile.asset
     document['asset']['extras']['diagnostic']['retarget_sha256'] = sha(folder / 'retarget.json')
     save(folder / 'diagnostic.glb', document, binary)
     report = inspect(folder, profile, rig, dense, solve, rows, times, holdouts,

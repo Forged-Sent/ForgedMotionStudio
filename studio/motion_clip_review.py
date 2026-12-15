@@ -16,8 +16,9 @@ from motion_clip_contacts import floor_summary, phase_audit
 from motion_clip_geometry import (FLOOR_BAND_M, SLIP_LIMIT_M, SLIP_SUBSTEPS, check_source_samples,
                                   contact_views, motion_range, parity_indices,
                                   pattern_evidence, phases, source_evidence, support_passes, support_summary)
-from motion_clip_rig import ATHLETE, BODY_NOTICE, MAPPING_SHA, RIG, SEGMENTS
-from motion_clips import FPS, NOTICE, OUTPUT, PROFILES, candidate, directory, encoded, selected, write
+from motion_clip_rig import ATHLETE, BODY_NOTICE, EXPORT_NOTICE, MAPPING_SHA, RIG, SEGMENTS
+from motion_clips import (FPS, NOTICE, OUTPUT, PROFILES, candidate, directory, encoded, inventory_inputs,
+                          selected, write)
 from squat_portable import MAX_BYTES, fields, json_record, require
 from squat_review_archive import archive_bytes
 
@@ -348,7 +349,8 @@ def local_recipe(folder, create=False):
     animation, = model['animations']
     fields(animation, name=key)
     motion_sha = source['normalized']['sha256']
-    fields(model['asset']['extras']['diagnostic'], variation=key, public_ready=False,
+    fields(model['asset'], copyright=EXPORT_NOTICE)
+    fields(model['asset']['extras']['diagnostic'], variation=key, asset_id=profile['asset'], public_ready=False,
            source_receipt_sha256=retarget['source']['sha256'],
            constraint=profile['constraint'], source_contacts_pass=source['evidence']['contact_pass'],
            movement_approved=False, notice_sha256=profile['notice_sha256'],
@@ -424,8 +426,8 @@ def check_archive(raw, expected_hash, expected_recipe):
     require(encoded(recipe) == encoded(expected_recipe), 'Archive differs from the checked local diagnostic')
 
 
-def generate(run, key, wrist_fit=None):
-    build(run, key, wrist_fit)
+def generate(run, key, wrist_fit=None, *, normalized=None):
+    build(run, key, wrist_fit, normalized=normalized)
     path = (directory(run) / key).relative_to(ROOT).as_posix()
     for command in (['node', 'studio/validate_gltf.mjs', path + '/diagnostic.glb'],
                     [str(BLENDER), '-b', '--factory-startup', '--python-exit-code', '1',
@@ -434,35 +436,105 @@ def generate(run, key, wrist_fit=None):
         subprocess.run(command, cwd=ROOT, check=True, timeout=600)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('generate', 'seal', 'verify'))
-    parser.add_argument('run')
-    parser.add_argument('variation', choices=PROFILES)
-    parser.add_argument('--sha256')
-    parser.add_argument('--wrist-fit', help='Opt into the pinned wrist fit when generating')
-    args = parser.parse_args()
-    if (args.command == 'verify') != bool(args.sha256):
-        parser.error('Only verify requires --sha256')
-    if args.wrist_fit is not None and args.command != 'generate':
-        parser.error('Only generate takes --wrist-fit. Replays use the sealed calibration.')
-    if args.command == 'generate':
-        generate(args.run, args.variation, args.wrist_fit)
-    folder = directory(args.run) / args.variation
-    recipe = local_recipe(folder, create=args.command != 'verify')
+def seal_or_verify(folder, expected_hash=None):
+    recipe = local_recipe(folder, create=expected_hash is None)
     archive = folder / 'diagnostic.zip'
-    if args.command != 'verify':
+    if expected_hash is None:
         write(folder / 'recipe.json', recipe)
-        raw = package(folder / 'recipe.json', args.variation)
+        raw = package(folder / 'recipe.json', folder.name)
         check_archive(raw, digest(raw), recipe)
         with archive.open('xb') as stream:
             stream.write(raw)
-        args.sha256 = digest(raw)
+        expected_hash = digest(raw)
     require((folder / 'recipe.json').read_bytes() == encoded(recipe) + b'\n',
             'Loose recipe differs from the checked diagnostic')
     with archive.open('rb') as stream:
-        check_archive(stream.read(MAX_BYTES + 1), args.sha256, recipe)
-    print(archive, args.sha256, 'integrity PASS, exercise BLOCKED')
+        check_archive(stream.read(MAX_BYTES + 1), expected_hash, recipe)
+    print(archive, expected_hash, 'integrity PASS, exercise BLOCKED', flush=True)
+    return expected_hash
+
+
+def checked_batch(path, expected_hash):
+    """Authenticate before using any field and never use receipt-supplied output paths."""
+    with path.open('rb') as stream:
+        raw = stream.read(1024 * 1024 + 1)
+    require(len(raw) <= 1024 * 1024 and digest(raw) == expected_hash, 'Batch fingerprint differs')
+    batch = json_record(raw)
+    fields(batch, schema='fms-retarget-batch/1', engineering='BLOCKED', public_ready=False, movement_approved=False)
+    for row in batch['results']:
+        require(re.fullmatch('[a-f0-9]{64}', row.get('archive_sha256') or ''), 'Missing diagnostic archive hash')
+    return batch
+
+
+def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expected_hash=None):
+    """A diagnostic batch has no Studio dispatch. Each member still seals independently."""
+    inputs = inventory_inputs(inventory, inventory_sha256, assets)
+    out = directory(run)
+    require(out.resolve() == out, 'Unexpected diagnostic batch directory')
+    receipt = out / 'batch.json'
+    verifying = expected_hash is not None
+    if verifying:
+        require(wrist_fit is None, 'Replays use the sealed fit')
+        batch = checked_batch(receipt, expected_hash)
+        fields(batch, inventory=inventory, inventory_sha256=inventory_sha256)
+        require([r['asset'] for r in batch['results']] == list(assets), 'Batch asset list differs')
+    else:
+        require(not out.exists(), 'Expected a fresh diagnostic batch')
+    if wrist_fit is not None:
+        from motion_clip_wrist_fit import checked_fit
+        for key in inputs:
+            checked_fit(directory(wrist_fit) / 'wrist-fit.json', key)
+    if not verifying:
+        out.mkdir(parents=True)
+    results = []
+    for index, (key, raw) in enumerate(inputs.items()):
+        folder = out / key
+        require(folder.resolve() == folder, 'Unexpected batch member path')
+        if not verifying:
+            generate(run, key, wrist_fit, normalized=raw)
+        archive_sha = seal_or_verify(folder, batch['results'][index]['archive_sha256'] if verifying else None)
+        require((folder / 'motion.json').read_bytes() == raw, 'Export changed the normalized source')
+        results.append(dict(asset=PROFILES[key].asset, variation_id=key, normalized_sha256=digest(raw),
+                            archive_sha256=archive_sha, captures=fingerprint(folder / 'captures.zip', out),
+                            model=fingerprint(folder / 'diagnostic.glb', out),
+                            preview=fingerprint(folder / 'preview.mp4', out)))
+    require(inventory_inputs(inventory, inventory_sha256, assets) == inputs, 'Inventory changed during export')
+    result = dict(schema='fms-retarget-batch/1', inventory=inventory, inventory_sha256=inventory_sha256,
+                  results=results, engineering='BLOCKED', public_ready=False, movement_approved=False)
+    if not verifying:
+        write(receipt, result)
+        expected_hash = digest(encoded(result) + b'\n')
+    require(encoded(checked_batch(receipt, expected_hash)) == encoded(result), 'Batch differs from replay')
+    print(receipt, expected_hash, 'integrity PASS, exercise BLOCKED', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('command', choices=('generate', 'seal', 'verify', 'retarget', 'verify-batch'))
+    parser.add_argument('run')
+    parser.add_argument('ids', nargs='+', help='One variation, or exact motion asset IDs for retarget')
+    parser.add_argument('--sha256')
+    parser.add_argument('--inventory')
+    parser.add_argument('--inventory-sha256')
+    parser.add_argument('--wrist-fit', help='Opt into the pinned wrist fit when generating')
+    args = parser.parse_args()
+    if args.command in ('retarget', 'verify-batch'):
+        if not args.inventory or not args.inventory_sha256:
+            parser.error('A batch requires --inventory and --inventory-sha256')
+        if (args.command == 'verify-batch') != (args.sha256 is not None):
+            parser.error('Supply the independent batch --sha256 only for verify-batch')
+        retarget(args.run, args.inventory, args.inventory_sha256, args.ids, args.wrist_fit, expected_hash=args.sha256)
+        return 2
+    if args.inventory is not None or args.inventory_sha256 is not None or len(args.ids) != 1 or args.ids[0] not in PROFILES:
+        parser.error('Expected one exact variation ID without inventory options')
+    if (args.command == 'verify') != (args.sha256 is not None) or args.sha256 == '':
+        parser.error('Only verify requires --sha256')
+    if args.wrist_fit is not None and args.command != 'generate':
+        parser.error('Only generate takes --wrist-fit. Replays use the sealed calibration.')
+    key, = args.ids
+    if args.command == 'generate':
+        generate(args.run, key, args.wrist_fit)
+    seal_or_verify(directory(args.run) / key, args.sha256)
     return 2
 
 

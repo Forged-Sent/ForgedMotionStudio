@@ -61,6 +61,7 @@ class Profile:
     contact: str
     grip: str
     asset_sha256: str
+    reference_sha256: str
     forearm_twist_share: float = 0.
     constraint: str | None = None
     toe_extension_limit_deg: float = 36.
@@ -72,11 +73,13 @@ PROFILES = {
     'jumping-jack': Profile('motion/cc0/jumping-jacks', ADDON, 'Jumping Jacks',
                             'jump', 'stance-flight', 'no-hand-load',
                             '1014e2477ec2a612af9ce810d4441337017b01d8539f168a0a8e73ab515cd0fd',
+                            '3992c3822c81752f9f564d2b399ebe8760d35159375bdb200181f81f63d4515e',
                             forearm_twist_share=.75, constraint='rolling-sole',
                             free_finger_rays=True),
     'push-up': Profile('motion/cc0/pushup', ADDON, 'Pushup',
                        'push', 'palm-toe-support', 'palm-support',
                        'bf16a4ba372209a33156525df060217efd7df84b14aa4e2e2b28f636037a5e12',
+                       '026cc6f0a4d166f9c813bf706cd7ae764e0da29acd163c0c1daa248e909f7e0c',
                        constraint='stationary-palm-toe'),
 }
 # Existing library rows without a diagnostic profile still make rights claims.
@@ -481,6 +484,9 @@ def candidate(variation, *, registry=None):
     asset = checked_asset(LIBRARY_PATH.read_bytes() if registry is None else registry, p)
     require((row['family'], p.family, p.grip, p.constraint) == POLICIES.get(p.contact),
             'Unsupported reference family, motion family or support policy')
+    # A kneeling and a toe-supported variation can share family and grip.
+    require(row['id'] == variation and sha256(encoded(row)).hexdigest() == p.reference_sha256,
+            'Exact reference variation differs from the motion profile')
     if (row['grip_id'] != p.grip or row['equipment'] or row.keys() & STATUS_FIELDS
             or row['review_status'] != 'unreviewed' or row.get('approval', 'unreviewed') != 'unreviewed'
             or not 0 <= p.forearm_twist_share <= 1 or not 0 <= p.toe_extension_limit_deg <= 36
@@ -488,7 +494,7 @@ def candidate(variation, *, registry=None):
             or not CONTACTS.get(p.contact)):
         raise ValueError('Incompatible asset, license, grip or contact profile')
     return dict(variation_id=variation, family=p.family, reference_family=row['family'],
-                reference_sha256=sha256(encoded(row)).hexdigest(), asset=p.asset, clip=p.clip,
+                reference_sha256=p.reference_sha256, asset=p.asset, clip=p.clip,
                 asset_record_sha256=p.asset_sha256, asset_source=asset['source'],
                 source_sha256=p.pack.sha256, notice_sha256=NOTICE_SHA, rig_sha256=p.pack.rig_sha256,
                 contact=p.contact, required_surfaces=list(CONTACTS[p.contact]), generation_state='diagnostic',
@@ -504,7 +510,7 @@ def checked_profile(request):
     return PROFILES[request['variation_id']]
 
 
-def selected(request):
+def selected(request, normalized=None):
     registry, catalog = fingerprint(LIBRARY_PATH), fingerprint(CATALOG)
     profile = checked_profile(request)
     rows, evidence = reference_inputs()
@@ -513,7 +519,13 @@ def selected(request):
     g, b, record = open_pack(profile.pack)
     (index, anim), = [(i, a) for i, a in enumerate(g['animations']) if a['name'] == profile.clip]
     info = structure(g, b, anim)
-    data = normalize(profile.pack, profile.clip, g, b, info)
+    if normalized is None:
+        data = normalize(profile.pack, profile.clip, g, b, info)
+    else:
+        data = json_record(normalized)
+        require(encoded(data) + b'\n' == normalized and data.get('clip') == profile.clip
+                and data.get('source_sha256') == profile.pack.sha256, 'Wrong normalized clip bytes')
+        validate_frames(data, info['duration_s'])
     pinned(profile.pack.path, profile.pack.sha256)
     pinned(NOTICE, NOTICE_SHA)
     pinned(LIBRARY_PATH, registry['sha256'])
@@ -531,18 +543,101 @@ def inventory(run):
         return _inventory(run, scratch)
 
 
+def inventory_header(registry, catalog):
+    rows, evidence = reference_inputs()
+    tools = [fingerprint(Path(path)) for path in
+             (__file__, motion.__file__, motion.qa_glb.__file__, ROOT / 'studio/heatsy_gltf.py',
+              ROOT / 'studio/exercise_research.py', BUILDER)]
+    return dict(schema='fms-source-inventory/1', library=registry, catalog=catalog, variations=sorted(rows),
+                families=sorted({row['family'] for row in rows.values()}), reference_evidence=evidence,
+                pack_index_sha256=PACK_INDEX_SHA, canonical_bones=motion.DIR_BONES, tools=tools, public_ready=False)
+
+
+def inventory_item(pack, index, anim, asset, profile):
+    targets = {(ch['target']['node'], ch['target']['path']) for ch in anim['channels']}
+    name = anim['name']
+    ref = pack.path.relative_to(ROOT / 'motions').as_posix() + '#' + name
+    item = dict(index=index, clip=name, channels=len(anim['channels']), reference=ref,
+                distinct_targets=len(targets), animation_sha256=sha256(encoded(anim)).hexdigest(),
+                asset=asset['id'] if asset else None, profile=profile, generation_state='research-only')
+    if asset:
+        item.update(asset_record_sha256=sha256(encoded(asset)).hexdigest(), asset_source=asset['source'])
+    return item
+
+
+def inventory_inputs(run, expected_sha256, assets):
+    """Preflight a whole batch by asset ID. Never take filenames or permissions from the receipt."""
+    require(assets and all(isinstance(a, str) for a in assets) and len(set(assets)) == len(assets),
+            'Expected distinct diagnostic asset IDs')
+    by_asset = {p.asset: key for key, p in PROFILES.items()}
+    require(len(by_asset) == len(PROFILES) and set(assets) <= by_asset.keys(),
+            'Missing or ambiguous diagnostic asset ID')
+    folder = directory(run)
+    require(folder.resolve() == folder, 'Unexpected inventory directory')
+    with (folder / 'inventory.json').open('rb') as stream:
+        raw = stream.read(1024 * 1024 + 1)
+    require(len(raw) <= 1024 * 1024 and sha256(raw).hexdigest() == expected_sha256,
+            'Inventory fingerprint differs')
+    record = json_record(raw)
+    packs = record.pop('packs')
+    header = inventory_header(fingerprint(LIBRARY_PATH), fingerprint(CATALOG))
+    require(encoded(record) == encoded(header) and len(packs) == 2, 'Stale inventory inputs or tools')
+    # Authenticate both pack ledgers even for a one-member export. Replaying
+    # 162 motion trajectories here would defeat selecting a single action.
+    registry = LIBRARY_PATH.read_bytes()
+    library = checked_assets(registry)
+    profiles = {p.asset: candidate(key, registry=registry) for key, p in PROFILES.items()}
+    sources = {}
+    for spec, group in zip((ADDON, BASIC), packs, strict=True):
+        g, b, expected = open_pack(spec)
+        sources[spec] = g, b
+        require(encoded({k: v for k, v in group.items() if k != 'clips'}) == encoded(expected)
+                and len(group['clips']) == spec.count, 'Wrong inventory pack')
+        for index, action in enumerate(g['animations']):
+            ref = spec.path.relative_to(ROOT / 'motions').as_posix() + '#' + action['name']
+            asset = library.pop(ref, None)
+            profile = profiles.get(asset['id']) if asset else None
+            identity = inventory_item(spec, index, action, asset, profile)
+            item = group['clips'][index]
+            if profile:
+                identity['generation_state'] = profile['generation_state']
+            fields(item, **identity)
+            require(item['status'] in ('PASS', 'BLOCKED') and (not profile or item['status'] == 'PASS'),
+                    'Invalid diagnostic inventory status')
+            allowed = {'targets', 'paths', 'interpolation', 'clocks', 'duration_s', 'fps'}
+            allowed.update(('normalized_sha256', 'frames') if item['status'] == 'PASS' else ('reason',))
+            require(item.keys() <= identity.keys() | allowed | {'status'}, 'Unknown inventory fields')
+    require(not library, 'Unresolved inventory assets')
+    result = {}
+    for asset in assets:
+        key = by_asset[asset]
+        profile = PROFILES[key]
+        request = candidate(key)
+        g, b = sources[profile.pack]
+        item, = [c for p in packs for c in p['clips'] if c['asset'] == asset]
+        index = item['index']
+        action = checked_index(g['animations'], index)
+        require(action['name'] == profile.clip, 'Incorrect action index')
+        row = inventory_item(profile.pack, index, action, checked_asset(LIBRARY_PATH.read_bytes(), profile), request)
+        info = structure(g, b, action)
+        with (folder / (key + '.json')).open('rb') as stream:
+            normalized = stream.read(8 * 1024 * 1024 + 1)
+        require(len(normalized) <= 8 * 1024 * 1024, 'Oversize normalized input')
+        data, _ = selected(request, normalized)
+        row.update(info, status='PASS', normalized_sha256=sha256(normalized).hexdigest(),
+                   frames=len(data['frames']), generation_state=request['generation_state'])
+        require(encoded(item) == encoded(row), 'Inventory clip differs from pinned action')
+        result[key] = normalized
+    return result
+
+
 def _inventory(run, scratch):
     registry, catalog = fingerprint(LIBRARY_PATH), fingerprint(CATALOG)
     raw = LIBRARY_PATH.read_bytes()
     fields(registry, sha256=sha256(raw).hexdigest())
     assets = checked_assets(raw)
     profiles = {p.asset: candidate(key, registry=raw) for key, p in PROFILES.items()}
-    rows, evidence = reference_inputs()
-    report = dict(schema='fms-source-inventory/1', library=registry,
-                  catalog=catalog, variations=sorted(rows),
-                  families=sorted({row['family'] for row in rows.values()}),
-                  reference_evidence=evidence, pack_index_sha256=PACK_INDEX_SHA,
-                  canonical_bones=motion.DIR_BONES, packs=[], public_ready=False)
+    report = dict(inventory_header(registry, catalog), packs=[])
     folder = directory(run)
     folder.mkdir(parents=True)
     for pack in (ADDON, BASIC):
@@ -554,12 +649,7 @@ def _inventory(run, scratch):
             ref = pack.path.relative_to(ROOT / 'motions').as_posix() + '#' + name
             asset = assets.pop(ref, None)
             profile = profiles.get(asset['id']) if asset else None
-            targets = {(ch['target']['node'], ch['target']['path']) for ch in anim['channels']}
-            item = dict(index=index, clip=name, channels=len(anim['channels']), reference=ref,
-                        distinct_targets=len(targets), animation_sha256=sha256(encoded(anim)).hexdigest(),
-                        asset=asset['id'] if asset else None, profile=profile, generation_state='research-only')
-            if asset:
-                item.update(asset_record_sha256=sha256(encoded(asset)).hexdigest(), asset_source=asset['source'])
+            item = inventory_item(pack, index, anim, asset, profile)
             try:
                 info = structure(g, b, anim)
                 item.update(info)
@@ -575,16 +665,15 @@ def _inventory(run, scratch):
         pinned(pack.path, pack.sha256)
         report['packs'].append(entry)
     require(not assets, 'Asset references an absent animation')
-    require(reference_inputs()[1] == evidence, 'Reference evidence changed during inventory')
+    require(reference_inputs()[1] == report['reference_evidence'], 'Reference evidence changed during inventory')
     pinned(LIBRARY_PATH, registry['sha256'])
     pinned(CATALOG, catalog['sha256'])
     pinned(NOTICE, NOTICE_SHA)
-    report['tools'] = [fingerprint(Path(path)) for path in
-                       (__file__, motion.__file__, motion.qa_glb.__file__, ROOT / 'studio/heatsy_gltf.py',
-                        ROOT / 'studio/exercise_research.py', BUILDER)]
+    require(report['tools'] == inventory_header(registry, catalog)['tools'], 'Intake tools changed during inventory')
     write(folder / 'inventory.json', report)
     failures = [(c['clip'], c['reason']) for p in report['packs'] for c in p['clips'] if c['status'] != 'PASS']
-    print(folder, len(rows), 'references;', sum(len(p['clips']) for p in report['packs']), 'clips;', failures)
+    print(folder, len(report['variations']), 'references;', sum(len(p['clips']) for p in report['packs']),
+          'clips;', failures, 'inventory SHA-256', fingerprint(folder / 'inventory.json')['sha256'])
     return failures
 
 

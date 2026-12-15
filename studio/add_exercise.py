@@ -8,7 +8,7 @@ import sys
 from animation_recipe import ROOT, fingerprint, verify_file
 from animation_recipe_archive import digest
 from exercise_research import research_snapshot
-from motion_clips import (CATALOG, LIBRARY_PATH, LICENSE, OUTPUT, PROFILES, candidate, checked_profile,
+from motion_clips import (CATALOG, FPS, LIBRARY_PATH, LICENSE, OUTPUT, PROFILES, candidate, checked_profile,
                           directory, encoded, open_pack, selected, structure, write)
 from squat_portable import MAX_BYTES, fields, json_record, require
 
@@ -132,7 +132,63 @@ def measurements(source_report, geometry, native):
                 mpfb_contact=geometry['contact_pass'], mpfb_strain=geometry['strain_pass'],
                 mpfb_loop=geometry['loop_pass'], original_directions=geometry['source_direction_pass'],
                 samples=len(rows), holdouts=len(geometry['holdouts']), floor_ticks=geometry['patch_slip']['samples'],
-                wrists={side: sum(r['wrists'][side]['strain']['passed'] for r in rows) for side in ('L', 'R')})
+                wrists={side: sum(r['wrists'][side]['strain']['passed'] for r in rows) for side in ('L', 'R')},
+                whole_hand={side: sum(r['wrists'][side]['hand_strain']['passed']
+                                      for r in rows + geometry['holdouts']) for side in ('L', 'R')})
+
+
+def loop_witness(first, last):
+    """Bound the seam left by *any* single rigid alignment of the endpoint skins.
+
+    A pair distance cannot change under rigid motion. By the triangle
+    inequality, one endpoint must miss by at least half its change. Search
+    from extremal displacements instead of building an N by N distance table.
+    A small lower bound does not establish that an alignment exists.
+    """
+    from itertools import product
+    import numpy as np
+
+    first, last = np.asarray(first, dtype=float), np.asarray(last, dtype=float)
+    require(first.shape == last.shape and first.ndim == 2 and first.shape[1] == 3 and len(first) >= 2
+            and np.isfinite(first).all() and np.isfinite(last).all(), 'Invalid endpoint surfaces')
+    delta = last - first
+    axes = np.array([axis for axis in product((-1, 0, 1), repeat=3) if any(axis)])
+    seeds = np.unique((axes @ delta.T).argmax(axis=1))
+    best = None
+    for i in seeds:
+        before, after = (np.linalg.norm(points - points[i], axis=1) for points in (first, last))
+        change = abs(after - before)
+        change[i] = -1.
+        j = change.argmax()
+        if best is None or change[j] > best[0]:
+            best = (float(change[j]), [int(i), int(j)], float(before[j]), float(after[j]))
+    change, pair, start, end = best
+    return dict(vertices=pair, start_distance_m=start, end_distance_m=end,
+                rigid_seam_lower_bound_m=change / 2, sampled_anchors=len(seeds))
+
+
+def endpoint_evidence(review, name, expected):
+    """Use the same float32 vertices the independent consumers received."""
+    import numpy as np
+
+    plan = checked_report(review / name, expected)
+    endpoints = [plan['samples'][0], plan['samples'][-1]]
+    # glTF stores duration as float32. The sampling plan uses exact frame
+    # fractions, including a final time such as 37/24 on the source clock.
+    fields(plan, fps=FPS)
+    end = round(plan['duration_s'] * FPS) / FPS
+    require(end > 0 and float(np.float32(end)) == plan['duration_s'] and
+            [row['time'] for row in endpoints] == [0., end], 'Incomplete loop endpoints')
+    surfaces = []
+    for row in endpoints:
+        require(re.fullmatch(r'(?:source-)?sample-[0-9]+-surface\.f32', row['surface']), 'Invalid endpoint path')
+        path = review / row['surface']
+        raw = path.read_bytes()
+        require(digest(raw) == row['sha256'] and len(raw) == row['vertices'] * 12,
+                'Changed loop endpoint surface')
+        surfaces.append(np.frombuffer(raw, dtype='<f4').reshape(-1, 3))
+    return dict(loop_witness(*surfaces), plan_sha256=expected['sha256'],
+                surface_sha256=[row['sha256'] for row in endpoints])
 
 
 def checked_report(path, expected):
@@ -177,6 +233,8 @@ def assess(out, review, archive_hash, native, native_hash):
     return dict(schema=ASSESSMENT, request=request, engineering='BLOCKED', validated_export=False,
                 public_ready=False, integrity='PASS', human_review=request['human_review'],
                 gates=measurements(source_report, geometry, native_result),
+                endpoint_witnesses={rig: endpoint_evidence(review, name, evidence[name])
+                                    for rig, name in [('source', 'source-plan.json'), ('mpfb', 'parity-samples.json')]},
                 export=dict(review_run=review.parent.name, native_run=native.parent.name,
                             native_sha256=native_hash, archive_sha256=archive_hash,
                             captures_sha256=checked['capture_archive']['sha256'],

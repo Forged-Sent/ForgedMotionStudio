@@ -24,6 +24,8 @@ ATHLETE_SHA = '3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da'
 BODY_NOTICE = ROOT / 'studio/licenses/MPFB-ASSETS-CC0.md'
 BODY_NOTICE_SHA = 'f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c'
 RIG = 'mpfb-default-163'
+EXPORT_NOTICE = ('MPFB 2.0.16 bundled assets (MakeHuman Team, CC0). '
+                 'Source motion from Mesh2Motion (CC0-1.0). Preset under repository MIT license.')
 MAPPING_SHA = '4e1f77c13fa479b6a7b21e1b019eb26e4bd40e9755820fd8012623f8bddbe278'
 
 # Head -> anatomical endpoint, spanning the MPFB split and twist joints.

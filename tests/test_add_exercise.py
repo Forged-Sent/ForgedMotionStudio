@@ -19,6 +19,46 @@ from exercise_variations import SQUAT, catalog, request_for, validate_request
 
 
 class ExerciseIntakeTests(unittest.TestCase):
+    def test_rigid_seam_bound_distinguishes_translation_rotation_and_pose(self):
+        points = [[0., 0., 0.], [0., 1., 0.], [0., 2., 0.]]
+        aligned = [[3., 3., 0.], [4., 3., 0.], [5., 3., 0.]]
+        for other in [points, aligned]:
+            row = intake.loop_witness(points, other)
+            self.assertEqual(row['rigid_seam_lower_bound_m'], 0.)
+            self.assertNotEqual(*row['vertices'])
+        aligned[-1][0] += .08
+        self.assertAlmostEqual(intake.loop_witness(points, aligned)['rigid_seam_lower_bound_m'], .04)
+        for other in (points[:2], [[float('nan'), 0., 1.]] * 3, [[1., 0.]] * 3):
+            with self.assertRaises(ValueError):
+                intake.loop_witness(points, other)
+
+    def test_endpoint_witness_uses_plan_times_and_exact_surface_bytes(self):
+        import struct
+        with TemporaryDirectory() as tmp, patch.object(intake, 'ROOT', Path(tmp)):
+            path = Path(tmp) / 'source-plan.json'
+            rows = []
+            for index, length in enumerate([1., 1.5]):
+                surface = path.with_name(f'source-sample-{index}-surface.f32')
+                data = struct.pack('<6f', 0., 0., 0., length, 0., 0.)
+                surface.write_bytes(data)
+                rows.append(dict(time=index * 37 / 24, surface=surface.name, vertices=2,
+                                 sha256=sha256(data).hexdigest()))
+
+            def measure():
+                raw = intake.encoded(dict(samples=rows, duration_s=1.5416666269302368, fps=24))
+                path.write_bytes(raw)
+                record = dict(path=path.name, sha256=sha256(raw).hexdigest())
+                return intake.endpoint_evidence(path.parent, path.name, record)
+
+            self.assertEqual(measure()['rigid_seam_lower_bound_m'], .25)
+            rows[-1]['time'] = 1.5416666269302368
+            with self.assertRaisesRegex(ValueError, 'endpoints'):
+                measure()
+            rows[-1]['time'] = 37 / 24
+            surface.write_bytes(b'\0' * len(data))
+            with self.assertRaisesRegex(ValueError, 'surface'):
+                measure()
+
     @classmethod
     def setUpClass(cls):
         cls.index = research_index()

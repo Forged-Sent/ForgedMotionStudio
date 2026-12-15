@@ -8,12 +8,27 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from motion_clip_wrist_fit import CONTROLS, apply_fit, checked_fit, fitted_skin, limits, neighbors, objective
+from motion_clip_wrist_fit import (CONTROLS, LABELED_CONTROLS, apply_fit, checked_fit, fitted_skin, limits,
+                                   neighbors, objective, thumb_transfer)
 from motion_clip_rig import bind_body
 from hand_capabilities_validate import body
 
 
 class WristStudyTests(unittest.TestCase):
+    def test_thumb_transfer_is_same_side_and_conserves_mass_without_new_weights(self):
+        skin = body(*bind_body())
+        attrs = skin['attributes']
+        names = np.array(skin['names'])[attrs['JOINTS_0']]
+        self.assertEqual(CONTROLS.keys(), LABELED_CONTROLS.keys())
+        for side in 'LR':
+            transfer = thumb_transfer(skin, side)
+            self.assertTrue(transfer.any())
+            self.assertTrue(np.all(transfer.sum(axis=1) == 0))
+            self.assertFalse(transfer[attrs['WEIGHTS_0'] == 0].any())
+            self.assertEqual(set(names[transfer > 0]), {'finger1-2.' + side})
+            self.assertLessEqual(set(names[transfer < 0]), {'metacarpal1.' + side, 'lowerarm01.' + side})
+            self.assertFalse(np.any(transfer * thumb_transfer(skin, 'R' if side == 'L' else 'L')))
+
     def test_wrong_clip_or_fit_stops_before_retargeting(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / 'wrist-fit.json'

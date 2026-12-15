@@ -17,7 +17,7 @@ from motion_clip_geometry import (ContactTrace, check_source_samples, contact_vi
                                   pattern_evidence, phases, source_evidence, source_samples, support_summary)
 from motion_clip_distal import canonical_yaw, digit_errors, extension
 from motion_clip_flight import contact_keys, intervals
-from motion_clip_review import capture_archive, check_contacts, check_dense, check_slip, consumer, schedule
+from motion_clip_review import capture_archive, check_contacts, check_dense, check_slip, consumer, retarget, schedule
 from motion_clip_rig import ATHLETE, CanonicalRig, SEGMENTS, bind_body, posed_vertices, unit, yup
 from motion_clip_source_native import (PREDICTION, SCHEMA as NATIVE_SCHEMA, component_prediction,
                                        subdivide_rotations, verify_native)
@@ -61,6 +61,100 @@ class ClipTests(unittest.TestCase):
         for invalid in ('Pushup', 'jumping-jacks', 'air-squat', 'Jog', '../push-up'):
             with self.assertRaises(ValueError):
                 intake.candidate(invalid)
+
+    def test_toe_support_cannot_reuse_a_kneeling_reference(self):
+        rows = intake.references()
+        mapping = dict(intake.PROFILES)
+        mapping['kneeling-push-up'] = mapping.pop('push-up')
+        with patch.dict(intake.PROFILES, mapping, clear=True), \
+                self.assertRaisesRegex(ValueError, 'Exact reference'):
+            # Keep both motion pins present and move only the catalog key.
+            intake.candidate('kneeling-push-up')
+        rows['push-up']['movement'] = rows['kneeling-push-up']['movement']
+        with patch.object(intake, 'references', return_value=rows), self.assertRaisesRegex(ValueError, 'Exact reference'):
+            intake.candidate('push-up')
+
+    def inventory_fixture(self, folder):
+        header = intake.inventory_header(intake.fingerprint(intake.LIBRARY_PATH), intake.fingerprint(intake.CATALOG))
+        assets = intake.checked_assets(intake.LIBRARY_PATH.read_bytes())
+        packs = []
+        for pack in (intake.ADDON, intake.BASIC):
+            g, b, meta = intake.open_pack(pack)
+            clips = []
+            for index, anim in enumerate(g['animations']):
+                item = intake.inventory_item(pack, index, anim, None, None)
+                asset = assets.get(item['reference'])
+                item = intake.inventory_item(pack, index, anim, asset, None)
+                item.update(status='BLOCKED', reason='Unselected fixture')
+                for key, profile in intake.PROFILES.items():
+                    if asset and profile.asset == asset['id']:
+                        item = intake.inventory_item(pack, index, anim, asset, intake.candidate(key))
+                        data = self.motions[key]
+                        raw = intake.encoded(data) + b'\n'
+                        (folder / (key + '.json')).write_bytes(raw)
+                        item.update(intake.structure(g, b, anim), status='PASS', generation_state='diagnostic',
+                                    normalized_sha256=sha256(raw).hexdigest(), frames=len(data['frames']))
+                clips.append(item)
+            packs.append(dict(meta, clips=clips))
+        return dict(header, packs=packs)
+
+    def test_two_asset_ids_consume_canonical_bytes_and_reject_reissued_claims(self):
+        ids = ['motion/cc0/pushup', 'motion/cc0/jumping-jacks']
+        with TemporaryDirectory() as tmp, patch.object(intake, 'OUTPUT', Path(tmp).resolve()):
+            folder = intake.directory('checked')
+            folder.mkdir()
+            record = self.inventory_fixture(folder)
+            path = folder / 'inventory.json'
+
+            def receive(value, assets=ids):
+                raw = intake.encoded(value) + b'\n'
+                path.write_bytes(raw)
+                return intake.inventory_inputs('checked', sha256(raw).hexdigest(), assets)
+
+            result = receive(record)
+            self.assertEqual(list(result), ['push-up', 'jumping-jack'])
+            for key, data in result.items():
+                self.assertEqual(data, intake.encoded(self.motions[key]) + b'\n')
+            with self.assertRaisesRegex(ValueError, 'fingerprint'):
+                intake.inventory_inputs('checked', '0' * 64, ids)
+            for names in ([], ids * 2, ['push-up'], ['motion/cc0/walk'], ['../pushup'], ['Pushup']):
+                with self.subTest(ids=names), self.assertRaises(ValueError):
+                    receive(record, names)
+            for change in ('pack', 'approval', 'wrong-hash', 'duplicate', 'wrong-profile', 'rights',
+                           'hidden-profile', 'unselected-approval', 'empty-pack', 'missing-contact'):
+                fake = copy.deepcopy(record)
+                pack = fake['packs'][0]
+                row = pack['clips'][50]
+                if change == 'pack':
+                    pack['source']['sha256'] = intake.BASIC.sha256
+                elif change == 'approval':
+                    row['profile']['movement_approved'] = True
+                elif change == 'wrong-hash':
+                    row['normalized_sha256'] = 'a' * 64
+                elif change == 'duplicate':
+                    pack['clips'][2]['asset'] = row['asset']
+                elif change == 'wrong-profile':
+                    row['profile'] = pack['clips'][40]['profile']
+                elif change == 'rights':
+                    row['profile']['notice_sha256'] = 'b' * 64
+                elif change == 'hidden-profile':
+                    pack['clips'][2]['profile'] = row['profile']
+                elif change == 'unselected-approval':
+                    fake['packs'][1]['clips'][0]['public_ready'] = True
+                elif change == 'empty-pack':
+                    fake['packs'][1]['clips'].clear()
+                else:
+                    row['profile']['required_surfaces'].pop()
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    receive(fake)
+            motion = folder / 'push-up.json'
+            for value in (self.motions['jumping-jack'], dict(self.motions['push-up'], public_ready=True),
+                          dict(self.motions['push-up'], fps=48)):
+                raw = intake.encoded(value) + b'\n'
+                motion.write_bytes(raw)
+                record['packs'][0]['clips'][50]['normalized_sha256'] = sha256(raw).hexdigest()
+                with self.assertRaises(ValueError):
+                    receive(record)
 
     def test_wrong_source_notice_and_rig_rejected_before_sampling(self):
         for path in (intake.ADDON.path, intake.NOTICE):
@@ -508,6 +602,57 @@ class ClipTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_batch_receiver_cannot_build_or_accept_changed_members(self):
+        inputs = {'jumping-jack': b'jack', 'push-up': b'push'}
+        assets = [intake.PROFILES[key].asset for key in inputs]
+        with TemporaryDirectory() as tmp, patch.object(intake, 'OUTPUT', Path(tmp).resolve()), \
+                patch('motion_clip_review.inventory_inputs', return_value=inputs), \
+                patch('motion_clip_review.generate') as generate, \
+                patch('motion_clip_review.seal_or_verify', return_value='e' * 64) as seal, \
+                patch('motion_clip_review.fingerprint', side_effect=lambda p, root: dict(path=p.name)):
+            out = intake.directory('proof')
+
+            def build(run, key, fit, *, normalized):
+                self.assertEqual(normalized, inputs[key])
+                (out / key).mkdir()
+                (out / key / 'motion.json').write_bytes(normalized)
+
+            generate.side_effect = build
+            args = ('proof', 'intake', 'd' * 64, assets)
+            retarget(*args)
+            self.assertEqual(generate.call_count, 2)
+            generate.reset_mock()
+            seal.reset_mock()
+            path = out / 'batch.json'
+            raw = path.read_bytes()
+            digest = sha256(raw).hexdigest()
+            retarget(*args, expected_hash=digest)
+            self.assertEqual([c.args for c in seal.call_args_list], [(out / key, 'e' * 64) for key in inputs])
+            with self.assertRaisesRegex(ValueError, 'fresh'):
+                retarget(*args)
+            with self.assertRaisesRegex(ValueError, 'fingerprint'):
+                retarget(*args, expected_hash='0' * 64)
+            for change in ('grant', 'missing', 'swapped', 'foreign', 'null', 'preview'):
+                report = intake.json_record(raw)
+                if change == 'grant':
+                    report['movement_approved'] = True
+                elif change == 'missing':
+                    report['results'].pop()
+                elif change == 'swapped':
+                    report['results'].reverse()
+                elif change == 'foreign':
+                    report['results'][0]['variation_id'] = 'air-squat'
+                elif change == 'null':
+                    report['results'][0]['archive_sha256'] = None
+                else:
+                    report['results'][0]['preview']['path'] = '../other.mp4'
+                altered = intake.encoded(report) + b'\n'
+                path.write_bytes(altered)
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    retarget(*args, expected_hash=sha256(altered).hexdigest())
+                self.assertEqual(path.read_bytes(), altered)
+            generate.assert_not_called()
+
     def test_rotation_control_cannot_override_a_native_failure(self):
         plan = dict(samples=[dict(time=.5, surface='source-quarter-1-surface.f32',
                                   vertices=7399, joints={'pelvis': [0., 0., 0.]})])
