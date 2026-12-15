@@ -1,6 +1,7 @@
 """Compare stock Blender source playback with a key-preserving local action.
 
 Run `python studio/motion_clip_source_curve.py <fresh-run> <variation>`.
+Add `--support-clock` to compare every material-contact tick as well.
 The corrected .blend is a separate, private diagnostic. The GLB and the
 original import gate are untouched. Exit 2 denotes a diagnostic, even when
 the reopened scene passes its own sampled position checks.
@@ -199,12 +200,30 @@ def compare(folder, clip, skin, times):
     return results
 
 
+def support_times(probes, duration, trace, rate):
+    """Require the complete contact clock to include every existing probe."""
+    count = round(duration * rate) + 1
+    if (type(trace['rate_hz']) is not int or trace['rate_hz'] != rate or
+            type(trace['samples']) is not int or trace['samples'] != count or
+            abs((count - 1) / rate - duration) >= 1e-6):
+        raise ValueError('Mismatched support clock')
+    times = [i / rate for i in range(count)]
+    # Adding a quarter step to the previous sample can differ by one ULP
+    # from direct integer division. Retain both exact float64 queries.
+    indices = [round(t * rate) for t in probes]
+    if (not probes or len(set(indices)) != len(probes) or
+            any(i < 0 or i >= count or abs(t - times[i]) > math.ulp(times[i])
+                for t, i in zip(probes, indices, strict=True))):
+        raise ValueError('Support clock omits original probes or repeats a time')
+    return sorted(set(times).union(probes))
+
+
 def run():
     from add_exercise import folder
     from animation_recipe import ROOT, fingerprint
     from heatsy_gltf import load, save
-    from motion_clip_build import measure_source
-    from motion_clip_geometry import Clip, body
+    from motion_clip_build import SUBDIVISIONS, measure_source
+    from motion_clip_geometry import SLIP_SUBSTEPS, Clip, body
     from motion_clip_review import BLENDER, LIMIT, read
     from motion_clip_source_native import TOOLS
     from motion_clips import FPS, PROFILES, open_pack, write
@@ -213,6 +232,7 @@ def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run')
     parser.add_argument('variation', choices=PROFILES)
+    parser.add_argument('--support-clock', action='store_true')
     args = parser.parse_args()
     dest = folder(args.run, args.variation)
     tools = [fingerprint(Path(__file__))] + [fingerprint(ROOT / path) for path in TOOLS]
@@ -236,6 +256,9 @@ def run():
     require(times[0] == 0 and abs(times[-1] - clip.duration) < 1e-6 and
             {i / FPS for i in range(frames)} <= set(times) and len(times) == len(set(times)) and holdouts,
             'Missing source samples')
+    if args.support_clock:
+        rate = FPS * SUBDIVISIONS * SLIP_SUBSTEPS
+        times = support_times(times, clip.duration, source['evidence']['patch_slip'], rate)
     inputs = dest / 'curve-input.json'
     write(inputs, dict(glb_sha256=digest, fps=FPS, joints=sorted(skin['names']), times=times))
     job = fingerprint(inputs, dest)
@@ -256,6 +279,9 @@ def run():
                   unchanged_frames=frames, changed_intervals=len(curves['intervals']),
                   movement_approved=False, public_ready=False,
                   eligible_for_assessment=False, tools=tools, **results)
+    if args.support_clock:
+        report.update(support_clock_hz=rate, support_ticks=source['evidence']['patch_slip']['samples'],
+                      exact_queries=len(times))
     write(dest / 'source-curve.json', report)
     for name, row in results.items():
         print(name, row['status'], row['failures'], '/', len(times), 'failed, max m',

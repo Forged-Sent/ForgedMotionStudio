@@ -215,14 +215,16 @@ def shoulder_skin(skin, record):
     return result
 
 
-def apply_shoulder(document, binary, skin, record, folder):
-    """A later solve with the same name must not silently inherit this fit."""
+def check_parent(document, binary, folder, controls):
+    """A later solve with the same name must not silently inherit a fit."""
     with TemporaryDirectory(dir=folder) as scratch:
         path = Path(scratch) / 'control.glb'
         save(path, document, binary)
-        require(folder.name in CONTROLS and sha256(path.read_bytes()).hexdigest() == CONTROLS[folder.name],
-                'Expected the exact wrist-fitted shoulder control')
-    result = shoulder_skin(skin, record)
+        require(folder.name in controls and sha256(path.read_bytes()).hexdigest() == controls[folder.name],
+                'Expected the exact fitted control')
+
+
+def replace_skin(document, binary, skin, result):
     for name, slot, component in (('JOINTS_0', 4, 5121), ('WEIGHTS_0', 5, 5126)):
         original = skin['attributes'][name]
         view = document['bufferViews'][slot]
@@ -231,7 +233,14 @@ def apply_shoulder(document, binary, skin, record, folder):
         require(document['accessors'][slot] == dict(bufferView=slot, componentType=component,
                                                    count=len(original), type='VEC4') and
                 'byteStride' not in view and binary[start:end] == original.tobytes(), 'Changed control accessor')
-        binary[start:end] = result['attributes'][name].tobytes()
+        if not np.array_equal(original, result['attributes'][name]):
+            binary[start:end] = result['attributes'][name].tobytes()
+
+
+def apply_shoulder(document, binary, skin, record, folder):
+    check_parent(document, binary, folder, CONTROLS)
+    result = shoulder_skin(skin, record)
+    replace_skin(document, binary, skin, result)
     return dict(sha256=FIT_SHA, control_sha256=CONTROLS[folder.name], vertices=len(record['vertices']),
                 joints_sha256=record['joints_sha256'], weights_sha256=record['weights_sha256'], public_ready=False)
 

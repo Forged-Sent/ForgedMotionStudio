@@ -13,13 +13,30 @@ from animation_recipe import ROOT, fingerprint
 from hand_capabilities_validate import body, posed_vertices
 from heatsy_gltf import save
 from motion_clip_review import BLENDER, read
-from motion_clip_source_curve import compare, rotation_handles
+from motion_clip_source_curve import compare, rotation_handles, support_times
 from motion_clip_source_native import component_prediction
 from motion_clips import ADDON, Clip, FPS, OUTPUT, open_pack, write
 from qa_glb import q_slerp
 
 
 class SourceCurveTests(unittest.TestCase):
+    def test_dense_contact_schedule_contains_every_quarter_probe_and_keeps_endpoints(self):
+        duration = float(np.float32(37 / 24))
+        trace = dict(rate_hz=3072, samples=4737)
+        probes = [i / 768 for i in range(1185)]
+        times = support_times(probes, duration, trace, 3072)
+        self.assertEqual(times[::4], probes)
+        self.assertEqual(times[2968], 742 / 768)
+        added = 784 / 3072 + .25 / 192
+        self.assertNotEqual(added, times[788])
+        self.assertEqual(set(support_times([added], duration, trace, 3072)), set(times) | {added})
+        for change in (dict(samples=4736), dict(rate_hz=384), dict(samples=4737.)):
+            with self.assertRaisesRegex(ValueError, 'clock'):
+                support_times(probes, duration, dict(trace, **change), 3072)
+        for extra in (0., 1 / 6144):
+            with self.assertRaisesRegex(ValueError, 'probes'):
+                support_times(probes + [extra], duration, trace, 3072)
+
     @classmethod
     def setUpClass(cls):
         g, cls.blob, _ = open_pack(ADDON)

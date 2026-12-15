@@ -223,7 +223,11 @@ def compare(run, out):
                 sha(new / 'source.json') == header['source_receipt_sha256'], 'Wrong candidate identity')
         edited = body(g, b)
         fixed_tracks(clip, Clip(g, b))
-        preservation(edited, shoulder_skin(skin, checked_shoulder(new / 'shoulder-fit.json')))
+        expected = shoulder_skin(skin, checked_shoulder(new / 'shoulder-fit.json'))
+        if (new / 'surface-fit.json').exists():
+            from motion_clip_surface import checked_surface, surface_skin
+            expected = surface_skin(expected, checked_surface(new / 'surface-fit.json'))
+        preservation(edited, expected)
         path = old / 'geometry.json'
         pinned(path, GEOMETRY[key])
         geo = json_record(path.read_bytes())

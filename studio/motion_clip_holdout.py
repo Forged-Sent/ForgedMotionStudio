@@ -1,6 +1,6 @@
-"""Cross-check a frozen shoulder field on an unregistered, unloaded motion.
+"""Cross-check a frozen MPFB field on an unregistered, unloaded motion.
 
-Use the checked CC0 Crawl asset solely as a skin stress test. No stance
+Use the checked CC0 assets solely as skin stress tests. No stance
 solver, wrist fitting, exercise profile, registration, or approval here.
 """
 
@@ -20,21 +20,32 @@ from motion_clip_rig import (ATHLETE_SHA, BODY_NOTICE, CanonicalRig, EXPORT_NOTI
                              bind_body, yup)
 from motion_clip_shoulder import CONTROLS, FIT_SHA, checked_shoulder, control, shoulder_skin
 from motion_clip_strain import SHARED_SHA, fixed_tracks, scan, shared_pairs, trace
-from motion_clips import (ADDON, FPS, LIBRARY_PATH, NOTICE, ROOT, checked_assets, directory, encoded,
+from motion_clip_surface import SURFACE_SHA, checked_surface, surface_skin
+from motion_clips import (ADDON, BASIC, FPS, LIBRARY_PATH, NOTICE, ROOT, checked_assets, directory, encoded,
                           normalize, open_pack, structure, write)
 from squat_portable import json_record, require
 
 
-def source():
-    asset = checked_assets(LIBRARY_PATH.read_bytes())['cc0/mesh2motion/human-addon-animations.glb#Crawl']
-    doc, blob, pack = open_pack(ADDON)
-    action = doc['animations'][11]
-    require(asset['id'] == 'motion/cc0/crawl' and action['name'] == asset['clip'], 'Wrong held-out action')
+CONTROLS_ONLY = {
+    'crawl': (ADDON, 11, 'Crawl'),
+    'jog': (BASIC, 30, 'Jog'),
+}
+
+
+def source(key='crawl'):
+    require(key in CONTROLS_ONLY, 'Expected an explicit skin stress control')
+    bundle, index, name = CONTROLS_ONLY[key]
+    ref = bundle.path.relative_to(ROOT / 'motions').as_posix() + '#' + name
+    asset = checked_assets(LIBRARY_PATH.read_bytes())[ref]
+    doc, blob, pack = open_pack(bundle)
+    action = doc['animations'][index]
+    require(asset['id'] == 'motion/cc0/' + key and action['name'] == asset['clip'] == name,
+            'Wrong held-out action')
     info = structure(doc, blob, action)
-    data = normalize(ADDON, asset['clip'], doc, blob, info)
-    dense = normalize(ADDON, asset['clip'], doc, blob, info, FPS * SUBDIVISIONS)
+    data = normalize(bundle, name, doc, blob, info)
+    dense = normalize(bundle, name, doc, blob, info, FPS * SUBDIVISIONS)
     require(data['frames'] == dense['frames'][::SUBDIVISIONS], 'Changed source key')
-    receipt = dict(**pack, **info, asset=asset['id'], index=11, clip=asset['clip'],
+    receipt = dict(**pack, **info, asset=asset['id'], index=index, clip=name,
                    animation_sha256=sha256(encoded(action)).hexdigest(), generation_state='research-only',
                    movement_approved=False, public_ready=False)
     return data, dense, receipt, Clip(doc, blob, asset['clip']), body(doc, blob)
@@ -61,15 +72,18 @@ def bake(rig, dense, clip, skin):
     return np.array(times, dtype='<f4'), tracks
 
 
-def transfer(doc, blob, skin, record):
+def transfer(doc, blob, skin, record, surface=None):
     """Transfer only the audited rows onto an otherwise original MPFB skin."""
     _, frozen = control(directory('final-proof') / 'jumping-jack')
     revised = shoulder_skin(frozen, record)
     rows = record['vertices']
+    if surface is not None:
+        revised = surface_skin(revised, surface)
+        rows = np.union1d(rows, surface['vertices'])
     attrs = dict(skin['attributes'])
     for name in ('JOINTS_0', 'WEIGHTS_0'):
         original = attrs[name]
-        require(np.array_equal(original[rows], frozen['attributes'][name][rows]), 'Different shoulder bind')
+        require(np.array_equal(original[rows], frozen['attributes'][name][rows]), 'Different control bind')
         index = doc['meshes'][0]['primitives'][0]['attributes'][name]
         view = doc['bufferViews'][doc['accessors'][index]['bufferView']]
         start = view['byteOffset']
@@ -95,12 +109,13 @@ def witnesses(isolation):
     return shared_pairs(sets)
 
 
-def holdout(run, fit, isolation=None):
+def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None):
     record = checked_shoulder(directory(fit) / 'shoulder-fit.json')
+    surface = checked_surface(directory(surface_fit) / 'surface-fit.json') if surface_fit is not None else None
     pairs = witnesses(isolation) if isolation is not None else None
-    folder = directory(run) / 'crawl-control'
+    data, dense, receipt, src, src_skin = source(key)
+    folder = directory(run) / (key + '-control')
     folder.mkdir(parents=True)
-    data, dense, receipt, src, src_skin = source()
     write(folder / 'motion.json', data)
     write(folder / 'bake.json', dense)
     write(folder / 'source.json', receipt)
@@ -109,15 +124,17 @@ def holdout(run, fit, isolation=None):
     clock, tracks = bake(rig, dense, src, src_skin)
     write_tracks(doc, blob, clock, tracks, folder.name)
     doc['asset']['copyright'] = EXPORT_NOTICE
-    header = dict(variation=folder.name, source_clip=receipt['clip'], source_sha256=ADDON.sha256,
+    header = dict(variation=folder.name, source_clip=receipt['clip'], source_sha256=data['source_sha256'],
                   motion_sha256=sha(folder / 'motion.json'), source_receipt_sha256=sha(folder / 'source.json'),
                   athlete_sha256=ATHLETE_SHA, generation_state='research-only', movement_approved=False,
                   public_ready=False, contacts='unqualified', motion_license=receipt['license'])
     doc['asset']['extras'] = dict(diagnostic=header)
     baseline, output = folder / 'control.glb', folder / 'diagnostic.glb'
     save(baseline, doc, blob)
-    expected = transfer(doc, blob, rig.skin, record)
+    expected = transfer(doc, blob, rig.skin, record, surface)
     header.update(shoulder_fit_sha256=FIT_SHA, control_sha256=sha(baseline))
+    if surface is not None:
+        header.update(surface_fit_sha256=SURFACE_SHA, used_for_calibration=key == 'crawl')
     save(output, doc, blob)
     original, revised = (Clip(*load(p)) for p in (baseline, output))
     fixed_tracks(original, revised)
@@ -151,6 +168,8 @@ def holdout(run, fit, isolation=None):
                   signed_off=False, wrist_fit=False, shoulder_fit_sha256=FIT_SHA, channels=len(tracks),
                   joints=len(skin['joints']), source=receipt, direction_error=float(max(errors)),
                   notices=[fingerprint(p) for p in (BODY_NOTICE, NOTICE, ROOT / 'LICENSE')])
+    if surface is not None:
+        report.update(surface_fit_sha256=SURFACE_SHA, used_for_calibration=key == 'crawl')
     if pairs is not None:
         before, after = [trace(original, s, operators, pairs, times) for s in (skin, edited)]
         path = folder / 'edges.json'
@@ -168,7 +187,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run')
     parser.add_argument('fit')
+    parser.add_argument('--control', choices=CONTROLS_ONLY, default='crawl')
+    parser.add_argument('--surface-fit', help='Recheck Crawl calibration or test a held-out source')
     parser.add_argument('--isolation', help='Compare the original 50 edges from motion_clip_strain')
     args = parser.parse_args()
-    holdout(args.run, args.fit, args.isolation)
+    holdout(args.run, args.fit, args.isolation, key=args.control, surface_fit=args.surface_fit)
     raise SystemExit(2)

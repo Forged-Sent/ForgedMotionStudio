@@ -10,7 +10,8 @@ from heatsy_gltf import save
 from motion_clip_contacts import floor_summary
 from motion_clip_geometry import inspect, patches, source_evidence, source_plan, source_samples
 from motion_clip_rig import ATHLETE, BODY_NOTICE, EXPORT_NOTICE, RIG, CanonicalRig, bind_body
-from motion_clip_shoulder import apply_shoulder, checked_shoulder
+from motion_clip_shoulder import apply_shoulder, checked_shoulder, shoulder_skin
+from motion_clip_surface import apply_surface, checked_surface
 from motion_clip_wrist_fit import apply_fit, checked_fit, fitted_skin
 from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, encoded, normalize, open_pack, selected, write
 
@@ -20,12 +21,14 @@ from motion_clips import FPS, PROFILES, candidate, checked_profile, directory, e
 SUBDIVISIONS = 8
 
 
-def build(run, variation, wrist_fit=None, *, normalized=None, shoulder_fit=None):
+def build(run, variation, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None):
     if variation not in PROFILES:
         raise ValueError('Expected registered variation')
     path = directory(wrist_fit) / 'wrist-fit.json' if wrist_fit is not None else None
     shoulder = directory(shoulder_fit) / 'shoulder-fit.json' if shoulder_fit is not None else None
-    return build_folder(directory(run) / variation, path, normalized=normalized, shoulder_path=shoulder)
+    surface = directory(surface_fit) / 'surface-fit.json' if surface_fit is not None else None
+    return build_folder(directory(run) / variation, path, normalized=normalized,
+                        shoulder_path=shoulder, surface_path=surface)
 
 
 def measure_source(folder, *, normalized=None):
@@ -60,12 +63,15 @@ def measure_source(folder, *, normalized=None):
     return request, dense, height, rows, times, holdouts, evidence
 
 
-def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None):
+def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, surface_path=None):
     variation = folder.name
     fit = checked_fit(fit_path, variation) if fit_path is not None else None
     if shoulder_path is not None and fit is None:
         raise ValueError('Shoulder control requires the pinned wrist fit')
+    if surface_path is not None and shoulder_path is None:
+        raise ValueError('Surface control requires the pinned shoulder fit')
     shoulder = checked_shoulder(shoulder_path) if shoulder_path is not None else None
+    surface = checked_surface(surface_path) if surface_path is not None else None
     request, dense, height, rows, times, holdouts, evidence = measure_source(folder, normalized=normalized)
     profile = checked_profile(request)
     document, binary = bind_body()
@@ -91,8 +97,14 @@ def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None):
     document['asset']['extras']['diagnostic']['asset_id'] = profile.asset
     if shoulder is not None:
         document['asset']['extras']['diagnostic']['retarget_sha256'] = sha256(encoded(retarget) + b'\n').hexdigest()
-        solve['shoulder_fit'] = apply_shoulder(document, binary, fitted_skin(rig.skin, fit), shoulder, folder)
+        wrist_skin = fitted_skin(rig.skin, fit)
+        solve['shoulder_fit'] = apply_shoulder(document, binary, wrist_skin, shoulder, folder)
         write(folder / 'shoulder-fit.json', shoulder)
+        if surface is not None:
+            document['asset']['extras']['diagnostic']['retarget_sha256'] = sha256(encoded(retarget) + b'\n').hexdigest()
+            parent = shoulder_skin(wrist_skin, shoulder)
+            solve['surface_fit'] = apply_surface(document, binary, parent, surface, folder)
+            write(folder / 'surface-fit.json', surface)
     write(folder / 'retarget.json', retarget)
     document['asset']['extras']['diagnostic']['retarget_sha256'] = sha(folder / 'retarget.json')
     save(folder / 'diagnostic.glb', document, binary)
