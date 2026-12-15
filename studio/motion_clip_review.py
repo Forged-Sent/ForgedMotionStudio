@@ -28,6 +28,7 @@ TOOLS = ('studio/motion_clips.py', 'studio/motion_clip_build.py', 'studio/motion
          'studio/motion_clip_landing.py', 'studio/motion_clip_planted.py',
          'studio/motion_clip_wrist_fit.py', 'studio/motion_clip_shoulder.py',
          'studio/motion_clip_surface.py', 'studio/motion_clip_strain.py', 'studio/motion_clip_elbow.py',
+         'studio/motion_clip_crease.py',
          'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
          'studio/motion_clip_geometry.py', 'studio/motion_clip_contacts.py',
          'studio/motion_clip_native.py', 'studio/motion_clip_capture.mjs',

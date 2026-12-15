@@ -32,6 +32,14 @@ CONTROLS_ONLY = {
     'sprint': (BASIC, 66, 'Sprint'),
     'meditate': (ADDON, 47, 'Meditate'),
     'walk': (BASIC, 80, 'Walk'),
+    'swim': (BASIC, 67, 'Swim_Fwd'),
+}
+
+# Unregistered action from the checked pack inventory. Never synthesize an
+# asset ID, exercise recipe or support policy from an animation title.
+PACK_ONLY = {
+    'swim': ('af41dd8feca428d2b4e6b994a213d98d9ff69d9eae4383f85902b607c237e6ad',
+             '7798528001f3e87dbc4f246aacf4d56907e39a36dde3e505ac3806224d340900'),
 }
 
 
@@ -39,19 +47,25 @@ def source(key='crawl'):
     require(key in CONTROLS_ONLY, 'Expected an explicit skin stress control')
     bundle, index, name = CONTROLS_ONLY[key]
     ref = bundle.path.relative_to(ROOT / 'motions').as_posix() + '#' + name
-    asset = checked_assets(LIBRARY_PATH.read_bytes())[ref]
+    asset = checked_assets(LIBRARY_PATH.read_bytes()).get(ref)
     doc, blob, pack = open_pack(bundle)
     action = doc['animations'][index]
-    require(asset['id'] == 'motion/cc0/' + key and action['name'] == asset['clip'] == name,
-            'Wrong held-out action')
+    animation_sha = sha256(encoded(action)).hexdigest()
+    require(action['name'] == name, 'Wrong held-out action')
+    if key in PACK_ONLY:
+        require(asset is None and animation_sha == PACK_ONLY[key][0], 'Wrong pack-only control')
+    else:
+        require(asset and asset['id'] == 'motion/cc0/' + key and asset['clip'] == name, 'Wrong held-out asset')
     info = structure(doc, blob, action)
     data = normalize(bundle, name, doc, blob, info)
     dense = normalize(bundle, name, doc, blob, info, FPS * SUBDIVISIONS)
     require(data['frames'] == dense['frames'][::SUBDIVISIONS], 'Changed source key')
-    receipt = dict(**pack, **info, asset=asset['id'], index=index, clip=name,
-                   animation_sha256=sha256(encoded(action)).hexdigest(), generation_state='research-only',
+    if key in PACK_ONLY:
+        require(sha256(encoded(data) + b'\n').hexdigest() == PACK_ONLY[key][1], 'Changed pack-only motion')
+    receipt = dict(**pack, **info, asset=asset['id'] if asset else None, index=index, clip=name,
+                   animation_sha256=animation_sha, generation_state='research-only',
                    movement_approved=False, public_ready=False)
-    return data, dense, receipt, Clip(doc, blob, asset['clip']), body(doc, blob)
+    return data, dense, receipt, Clip(doc, blob, name), body(doc, blob)
 
 
 def bake(rig, dense, clip, skin):
@@ -114,9 +128,10 @@ def witnesses(isolation):
 
 def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fit=None):
     if elbow_fit is not None:
-        from motion_clip_elbow import ELBOW_SHA, checked_elbow, elbow_skin
+        from motion_clip_elbow import checked_elbow, elbow_digest, elbow_skin
         require(surface_fit is not None and key != 'crawl', 'Expected a non-calibration surface control')
         elbow = checked_elbow(directory(elbow_fit) / 'elbow-fit.json')
+        elbow_sha = elbow_digest(elbow)
     record = checked_shoulder(directory(fit) / 'shoulder-fit.json')
     surface = checked_surface(directory(surface_fit) / 'surface-fit.json') if surface_fit is not None else None
     pairs = witnesses(isolation) if isolation is not None else None
@@ -146,12 +161,17 @@ def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fi
     control_skin = rig.skin
     if elbow_fit is not None:
         # Compare to the identical shoulder/surface transfer. Only the elbow
-        # weights change in this pair. Keep the original direct solve as well.
+        # skin changes in this pair. Keep the original direct solve as well.
         save(baseline, doc, blob)
+        calibrated = folder.name in elbow['intervals']
+        if calibrated:
+            require(key == 'sprint' and sha(baseline) == elbow['sprint_sha256'], 'Changed elbow calibration action')
+            header.update(used_for_calibration=True, used_for_surface_calibration=False,
+                          used_for_elbow_calibration=True)
         control_skin = expected
         expected = elbow_skin(control_skin, elbow, transfer=True)
         replace_skin(doc, blob, control_skin, expected)
-        header.update(elbow_fit_sha256=ELBOW_SHA, control_sha256=sha(baseline))
+        header.update(elbow_fit_sha256=elbow_sha, control_sha256=sha(baseline))
     save(output, doc, blob)
     original, revised = (Clip(*load(p)) for p in (baseline, output))
     fixed_tracks(original, revised)
@@ -188,8 +208,10 @@ def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fi
     if surface is not None:
         report.update(surface_fit_sha256=SURFACE_SHA, used_for_calibration=key == 'crawl')
     if elbow_fit is not None:
-        report.update(elbow_fit_sha256=ELBOW_SHA, unfitted_sha256=sha(unfitted),
-                      comparison='surface-to-elbow', used_for_elbow_calibration=False)
+        if calibrated:
+            report.update(used_for_calibration=True, used_for_surface_calibration=False)
+        report.update(elbow_fit_sha256=elbow_sha, unfitted_sha256=sha(unfitted),
+                      comparison='surface-to-elbow', used_for_elbow_calibration=calibrated)
     if pairs is not None:
         before, after = [trace(original, s, operators, pairs, times) for s in (skin, edited)]
         path = folder / 'edges.json'

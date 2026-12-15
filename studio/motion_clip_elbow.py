@@ -28,6 +28,8 @@ CONTROLS = {
 INTERVALS = {'push-up': 24, 'jumping-jack': 16}
 ELBOW_SHA = '9c39fd561bc6893478fece411173ddbfd9031ba164d55b8a5243af0d4bc26a06'
 PATCH_SHA = '1f1d5e9899485f53a5e1b62b1e050705d7b7d8211ccf73bdc23e7e6a398e3a76'
+CREASE_SHA = 'adbba2162ed9d44738854d8ac0896e6fa554176ad6aafd06a6ecf97bf99af51e'
+CREASE_PATCH = '8e1d16fa2c9bde8e1088c6d8887c5122f725a3e6619d3bcb494bec7772b6a3bb'
 
 
 def patch(skin):
@@ -211,28 +213,52 @@ def calibrate(run, parent):
 def checked_elbow(path):
     with path.open('rb') as stream:
         raw = stream.read(2**19)
-    require(len(raw) < 2**19 and sha256(raw).hexdigest() == ELBOW_SHA, 'Unregistered elbow fit')
+    require(len(raw) < 2**19 and sha256(raw).hexdigest() in (ELBOW_SHA, CREASE_SHA), 'Unregistered elbow fit')
     return json_record(raw)
+
+
+def elbow_digest(record):
+    pin = sha256(encoded(record) + b'\n').hexdigest()
+    require(pin in (ELBOW_SHA, CREASE_SHA), 'Unregistered elbow fit')
+    return pin
+
+
+def elbow_patch(skin, record):
+    if elbow_digest(record) == CREASE_SHA:
+        from motion_clip_crease import expanded
+        return expanded(skin)
+    return skin, *patch(skin)
 
 
 def elbow_skin(skin, record, *, transfer=False):
     """Replay exact rows only. A stress control may have a different wrist field."""
-    require(sha256(encoded(record) + b'\n').hexdigest() == ELBOW_SHA, 'Unregistered elbow fit')
+    prepared, weld, slots = elbow_patch(skin, record)
+    extended = record['schema'] == 'fms-elbow-fit/2'
     attrs = skin['attributes']
     before = attrs['WEIGHTS_0']
     ids = np.asarray(record['vertices'])
-    weld, slots = patch(skin)
     require(slots[ids].any(axis=1).all(), 'Weight outside elbow patch')
     local = b''.join(attrs[k][ids].tobytes() for k in ('POSITION', 'JOINTS_0', 'WEIGHTS_0'))
-    require(sha256(local).hexdigest() == PATCH_SHA, 'Wrong elbow patch')
+    require(sha256(local).hexdigest() == (CREASE_PATCH if extended else PATCH_SHA), 'Wrong elbow patch')
     if not transfer:
         require(digest(before) == record['parent_weights_sha256'], 'Wrong elbow parent')
     after = before.copy()
     after[ids] = record['weights']
-    require(np.array_equal(after, after[weld]) and np.array_equal(after > 0, before > 0) and
+    joints = attrs['JOINTS_0']
+    if extended:
+        expected = np.where(after > 0, prepared['attributes']['JOINTS_0'], joints)
+        require(np.array_equal(expected[ids], record['joints']) and
+                (transfer or (digest(joints) == record['parent_joints_sha256'] and
+                              digest(expected) == record['joints_sha256'])), 'Wrong crease joints')
+        joints = expected
+    else:
+        require(np.array_equal(after > 0, before > 0), 'Changed elbow membership')
+    require(np.array_equal(after, after[weld]) and np.array_equal(joints, joints[weld]) and
+            np.array_equal(before[slots == 0], after[slots == 0]) and
+            (after >= 0).all() and (after[before > 0] > 0).all() and
             np.allclose(after[ids].sum(axis=1), 1., rtol=0., atol=2e-7) and
             (transfer or digest(after) == record['weights_sha256']), 'Invalid elbow weights or seam')
-    result = dict(skin, attributes=dict(attrs, WEIGHTS_0=after))
+    result = dict(skin, attributes=dict(attrs, JOINTS_0=joints, WEIGHTS_0=after))
     for side in 'LR':
         old, new = masks(skin, side), masks(result, side)
         # The majority forearm label can move within this two-bone patch.
@@ -249,8 +275,11 @@ def apply_elbow(document, binary, record, folder):
     skin = body(document, binary)
     result = elbow_skin(skin, record)
     replace_skin(document, binary, skin, result)
-    return dict(sha256=ELBOW_SHA, control_sha256=CONTROLS[folder.name], vertices=len(record['vertices']),
-                weights_sha256=record['weights_sha256'], public_ready=False)
+    receipt = dict(sha256=elbow_digest(record), control_sha256=CONTROLS[folder.name],
+                   vertices=len(record['vertices']), weights_sha256=record['weights_sha256'], public_ready=False)
+    if 'joints' in record:
+        receipt.update(joints_sha256=record['joints_sha256'])
+    return receipt
 
 
 if __name__ == '__main__':

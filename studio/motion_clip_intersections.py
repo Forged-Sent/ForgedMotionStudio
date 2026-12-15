@@ -16,7 +16,7 @@ from hand_capabilities_validate import Clip, body, posed_vertices, preservation
 from hand_collision_candidates import incident_pairs
 from hand_elbow_diagnostics import crossing_flags
 from hand_upper_limb_reference import interval_crossings
-from motion_clip_elbow import CONTROLS, ELBOW_SHA, checked_elbow, elbow_skin, patch
+from motion_clip_elbow import CONTROLS, checked_elbow, elbow_digest, elbow_patch, elbow_skin
 from motion_clip_strain import fixed_tracks
 from motion_clips import FPS, ROOT, candidate, directory, pinned_glb, write
 from squat_pelvis_audit import adjacent_hits
@@ -84,7 +84,7 @@ def compare(run, key, parent, review, expected):
             require(sha256((path / file).read_bytes()).hexdigest() == meta[pin], 'Changed elbow input')
     for name in ('motion.json', 'source.json'):
         require((control / name).read_bytes() == (source / name).read_bytes(), 'Different source motion')
-    weld, slots = patch(before)
+    _, weld, slots = elbow_patch(before, fit)
     tri = before['tri']
     affected = slots.any(axis=1)
     faces = np.flatnonzero(affected[tri].any(axis=1))
@@ -92,7 +92,7 @@ def compare(run, key, parent, review, expected):
     groups = [faces[x < 0], faces[x >= 0]]
     require(all(len(group) for group in groups), 'Expected both elbows')
     tools = [fingerprint(ROOT / 'studio' / name) for name in (
-        'motion_clip_intersections.py', 'motion_clip_elbow.py', 'motion_clip_strain.py',
+        'motion_clip_intersections.py', 'motion_clip_elbow.py', 'motion_clip_crease.py', 'motion_clip_strain.py',
         'motion_clips.py', 'hand_capabilities_validate.py', 'hand_collision_candidates.py',
         'hand_elbow_diagnostics.py', 'hand_upper_limb_reference.py', 'head_support_validate.py',
         'squat_pelvis_audit.py')]
@@ -113,7 +113,7 @@ def compare(run, key, parent, review, expected):
     for path, pin in ((control, CONTROLS[key]), (source, expected)):
         fields(fingerprint(path / 'diagnostic.glb'), sha256=pin)
     report = dict(schema='fms-elbow-crossings/1', variation=key, parent_sha256=CONTROLS[key],
-                  glb_sha256=expected, fit_sha256=ELBOW_SHA, incident_faces=len(faces),
+                  glb_sha256=expected, fit_sha256=elbow_digest(fit), incident_faces=len(faces),
                   mesh_faces=len(tri), fps=rate, samples=rows, summary=summary,
                   disagreement=any(summary[k][s] for k in ('segments_only', 'intervals_only')
                                    for s in ('before', 'after')),
