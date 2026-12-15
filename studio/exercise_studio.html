@@ -41,7 +41,10 @@
     <div class="panel">
       <section id="editor" hidden aria-labelledby="name">
         <div class="meta"><span id="kind"></span><span id="gate"></span></div>
-        <h2 id="name"></h2>
+        <div class="exercise-name">
+          <h2 id="name"></h2>
+          <button id="athlete-open" type="button" aria-controls="athlete" aria-expanded="false" hidden>Preview athlete</button>
+        </div>
         <p id="source"></p>
         <p id="blocker"></p>
         <form id="builder">
@@ -90,6 +93,60 @@
       <p id="status" role="status" aria-live="polite">Loading supported exercises… Open this page through the local Studio server.</p>
     </div>
   </div>
+  <details id="athlete" hidden>
+    <summary>Athlete preview · 4 s Counterbalance</summary>
+    <div class="athlete-layout">
+      <div>
+        <div id="athlete-view" aria-label="Air squat appearance comparison"></div>
+        <div id="athlete-transport" hidden>
+          <div class="athlete-clock">
+            <button id="athlete-play">Play</button>
+            <input id="athlete-time" type="range" aria-label="Squat time" min="0" max="4" step="any" value="0">
+            <output id="athlete-seconds" for="athlete-time"></output>
+          </div>
+          <div class="athlete-steps" role="group" aria-label="Inspect the squat at 24 frames per second">
+            <button id="athlete-prev" type="button" aria-label="Previous frame">−1 frame</button>
+            <select id="athlete-phase" aria-label="Jump to a squat phase">
+              <option value="" disabled>Phase</option>
+              <option value="0">Start</option><option value="30">Descent</option>
+              <option value="48">Depth</option><option value="66">Rise</option>
+              <option value="96">End</option>
+            </select>
+            <button id="athlete-next" type="button" aria-label="Next frame">+1 frame</button>
+          </div>
+          <div id="athlete-print" role="group" aria-label="Inspect the shirt print" hidden>
+            <div class="print-controls">
+              <button id="athlete-detail" type="button" aria-pressed="false">Zoom to print</button>
+              <button id="athlete-unlit" type="button" aria-pressed="false">Unlit shirt</button>
+            </div>
+            <p id="athlete-placement"></p>
+            <div id="athlete-swatches" aria-label="Median texture colors in sRGB"></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h2>Air squat</h2>
+        <p id="athlete-match" hidden>Opened at the recording time. This model includes separate wrist and finger corrections. The two clocks run independently.</p>
+        <p id="athlete-status" role="status"></p>
+        <button id="athlete-fallback" type="button" hidden>Show skin for debugging</button>
+        <button id="athlete-retry" type="button" hidden>Recheck files</button>
+        <div id="athlete-tools" hidden>
+          <label>Appearance <select id="athlete-mode"></select></label>
+          <div id="athlete-cameras" role="group" aria-label="Athlete camera">
+            <button value="front">Front</button><button value="three">¾ view</button>
+            <button value="side">Side</button><button value="rear">Back</button>
+            <button value="chest" data-print hidden>Left chest</button><button value="back-print" data-print hidden>Back print</button>
+            <button value="left">Left hand</button><button value="right">Right hand</button>
+          </div>
+          <p>Drag to orbit or step at 24 fps. This preview leaves your build and ZIP unchanged.</p>
+          <small>Hip and knee intersections persist at depth. Appearance, movement and public use await review.</small>
+          <p id="athlete-owner" hidden>Fit and artwork are partial. Forged &amp; Sent graphics are owner-reserved for local review.</p>
+          <p><span id="athlete-proof" hidden><a id="athlete-measurements">Measurements</a> · </span><a id="athlete-record">Source record</a> · <a id="athlete-rights">Attribution</a></p>
+        </div>
+        <button type="button" id="athlete-return">Back to settings</button>
+      </div>
+    </div>
+  </details>
   <section id="result" hidden aria-labelledby="review-title">
     <div class="heading">
       <h2 id="review-title" tabindex="-1">Review</h2>
@@ -139,6 +196,7 @@
           <button type="button" id="next" aria-label="Next frame" title="Next frame">›</button>
         </fieldset>
       </div>
+      <button type="button" id="athlete-compare" aria-controls="athlete" hidden>Preview athlete at this frame</button>
     </div>
     <div id="links">
       <a id="glb" download>3D model</a><a id="video" download>MP4</a><a id="poster" download>Poster</a>

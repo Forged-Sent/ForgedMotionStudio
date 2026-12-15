@@ -33,6 +33,68 @@ Start `python studio/serve.py --port 8765`, then open
 follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
 Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
 
+For a local appearance review, choose **Air squat → Preview athlete** or
+[inspect the back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&frame=48#air-squat).
+The four-second squat opens with **Clothed grayscale athlete** when the
+installed v11 model, measurements, notices and render pass. On a prepared
+owner workstation, `python studio/athlete_proof.py` verifies the existing
+private Cycle 008 archive and installs its manifest and eight reports once. Missing or
+changed files withhold the outfit. Use **Recheck files** after restoring them
+or deliberately choose **Show skin for debugging** if a measured skin is available.
+
+**Debug · muscle overlay** uses the verified Graphite-v3 skin's original color
+data as a visual aid. Redisplaying clothing restores the printed shirt cameras.
+On the prepared workstation, `python studio/athlete_proof.py --fit v16 --replay outputs/check-v16.zip`
+rebuilds the pinned archive from installed evidence and loose media into a
+new file. Use an unused path. Any member or archive hash mismatch stops replay.
+See the [still comparison commands](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-005)
+for separate software captures and optional media verification.
+
+For the [shorts fit study](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md),
+`python studio/athlete_proof.py --fit v14` verifies the private ZIP and installs
+twelve reports. [Open the v14 comparison](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v14#air-squat)
+and switch between **Shorts fit study · v14** and **Clothed grayscale athlete** (v11).
+The earlier [v13 comparison](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v13#air-squat)
+still uses `python studio/athlete_proof.py --fit` and its ten reports. All studies
+keep a separate neutral cut before playback. The four-second rep starts with the
+arms lowered. Ordinary Studio links still use v11. The studies remain private,
+with visual and movement review pending.
+
+For the [v15 front panel study](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v15&frame=48#air-squat),
+run `python studio/athlete_proof.py --fit v15` on the prepared workstation.
+**Cuff strain study · v15** reduces compression but shows a larger step on
+the front thigh in side view. Switch to **Clothed grayscale athlete** to
+compare with v11 at the same instant. The private
+[cycle 003 comparison](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-003)
+also includes the unanimated A-pose.
+
+For [Sliding cuff study · v16](http://127.0.0.1:8765/studio/exercise_studio.html?athlete&fit=v16&frame=48#air-squat),
+run `python studio/athlete_proof.py --fit v16` on the prepared workstation.
+The installer checks the private archive and all twelve reports. Choose
+**Side** at depth to inspect the front edge above the knee. The
+[comparison and shirt pilot](../docs/knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-004)
+show the remaining cuff stiffness and collar fold. The shirt pilot stays
+outside the selector. To capture both garments from three directions on
+all six pinned exports, run
+`node studio/athlete_fit_views.mjs outputs/realistic-athlete/fit-views-review-01`
+with an unused output directory.
+
+**Left chest** and **Back print** follow the moving shirt. **Zoom to print**
+tracks the center of the embedded design. **Unlit shirt** removes scene
+lighting from the tee so you can compare the fabric and ink with the median
+sRGB swatches. Dimensions describe the standing projection of the full
+mockup rectangle, including transparent margins. Open the
+[left badge](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=chest&detail=1#air-squat)
+or [rear lettering](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&detail=1&frame=48#air-squat)
+at review scale. **Back** returns to the full athlete with normal shading.
+
+The matching four-second Counterbalance review also offers **Preview athlete
+at this frame**. It pauses the recording. **Back to recording** returns to
+the original ZIP and pose. The [review model](../docs/knowledge/handoffs/ASTRA63-ATHLETE-APPAREL.md)
+has separate wrist corrections and owner-reserved prototype artwork. Building
+or downloading a workout never adds the outfit. Appearance, movement and
+public use await review.
+
 | Selection | Available action | Review limit |
 | --- | --- | --- |
 | Air squat | Generate Low arm or Counterbalance at 3 or 4 seconds per rep | Synthetic MPFB. Hip and knee appearance and movement review remain open. |

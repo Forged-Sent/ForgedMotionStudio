@@ -95,6 +95,168 @@ returns a scene. The appearance selector stages its download before replacing
 the current model. [Browser checks](../knowledge/handoffs/ASTRA63-EXERCISE-RESOURCES.md)
 measure live WebGL objects, bitmaps and URLs across changes and faults.
 
+The [air-squat athlete preview](../knowledge/handoffs/ASTRA63-ATHLETE-APPAREL.md)
+loads an optional hash-pinned local comparison inside Exercise Studio.
+[Graphite](../../studio/athlete_graphite.py) appends a neutral albedo to the
+distal wrist benchmark. The [apparel exporter](../../studio/athlete_apparel.py)
+adds two meshes on the same skin and two fabric-only weight channels to the
+four-second Counterbalance clip. The [garment cut](../../studio/athlete_garments.py)
+keeps the shorts' MPFB UV seams while welding positions, then stitches in a
+turned cuff on each leg. The tee uses the cut UVs outside two [print panels](../../studio/athlete_prints.py)
+laid out once on the standing skinned surface. Export checks unique texel
+coverage, orientation, vertex colour and embedded albedo. The owner-reserved
+atlas stays local. The exporter relaxes stretched seams, samples lateral
+support across the back and seat and folds the lower tee into a separate
+UV strip. It fits garment normals on each posed surface and solves them
+back into the pre-skin morph keys. The [presentation exporter](../../studio/athlete_insets.py)
+appends a separate neutral eye mesh bound to the existing head joint for
+graphite-v3. The v11 garment exporter verifies the same eye payload and
+adds inner facings at the collar, sleeves and leg openings. Orbital cups block oblique sight lines through
+the hollow head. Verification reconstructs the additions from the pinned
+parent and checks every original buffer byte, the complete glTF document,
+the final file hash, notices and provenance. The [native audit](../../studio/athlete_apparel_native.py)
+checks unmasked triangles, cuff height, standing waistband pairs, distances
+along the turned shirt hem, the original depth rays and print orientation.
+With the [Studio loop capture](../../studio/athlete_preview_smoke.mjs) it
+also [compares indexed world positions](../../studio/athlete_frame_check.py)
+from the same 96 recording instants and the closed endpoint. The capture
+reads the Three.js objects drawn on the live canvas, checks every body
+buffer against the wrist control and retains four clothed surfaces and
+two graphite surfaces. Blender and decoded glTF verify the same posed
+geometry. The [browser coverage check](../../studio/athlete_coverage_smoke.mjs) compares
+the marked body alone against the fully dressed model with eye inserts,
+including under the sleeves and through oblique views from above. The oblique
+and extended runs keep the eyes on both sides of the comparison.
+These pixel comparisons complement the unmasked triangle checks.
+The [v13 fit study](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md)
+fits the same welded cut twice. The unanimated skeleton supplies base positions
+and normals with zero default morph weights. The symmetric cloth tracks select
+the standing fit at time zero. Print verification reads that first sampler row.
+The [bind audit](../../studio/athlete_apparel_bind.py) independently decodes
+default transforms and can compare them with a pre-action browser capture.
+It groups strict crossings by the pierced welded edge and receiving triangle.
+Every nonadjacent BVH hit blocks clearance even without a strict witness.
+Only an explicit `fit=v13`, `fit=v14` or `fit=v15` loads that revision's pinned review.
+All require the squat gates, neutral report and complete two-width print capture.
+V14 keeps the v13 rest cut, standing fit and four-weight attachment. At the existing
+shorts keys a clearance-weighted edge solve redistributes inseam tension. The
+folded front cuff settles toward the thigh as it turns upward. The inner return
+stays fixed. The clearance estimate guides the solve. Unmasked triangle tests
+on the exported asset remain mandatory. The [shorts comparison](../../studio/athlete_shorts_check.py)
+checks welded seams, matched control surfaces, edge lengths and cuff motion
+against the v13 playback. V14 also requires this report and the native corner
+normal audit. The ordinary preview still uses v11.
+
+V15 takes the rotation of each triangle from the loaded shorts before cuff
+settlement. A sparse fit shares compression across the lower front panels in
+those material directions. Guard rows, standing positions and the default
+cut stay fixed. The [three-cut measurement](../../studio/athlete_shorts_check.py)
+compares the candidate with v13 and v14 at every captured frame. It checks
+principal stretches within each triangle as well as edge lengths, affected
+faces and the two sewn perimeters. Studio requires that report and the native
+corner audit for v15. The [matched camera check](../../studio/athlete_fit_views.mjs)
+reads each pinned model before playback and records actual posed surface
+hashes alongside the two-width close-ups. Historical v12 loads with its first
+cloth morph active. V15 improved compression but enlarged the side notch.
+The [separate arc pilot](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-003)
+remains outside the Studio selector.
+
+The [v16 comparison](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-004)
+uses the local thigh tangent for the compressed front panel and trades
+inward tuck for sliding along the leg. The outer lip moves while the inside
+return stays fixed. Its proof includes the earlier checks and a comparison
+with v15 at both side-camera widths. The default remains v11.
+The [tee diagnostic](../../studio/athlete_tee_check.py) pairs edges by
+welded bind positions, then measures facing changes between adjacent
+triangles from the browser buffers. This detects a folded panel even when
+both corner normals point out of their own triangles. The yoke experiment
+uses the v16 shorts and the same cut, with a new moving shirt and print UVs.
+It has no Studio selector or approval.
+
+[Shirt strain](../../studio/athlete_tee_strain.py) compares the two principal
+scales of each exterior triangle against both its own standing shape and a
+fixed v16 reference. It also checks the shortest altitude against the same
+posed control. Matching skin, topology, retained surfaces and camera times
+are prerequisites. The [experimental upper panel](../../studio/athlete_yoke.py)
+can reduce seam stretch while shrinking an adjacent triangle. See the
+[underarm evidence](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-006)
+before changing the Studio selection. Browser proof checks require the
+native and playback time grids and distinct occlusion probes with valid
+receiving triangles, layer identities and distances.
+
+The [armhole pilot](../../studio/athlete_armhole.py) reuses upper-panel
+transport and the rear seam solver. It replaces the independent crease lift
+with a bounded fit over the complete set of triangles touching the moving
+vertices. Both standing references constrain stretch. The fit checks projected
+area, altitude and orientation after reconstructing the pre-skin morph between
+descent keys. The [export audit](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-007)
+also samples ascent, compares the same faces with v16 and tests the complete
+unmasked meshes. These local bounds do not establish whole-shirt quality.
+The pilot has no Studio selector or release approval.
+
+The [inseam study](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-008)
+pins the yoke03 model and receipt. Its [solver](../../studio/athlete_gusset.py)
+uses the two principal directions of each loaded shorts triangle relative
+to standing. One sparse displacement field reconciles strain, stitch length
+and local travel requests across the welded medial panel. Nearby body
+triangles inform the travel request. The [exporter](../../studio/athlete_gusset_export.py)
+maps back to every UV and shading split, fits normals on the quantized result
+and edits only existing shorts morph values and their bounds in a new file.
+The unanimated cut and first key stay fixed. Independent checks cover incident
+triangles, both directions of playback and full unmasked meshes. The private
+review uses the existing Studio renderer on loopback. Its hash check does
+not grant entry to the Exercise Studio appearance selector.
+
+The [native knee clearance check](../../studio/athlete_apparel_native.py)
+uses [all sewn cuff rows](../../studio/athlete_frame_check.py) together with
+the lower shell. The 6,557 shell faces precede the roll and lining on both
+84-station openings. The audit checks the strip count and fabric UV boundary
+before following every indexed corner, including split normals. Some lining
+vertices sit above 0.75 m at rest. Their height alone cannot identify the cuff.
+The [independent review](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#morning-review)
+separates that axial measurement from collision pairs and visible coverage.
+
+The athlete comparison uses a 50 mm near plane for depth precision and has
+its own clock, camera and resource lifetime. The clothed-only chest and rear
+print cameras follow the spine and neck. The [shirt inspector](../../studio/athlete_shirt.js)
+checks the actual decoded RGBA texture before mounting a replacement.
+Detail mode (`detail=1`) targets a UV texel on the morphed, skinned triangle.
+The optional unlit material shares the same map, vertex colors and geometry.
+Both materials retire on context loss or replacement. The [print audit](../../studio/athlete_print_check.py)
+projects the private source samples through the captured mesh and cameras
+at both widths. The [Cycles comparison](../../studio/athlete_shirt_blender.py)
+isolates custom tee normals in an unsaved Blender scene after the standard
+native audit. Technical skin comparisons return
+to the corresponding full-body view. Direct athlete links accept a camera
+name and a 24 fps frame index from 0 through 96. Stepping and phase selection
+share the preview clock. Frame 96 is the endpoint, outside the MP4.
+**Preview athlete** opens the comparison on demand. The [local installer](../../studio/athlete_proof.py)
+checks the private v11 archive and installed files and copies only the manifest
+and eight reports to a separate proof folder. [Appearance selection](../../studio/athlete_evidence.js)
+checks the exact source, motion, model, notices and linked measurements at
+open and on each selection. A hash cache lasts one operation. Only a complete
+render with the expected textures and skinned layers can become the clothed
+default. A requested fit can render while optional checks run. Graphite skin and
+its original muscle colors require an explicit debug choice. Both use the
+same verified wrist geometry. The overlay checks the retained color attribute
+before releasing unused textures. A failed switch removes
+the stale option and retains a working comparison where possible.
+
+[Archive replay](../knowledge/handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-005)
+uses the pinned installed manifest, ordered loose members and original ZIP digest.
+Fresh [software stills](../../studio/athlete_stills.mjs) have a separate receipt.
+A repeat needs the same renderer, pose, encoded bytes and hashes.
+
+For the exact timed Counterbalance parent, **Preview athlete at this frame**
+pauses the recording and opens the comparison at the same seconds. It keeps
+the recording's own model, camera and clock. A hand view uses the current
+knuckle plus a saved orbit offset so repeated seeks have the same target.
+Graphics loss retires the old GPU bindings and keeps decoded images for
+redraw. Closing the preview aborts pending work and releases owned resources.
+The [selection check](../../studio/athlete_selection_smoke.mjs) exercises
+corrupt inputs, recovery, return to the ZIP and delayed scene disposal.
+Generated ZIPs and loaded exercise verdicts stay separate.
+
 The [athlete viewer](../../studio/viewer.js) checks for graphics loss on both
 sides of a candidate's first draw. An interruption pauses the clock and keeps
 the previous model and download together. Restoration redraws the stored pose

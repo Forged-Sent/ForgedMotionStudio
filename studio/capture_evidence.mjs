@@ -70,7 +70,7 @@ export function trackResources() {
     }
     return contexts.get(gl);
   }
-  for (const kind of ['Buffer', 'Texture', 'VertexArray', 'Program', 'Framebuffer', 'Renderbuffer', 'ObjectURL', 'ImageBitmap']) {
+  for (const kind of ['Buffer', 'Texture', 'VertexArray', 'Program', 'Shader', 'Framebuffer', 'Renderbuffer', 'ObjectURL', 'ImageBitmap']) {
     live[kind] = created[kind] = released[kind] = invalidated[kind] = 0;
     const target = kind === 'ObjectURL' ? URL : WebGL2RenderingContext.prototype;
     const owned = kind === 'ObjectURL' ? new Map() : new WeakMap();
@@ -115,7 +115,7 @@ export function trackResources() {
   window.resourceTotals = {created, released, invalidated};
 }
 
-export async function studioJourney(directory, run) {
+export async function studioJourney(directory, run, {software = false} = {}) {
   const out = await beginCapture(directory);
   const report = {status:'NOT VERIFIED', errors:[]};
   let browser, server;
@@ -131,7 +131,7 @@ export async function studioJourney(directory, run) {
       server.once('error', reject);
       server.once('exit', code => reject(Error('Studio exited ' + code)));
     });
-    browser = await chromium.launch({channel:'chromium', args:['--use-angle=d3d11']});
+    browser = await chromium.launch({channel:'chromium', args:[software ? '--use-angle=swiftshader' : '--use-angle=d3d11']});
     report.chromium = browser.version();
     await run({out, browser, origin, report});
     if (report.errors.length) throw Error(report.errors.join('\n'));

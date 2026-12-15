@@ -62,6 +62,9 @@ export function recordingPlayer(drawPose, onError) {
 
   function inspect(index) {
     movie.pause();
+    // Re-seeking the already decoded final frame of a looping MP4 can wrap
+    // Chromium to zero, even while paused. Keep a matching seek or frame.
+    if (clockFrame() === index && (pending === index || presentedFrame() === index)) return display(index);
     pending = index;
     // Seek just inside the frame. Exact boundaries can round down in a decoder.
     movie.currentTime = index / fps + .0001;
@@ -169,5 +172,10 @@ export function recordingPlayer(drawPose, onError) {
     if (movie.seeking || pending != null || movie.readyState < 2 || movie.error) return null;
     return observed;
   }
-  return {load, switchTo, clear, movie, presentedFrame};
+  function freeze() {
+    const index = Number(scrub.value);
+    if (!movie.paused) inspect(index);
+    return index / fps;
+  }
+  return {load, switchTo, clear, movie, presentedFrame, freeze};
 }

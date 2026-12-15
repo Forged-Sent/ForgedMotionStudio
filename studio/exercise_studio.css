@@ -1,5 +1,37 @@
 * {box-sizing:border-box}
 [hidden] {display:none!important}
+#athlete {margin-top:20px;background:white;border:1px solid var(--line);border-radius:14px;padding:16px}
+#athlete summary {font-weight:650;cursor:pointer;color:var(--green)}
+.exercise-name {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#athlete-open,#athlete-compare {color:var(--green);font-size:.9rem;padding:8px 12px}
+#athlete-compare {grid-column:1/-1;justify-self:start}
+.athlete-layout {display:grid;grid-template-columns: minmax(0,1.45fr) minmax(300px,1fr);gap:22px;align-items:center;margin-top:16px}
+#athlete-view {aspect-ratio:1;background:#d1d3d5;border-radius:9px;overflow:hidden}
+.athlete-layout:has(#athlete-view:empty) {display:block}
+.athlete-layout:has(#athlete-view:empty)>div:first-child {display:none}
+#athlete p,#athlete small {font-size:.88rem;margin:12px 0;color:var(--muted)}
+#athlete #athlete-status {color:var(--green);font-weight:600;overflow-wrap:anywhere}
+#athlete:has(#athlete-retry:not([hidden])) #athlete-status {color:#8f301e}
+#athlete-retry,#athlete-return {margin-block:6px}
+#athlete #athlete-match {border-left:3px solid var(--green);padding-left:10px}
+#athlete-mode {display:block;max-width:100%;width:100%;font:inherit;padding:9px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:white}
+#athlete-cameras,.athlete-clock {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:14px 0}
+#athlete button {font-size:.86rem;padding:8px 10px}
+#athlete button:is([aria-pressed=true],#athlete-play) {background:var(--ink);color:white}
+#athlete-time {flex:1;min-width:65px;accent-color:var(--green)}
+#athlete-seconds {font-variant-numeric:tabular-nums}
+.athlete-steps {display:flex;gap:6px;margin-top:-5px}
+#athlete .athlete-steps button:disabled {cursor:default}
+.athlete-steps select {flex:1;min-width:0;font:inherit;font-size:.86rem;color:var(--ink);background:white;border:1px solid var(--line);border-radius:7px;padding:4px}
+#athlete .athlete-steps button {padding-inline:7px}
+#athlete-print {margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.print-controls,#athlete-swatches {display:flex;gap:6px;flex-wrap:wrap}
+#athlete .print-controls button {flex:1;padding-inline:5px}
+#athlete #athlete-placement {margin:9px 0 5px}
+#athlete-swatches {gap:4px 14px;font-size:.8rem;font-variant-numeric:tabular-nums}
+#athlete-swatches span {display:flex;align-items:center;gap:5px}
+#athlete-swatches span::before {content:"";width:13px;height:13px;background:var(--ink-color);border:1px solid #0002;border-radius:50%}
+@media(max-width:720px) {.athlete-layout {grid-template-columns:minmax(0,1fr);gap:14px}}
 :root {--ink:#142c32;--muted:#4e6368;--line:#ccd7d7;--green:#086659;--soft:#def4ea;color:var(--ink);background:#f3f6f5;font:16px/1.5 system-ui,sans-serif;accent-color:var(--green)}
 body,figure,h1,h2,p {margin:0}
 header {background:var(--ink);color:white}

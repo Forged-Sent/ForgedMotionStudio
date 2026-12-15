@@ -19,6 +19,36 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 
 ## Waiting for review or input
 
+**FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
+Choose **Preview athlete** under Air squat or open the
+[v11 back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&detail=1&frame=48#air-squat).
+The verified v11 render opens first. The [v16 comparison](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-004)
+keeps the separate v13 A-pose and clears the measured v15 side notch at depth.
+V13 through v15 remain available. All four keep v11 selectable and preserve the
+distal wrist control. Graphite-v3 skin and muscle colors are explicit debug choices.
+[Archive replay](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-005) matched all five
+pinned ZIPs. Two software runs matched all v16 frames and movies. Hardware floor pixels
+can still vary. The matching four-second Counterbalance
+recording can open the same instant in this preview. The v11 cut cleared the
+standard, oblique and extended coverage checks. **Zoom to print** and
+**Unlit shirt** expose fit and color on the skinned tee. Preserve the measured
+neutral fit. [Yoke03](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-007)
+addresses the yoke02 collapse on 1783 and 8172. The private
+[gusset01 review](handoffs/ASTRA63-APPAREL-FIT-20261214.md#cycle-008)
+retains that tee and reduces stretched inseam edges. Keep both studies out
+of the appearance selector. Next check the full neighbourhood of shorts row
+1935 through the first gusset relaxation, especially 2182 and 2184. Preserve
+the margin at 1.376 s. Check 2171 and 5485 in both material directions.
+The [morning review](handoffs/ASTRA63-APPAREL-FIT-20261214.md#morning-review)
+reproduced bands02 in a fresh directory and extended the knee check to the full
+lining. Keep this study private. Next inspect the opposing strains on faces
+5496 and 5506 at depth and the new compression on 1966. Preserve the complete
+neutral pair map and all original motion controls.
+The doubled leg rim, rear corners and shirt compression on 332 and 6733
+remain open. Both loaded
+transfers intersect the body and stay private.
+Human appearance, movement, final artwork and redistribution reviews remain pending.
+
 | ID | Task | State | Done when | Next action |
 | --- | --- | --- | --- | --- |
 | FMS-03 | Anatomical and movement acceptance | **Waiting** | Named reviewer approves representative poses and complete playback, with recorded caveats | Review the four-second squat at 1.433 s and 2.000 s in both camera views. Inspect the knee retreat, continuing pelvic descent and arm path in the [Cycle 10 handoff](handoffs/ASTRA-RECORDED-SHAPE.md). |
