@@ -1,1 +1,31 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Goblet squat | Quick Peek</title><style>body{background:#0c1118;color:#edf1f6;font:15px/1.5 system-ui;margin:32px auto;padding:0 16px;max-width:520px}h1{font-size:24px}small{color:#ffbd77}video{display:block;width:320px;height:320px;max-width:100%;background:#121b26;margin:20px 0}button{background:#1b2838;color:white;border:1px solid #52657c;padding:8px 16px;border-radius:4px}a{color:#87ccf7}p{color:#b8c4d3}</style></head><body><small>EXPERIMENTAL · NOT APPROVED EXERCISE INSTRUCTION</small><h1>Dumbbell goblet squat</h1><p>Quick Peek · 320 px · looping technical demonstration</p><video id="preview" width="320" height="320" controls autoplay loop muted playsinline></video><button data-view="front">Front</button> <button data-view="side">Side</button><p>This lightweight page loads video only. Grip, appearance and movement require review.</p><a href="index.html?demo">Open interactive demonstration →</a><script>const params=new URLSearchParams(location.search),output=params.has('baseline')?'baseline':params.get('output')||'library';if(!['baseline','library'].includes(output))throw Error('Unknown equipment output');const base='../../outputs/'+(output==='baseline'?'equipment-use':'equipment-library')+'/',video=document.querySelector('video');video.src=base+'quick-front.mp4';document.querySelector('a').href='index.html?demo&output='+output;document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{video.src=base+'quick-'+b.dataset.view+'.mp4';video.play().catch(()=>{});});</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Goblet squat | Quick Peek</title><style>body{background:#0c1118;color:#edf1f6;font:15px/1.5 system-ui;margin:32px auto;padding:0 16px;max-width:520px}h1{font-size:24px}small{color:#ffbd77}video{display:block;width:320px;height:auto;aspect-ratio:1;max-width:100%;background:#121b26;margin:20px 0}button{background:#1b2838;color:white;border:1px solid #52657c;padding:8px 16px;border-radius:4px}a{color:#87ccf7}[hidden]{display:none!important}p{color:#b8c4d3}nav{margin-bottom:14px}button[aria-pressed=true]{border-color:#ffbd77;color:#ffbd77}:focus-visible{outline:3px solid #87ccf7;outline-offset:3px}</style></head><body><nav><a id="evidence-link" href="../review/?item=goblet-squat-experimental">← Evidence library</a></nav><small>EXPERIMENTAL · NOT APPROVED EXERCISE INSTRUCTION</small><h1 id="preview-title">Dumbbell goblet squat</h1><p id="preview-status">Quick Peek · 320 px · looping technical demonstration</p><video id="preview" width="320" height="320" controls autoplay loop muted playsinline></video><button data-view="front">Front</button> <button data-view="side">Side</button><p>This lightweight page loads video only. Grip, appearance and movement require review.</p><a id="detail-link" href="index.html?demo">Open interactive view →</a><script>
+const params=new URLSearchParams(location.search),output=params.has('baseline')?'baseline':params.get('output')||'library',grip=params.get('grip')||'shaft';
+if(!['baseline','library'].includes(output)||!['shaft','head-support'].includes(grip)||output==='baseline'&&grip!=='shaft')throw Error('Unknown equipment output or grip');
+const base='../../outputs/'+(output==='baseline'?'equipment-use':'equipment-library')+'/'+(grip==='head-support'?'head-support/final/':''),video=document.querySelector('video'),status=document.querySelector('#preview-status');
+if(output!=='library'||grip!=='shaft')document.querySelector('#evidence-link').href='../review/';
+document.querySelector('#detail-link').href='index.html?demo&output='+output+'&grip='+grip;
+document.querySelector('#preview-title').textContent='Dumbbell goblet squat · '+(grip==='head-support'?'upper-head support':'vertical shaft hold');
+window.quickPeek={ready:false,grip,staticPrototype:false};
+function unavailable(message){video.pause();video.removeAttribute('src');video.load();video.hidden=true;status.textContent=message;document.querySelectorAll('[data-view]').forEach(b=>b.disabled=true);}
+video.onerror=()=>unavailable('Video preview unavailable locally. Open the interactive view to inspect the experimental asset.');
+(async()=>{try{
+ if(grip==='head-support'){const response=await fetch(base+'variation.json');if(!response.ok)throw Error('No head-support metadata');const variation=await response.json();if(variation.id!=='dumbbell-goblet-head-support')throw Error('Variation identity mismatch');window.quickPeek.staticPrototype=variation.staticPrototype===true;if(window.quickPeek.staticPrototype){unavailable('STATIC PROTOTYPE · Held setup only. No animated preview or complete repetition is available.');window.quickPeek.ready=true;return;}}
+ const buttons=document.querySelectorAll('[data-view]');
+ function showView(view){
+  const resume=!video.src||!video.paused;
+  buttons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.view===view)));
+  video.autoplay=resume;
+  video.src=base+'quick-'+view+'.mp4';
+  if(resume)video.play().catch(()=>{});
+  const address=new URL(location.href);
+  address.searchParams.set('view',view);
+  history.replaceState(null,'',address);
+  const detail=new URL(document.querySelector('#detail-link').href);
+  detail.searchParams.set('view',view);
+  document.querySelector('#detail-link').href=detail;
+ }
+ buttons.forEach(button=>button.onclick=()=>showView(button.dataset.view));
+ showView(params.get('view')==='side'?'side':'front');
+ window.quickPeek.ready=true;
+}catch(error){unavailable('Head-support preview unavailable locally; no fallback to the shaft exercise.');window.quickPeek.error=error.message;window.quickPeek.ready=true;}})();
+</script></body></html>

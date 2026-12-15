@@ -6,6 +6,8 @@ mocap/
 verify/
 work/
 outputs/
+output/playwright/studio-review/
+output/playwright/studio-authoring/
 node_modules/
 .obsidian/
 .trash/

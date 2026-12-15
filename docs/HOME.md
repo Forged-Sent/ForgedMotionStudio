@@ -1,12 +1,12 @@
 # Forged Motion Studio | Home
 
-> **Current focus:** Make one Heatsy bodyweight squat deform convincingly **before** building weighted variations or a general editor. [Open the one work board](knowledge/WORK.md).
+> **Current focus:** Use exact visual reference packets to plan the next goblet grip correction. Equipment research and the MPFB technical proof remain independent of unresolved Heatsy deformation. [Open the one work board](knowledge/WORK.md).
 
 ## Do this next
 
-**FMS-01: Attachment-aware deformation investigation.** [Plan and stopping criteria](plans/NEXT-SLICE.md).
+**FMS-09: Reference integration is technically working; research remains PARTIAL.** Open the [three-grip comparison workflow](../reference-library/packets/README.md), inspect the actual cached evidence, then scope a separate grip implementation. [Integration evidence](REFERENCE_INTEGRATION_REVIEW.md).
 
-The last published code checkpoint is [PR #1](https://github.com/Forged-Sent/ForgedMotionStudio/pull/1). The latest repair is **PARTIAL**, not anatomical or movement approval. Ordinary-edge bottom-pose maximum stretch improved from 33.289× to 3.529×, but ordinary edges compressed below half length rose from 1,292 to 3,139; native Blender parity narrowly fails the fixed tolerance. [Original evidence and measurements](HEATSY_DEFORMATION_REPAIR.md).
+The upstream checkpoint for this work is merged [PR #4](https://github.com/Forged-Sent/ForgedMotionStudio/pull/4), main `f59745e`. The local packet integration is a separate, unpublished continuation. Heatsy repair remains **PARTIAL**, not anatomical or movement approval; its deformation and native Blender parity failures remain open. [Original repair evidence](HEATSY_DEFORMATION_REPAIR.md) and [attachment investigation](HEATSY_ATTACHMENT_REVIEW.md).
 
 > These are checkpoint observations, not live branch, CI or review status. Use [GitHub PRs](https://github.com/Forged-Sent/ForgedMotionStudio/pulls) for live state.
 
@@ -26,6 +26,11 @@ The last published code checkpoint is [PR #1](https://github.com/Forged-Sent/For
 | Find docs as an agent | [Knowledge index](knowledge/INDEX.md) |
 
 ## Local inspection
+
+For internal reference comparison, run `python reference-library/tools/prepare_goblet.py`
+and open [the local packet comparison](http://127.0.0.1:8765/work/reference-media/packets/goblet/comparison.html)
+after starting the server below. Cached third-party images and comparisons stay private.
+The separate [equipment gallery](http://127.0.0.1:8765/studio/equipment/) retains its existing technical demonstration.
 
 From the existing prepared Windows checkout:
 

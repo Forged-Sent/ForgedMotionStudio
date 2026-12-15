@@ -4,13 +4,41 @@ No network, media copying, technique generation, or animation integration.
 Run from any directory with Python's standard library.
 """
 import csv
+from datetime import date
 import hashlib
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-DATE = '2026-11-23'
+
+
+def research_date(value):
+    """Validate an attested date; rebuilding never means accessing a source."""
+    if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+        raise ValueError('Research dates must be explicit YYYY-MM-DD values')
+    return value
+
+
+def build_config():
+    config = read('build-config.json')
+    if config.get('schema') != 'fms-reference-build/1':
+        raise ValueError('Unsupported reference build configuration')
+    research_date(config['research_snapshot_date'])
+    research_date(config['grip_research_date'])
+    batches = config['batches']
+    if not isinstance(batches, list) or not batches:
+        raise ValueError('Explicit ordered research batches are required')
+    ids = []
+    for batch in batches:
+        if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', batch['id']):
+            raise ValueError('Invalid research batch ID')
+        research_date(batch['research_date'])
+        ids.append(batch['id'])
+    if len(ids) != len(set(ids)):
+        raise ValueError('Duplicate research batch')
+    return config
 
 
 def is_visually_inspected(ref):
@@ -67,10 +95,14 @@ def csv_file(name, rows, fields):
 
 
 def main():
+    config = build_config()
+    snapshot_date = config['research_snapshot_date']
+    batch_dates = {entry['id']: entry['research_date'] for entry in config['batches']}
     local_manifest = read('data/local-media.json') if (ROOT / 'data/local-media.json').exists() else []
     local_by_id = {r['reference_id']: r for r in local_manifest}
     variations = []
-    for batch in ['freeweights', 'upperbody', 'machines', 'expansion-02', 'visual-expansion-02', 'breadth-05-lower', 'breadth-05-upper', 'breadth-05-core', 'breadth-05-mobility']:
+    for entry in config['batches']:
+        batch = entry['id']
         for record in read(f'batches/{batch}.json'):
             record['batch'] = batch
             variations.append(record)
@@ -103,7 +135,7 @@ def main():
         g.setdefault('basis', 'Source-specific grip guidance; closure and contact details may remain unknown.')
     references, sources, configurations = [], {}, []
 
-    def add_ref(ref, owner, owner_type):
+    def add_ref(ref, owner, owner_type, fallback_date):
         ref = dict(ref)
         ref['id'] = sid('ref', owner_type + owner + ref['source_url'] + str(ref.get('media_url')))
         cached = local_by_id.get(ref['id'], {})
@@ -112,14 +144,16 @@ def main():
         ref['preview_path'] = cached.get('preview_path')
         ref['local_sha256'] = cached.get('sha256')
         ref['owner_id'], ref['owner_type'] = owner, owner_type
-        ref.setdefault('access_date', DATE)
+        ref.setdefault('access_date', fallback_date)
+        research_date(ref['access_date'])
         ref['rights'] = 'External rights retained; redistribution permission not established.'
         ref['source_id'] = sid('source', ref['source_url'])
         ref['view'] = None if ref.get('view') in ('unknown', 'not visually inspected') else ref.get('view')
         ref['phase'] = None if ref.get('phase') in ('unknown', 'equipment setup and mechanism', 'grip setup') else ref.get('phase')
         ref['visual_inspected'] = is_visually_inspected(ref)
         ref.setdefault('full_cycle_reviewed', False)
-        sources[ref['source_id']] = {'id': ref['source_id'], 'url': ref['source_url'], 'organization': ref.get('organization', urlsplit(ref['source_url']).hostname), 'access_date': DATE, 'verification': 'See individual reference verification; some sources are leads only.', 'rights': ref['rights']}
+        source_date = max(ref['access_date'], sources.get(ref['source_id'], {}).get('access_date', ref['access_date']))
+        sources[ref['source_id']] = {'id': ref['source_id'], 'url': ref['source_url'], 'organization': ref.get('organization', urlsplit(ref['source_url']).hostname), 'access_date': source_date, 'verification': 'See individual reference verification; some sources are leads only.', 'rights': ref['rights']}
         references.append(ref)
         return ref['id']
 
@@ -137,7 +171,8 @@ def main():
         v['review_status'] = 'unreviewed'
         v.setdefault('reference_status', 'partial')
         v['schema_version'] = 'fms-reference/1'
-        v['access_date'] = DATE
+        v.setdefault('access_date', batch_dates[v['batch']])
+        research_date(v['access_date'])
         v['movement'].setdefault('basis', 'Qualitative engineering inference from source instructions, not measured biomechanics.')
         v.setdefault('source_conflicts', [])
         if v['id'] == 'dumbbell-squat-sides':
@@ -150,7 +185,7 @@ def main():
                 v['source_conflicts'].append(conflict)
         v.setdefault('conflict_review', 'Incomplete; absence of recorded conflicts is not consensus.')
         v['equipment_alternative_group_ids'] = [g['id'] for g in alternative_groups if v['id'] in g['variation_ids']]
-        v['reference_ids'] = [add_ref(r, v['id'], 'variation') for r in v.pop('references')]
+        v['reference_ids'] = [add_ref(r, v['id'], 'variation', v['access_date']) for r in v.pop('references')]
         v['equipment_configuration_ids'] = []
         for eid in v['equipment']:
             if eid not in equipment:
@@ -185,7 +220,7 @@ def main():
         g['reference_status'] = 'partial'
         g['missing_evidence'].append('Fine thumb and finger contact unresolved in whole-body images.')
     for g in grips.values():
-        g['reference_ids'] = [add_ref(r, g['id'], 'grip') for r in g.pop('references', [])]
+        g['reference_ids'] = [add_ref(r, g['id'], 'grip', config['grip_research_date']) for r in g.pop('references', [])]
     datasets = {'exercise-families': list(families.values()), 'exercise-variations': variations, 'equipment': list(equipment.values()), 'equipment-configurations': configurations, 'equipment-alternative-groups': alternative_groups, 'grip-archetypes': list(grips.values()), 'references': references, 'sources': list(sources.values())}
     for name, records in datasets.items():
         write('data/' + name + '.json', records)
@@ -194,7 +229,7 @@ def main():
     csv_file('exercise-families.csv', list(families.values()), ['id', 'name', 'category', 'reference_status', 'variation_ids'])
     ref_by_id = {r['id']: r for r in references}
     for v in variations:
-        body = f"# {v['name']}\n\nID: `{v['id']}` · **{v['reference_status'].upper()} / human unreviewed** · {DATE}\n\n[Library](../../INDEX.md) · [Family](INDEX.md)\n\n{v['guidance']}\n\n"
+        body = f"# {v['name']}\n\nID: `{v['id']}` · **{v['reference_status'].upper()} / human unreviewed** · {v['access_date']}\n\n[Library](../../INDEX.md) · [Family](INDEX.md)\n\n{v['guidance']}\n\n"
         body += f"Equipment: {', '.join('[%s](../../equipment/%s.md)' % (e,e) for e in v['equipment']) or 'Bodyweight / floor contacts'}\n\nGrip: [{v['grip_id']}](../../grips/{v['grip_id']}.md). Configuration IDs: {', '.join(v['equipment_configuration_ids']) or 'None'}.\n\n"
         if v['aliases']:
             body += 'Search aliases: ' + ', '.join(v['aliases']) + '\n\n'
@@ -249,11 +284,11 @@ def main():
     for g in alternative_groups:
         alternatives_page += f"## {g['id']}\n\n{g['selection_context']}\n\n" + '\n'.join(f"- [{var_by_id[vid]['name']}](exercises/{var_by_id[vid]['family']}/{vid}.md)" for vid in g['variation_ids']) + '\n\n' + ' '.join(g['differences']) + '\n\nBasis: ' + g['basis'] + '\n\n'
     write('EQUIPMENT-ALTERNATIVES.md', alternatives_page)
-    write('COVERAGE.md', '# Coverage and confidence\n\n**PARTIAL research collection, not a completed comprehensive library.** Checked ' + DATE + '.\n\n' + table([['Measure', 'Count'], ['---', '---']] + list(counts.items())) + '\nCurrent breadth-first target: approximately 300 distinct exercise families, usually 1–3 useful variations each. The original 1,000–2,000-variation depth target is deferred. Fine contact gaps do not block expansion. Inventory-only families do not count as researched. No batch meets complete multi-view, phase and close-up requirements yet. Single inspected frames do not establish full playback. Eight machine records concern one manufacturer only. Broad equipment vocabulary is not a dimensional asset catalog.\n\n[Continuation queue](research-gaps/continuation.md) · [Research method](research-method.md)\n\n' + table([['Family', 'Category', 'Researched variation count', 'Status'], ['---'] * 4] + [[f['id'], f['category'], len(f['variation_ids']), f['reference_status']] for f in families.values()]))
+    write('COVERAGE.md', '# Coverage and confidence\n\n**PARTIAL research collection, not a completed comprehensive library.** Checked ' + snapshot_date + '.\n\n' + table([['Measure', 'Count'], ['---', '---']] + list(counts.items())) + '\nCurrent breadth-first target: approximately 300 distinct exercise families, usually 1–3 useful variations each. The original 1,000–2,000-variation depth target is deferred. Fine contact gaps do not block expansion. Inventory-only families do not count as researched. No batch meets complete multi-view, phase and close-up requirements yet. Single inspected frames do not establish full playback. Eight machine records concern one manufacturer only. Broad equipment vocabulary is not a dimensional asset catalog.\n\n[Continuation queue](research-gaps/continuation.md) · [Research method](research-method.md)\n\n' + table([['Family', 'Category', 'Researched variation count', 'Status'], ['---'] * 4] + [[f['id'], f['category'], len(f['variation_ids']), f['reference_status']] for f in families.values()]))
     write('research-gaps/missing-images.md', '# Missing visual evidence\n\nEach record still needs complementary views and detailed contact review. Exact deficits follow.\n\n' + '\n'.join(f"- [{v['name']}](../exercises/{v['family']}/{v['id']}.md): " + '; '.join(v['missing_evidence']) for v in variations) + '\n')
     write('research-gaps/unverified-variations.md', '# Inventory families awaiting direct variation research\n\nThese are discovery targets, not verified exercise recipes. Do not generate all combinations of equipment and grips.\n\n' + '\n'.join('- ' + f['id'] for f in families.values() if not f['variation_ids']) + '\n')
     write('equipment/MACHINE-CONTACTS.md', '# Machine contacts and motion\n\nModel-specific product text is only an initial constraint inventory. User demonstrations, placards, pivots, travel, cables and resistance linkage still require verification.\n\n' + table([['Model', 'Exercise', 'Adjustments', 'Supports', 'Moving components', 'Unresolved'], ['---'] * 6] + [[v['machine']['model'], f"[{v['name']}](../exercises/{v['family']}/{v['id']}.md)", v['machine']['adjustments'], v['machine']['supports'], v['machine']['moving_components'], v['missing_evidence']] for v in variations if 'machine' in v]))
-    write('INDEX.md', '# Forged Motion Studio visual exercise reference library\n\nInternal research · ' + DATE + ' · **PARTIAL, human unreviewed**\n\n' + f"{len(variations)} source-indexed variations; {counts['variations_with_visual_inspection']} have limited inspected visual evidence. " + 'Current goal: broad coverage toward approximately 300 distinct families with usually 1–3 useful variations each; detailed variations follow on demand.\n\n- [Coverage and confidence](COVERAGE.md)\n- [Local media and previews](LOCAL-MEDIA.md)\n- [Visual-reference index](VISUAL-INDEX.md)\n- [Equipment alternatives](EQUIPMENT-ALTERNATIVES.md)\n- [Batch 05 breadth findings](batches/batch-05-review.md)\n- [Batch 04 findings](batches/batch-04-review.md)\n- [Batch 03 findings](batches/batch-03-review.md)\n- [Batch 02 findings](batches/batch-02-review.md)\n- [Research method](research-method.md)\n- [Codex integration guide](integration-guide.md)\n- [Machine contacts](equipment/MACHINE-CONTACTS.md)\n- [Continuation queue](research-gaps/continuation.md)\n- [Missing images](research-gaps/missing-images.md)\n- [Disputed techniques](research-gaps/disputed-techniques.md)\n- [Source survey](sources.md)\n- [Data contract](data-contract.md)\n\n## Data\n\n' + '\n'.join(f'- [{k}](data/{k}.json)' for k in datasets) + '\n\n[Variation CSV](data/exercise-variations.csv) · [Reference CSV](data/references.csv) · [Family CSV](data/exercise-families.csv)\n\n## Exercise pages\n\n' + '\n'.join(f"- [{f['name']}](exercises/{f['id']}/INDEX.md) ({len(f['variation_ids'])})" for f in families.values() if f['variation_ids']) + '\n\n## Rebuild and validate\n\nRun `python reference-library/tools/build.py`, then `python reference-library/tools/validate.py`. Inputs are the curated batch JSON plus family/equipment inventory. Generated pages and catalogs are Git-ready research text; downloaded third-party media stays in ignored work/reference-media and is excluded from public bundles.\n')
+    write('INDEX.md', '# Forged Motion Studio visual exercise reference library\n\nInternal research · ' + snapshot_date + ' · **PARTIAL, human unreviewed**\n\n' + f"{len(variations)} source-indexed variations; {counts['variations_with_visual_inspection']} have limited inspected visual evidence. " + 'Current goal: broad coverage toward approximately 300 distinct families with usually 1–3 useful variations each; detailed variations follow on demand.\n\n- [Coverage and confidence](COVERAGE.md)\n- [Local media and previews](LOCAL-MEDIA.md)\n- [Visual-reference index](VISUAL-INDEX.md)\n- [Equipment alternatives](EQUIPMENT-ALTERNATIVES.md)\n- [Batch 05 breadth findings](batches/batch-05-review.md)\n- [Batch 04 findings](batches/batch-04-review.md)\n- [Batch 03 findings](batches/batch-03-review.md)\n- [Batch 02 findings](batches/batch-02-review.md)\n- [Research method](research-method.md)\n- [Codex integration guide](integration-guide.md)\n- [Machine contacts](equipment/MACHINE-CONTACTS.md)\n- [Continuation queue](research-gaps/continuation.md)\n- [Missing images](research-gaps/missing-images.md)\n- [Disputed techniques](research-gaps/disputed-techniques.md)\n- [Source survey](sources.md)\n- [Data contract](data-contract.md)\n\n## Data\n\n' + '\n'.join(f'- [{k}](data/{k}.json)' for k in datasets) + '\n\n[Variation CSV](data/exercise-variations.csv) · [Reference CSV](data/references.csv) · [Family CSV](data/exercise-families.csv)\n\n## Exercise pages\n\n' + '\n'.join(f"- [{f['name']}](exercises/{f['id']}/INDEX.md) ({len(f['variation_ids'])})" for f in families.values() if f['variation_ids']) + '\n\n## Rebuild and validate\n\nRun `python reference-library/tools/build.py`, then `python reference-library/tools/validate.py`. Inputs are the curated batch JSON plus family/equipment inventory. Generated pages and catalogs are Git-ready research text; downloaded third-party media stays in ignored work/reference-media and is excluded from public bundles.\n')
     print(json.dumps(counts, indent=2))
 
 

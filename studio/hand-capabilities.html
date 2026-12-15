@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>MPFB hand capabilities · static inspection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1118;color:#edf1f6;font:15px/1.5 system-ui}header,main,footer{max-width:1400px;margin:auto;padding:24px}header{border-bottom:1px solid #293443}h1{font-size:30px;margin:12px 0}h2{font-size:21px}p{color:#b8c4d3}.badge{color:#ffbd77;font-size:12px}main{display:grid;grid-template-columns:minmax(320px,1fr) 310px;gap:24px}button,select{background:#1b2838;color:#edf1f6;border:1px solid #41546b;border-radius:5px;padding:9px 12px;font:inherit;cursor:pointer}button[aria-pressed=true]{border-color:#dca061;color:#ffbd77}select{max-width:100%;width:100%;margin:8px 0 18px}.views{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}#canvas-wrap{position:relative;width:100%;aspect-ratio:1;background:#121b26;border:1px solid #293b50;overflow:hidden;border-radius:6px}canvas{display:block;width:100%;height:100%}#watermark{position:absolute;bottom:12px;left:12px;right:12px;font-size:10px;color:#ffbf7d;pointer-events:none}#loading{position:absolute;inset:0;display:grid;place-items:center;background:#121b26e8;color:#ffbd77}#status{min-height:24px;font-size:13px}dl{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px}dd{margin:0;color:#ffbd77}#notes{white-space:pre-line;color:#b8c4d3}footer{font-size:12px;border-top:1px solid #293443;color:#97a9bd}[hidden]{display:none!important}body.capture header,body.capture aside,body.capture footer,body.capture .views,body.capture #status{display:none}body.capture main{display:block;padding:0;max-width:none}body.capture #canvas-wrap{width:960px;height:960px;border:0;border-radius:0}@media(max-width:850px){main{grid-template-columns:1fr}header,main{padding:16px}}
+#contact-legend{position:absolute;top:8px;left:8px;max-width:290px;padding:6px 8px;background:#0c1118e8;font-size:10px;pointer-events:none;line-height:1.35}#contact-legend span{display:block}#contact-toggle{margin-top:8px}
+#animation-controls{display:flex;align-items:center;gap:12px;margin:10px 0}#animation-controls input{flex:1;min-width:80px}body.capture #animation-controls{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<header><span class="badge">EXPERIMENTAL STATIC HAND STUDY · NOT CLINICAL · NOT APPROVED EXERCISE</span><h1>MPFB hand capabilities</h1><p>Inspect isolated hand and forearm cases. Camera names describe the supplied hand frame, not certified anatomy.</p></header>
+<main><section><div class="views"><button data-view="palm">Palm</button><button data-view="dorsal">Dorsal</button><button data-view="side">Side</button><button data-view="three">Three-quarter</button><button data-view="context">Whole-arm context</button></div><div id="canvas-wrap"><div id="watermark">STATIC HAND STUDY · NOT APPROVED EXERCISE</div><div id="loading">Loading held pose…</div></div><p id="status" role="status"></p></section>
+<aside><label for="case">Inspection case</label><select id="case"></select><h2 id="case-name"></h2><p id="control-note" class="badge" hidden>Deliberately failing control: wrist-only rotation exposes deformation. It is retained as a diagnostic, not a usable grip.</p><p id="notes"></p><dl id="statuses"></dl><p id="evidence-note"></p><p>Drag to orbit; scroll to zoom. Each case is evaluated at time zero, including exports that store the held pose in a single animation key. No repetition or exercise technique is demonstrated.</p><p>Palm, dorsal, side and three-quarter cameras follow the supplied hand frame at the same distance. Whole-arm context uses a fixed world direction so wrist/forearm changes remain visible.</p></aside></main>
+<footer>Read-only MPFB capability inspection. Recorded status, rendered appearance and human approval remain separate. No equipment catalog or prior grip output is replaced.</footer>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {evidenceReader,loadHandReviews} from './hand_review_evidence.mjs';
+const params=new URLSearchParams(location.search),run=params.get('run')||'initial';
+if(!/^[a-z0-9][a-z0-9_-]{0,70}$/.test(run))throw Error('Invalid run');
+document.body.classList.toggle('capture',params.has('capture'));
+const base=`../outputs/hand-capabilities/${run}/`,wrap=document.querySelector('#canvas-wrap');
+const api=window.handCapabilities={ready:false,error:null};
+const contactToggle=document.createElement('button');contactToggle.id='contact-toggle';contactToggle.textContent='Contact diagnostics';contactToggle.hidden=true;document.querySelector('.views').append(contactToggle);
+for(const [name,label] of [['front','Front'],['fingers','Finger contact'],['wrist','Wrist / forearm']]){const button=document.createElement('button');button.dataset.view=name;button.dataset.contactView='true';button.textContent=label;button.hidden=true;document.querySelector('.views').append(button);}
+const contactLegend=document.createElement('div');contactLegend.id='contact-legend';contactLegend.hidden=true;wrap.append(contactLegend);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);wrap.prepend(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x121b26);scene.add(new THREE.HemisphereLight(0xe2edff,0x36312b,2));
+for(const [position,intensity] of [[[3,5,4],2.7],[[-3,2,-3],1.3]]){const light=new THREE.DirectionalLight(0xffffff,intensity);light.position.set(...position);scene.add(light);}
+const camera=new THREE.PerspectiveCamera(35,1,.005,30),controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=false;
+const loader=new GLTFLoader();let manifest,active,model,mixer,current,viewName='palm',pending=null,loading=false,disposed=false,serial=0,loads=0,disposals=0,staleDisposals=0;
+let currentTime=0,duration=0,playing=false,animationFrame=null,lastTick=0,actions=[],animationControls=null;
+let manifestHash,contactOverlay=null;let diagnosticRows=[];
+function caseReview(item,{validation,visualReview,evidence}){
+ const measured=validation?.cases.find(row=>row.id===item.id);
+ const valid=!!measured&&measured.glb_sha256===item.sha256;
+ const visual=valid?visualReview?.cases[item.id]:undefined;
+ const reason=measured?'asset mismatch':evidence.validation==='current'?'case missing':evidence.validation;
+ let technical='NOT VERIFIED — '+reason;
+ if(valid){
+   if(measured.technical_pass===true)technical='PASS';
+   else if(measured.technical_pass===false)technical=measured.status==='BLOCKED'?'BLOCKED — measured checks failed':`FAIL — measured checks (record: ${measured.status??'failed'})`;
+   else technical='NOT VERIFIED — no technical result';
+ }
+ return {technical,visual:visual?.visual||'NOT VERIFIED — '+(valid&&evidence.visual==='current'?'case missing':valid?evidence.visual:reason),
+   notes:visual?.notes,control:measured?.control===true||item.id==='wrist-only-control'};
+}
+function showStatuses(technical,visual){
+ const values={Technical:technical,'Engineering visual':visual,'Human approval':'Pending — no human approval recorded','Bilateral progression':'BLOCKED'};
+ api.displayedStatuses=values;
+ const statuses=document.querySelector('#statuses');statuses.replaceChildren();
+ for(const [key,value] of Object.entries(values)){
+   const dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent=key;dd.textContent=typeof value==='string'?value:JSON.stringify(value);statuses.append(dt,dd);
+ }
+}
+function safeFile(file){if(typeof file!=='string'||!file.endsWith('.glb')||!file.split('/').every(part=>/^[a-zA-Z0-9_-]+(?:\.glb)?$/.test(part)))throw Error('Unsafe GLB path');return file;}
+function vector(value,label){if(!Array.isArray(value)||value.length!==3||value.some(v=>!Number.isFinite(v)))throw Error('Invalid '+label);return new THREE.Vector3(...value);}
+function contactData(item){const rows=item.contactDiagnostics??[];if(!Array.isArray(rows)||rows.length>32||new Set(rows.map(row=>row.region)).size!==rows.length)throw Error('Invalid contact diagnostic regions');return rows.map(row=>{if(typeof row.region!=='string'||!row.region.trim()||!Number.isFinite(row.gapMm))throw Error('Invalid contact diagnostic');const h=vector(row.handPoint,'hand point'),e=vector(row.equipmentPoint,'equipment point'),hn=vector(row.handNormal,'hand normal'),en=vector(row.equipmentNormal,'equipment normal');if(hn.length()<1e-8||en.length()<1e-8)throw Error('Degenerate contact normal');return {...row,handPoint:h.toArray(),equipmentPoint:e.toArray(),handNormalEnd:h.clone().addScaledVector(hn.normalize(),.01).toArray(),equipmentNormalEnd:e.clone().addScaledVector(en.normalize(),.01).toArray()};});}
+function clearDiagnostics(){if(contactOverlay){scene.remove(contactOverlay);contactOverlay.traverse(node=>{node.geometry?.dispose();node.material?.dispose();});contactOverlay=null;}diagnosticRows=[];contactLegend.replaceChildren();contactLegend.hidden=true;contactToggle.setAttribute('aria-pressed','false');}
+function diagnostics(enabled){clearDiagnostics();if(enabled&&model){diagnosticRows=contactData(current);if(diagnosticRows.length){contactOverlay=new THREE.Group();const points=[],colors=[],normals=[],normalColors=[];const heading=document.createElement('span');heading.textContent='Actual closest points · normals 10 mm';contactLegend.append(heading);const key=document.createElement('span');key.textContent='Cyan: hand normal · pink: equipment normal';contactLegend.append(key);
+ for(const [i,row] of diagnosticRows.entries()){const color=new THREE.Color().setHSL(i/diagnosticRows.length,.85,.65);points.push(...row.handPoint,...row.equipmentPoint);colors.push(...color.toArray(),...color.toArray());normals.push(...row.handPoint,...row.handNormalEnd,...row.equipmentPoint,...row.equipmentNormalEnd);normalColors.push(0,1,1,0,1,1,1,.25,.75,1,.25,.75);const line=document.createElement('span');line.style.color='#'+color.getHexString();line.textContent=`${row.region}: ${row.gapMm.toFixed(3)} mm`;contactLegend.append(line);}
+ const geometry=(positions,colors)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));return g;};
+ const gaps=new THREE.LineSegments(geometry(points,colors),new THREE.LineBasicMaterial({vertexColors:true,depthTest:false,depthWrite:false}));const ends=new THREE.Points(geometry(points,colors),new THREE.PointsMaterial({vertexColors:true,size:5,sizeAttenuation:false,depthTest:false,depthWrite:false}));const arrows=new THREE.LineSegments(geometry(normals,normalColors),new THREE.LineBasicMaterial({vertexColors:true,depthTest:false,depthWrite:false}));for(const node of [gaps,ends,arrows]){node.renderOrder=10;contactOverlay.add(node);}scene.add(contactOverlay);contactLegend.hidden=false;contactToggle.setAttribute('aria-pressed','true');}}render();return diagnosticSnapshot();}
+function diagnosticSnapshot(){return {visible:!!contactOverlay,normalLength:.01,rows:diagnosticRows,objects:contactOverlay?.children.length||0,segments:contactOverlay?contactOverlay.children.map(node=>({type:node.type,positions:Array.from(node.geometry.attributes.position.array)})):[]};}
+function frame(item){const f=item.handFrame;if(!f)throw Error('Missing hand frame');const axes=['longitudinal','normal','across'].map(key=>vector(f[key],key));if(axes.some(v=>v.length()<1e-8))throw Error('Degenerate hand frame');axes.forEach(v=>v.normalize());if(Math.max(Math.abs(axes[0].dot(axes[1])),Math.abs(axes[0].dot(axes[2])),Math.abs(axes[1].dot(axes[2])))>.02)throw Error('Hand frame is not orthogonal');return {longitudinal:axes[0],normal:axes[1],across:axes[2]};}
+function render(){if(disposed||!model)return;scene.updateMatrixWorld(true);renderer.render(scene,camera);}
+function timeLabel(){if(animationControls){animationControls.querySelector('input').value=String(currentTime);animationControls.querySelector('output').textContent=`${currentTime.toFixed(2)} / ${duration.toFixed(2)} s`;animationControls.querySelector('button').textContent=playing?'Pause':'Play';}}
+function seek(time){if(!Number.isFinite(time))throw Error('Invalid animation time');if(disposed||!model)return 0;currentTime=duration?Math.max(0,Math.min(duration,time)):0;if(currentTime&&contactOverlay)clearDiagnostics();if(mixer){for(const action of actions)action.reset().play();mixer.setTime(currentTime);}lastTick=performance.now();timeLabel();render();return currentTime;}
+function play(enabled){playing=!!enabled&&duration>0&&!disposed&&!!model;if(animationFrame!==null){cancelAnimationFrame(animationFrame);animationFrame=null;}lastTick=performance.now();timeLabel();if(playing){const tick=now=>{animationFrame=null;if(!playing||disposed||!model)return;const next=(currentTime+(now-lastTick)/1000)%duration;seek(next);lastTick=now;animationFrame=requestAnimationFrame(tick);};animationFrame=requestAnimationFrame(tick);}return playing;}
+function configureAnimation(item,asset){duration=0;currentTime=0;animationControls?.remove();animationControls=null;if(item.animation){const a=item.animation;if(!Number.isFinite(a.duration)||a.duration<=0||!Number.isFinite(a.fps)||a.fps<=0||!asset.animations.length||Math.abs(Math.max(...asset.animations.map(c=>c.duration))-a.duration)>1e-4)throw Error('Invalid animation metadata or clip duration');duration=a.duration;animationControls=document.createElement('div');animationControls.id='animation-controls';const button=document.createElement('button');button.id='play';button.type='button';button.onclick=()=>play(!playing);const input=document.createElement('input');input.type='range';input.min='0';input.max=String(duration);input.step='0.001';input.setAttribute('aria-label','Hand cycle time');input.oninput=()=>{const time=Number(input.value);play(false);seek(time);};animationControls.append(button,input,document.createElement('output'));wrap.after(animationControls);timeLabel();}
+ document.title=duration?'MPFB hand capabilities · hand cycle inspection':'MPFB hand capabilities · static inspection';
+ document.querySelector('header .badge').textContent=duration?'EXPERIMENTAL HAND MOTION STUDY · NOT CLINICAL · NOT APPROVED EXERCISE':'EXPERIMENTAL STATIC HAND STUDY · NOT CLINICAL · NOT APPROVED EXERCISE';document.querySelector('#evidence-note').nextElementSibling.textContent=duration?'Drag to orbit or scroll to zoom. Play or scrub to inspect the experimental motion.':'Drag to orbit; scroll to zoom. Each case is evaluated at time zero, including exports that store the held pose in a single animation key. No repetition or exercise technique is demonstrated.';}
+function resize(){if(disposed)return;const w=wrap.clientWidth,h=wrap.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();render();}
+function disposeAsset(asset){const geometry=new Set(),materials=new Set(),textures=new Set(),skeletons=new Set();asset.scene.traverse(node=>{if(node.geometry)geometry.add(node.geometry);for(const material of Array.isArray(node.material)?node.material:node.material?[node.material]:[]){materials.add(material);for(const value of Object.values(material))if(value?.isTexture)textures.add(value);}if(node.skeleton)skeletons.add(node.skeleton);});skeletons.forEach(s=>s.dispose());geometry.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>{t.dispose();t.source?.data?.close?.();});disposals++;}
+function release(){play(false);duration=0;currentTime=0;actions=[];animationControls?.remove();animationControls=null;clearDiagnostics();if(mixer){mixer.stopAllAction();mixer.uncacheRoot(model);mixer=null;}if(model)scene.remove(model);if(active)disposeAsset(active);active=null;model=null;}
+function view(name){if(!model)return;const f=frame(current),target=vector(current.focus,'focus');let distance=Number(manifest.cameraDistance??.65),direction;
+ if(name==='context'||name==='front'){if(current.contextFocus)target.copy(vector(current.contextFocus,'contextFocus'));distance=Number(current.contextDistance??manifest.contextDistance??1.1);direction=name==='front'?new THREE.Vector3(0,0,1):new THREE.Vector3(.75,.25,1).normalize();camera.up.set(0,1,0);}
+ else{const three=f.normal.clone().multiplyScalar(.8).addScaledVector(f.across,.6).addScaledVector(f.longitudinal,.25);const directions={palm:f.normal,dorsal:f.normal.clone().negate(),side:f.across,three,fingers:three,wrist:f.across};direction=directions[name];if(!direction)throw Error('Unknown view');direction=direction.clone().normalize();camera.up.copy(f.longitudinal);if(name==='fingers'||name==='wrist'){target.copy(vector(current[name==='fingers'?'fingerFocus':'wristFocus']??current.focus,'contact camera focus'));distance=Number(current.contactDistance??manifest.contactDistance??.36);}}
+ if(!(distance>0&&Number.isFinite(distance)))throw Error('Invalid camera distance');viewName=name;camera.position.copy(target).addScaledVector(direction,distance);controls.target.copy(target);controls.minDistance=.08;controls.maxDistance=5;controls.update();document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.view===name)));render();}
+function activate(asset,item,reviews){active=asset;model=asset.scene;current=item;scene.add(model);
+ configureAnimation(item,asset);const hasContacts=contactData(item).length>0&&!duration;contactToggle.hidden=!hasContacts;document.querySelectorAll('[data-contact-view]').forEach(button=>button.hidden=!(hasContacts||(button.dataset.view==='front'&&item.contextFocus)));
+ if(asset.animations.length){mixer=new THREE.AnimationMixer(model);for(const clip of asset.animations){const action=mixer.clipAction(clip).setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();actions.push(action);}mixer.setTime(0);}
+ model.updateMatrixWorld(true);document.querySelector('#case').value=item.id;document.querySelector('#case-name').textContent=item.name||item.id;const review=caseReview(item,reviews);document.querySelector('#control-note').hidden=!review.control;const note=value=>Array.isArray(value)?value.join('\n'):value||'';document.querySelector('#notes').textContent=[note(item.notes||item.description),note(review.notes)].filter(Boolean).join('\n')||'No case-specific observation recorded.';
+ api.evidence=reviews.evidence;showStatuses(review.technical,review.visual);
+ document.querySelector('#evidence-note').textContent=`Validation evidence is ${reviews.evidence.validation}. Visual review evidence is ${reviews.evidence.visual}.`;
+ const rejected=item.animation?.geometryPassed===false;
+ document.querySelector('#watermark').textContent=rejected?`${item.id} · REJECTED ARM GEOMETRY · DIAGNOSTIC`:`${item.id} · ${duration?'HAND MOTION':'STATIC HAND'} STUDY · NOT APPROVED EXERCISE`;
+ document.querySelector('#loading').hidden=true;
+ document.querySelector('#status').textContent=rejected?'Arm geometry failed. Scrub to inspect the diagnostic.':duration?'Experimental hand cycle · drag to orbit · play or scrub':'Held pose at t=0 · drag to orbit · no animation playback';
+ resize();view(item.animation?.reviewView||viewName);Object.assign(api,{ready:true,error:null,selectedId:item.id});}
+function showError(error){
+ api.error=error.message;
+ showStatuses('NOT VERIFIED — '+error.message,'NOT VERIFIED — '+error.message);
+ document.querySelector('#status').textContent='Could not open the case. '+error.message;
+ document.querySelector('#loading').hidden=true;
+}
+async function pump(){
+ if(loading)return;
+ loading=true;
+ try{while(pending){
+   const request=pending;pending=null;
+   let asset;
+   try{
+     loads++;
+     const {glb,sha256}=request.item;
+     const reader=evidenceReader(base);
+     if(!/^[a-f0-9]{64}$/.test(sha256))throw Error('Missing GLB digest');
+     const {bytes}=await reader.read(glb,sha256);
+     const reviews=await loadHandReviews(reader,manifestHash,manifest.cases);
+     const url=new URL(base+glb,location.href);
+     asset=await loader.parseAsync(bytes,new URL('.',url).href);
+     if(disposed||request.token!==serial){disposeAsset(asset);staleDisposals++;request.resolve(false);continue;}
+     activate(asset,request.item,reviews);request.resolve(true);
+   }catch(error){
+     if(asset===active)release();else if(asset)disposeAsset(asset);
+     if(!disposed&&request.token===serial){showError(error);request.reject(error);}else request.resolve(false);
+   }
+ }}finally{loading=false;}
+}
+function select(id){
+ if(disposed)return Promise.reject(Error('Viewer disposed'));
+ const item=manifest.cases.find(c=>c.id===id);
+ if(!item)return Promise.reject(Error('Unknown case'));
+ const token=++serial;pending?.resolve(false);release();
+ Object.assign(api,{ready:false,error:null,evidence:null});
+ showStatuses('NOT VERIFIED — checking evidence','NOT VERIFIED — checking evidence');
+ document.querySelector('#evidence-note').textContent='';
+ document.querySelector('#loading').hidden=false;
+ return new Promise((resolve,reject)=>{pending={token,item,resolve,reject};pump();});
+}
+function dispose(){if(disposed)return;disposed=true;serial++;pending?.resolve(false);pending=null;release();controls.dispose();renderer.renderLists.dispose();renderer.dispose();api.ready=false;}
+function nodeSnapshot(){render();const nodes=[];model?.traverse(node=>{nodes.push({name:node.userData.name||node.name,runtimeName:node.name,type:node.type,position:node.getWorldPosition(new THREE.Vector3()).toArray(),matrixWorld:node.matrixWorld.toArray()});});return nodes;}
+function staticSurfaceError(expected){
+ const meshes=[];
+ model?.traverse(node=>{if(node.isSkinnedMesh)meshes.push(node);});
+ if(duration||meshes.length!==1)throw Error('Expected one static skinned mesh');
+ const mesh=meshes[0],count=mesh.geometry.attributes.position.count;
+ if(expected.length!==count*3)throw Error('Unexpected surface reference length');
+ model.updateMatrixWorld(true);mesh.skeleton.update();
+ const point=new THREE.Vector3();let maxError=0,worstVertex=null;
+ for(let i=0;i<count;i++){
+  mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);
+  const error=Math.hypot(point.x-expected[3*i],point.y-expected[3*i+1],point.z-expected[3*i+2]);
+  if(!Number.isFinite(error))throw Error('Non-finite surface correspondence');
+  if(error>maxError){maxError=error;worstVertex=i;}
+ }
+ return {vertices:count,max_error_m:maxError,worst_vertex:worstVertex};
+}
+function renderCheck(){render();const gl=renderer.getContext(),w=renderer.domElement.width,h=renderer.domElement.height,pixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);const background=[...pixels.slice(0,3)];let foregroundPixels=0;for(let i=0;i<pixels.length;i+=4)if(Math.max(...background.map((v,j)=>Math.abs(v-pixels[i+j])))>8)foregroundPixels++;let meshes=0,vertices=0;model?.traverse(node=>{if(node.isMesh){meshes++;vertices+=node.geometry.attributes.position?.count||0;}});return{width:w,height:h,foregroundPixels,foregroundFraction:foregroundPixels/(w*h),meshes,vertices,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};}
+Object.assign(api,{select,view,dispose,seek,play,nodeSnapshot,renderCheck,state:()=>({id:current?.id,view:viewName,camera:camera.position.toArray(),target:controls.target.toArray(),up:camera.up.toArray(),fov:camera.fov,time:currentTime,duration,playing,frame:current?.handFrame,focus:current?.focus,diagnostics:!!contactOverlay}),resources:()=>({assetCount:active?1:0,activeMixers:mixer?1:0,animationFrame:animationFrame!==null,overlayObjects:contactOverlay?.children.length||0,loading,loads,disposals,staleDisposals,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs?.length||0})});
+Object.assign(api,{diagnostics,diagnosticSnapshot});contactToggle.onclick=()=>diagnostics(!contactOverlay);
+if(params.has('capture'))api.staticSurfaceError=staticSurfaceError;
+controls.addEventListener('change',render);document.querySelector('#case').onchange=event=>select(event.target.value).catch(()=>{});document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>view(button.dataset.view));window.addEventListener('resize',resize);window.addEventListener('pagehide',dispose);window.addEventListener('pageshow',event=>{if(event.persisted&&disposed)location.reload();});
+try{const loaded=await evidenceReader(base).json('manifest.json');manifest=loaded.value;manifestHash=loaded.hash;if(!Array.isArray(manifest.cases)||!manifest.cases.length||new Set(manifest.cases.map(c=>c.id)).size!==manifest.cases.length)throw Error('Invalid case manifest');for(const item of manifest.cases){if(!/^[a-z0-9][a-z0-9_-]*$/.test(item.id))throw Error('Invalid case ID');safeFile(item.glb);vector(item.focus,'focus');frame(item);const option=document.createElement('option');option.value=item.id;option.textContent=item.name||item.id;document.querySelector('#case').append(option);}api.cases=manifest.cases.map(c=>c.id);api.manifest=manifest;await select(params.get('case')||manifest.cases[0].id);}catch(error){showError(error);}
+</script></body></html>

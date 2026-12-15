@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exercise Studio | Forged Motion Studio</title>
+  <link rel="stylesheet" href="exercise_studio.css">
+  <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+<header><nav aria-label="Studio">
+  <a class="brand" href="./"><span aria-hidden="true"></span>Forged Motion Studio</a>
+  <a href="review/">Evidence library</a>
+</nav></header>
+<main>
+  <div class="heading"><h1>Exercise Studio</h1><span>Local review only</span></div>
+  <div class="workspace">
+    <div class="choices">
+      <fieldset id="variations"><legend>Choose an exercise</legend></fieldset>
+      <details id="downloads" hidden>
+        <summary>Open saved reviews</summary>
+        <form id="download-form">
+          <p>Choose a squat, a carry or both. Include both squat ZIPs from one build to switch cameras.</p>
+          <label>ZIPs and matching .sha256 files
+            <input id="download-files" type="file" accept=".zip,.sha256" multiple required>
+          </label>
+          <p>Use your own saved checksums or ones you trust. Studio checks the files locally.</p>
+          <button type="submit">Check files</button>
+        </form>
+        <p id="download-status" role="status"></p>
+        <fieldset id="download-list" aria-label="Open a checked review" hidden></fieldset>
+        <button type="button" id="forget-files" hidden>Clear files</button>
+      </details>
+      <details id="recent" hidden>
+        <summary>Recent builds <span id="recent-count"></span></summary>
+        <p>Last completed build for each setting in this tab. Select one to recheck its files and open it.</p>
+        <fieldset id="recent-list" aria-label="Recheck a previous build"></fieldset>
+        <p>Save a ZIP before restarting Studio. Restarting expires these links.</p>
+      </details>
+    </div>
+    <div class="panel">
+      <section id="editor" hidden aria-labelledby="name">
+        <div class="meta"><span id="kind"></span><span id="gate"></span></div>
+        <h2 id="name"></h2>
+        <p id="source"></p>
+        <p id="blocker"></p>
+        <form id="builder">
+          <div id="parameters"></div>
+          <div id="local-inputs">
+            <span id="source-state" role="status"></span>
+            <details id="recovery" hidden>
+              <summary>How to restore this build</summary>
+              <p id="recovery-step"></p>
+              <p>Keep existing evidence. After restoring the files, choose <strong>Check again</strong>. Studio will keep your settings.</p>
+            </details>
+            <button type="button" id="recheck" hidden>Check again</button>
+            <button type="button" id="use-low-arm" hidden>Use Low arm</button>
+            <button type="button" id="use-zip" hidden>Open a ZIP instead</button>
+          </div>
+          <button id="generate" class="primary" aria-describedby="source-state" disabled>Generate review <span aria-hidden="true">→</span></button>
+          <button id="resume" type="button" hidden>Return to last run</button>
+        </form>
+        <details id="settings" hidden>
+          <summary>Save or load build settings</summary>
+          <p>Save this exercise and its settings for another build. Loading a file lets you check the choices before generating.</p>
+          <a id="save-settings" download>Save settings</a>
+          <label>Load settings from a JSON file
+            <input id="settings-file" type="file" accept=".json,application/json">
+          </label>
+        </details>
+        <a id="diagnostic" class="primary" href="curl_review.html" hidden>Open a curl diagnostic ZIP <span aria-hidden="true">→</span></a>
+        <details id="import" hidden>
+          <summary>Reopen a review ZIP</summary>
+          <p id="linked" hidden></p>
+          <form id="receiver">
+            <label>Review ZIP<input id="file" type="file" accept=".zip,application/zip" required></label>
+            <label>Expected SHA-256<input id="hash" type="text" autocomplete="off" spellcheck="false" pattern="[a-fA-F0-9]{64}" required></label>
+            <label id="saved-checksum">Or load a saved checksum
+              <input id="checksum-file" type="file" accept=".sha256">
+              <small>Use your own saved file or a checksum from a trusted source.</small>
+            </label>
+            <button>Open package</button>
+          </form>
+        </details>
+        <button id="leave-link" type="button" hidden>Back to exercise settings</button>
+      </section>
+      <div id="progress" hidden>
+        <progress aria-label="Current stage"></progress><span id="counts"></span>
+      </div>
+      <p id="status" role="status" aria-live="polite">Loading supported exercises… Open this page through the local Studio server.</p>
+    </div>
+  </div>
+  <section id="result" hidden aria-labelledby="review-title">
+    <div class="heading">
+      <h2 id="review-title" tabindex="-1">Review</h2>
+      <div class="package">
+        <a id="archive" class="primary" download>Download verified ZIP <span aria-hidden="true">↓</span></a>
+        <small id="contents"></small>
+        <a id="checksum" download>Save ZIP checksum</a>
+      </div>
+    </div>
+    <p id="verdict"></p>
+    <p id="rights"></p>
+    <p id="source-match" role="status"></p>
+    <div id="comparison" hidden>
+      <strong id="comparison-result" role="status"></strong>
+      <a id="save-comparison" download>Save comparison</a>
+    </div>
+    <button type="button" id="other-download" hidden></button>
+    <div id="bookmark" role="status" hidden>
+      <a id="frame-link" target="_blank" rel="noopener"></a>
+      <small>Keep this link with the ZIP to restore the recording, frame and 3D preset.</small>
+    </div>
+    <div class="previews">
+      <figure id="interactive"><figcaption>Interactive 3D
+        <span id="focus" role="group" aria-label="Focus on the athlete">
+          <button type="button" id="reset" value="body" title="Reset view">Full body</button>
+          <button type="button" value="left">Left hand</button>
+          <button type="button" value="right">Right hand</button>
+        </span>
+      </figcaption>
+        <div id="model-view" aria-label="Interactive model"></div>
+        <p id="focus-note"></p>
+      </figure>
+      <figure id="recording"><figcaption><span id="camera">Recording</span>
+        <span id="cameras" role="group" aria-label="Recording camera">
+          <button type="button" value="side">Side</button><button type="button" value="front">Front</button>
+        </span>
+      </figcaption>
+        <video controls playsinline muted loop preload="auto" aria-label="Recorded motion"></video>
+      </figure>
+      <div id="transport">
+        <label for="scrub"><span id="inspect">Inspect both views</span> <output id="frame"></output></label>
+        <button type="button" id="fit" aria-controls="model-view recording" aria-pressed="false">Fit both</button>
+        <fieldset class="timeline" aria-label="Step through recording">
+          <button type="button" id="play">Play</button>
+          <button type="button" id="previous" aria-label="Previous frame" title="Previous frame">‹</button>
+          <input id="scrub" type="range" min="0" step="1" value="0">
+          <button type="button" id="next" aria-label="Next frame" title="Next frame">›</button>
+        </fieldset>
+      </div>
+    </div>
+    <div id="links">
+      <a id="glb" download>3D model</a><a id="video" download>MP4</a><a id="poster" download>Poster</a>
+      <a id="recipe" download>Recipe</a><a id="evidence" download>Measurements</a><a id="provenance" download>Source record</a>
+    </div>
+    <div id="repeat" hidden>
+      <button type="button" id="rebuild" aria-describedby="repeat-scope">Rebuild and compare</button>
+      <small id="repeat-scope"></small>
+    </div>
+    <details id="proof"><summary>Checks and file hashes</summary>
+      <ul id="checks"></ul><div id="hashes"></div>
+    </details>
+  </section>
+  <footer>Internal diagnostics only. Movement, anatomy and public use require independent review.</footer>
+</main>
+<script type="module" src="exercise_studio.js"></script>
+</body>
+</html>

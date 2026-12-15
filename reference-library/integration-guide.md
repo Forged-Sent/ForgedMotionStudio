@@ -1,5 +1,51 @@
 # Using the reference library in Forged Motion Studio
 
+## Targeted lookup
+
+The two December 9 pending variation packets have stable paths for direct lookup.
+They are research records outside the generated catalog and Studio build controls.
+Their common MPFB comparison control is `outputs/bodyweight/squat-technical.glb`,
+SHA-256 `d5338f85672114c0b0d40dfb07f4249009e8e97990800dd657775594dfc43ca7`.
+The bundled MPFB rig and mesh carry the project's CC0 asset notice. Each new
+movement needs its own source and rights record. [Pinned control](../studio/squat_contact.py) · [MPFB notices](../studio/licenses/MPFB-LICENSE.md)
+
+- [Standing single-arm dumbbell supinated biceps curl, v1](packets/standing-single-arm-dumbbell-supinated-biceps-curl.md) is the first independent motion family after review of the air-squat visual benchmark.
+- [High-bar barbell back squat, v1](packets/high-bar-barbell-back-squat.md) follows an approved lower-body squat chain and adds upper-back and bilateral hand support.
+
+Run from the repository root; lookup uses Python's standard library and never downloads:
+
+```powershell
+python reference-library/tools/lookup.py --variation dumbbell-goblet-head-support
+python reference-library/tools/lookup.py --variation dumbbell-goblet-head-support --format json
+python reference-library/tools/lookup.py --name "goblet"
+python reference-library/tools/lookup.py --equipment dumbbell
+python reference-library/tools/lookup.py --grip kettlebell-horns
+python reference-library/tools/lookup.py --grip-packet vertical-dumbbell-shaft
+```
+
+Name/alias, equipment and grip searches return summaries; choose an exact variation
+for its self-contained Markdown or full JSON packet. Only that variation's equipment,
+configurations and own/grip-owned references are returned, not the whole catalog or
+other variations sharing a grip. Duplicate source/media pairs are grouped in Markdown
+with all owner IDs retained; they are not independent corroboration.
+
+Each packet retains phase descriptions, contact descriptions, observed samples,
+source conflicts, excluded references, missing evidence and unreviewed status.
+Original and preview hashes are checked against tracked metadata. `available` means
+verified local bytes, not inspected technique. `missing` means a declared path is
+absent; `unrecorded` means no verified cache entry; `hash_mismatch` or
+`metadata_mismatch` means stale/corrupt evidence. Unsafe or unreadable paths are
+unavailable. Source/media URLs remain available as research links without automatic
+redownloads. Do not promote an uninspected image because a thumbnail opens.
+
+The shaft grip has no catalogued exercise variation; `--grip-packet` exposes that
+gap instead of fabricating phases, configurations or visual support. Use the
+[three-packet comparison workflow](packets/README.md) to inspect existing demo
+captures alongside cached references. Record observations separately from proposed
+adjustments and inspect mismatched camera/phase labels before coding.
+
+## Implementation boundary
+
 1. Select the exact ID in [the variation catalog](data/exercise-variations.json). Resolve aliases deliberately; a workout is a later composition of variation IDs and prescriptions, never an exercise variation itself.
 2. Follow `equipment_configuration_ids` to [configurations](data/equipment-configurations.json), then equipment IDs to [equipment](data/equipment.json). Inspect model-specific adjustments and contact surfaces. Unknown measurements are not defaults.
 3. Read `grip_id` in [grips](data/grip-archetypes.json). Head-support and two-hand shaft holds are separate. Thumb opposition and web deformation require close-up evidence and rig-specific investigation.
@@ -17,6 +63,25 @@ For a workout slot, follow `equipment_alternative_group_ids` to [equipment alter
 
 ## Breadth-first handoff
 
+The breadth target below remains a research backlog. The current milestone instead
+prioritizes targeted lookup and the first goblet comparison; do not resume bulk
+collection merely to fill unresolved fine-contact evidence.
+
 Start with INDEX.md and the variation JSON/CSV. Search names and `aliases`, then follow the family, equipment alternatives and reference IDs. Current scope prioritizes approximately 300 distinct exercise families with usually 1–3 starter variations, rather than exhaustive grip permutations. Linked visuals with `visual_inspected: false` are candidates for the next model to open; they are not already confirmed poses. Before animating the chosen variation, inspect its exact equipment/support match and resolve only the detail needed for that implementation. Preserve unknown contacts and source conflicts instead of inventing them. No record is human-approved.
 
 Local-reference update: use [local media and previews](LOCAL-MEDIA.md) and [cache policy](local-media-policy.md). Original files stay in ignored `work/reference-media`; download status is independent of visual inspection.
+
+## Build configuration and future completion
+
+[build-config.json](build-config.json) now declares the ordered curated batches and
+their explicit research dates, plus the snapshot and grip fallback dates. Add an
+intentional batch/date entry when adding research; explicit record access dates
+take precedence. Source dates reflect the latest recorded access among references.
+Rebuilding does not mean accessing or inspecting sources, so it never substitutes
+today's clock date. Existing catalogs reproduce byte-for-byte with the current config.
+
+The `fms-reference/1` validator deliberately accepts only `partial` and
+`research_required`, requires unreviewed entities and explicit false full-cycle
+flags, and rejects nonzero complete coverage. Future completed/approved records
+need an explicit evidence/reviewer contract and regression fixtures before widening
+these states; this change does not invent approval semantics or migrate the model.

@@ -1,16 +1,21 @@
 import {chromium} from 'playwright';
-import {writeFile} from 'node:fs/promises';
-const browser=await chromium.launch();
+import {uniqueCapture, finishCapture} from './capture_evidence.mjs';
+const out = await uniqueCapture('outputs/bodyweight-smoke', 'run');
+// Chromium's Windows headless shell can write debug.log beside the launcher.
+process.chdir(out);
+const errors = [], report = {status:'NOT VERIFIED', errors};
+let browser;
 try {
- const page=await browser.newPage({viewport:{width:1100,height:900}}), errors=[];
+ browser=await chromium.launch();
+ const page=await browser.newPage({viewport:{width:1100,height:900}});
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:8765/studio/');
  await page.waitForFunction(()=>window.fms?.ready);
  await page.evaluate(()=>{window.fms.pause();window.fms.seek(1.5);});
  await page.getByRole('button',{name:'Side',exact:true}).click();
- await page.screenshot({path:'outputs/bodyweight/viewer-side.png',fullPage:true});
+ await page.screenshot({path:out+'/viewer-side.png',fullPage:true});
  await page.getByRole('button',{name:'Three-quarter',exact:true}).click();
- await page.screenshot({path:'outputs/bodyweight/viewer.png',fullPage:true});
+ await page.screenshot({path:out+'/viewer.png',fullPage:true});
  const video=await page.evaluate(async()=>{const v=document.querySelector('video');v.muted=true;await v.play();return {duration:v.duration,width:v.videoWidth,height:v.videoHeight,loop:v.loop};});
  await page.waitForTimeout((video.duration+.5)*1000);
  const videoTime=await page.evaluate(()=>document.querySelector('video').currentTime);
@@ -20,7 +25,13 @@ try {
  const times=await page.evaluate(()=>window.fms.trackTimes());
  const duration=await page.evaluate(()=>window.fms.duration);
  if(times.some(t=>Math.abs(t-duration*.75)>1e-5))errors.push('UI scrub failed');
- await writeFile('outputs/bodyweight/viewer-smoke.json',JSON.stringify({status:errors.length?'FAIL':'PASS',errors,video,videoTimeAfterLoop:videoTime,scrubTimes:times,browser:browser.version()},null,2));
+ Object.assign(report,{video,videoTimeAfterLoop:videoTime,scrubTimes:times,browser:browser.version()});
  if(errors.length)throw new Error(errors.join('\n'));
- console.log('Viewer loads, preset cameras work, UI scrub works, MP4 decodes and loops.');
-} finally {await browser.close();}
+ report.status='PASS';
+} catch (error) {
+ report.failure=error.message;
+ throw error;
+} finally {
+ await finishCapture(out, report, browser, null, 'viewer-smoke.json');
+}
+console.log('Viewer loads, preset cameras work, UI scrub works, MP4 decodes and loops.', out);

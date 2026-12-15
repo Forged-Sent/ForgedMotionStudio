@@ -23,14 +23,33 @@ def load(path):
 
 def accessor(g, blob, index, decoded=True):
     a = g['accessors'][index]
-    assert 'sparse' not in a, 'Sparse accessor requires explicit support'
-    v = g['bufferViews'][a['bufferView']]
-    assert v.get('buffer', 0) == 0
     dtype = np.dtype(DTYPES[a['componentType']])
     width = WIDTHS[a['type']]
-    array = np.ndarray((a['count'], width), dtype=dtype, buffer=blob,
-        offset=v.get('byteOffset', 0) + a.get('byteOffset', 0),
-        strides=(v.get('byteStride', width * dtype.itemsize), dtype.itemsize)).copy()
+    if 'bufferView' in a:
+        v = g['bufferViews'][a['bufferView']]
+        assert v.get('buffer', 0) == 0
+        array = np.ndarray((a['count'], width), dtype=dtype, buffer=blob,
+            offset=v.get('byteOffset', 0) + a.get('byteOffset', 0),
+            strides=(v.get('byteStride', width * dtype.itemsize), dtype.itemsize)).copy()
+    else:
+        if a.get('byteOffset', 0):raise ValueError('Offset without accessor base')
+        array = np.zeros((a['count'], width), dtype=dtype)
+    if 'sparse' in a:
+        sparse=a['sparse'];count=sparse['count'];indices=sparse['indices'];values=sparse['values']
+        if not 0<count<=a['count'] or indices['componentType'] not in (5121,5123,5125):raise ValueError('Invalid sparse count/index type')
+        def sparse_array(spec,dt,n):
+            vi=spec['bufferView'];offset=spec.get('byteOffset',0)
+            if type(vi) is not int or not 0<=vi<len(g['bufferViews']) or type(offset) is not int:raise ValueError('Invalid sparse view reference/offset')
+            view=g['bufferViews'][vi];base=view.get('byteOffset',0);length=view['byteLength'];itemsize=np.dtype(dt).itemsize
+            if type(base) is not int or type(length) is not int or base<0 or length<0 or base+length>len(blob):raise ValueError('Sparse view outside binary buffer')
+            if offset%itemsize or (base+offset)%itemsize:raise ValueError('Unaligned sparse component')
+            if view.get('buffer',0)!=0 or 'byteStride' in view or 'target' in view:raise ValueError('Invalid sparse view')
+            size=count*n*np.dtype(dt).itemsize
+            if offset<0 or offset+size>view['byteLength']:raise ValueError('Sparse data outside view')
+            return np.frombuffer(blob,dtype=dt,count=count*n,offset=base+offset).reshape(count,n)
+        ids=sparse_array(indices,DTYPES[indices['componentType']],1).reshape(-1).astype(np.int64)
+        if ids[-1]>=a['count'] or np.any(np.diff(ids)<=0):raise ValueError('Sparse indices must increase and remain in range')
+        array[ids]=sparse_array(values,dtype,width)
     if decoded and a.get('normalized', False):
         maximum = np.iinfo(dtype).max
         array = np.maximum(array.astype(np.float64) / maximum, -1)

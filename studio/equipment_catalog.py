@@ -63,6 +63,19 @@ def validate_catalog(catalog):
             assert abs(sum(v*v for v in contact['gripAxis'])-1)<1e-8
 
 
+def export_geometry(generator, item, path):
+    """Build the existing fixed implement in the active empty Blender scene."""
+    import bpy
+    steel = generator.make_material('Equipment steel', generator.STEEL_COLOR, roughness=.35)
+    iron = generator.make_material('Equipment heads', generator.IRON_COLOR, roughness=.6)
+    obj = getattr(generator, 'build_' + item['id'])(item['name'], steel, iron)
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True, export_format='GLB', export_animations=False)
+    return obj
+
+
 def main():
     import bpy
     from mathutils import Vector
@@ -88,12 +101,7 @@ def main():
             bpy.ops.import_scene.gltf(filepath=str(path))
             obj=next(o for o in scene.objects if o.type=='MESH')
         else:
-            steel=generator.make_material('Equipment steel',generator.STEEL_COLOR,roughness=.35)
-            iron=generator.make_material('Equipment heads',generator.IRON_COLOR,roughness=.6)
-            obj=getattr(generator,'build_'+item['id'])(item['name'],steel,iron)
-            bpy.ops.object.select_all(action='DESELECT');obj.select_set(True)
-            bpy.context.view_layer.objects.active=obj
-            bpy.ops.export_scene.gltf(filepath=str(path),use_selection=True,export_format='GLB',export_animations=False)
+            obj=export_geometry(generator,item,path)
         bounds=[obj.matrix_world@Vector(c) for c in obj.bound_box]
         lo=Vector([min(c[i] for c in bounds) for i in range(3)])
         hi=Vector([max(c[i] for c in bounds) for i in range(3)])

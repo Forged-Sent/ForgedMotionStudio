@@ -42,11 +42,102 @@ allowlisted `repair=attachment-05` route exposes an **unapproved, non-promoted**
 candidate; the previous repair remains unchanged. See [the attachment
 report](../HEATSY_ATTACHMENT_REVIEW.md) for tradeoffs and native rest-matrix probes.
 
+Two isolated rig experiments operate on pinned GLBs. The [MPFB arm lattice](../../studio/hand_arm_lattice_build.py)
+binds a shoulder and elbow collar to auxiliary skin joints and verifies a separate neutral GLB before the held endpoint.
+The [axillary refit](../../studio/hand_axillary_support.py) redistributes four existing influences on local welded skin rows. The
+[held readback](../../studio/hand_axillary_check.py) verifies both fold controls, shader corners, shared-corner piercings and consumer identities.
+The [held viewer](../../studio/hand_review_evidence.mjs) checks the selected manifest and the geometry, native and browser reports, glTF assets and sampled surfaces referenced by each receipt. Missing or changed evidence invalidates the current verdict until the exact inputs are restored and a case is selected again.
+The [small swivel study](../../studio/hand_arm_swivel.py) starts from the qualified held GLB and measures interpolated poses at a fixed wrist target.
+The [forearm collar](../../studio/hand_forearm_collar.py) duplicates one skin operator for the mixed distal rows
+and verifies its bind and held exports against the original rig. The [material-driven swivel](../../studio/hand_collar_swivel.py)
+requires the held geometry, native and browser receipts before adding animation channels. The moving audit keeps the
+original collision neighborhood, distal pins and six grip patches. Native corner-normal appearance has its own
+[matched evidence](../knowledge/handoffs/ASTRA-FOREARM-COLLAR.md#appearance-remains-partial).
+The local Blender review scene skins a hidden copy of the material-normal endpoints with the same armature and fixed grip morphs. A Geometry Nodes modifier subtracts the visible surface position and sets the normal after deformation. A fresh Blender process checks the reopened scene against the source GLB. [Native review and scope](../knowledge/handoffs/ASTRA-KNEE-BISECTOR.md#native-arm-appearance)
+The [Heatsy thigh derivative](../../studio/heatsy_thigh_basis.py)
+re-expresses two joint frames and compensates their inverse binds and child animation. Its
+[verifier](../../studio/heatsy_thigh_verify.py) reads both the parent and derivative in Blender and the derivative in the existing Chromium viewer.
+Deformation and release decisions stay independent of consumer parity. [Cycle 3 evidence](../knowledge/handoffs/ASTRA-ARM-LATTICE.md)
+
+The [sartorius builder](../../studio/heatsy_sartorius.py) consumes that precision
+control and the source skin to isolate a pelvic tendon attachment. Its
+[collision readback](../../studio/heatsy_sartorius_crossings.py) compares
+individual triangle pairs and reconstructs the rigid tip independently.
+The fixture stays experimental. [Cycle 4 decision](../knowledge/handoffs/ASTRA-SARTORIUS-AND-BOOTSTRAP.md)
+
+The shared pelvic-origin study couples the left sartorius and tensor fasciae latae at their source interface. The collision checker enumerates overlapping face boxes against the whole body before testing proper and shared-corner piercings. Its decision pairs the exported measurements with exact rest-geometry certificates and the original native parity check. The rigid tendon contains crossings that its surrounding weights cannot resolve. [Shared attachment evidence](../knowledge/handoffs/ASTRA-SHARED-PELVIC-ORIGIN.md)
+
+The [interface clearance fixture](../knowledge/handoffs/ASTRA-INTERFACE-CLEARANCE.md) appends one position accessor to an isolated copy of that shared model. It measures each corner from its original posed pelvic attachment. The segment–triangle separation bound, the complete pair sets and the thigh control’s per-pose native extrema all enter the decision. The exact rigid-cap gate remains a separate reported requirement.
+
 The separately authorized MPFB equipment-use proof introduces the bounded
 [equipment-use contracts](EQUIPMENT-USE.md): standalone inspection, explicit
 variation attachments and presentation guidance. It does not resolve Heatsy
 deformation or approve exercise instruction. General articulated machines and
 physics remain future work.
+
+The loopback Studio builds two synthetic air-squat arm paths at 3 or 4 seconds per rep. Each path identifies its own Blender parent and normalized pose source. The timing transform places the first standing key at zero and preserves every pose accessor. The builder checks the resulting mesh, contacts, native playback and camera recordings. Each camera ZIP records the selected arm path, parent and timed clip identities. Existing low-arm recipe IDs and version 1 ZIPs remain readable. [Recipes](../../studio/squat_timing.py) · [Build and receiver workflow](../../studio/README.md#generate-a-timed-air-squat)
+
+The library's file picker and command-line ZIP receiver use the same [portable reader](../../studio/squat_portable.py). It checks the known model, stored timestamps, member hashes, provenance and recorded verdict. The same-origin loopback file picker validates the selected ZIP in memory and returns the verified byte ranges for the model, recording and evidence links. The browser independently hashes the selected file and its slices before displaying them. A supplied full ZIP digest identifies the sender's revision. Movement, appearance and redistribution decisions remain with their reviewers.
+
+New timed deliveries include a [decoded recording check](../../studio/squat_recorded_body.py) that projects the timed rig's segment midpoints into each camera at every recorded frame. The portable reader verifies the recorded visibility result against the selected media hashes. Raw validator and FFprobe reports retain their source locations in the local build directory. Delivered copies identify their input files by delivery-relative names. [Reproduction and failed controls](../knowledge/handoffs/ASTRA-FOREARM-COLLAR.md#studio-camera-recordings-and-portable-evidence)
+
+During initial generation, a missing body landmark in a decoded recording identifies the camera to recapture. The builder retains the rejected frames and media report in the private run, renders each affected view once from the same GLB, then verifies every camera before promotion. A second visibility failure leaves any earlier delivery available. [Camera recovery](../knowledge/handoffs/ASTRA-INTERFACE-CLEARANCE.md#studio-camera-recovery)
+
+The timed builder reads both camera ZIPs back against the loose delivery before issuing or accepting its receipt. The authoring viewer binds the model, recording, archive index and evidence links to that receipt. The loopback server verifies the actual ZIP on download, including its recipe, camera and revision. An open review also supplies its recording, validation and provenance hashes. A saved ZIP URL can still identify an earlier revision. [Builder](../../studio/squat_timed_build.py) · [Download checks](../../studio/squat_archive.js)
+
+Camera recovery first uses redundant bytes from the indexed ZIP or the loose delivery. An intact camera ZIP can also restore the timed GLB. If one camera loses both its recording and its ZIP, the builder verifies the shared evidence against the surviving ZIP, renders that camera from the identified GLB, and checks the encoded bytes against the original recording hash. It checks the complete staged delivery and re-reads the live input revision before installing individual files. Saved timed links can use the verified recording when Three.js is unavailable. [Recovery and receiver evidence](../knowledge/handoffs/ASTRA-TIMED-CAMERA-RECOVERY.md)
+
+Interactive playback and recorded review share the qualified model. When WebGL initialization fails, the user can generate, inspect the recording and reopen a ZIP. Capture still requires a working renderer. When 3D is available, the viewer can pause the GLB on the camera and presented MP4 timestamp selected by the reviewer. [Playback](../../studio/viewer.js) · [Recording-only browser check](../../studio/squat_recording_smoke.mjs)
+
+Athlete comparison, Exercise Studio and curl review share the embedded GLB
+loader. A failed texture decode invalidates the candidate even when Three.js
+returns a scene. The appearance selector stages its download before replacing
+the current model. [Browser checks](../knowledge/handoffs/ASTRA63-EXERCISE-RESOURCES.md)
+measure live WebGL objects, bitmaps and URLs across changes and faults.
+
+The [athlete viewer](../../studio/viewer.js) checks for graphics loss on both
+sides of a candidate's first draw. An interruption pauses the clock and keeps
+the previous model and download together. Restoration redraws the stored pose
+before enabling controls. Only a permanent page exit retires the shared context.
+On that exit the ZIP viewers cancel pending media work and release any model
+that finishes decoding late. The [lifetime checks](../knowledge/handoffs/ASTRA63-EXERCISE-LIFETIME.md)
+separate explicit WebGL deletions from invalidation by context loss.
+
+The [squat recorder](../../studio/capture.mjs) claims fresh frame directories
+and writes each image exclusively. A single-camera retry can only use an
+unoccupied directory. It leaves the full preview receipt alone. The recorder
+publishes completed JSON with the [capture helper](../../studio/capture_evidence.mjs)
+after Chromium closes. The direct original and contact commands reserve the
+study destination before writing validation state. The first-squat readback
+checks installed parent models and both progress counters independently of
+the four-run authoring check.
+
+Each new timed timeline records left hip height relative to the knee, sagittal trunk inclination and wrist reach at four poses read back from the exported GLB. The validation record binds the timeline hash. The viewer matches its samples to the presented recording frames and carries a paused frame across camera changes. A local reopen link binds a zero-based frame index to the full digest of the downloaded camera ZIP. Both ZIP readers open the packaged timeline, including earlier timelines with timing evidence only. [Timed readback](../../studio/squat_timing.py) · [Pose selection](../../studio/squat_pose_review.js)
+
+The command-line ZIP receiver serves single HTTP byte ranges for the selected in-memory MP4 so the video player can seek throughout the rep. A bounded, suffix or open-ended request returns the corresponding bytes from the verified member. [Loopback receiver](../../studio/serve.py)
+
+Timed generation projects the posed MPFB triangles into each of the three capture cameras and compares them with the decoded video at 30 fps. A coherent patch of missing skin or extra foreground beyond the raster tolerance sends that camera through the existing bounded retry. The full sequence must also fit its authored sample times better than either one-frame shift. The ZIP receiver verifies the measurements declared by the build and exposes the packaged media report. Older ZIPs retain their original evidence scope. The 3D scrubber and single-frame buttons select the recording timestamp used by the local reopen link. [Shape check](../../studio/squat_recorded_shape.py) · [Decoded recording](../../studio/squat_recorded_body.py) · [Frame controller](../../studio/squat_pose_review.js)
+
+Recording evidence version 5 measures the signed change in decoded pixels along the moving silhouette over intervals of one to four frames, including the loop seam. Intervals with fewer than 64 predicted changed pixels are counted separately. Identical adjacent source images above the caption trigger a fresh browser read of the WebGL canvas at both authored timestamps. A failed comparison identifies the camera for recapture. The original Low Arm contact study also supports recording and ZIP export when the local Three.js module is missing. That path checks the qualified model hash, the indexed validation and the selected recording. [Recording scope, controls and limits](../knowledge/handoffs/ASTRA-KNEE-BISECTOR.md#studio-recording-and-recovery)
+
+Version 6 also encodes each camera twice. The second FFmpeg process receives the numbered PNGs in order through a pipe. Its MP4 must reproduce the delivery SHA-256, and its input digest must match the PNG sequence inspected for stale captures. A missing or different MP4 gets one encode retry from the retained images. A failed pose check still calls for a fresh camera capture. If a reviewer loses WebGL after opening a timed build or ZIP, the viewer pauses 3D and keeps the verified recording available. On restoration it redraws the selected pose. [Encode replay](../../studio/squat_encoded_captures.py) · [Measured failures and recovery](../knowledge/handoffs/ASTRA-TIMED-ENCODE-REPLAY.md)
+
+When a receiver's media decoder rejects a verified timed recording, the reviewer can download those MP4 bytes and continue using 3D. The sender checks the archive on download. Confirmed video presentation determines whether the viewer can issue a saved-frame link. [Receiver behavior](../knowledge/handoffs/ASTRA-TIMED-ENCODE-REPLAY.md#reviewing-without-an-h264-decoder)
+
+If the contact study directory is absent, a shared parent-build lock serializes
+generation from the original MPFB proof. A missing original directory triggers
+the same regression, generation, Blender export, capture and QA pipeline as
+`studio/build.py`. Its private export must match the historical GLB, three
+recordings and three stills before promotion. Regression tests tied to archived
+hand runs report an explicit skip on an unprepared checkout. Installed runs
+retain their fixture and integrity assertions. The contact builder stages
+the full study under `work/squat-builds/`. The timed builder verifies the parent
+and promotes the directory before producing a timed export. When an existing
+study lacks only the model, it can recover the pinned bytes from a verified
+camera archive and validate the remaining local evidence before restoring them.
+The authoring page keeps the active job ID in its address and resumes polling on
+reload. A completed request opens the asset through its validated build ID.
+[Source-to-review verification](../knowledge/handoffs/ASTRA-SOURCE-TO-REVIEW.md)
 
 The equipment continuation reuses the same viewer and procedural builders for a
 three-item inspection catalog. `equipment_catalog.py` can rebuild its static
@@ -56,7 +147,209 @@ proof remains read-only. Catalog and browser lifecycle gates complement the
 existing exported-mesh contact validator. See the
 [equipment architecture](EQUIPMENT-USE.md#initial-reusable-catalog) for ownership.
 
+The loopback Studio can also prepare the standalone dumbbell from a source-only
+checkout. Its fixed-item builder reuses the catalog mesh exporter, verifies the
+reviewed GLB, dimensions, nominal contact sites and license, then supplies a
+fingerprinted inspection receipt. The equipment viewer reads that receipt
+before opening the model. [Builder](../../studio/dumbbell_inspection.py)
+
+The [athlete appearance benchmark](../../studio/athlete_appearance.js) loads pinned four-second Counterbalance GLBs into the same Studio scene. The saved athlete is the default and the relaxed and distal wrist versions are selectable comparisons. The [material derivative](../../studio/athlete_material.py) retains the source geometry and animation bytes and keeps the original highlight attribute as `_MUSCLE_HEAT`. A local [review recipe](../../studio/animation_recipe.py) binds exact variation, rig, normalized input, contacts, rights, outputs and review evidence to file hashes. Its engineering verdict applies to its recorded scope and human decisions stay pending. [Benchmark evidence](../knowledge/handoffs/SOL-MAX-REALISTIC-ATHLETE.md)
+
+The [animation authoring page](../../studio/animation_authoring.html) uses the local Studio build worker and the existing animation recipe ZIP verifier for a traveling carry diagnostic. The [walking adapter](../../studio/locomotion.py) reads normalized Mesh2Motion leg directions and the same clip’s ankle trajectory, solves alternating heel-to-toe support on the MPFB sole, and writes standard local TRS tracks. The GLB records forward translation over one stride. Its start and end poses match after applying the stride’s translation. The [carry builder](../../studio/athlete_carry.py) binds the two dumbbell instances, sampled geometry, native and browser readbacks, two recordings and a poster to the recipe. The browser scrubs each recording at its presentation timestamps and verifies the portable archive before playing it. [Observed gates and reproduction](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md)
+
+The authoring worker now [loads the pinned planted stride](../../studio/athlete_carry_loaded.py)
+and transports two independently calibrated neutral grips by their named wrist
+attachments. The builder changes cadence by replacing the key times and keeps
+the original pose accessors. It uses the same grip hinge, carry geometry checks,
+consumer probes, encoders and archive reader. The [transport check](../../studio/carry_loaded_geometry.py)
+records retained patch faces and convex solid entry at each key and midpoint.
+The archive carries the attachment provenance and the complete-grip failure
+alongside the successful contact groups. The earlier carry ZIP remains readable.
+[Loaded carry review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
+
+### Authoring inputs and review receipts
+
+The shared `fms-animation-recipe/1` contract binds local review inputs, contacts, outputs and approvals to file hashes after generation. The timed squat recipe is an executable timing input for a pinned parent. Carry and curl diagnostics consume prior sealed receipts as parent checks. [Recipe verifier](../../studio/animation_recipe.py) · [Squat timing](../../studio/squat_timing.py) · [Production milestones](../plans/ROADMAP.md#mpfb-production-milestones)
+
+### Exercise Studio on loopback
+
+The [variation registry](../../studio/exercise_variations.py) supplies
+`GET /api/exercises` and `GET /api/exercises/{variation_id}`. Its revision digest
+binds the catalog and request versions, variation, action, exact equipment, settings,
+source revision and review limits. It detects stale selections. The server authorizes
+operations from its own registry and two explicit adapters. No client digest, path
+or approval field can select a third builder.
+
+Before showing controls the browser checks the four supported actions against
+their exact server rows. For the two builders, `GET /api/exercises/{variation_id}/sources`
+returns `fms-exercise-sources/1` with one check per squat arm path or one for
+the carry. It reads the same parent records as the builders without preparing
+assets or queueing work. A checked snapshot includes a count and SHA-256 of
+the sorted compact JSON input record. A missing squat parent can require
+preparation. An unavailable source disables generation for that selection.
+The capability digest and saved settings remain independent of installation state.
+An unavailable check can carry a fixed `problem` code for the first failed group.
+The [client](../../studio/exercise_sources.js) owns the recovery text. A separate
+`missing_tools` list reports observed absences of Blender, Node, the local Three.js
+module, FFmpeg and ffprobe. This probe runs no commands. The worker checks tool
+availability before a new shared build. ZIP playback and source comparison
+remain independent of that probe. The cold squat counter counts only installed
+base models whose bytes match the original, planted and selected arm path pins.
+
+The [shared page](../../studio/exercise_studio.html) submits
+`fms-exercise-request/1` to `POST /api/exercise-runs`. The [server](../../studio/serve.py)
+serializes the timed squat and loaded carry through its existing worker.
+`GET /api/exercise-runs/{run}` returns the request and current stage. On completion
+it returns a review bound to the isolated delivery and verified archive. The browser
+retains only a run reference, settings and fingerprints in the tab history. Returning
+to a run rechecks the live job and delivery. Failure hides prior results.
+The [tab history](../../studio/exercise_runs.js) separates a pending reference per
+builder from the last completed reference per setting. A failed attempt drops
+its pending reference and refreshes local checks. An expired ID is discarded
+on a 404. Detailed build errors stay in the local server log. The page reports
+the failed stage and the run prefix. [Recovery evidence](../knowledge/handoffs/ASTRA63-EXERCISE-RECOVERY.md)
+
+Saved settings use the same five request fields as generation.
+`POST /api/exercise-requests` validates the original JSON bytes and returns the
+canonical request without scheduling work. The legacy `/api/squat-builds` and
+`/api/animation-builds` handlers translate their fixed variation and historical
+options through the same registry and queue. The timed cache keys, carry run
+names and CLI arguments stay unchanged. The server owns the output location.
+Completed Exercise Studio polls recheck the local sources, builder receipt and
+delivery against the original job. A portable review checks its own packaged
+evidence independently of the installed build inputs.
+
+For a prepared generation or a [rebuild](../../studio/README.md#rebuild-and-compare),
+the client adds `X-Exercise-Inputs-SHA256` to the same five-field request.
+This optional precondition can only restrict a build. The server checks the
+selected arm path or stride before queueing, again when the worker starts
+and against the actual receipt on completion and later polls. A first squat
+can still prepare a missing parent without that header. The original URLs
+and settings files keep their existing formats.
+
+Local reviews require the loose exports as well as the sealed ZIPs. Squat
+checks the timed builder's file list and provenance. Carry checks the local
+recipe and every referenced file against its verified archive. The browser
+retains the original fingerprints during a rebuild. Its downloadable
+`fms-exercise-comparison/1` records which model, recordings and poster were
+present in the original view and which of those files changed. The two ZIPs
+can contain different run records. The comparison is evidence only. Only
+the ordinary request can launch a builder.
+
+The [browser comparison](../../studio/exercise_sources.js) derives the input
+digest from the verified provenance member. The timed squat adds its derived
+motion and recipe to the input map. The comparison excludes those two entries
+and retains the parent entries. Carry preserves the ordered motion input list.
+A generated result requires a match. A historical ZIP can play with a separate
+**Local match NOT VERIFIED** notice. [Input and action checks](../knowledge/handoffs/ASTRA63-EXERCISE-INPUTS.md)
+
+The [loaded carry](../../studio/athlete_carry_loaded.py) stores the grip
+transport filename relative to the motion file in `fms-carry-stride/4`.
+The outer recipe retains the full run-specific member path. [Both carry
+readers](../../studio/carry_review.py) bind the role map, external inputs,
+notices and review limits to the measured recipe. Version 4 checks the complete
+motion, model and geometry hashes. Only earlier version 3 studies need the
+historical run-path comparison. [Rebuild checks and limits](../knowledge/handoffs/ASTRA63-EXERCISE-REBUILDS.md)
+
+During a build, optional progress counts describe only the current stage.
+The server counts numbered camera frames and the carry builder's comparison
+poses with all three surface files in that run. Missing counters leave the
+worker's stage in place. A file count never qualifies an export.
+
+The catalog's `camera_archives` field distinguishes separate timed squat ZIPs
+from the shared carry ZIP. Generated squat reviews check every member of both
+camera packages against one receipt. Carry reviews check the two MP4 references
+against the recipe and the recorded capture. The review's `alternate` field
+identifies the second recording and its ZIP digest. Only a separate generated
+ZIP needs a second download path. A single reopened squat exposes its own camera.
+The [saved file picker](../../studio/exercise_downloads.js) accepts one carry
+and one or both squat recordings. It matches actual ZIP bytes to separately
+selected checksums before any upload. Each goes through the existing portable
+receiver. For a squat the receiver returns `shared_files_sha256` over the
+sorted compact JSON table of all validated members except the camera MP4.
+The table includes the model, motion, notices, measurements and the media report
+for both cameras. It excludes the manifest itself. Only matching evidence can
+share a player. The browser checks the returned member ranges before offering
+the selection and checks file hashes again when opening a review. The selection
+lives only in the page. Neither history nor the server stores a collection.
+The [recording player](../../studio/exercise_recording.js) drives one 3D model
+from the presented frame. Its local frame link carries the variation, ZIP digest,
+camera, zero-based index and optionally the athlete's left or right hand. The
+[3D viewer](../../studio/exercise_preview.js) translates the camera and orbit
+target by the displacement of the selected MPFB middle-finger base joint. It
+uses the existing renderer, mixer and model. A fresh view resets the orbit.
+Reopening requires a user-selected ZIP and a matching camera and frame within
+the verified duration. A saved checksum supplies one digest and a display name.
+It never resolves a path or replaces a frame link's expected digest.
+
+`POST /api/exercise-reviews` checks stored squat and loaded carry ZIPs against a
+separately supplied SHA-256 and exact variation. It returns verified member byte
+ranges without extracting files. The optional [fresh receiver check](../../studio/exercise_downloads_smoke.mjs)
+compares the two-camera frame samples, joint positions and re-downloaded files with
+the original authoring journey. Exercise Studio, the timed viewer and the
+standalone CLI use the same [portable squat checks](../../studio/squat_portable.py)
+for attribution, marked poses, eight native samples, measured errors, browser
+coverage, camera pixel gates and reviewed study hashes. Only recognized legacy
+builders may omit a frame report. [Journey readback](../../studio/exercise_journey_check.py)
+reopens the actual downloads, decodes both MP4s and compares browser samples
+with the exported skeleton. Carry exit 2 requires a sealed **BLOCKED**
+diagnostic. Curl uses its own read-only receiver. High-bar has no build or media
+path. [Operations and limits](../../studio/README.md#exercise-studio)
+
+The [curl receiver](../../studio/curl_review.py) reopens the measured right-arm
+diagnostic using the existing recipe ZIP verifier and a separately supplied
+archive SHA-256. It cross-checks the archived rig, implement, component notices,
+geometry, consumer reports and media. The [review page](../../studio/curl_review.html)
+checks the ZIP digest and member byte ranges. Before playback, the
+[browser](../../studio/curl_review.js) checks the study table against its own
+pinned digest, selects the study by model SHA and compares the local recipe,
+media, motion, camera and capture with that study. Older replies without
+`fms-curl-playback/1` fail closed. Qualifying another study requires updating
+the browser pin as well as the Python table and testing both receivers.
+Reviewers can upload from the evidence library or
+launch a loopback read-only session that verifies the ZIP before listening and
+serves that snapshot. Both paths use the same receiver and
+playback code. The material-elbow archive links the measured fold to its motion
+record and the nearest recorded frame. Curl generation stays blocked by the arm
+gate in the build API.
+[Loopback server](../../studio/serve.py) · [Verified read-only and file-picker replay](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-009--read-only-studio-curl-review)
+
+Six shaft patches remain seated through the sampled full-range right curl. The
+registered hand also passes at two isolated right neutral carry stations. The
+traveling carry still uses four patches per wrist. The unloaded distal wrist uses
+localized weight transfer. The loaded curl adds an elbow surface that preserves
+the wrist and shoulder while clearing sampled edge compression and proper
+crossings. The fold relaxation passes the finer sampled elbow checks. The
+portable receiver binds the updated recording to its exact GLB and report.
+Generation remains blocked while the peak elbow contour and movement path
+await resolution.
+[Hand interaction](HAND-INTERACTION.md#fold-relaxation-across-a-baked-curl) · [Cycle 011 evidence](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-011.md)
+
 ## Current limitations and non-goals
+
+The local [evidence library](../../studio/review/index.html) selects existing MPFB proofs and standalone equipment. The repository root opens this static page. Saved renders, videos and interactive views have independent availability checks. Reference notes open as text. The page labels the recorded check while local file verification is pending. **Save packet** hashes the selected source and outputs on demand, checks the recorded verdict and model identity, and displays the result recorded in the downloaded metadata-only JSON. Equipment fragments open the matching implement through the gallery’s existing selection and disposal logic. The packet includes the generated metadata required by the viewer, the local route for the selected example and any affected file paths. Changed or unavailable evidence yields **NOT VERIFIED**. The browser loads ES modules through ordinary JavaScript URLs on the local HTTP server. [Packet exporter](../../studio/review/packet.js) · [Reviewed fingerprints](../../studio/review/reviewed-files.json) · [Verified reviewer workflow](../knowledge/handoffs/STUDIO-NEXT-PRODUCT.md)
+
+Both squat proofs also offer a [review setup](../../studio/review/setup.html). A reviewer selects a stored camera recording and playback rate. The browser displays the verified MP4 bytes, then rereads the evidence before downloading a metadata-only `fms-review-setup/1` manifest. Its SHA-256 revision covers the presentation, nested review packet, ID mapping, licensing and additional evidence. A failed check clears the preview and blocks the manifest. The original asset generators and technical/human approval gates own their respective results. [Manifest implementation](../../studio/review/setup-manifest.js) · [Stage 2 verification](../knowledge/handoffs/STUDIO-NEXT-AUTHORING.md)
+
+The bodyweight viewer also opens an isolated [low-arm contact study](../../studio/?fixture=bodyweight-contact).
+Its [builder](../../studio/squat_contact_build.py) calibrates a normalized motion against the original MPFB export and runs the same Blender exporter, glTF, motion, browser and media checks. The additional gates measure both feet, the standing reversal and distal-arm clearance on the exported skin. Selecting Front or Side chooses the recording packaged with the same pose and model. The local ZIP includes the GLB, normalized motion, recipe, review evidence, component notices and a member hash manifest. Movement, anatomy and redistribution remain unapproved. [Measured comparison and reproduction](../knowledge/handoffs/ASTRA-SQUAT-CONTACT.md)
+
+The [counterbalance builder](../../studio/squat_counterbalance_build.py) reads
+the verified low-arm pose source and changes the shallow upper-arm swing and
+forearm reach. It checks the resulting Blender export against the parent at
+matched phases, including individual proximal skin crossings. The contact view
+links to the comparison once a qualified local bundle exists. The timed builder
+can generate this parent locally from the contact study. [Evidence and limits](../knowledge/handoffs/ASTRA-SQUAT-COUNTERBALANCE.md)
+
+The experimental pelvis derivative reads the pinned counterbalance GLB and refits four existing skeletal influences per changed vertex. Its bind geometry, animation accessors and skeleton retain the original IDs. Indexed native and browser readbacks and fixed-plane sections identify the result by GLB hash. [Generator](../../studio/squat_pelvis_skin.py) · [Verification and review](../knowledge/handoffs/ASTRA-PELVIS-SUPPORT.md)
+
+Residual skin studies start from that verified pelvis export. An incident face has at least one edited skin row. The residual audit tests every incident face against both its edited neighbors and the rest of the body, including pairs with both faces outside the original proximal mask. It separately reconstructs the fixed-mask counts from the hash-pinned pelvis pair history and checks exact positions on every untouched row at every sample. The retained abdominal derivative also checks individual shading corners and crease flattenings against both controls. [Collision audit](../../studio/squat_residual_audit.py) · [Abdominal and knee results](../knowledge/handoffs/ASTRA-SQUAT-RESIDUALS.md)
+
+The posterior knee study uses the retained abdominal derivative as a control. Its two independent material fields preserve the femoral and tibial weight totals at each weld. At a fixed pose this makes position affine in the two support strengths before float32 packing, so a strict triangle piercing can be bounded over a whole rectangle of strengths. [Field implementation](../../studio/squat_knee_support.py) · [Bound and exported evidence](../knowledge/handoffs/ASTRA-POSTERIOR-KNEE.md)
+
+The flexion-bisector experiment adds two leaf joints to the original hierarchy. For collision and dense-shape comparison the verifier adds the same unused leaves to a copy of each control, checks the original bytes and skin, then applies the same-rig gates to both exports. The retained abdominal control and production recipe parents keep their original rigs. [Measured rejection and strength bounds](../knowledge/handoffs/ASTRA-KNEE-BISECTOR.md#knee-support-rejected)
+
+Each **Save packet** reads the current fingerprint list. If that list disappears after the page opens, the downloaded packet identifies it and records the files with unknown expectations. Saving again after restoration refreshes the verdict. When a gallery selection changes, its address and evidence link follow the request immediately. The canvas, item controls, guidance and approval details become visible once that model loads. [Integration checks and downloads](../knowledge/handoffs/STUDIO-NEXT-MORNING.md)
 
 The separate [visual reference library](../../reference-library/INDEX.md) stores
 internal research as JSON, CSV and Markdown with source links, explicit visual
@@ -79,7 +372,7 @@ player's reported seek time. Sample coverage still does not imply continuous
 motion review or executable timing.
 
 - Synthetic squat is an engineering fixture, **not** approved exercise instruction.
-- Heatsy shoulder/back attachment, hip compression and knee attachments remain visually unacceptable. The latest repair deliberately exits **2** and fails strict Blender parity by a small margin.
+- Heatsy shoulder/back attachment, hip compression and knee attachments remain visually unacceptable. The historical 35 mm repair exits **2** and fails its strict Blender parity check. The two-thigh basis and isolated sartorius derivatives pass native parity. New surface crossings reject the sartorius attachment.
 - The standard GLB does **not** encode Blender's preserve-volume modifier; its diagnostic improvement is not an exported fix.
 - Browser GPU profiling does not validate Android/iOS performance.
 - There is no nontechnical exercise editor, workout composer, production publication pipeline, versioned release contract or Flutter consumer.
@@ -107,3 +400,14 @@ Change one boundary at a time. Keep OpenGym/MPFB and Heatsy paths separate, neve
 The user-approved [batch 05 scope](../../reference-library/batches/batch-05-review.md) prioritizes broad exercise-family coverage with a few variations and linked visuals for Codex retrieval. Fine-contact investigation is demand-driven; entity separation and human approval gates are unchanged.
 
 The [local reference cache](../../reference-library/local-media-policy.md) now stores user-requested third-party originals and automatic frame previews under ignored `work/reference-media/`. Tracked manifests preserve attribution, hashes and paths; cache availability never promotes movement/visual approval. No model pipeline is changed.
+
+The read-only `reference-library/tools/lookup.py` adapter emits one exact variation
+packet or an explicitly grip-only research packet. It resolves configuration and
+source ownership, verifies local original/preview hashes, and retains inspection,
+conflict and approval metadata. Name/equipment/grip searches return bounded summaries
+for deliberate selection. It does not map research IDs into executable techniques.
+`prepare_goblet.py` reads the preserved equipment screenshots and verified cache;
+its private contact sheets and comparison JSON record input/output hashes and
+camera/phase mismatches. Observations and proposed adjustments remain separate;
+there is no pose generation or animation write path. See the
+[workflow](../../reference-library/packets/README.md) and [review](../REFERENCE_INTEGRATION_REVIEW.md).

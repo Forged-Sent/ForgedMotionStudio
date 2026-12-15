@@ -6,6 +6,10 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+# fms-reference/1 defines no machine-checkable completion or human-approval
+# evidence contract. New states need that contract and regression fixtures first;
+# do not widen this list merely because future research has been collected.
+REFERENCE_STATES = frozenset(('partial', 'research_required'))
 
 
 def validate(root=ROOT, local_media=False):
@@ -30,7 +34,7 @@ def validate(root=ROOT, local_media=False):
         require(v['family'] in data['exercise-families'], f'{id_}: family missing')
         require(v['grip_id'] in data['grip-archetypes'], f'{id_}: grip missing')
         require(v['review_status'] == 'unreviewed', f'{id_}: unexpected approval')
-        require(v['reference_status'] in ['partial', 'research_required'], f'{id_}: unjustified completion')
+        require(v['reference_status'] in REFERENCE_STATES, f'{id_}: unjustified completion (fms-reference/1 has no completion evidence contract)')
         require(bool(v['source_urls']) and bool(v['reference_ids']), f'{id_}: no source evidence')
         require(all(e in data['equipment'] for e in v['equipment']), f'{id_}: unknown equipment')
         require(id_ in data['exercise-families'][v['family']]['variation_ids'], f'{id_}: family backlink')
@@ -73,9 +77,11 @@ def validate(root=ROOT, local_media=False):
         require(isinstance(r['visual_inspected'], bool), f'{rid}: inspection flag must be boolean')
         for sample in r.get('observed_samples', []):
             require(all(k in sample for k in ['locator', 'view', 'phase', 'observation', 'limitations']), f'{rid}: incomplete sample provenance')
-        require(not r.get('full_cycle_reviewed', False), f'{rid}: full-cycle review not established in current batches')
+        require(r.get('full_cycle_reviewed', False) is False, f'{rid}: full-cycle review requires explicit false until a review evidence contract is defined')
     for name in ['equipment', 'equipment-configurations', 'equipment-alternative-groups', 'grip-archetypes']:
         require(all(r['review_status'] == 'unreviewed' for r in data[name].values()), f'{name}: unexpected approval')
+    for name in ['exercise-families', 'equipment', 'grip-archetypes']:
+        require(all(r['reference_status'] in REFERENCE_STATES for r in data[name].values()), f'{name}: unjustified completion')
     for f in root.rglob('*.md'):
         for target in re.findall(r'\]\(([^)]+)\)', f.read_text(encoding='utf-8')):
             if '://' in target or target.startswith('#'):
@@ -85,6 +91,7 @@ def validate(root=ROOT, local_media=False):
             if local_media or not optional_cache:
                 require(resolved.exists(), f'{f.relative_to(root)}: broken relative link {target}')
     coverage = json.loads((root / 'data/coverage.json').read_text())
+    require(coverage['complete_variations'] == 0, 'unjustified complete coverage: no completion evidence contract')
     require(coverage['exercise-variations'] == len(variations), 'stale variation coverage')
     require(coverage['references'] == len(refs), 'stale reference coverage')
     require(coverage['partial_variations'] == sum(v['reference_status'] == 'partial' for v in variations.values()), 'stale partial coverage')

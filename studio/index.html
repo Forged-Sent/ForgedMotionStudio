@@ -2,10 +2,57 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Forged Motion Studio | Bodyweight review</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0b0d10;color:#e8ecf1;font:15px/1.5 system-ui}header,main{max-width:1100px;margin:auto;padding:20px}h1{font-size:25px;margin:0}p{color:#b4becb}small{color:#ffc16e}.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px}#canvas-wrap{position:relative;aspect-ratio:1;background:#10151c}canvas{display:block;width:100%;height:100%}#label{position:absolute;bottom:12px;left:16px;color:#ffc16e;font-size:12px;pointer-events:none}.controls{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}button,select{background:#202b38;color:#fff;border:1px solid #4a5b70;border-radius:5px;padding:7px;cursor:pointer}input{width:100%}a{color:#72c6ff}video{width:100%}#status{white-space:pre-wrap;font-size:13px}body.capture header,body.capture aside,body.capture .controls,body.capture input{display:none}body.capture main{padding:0;max-width:none}body.capture .layout{display:block}body.capture #canvas-wrap{width:512px;height:512px}body.capture #label{font-size:11px}@media(max-width:700px){.layout{grid-template-columns:1fr}}
+*{box-sizing:border-box}body{margin:0;background:#0b0d10;color:#e8ecf1;font:15px/1.5 system-ui}header,main{max-width:1100px;margin:auto;padding:20px}h1{font-size:25px;margin:0}p{color:#b4becb}small{color:#ffc16e}.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px}#canvas-wrap{position:relative;aspect-ratio:1;background:#10151c}canvas{display:block;width:100%;height:100%}#label{position:absolute;bottom:12px;left:16px;color:#ffc16e;font-size:12px;pointer-events:none}.controls{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}button,select{background:#202b38;color:#fff;border:1px solid #4a5b70;border-radius:5px;padding:7px;cursor:pointer}input{width:100%}a{color:#72c6ff}video{width:100%}#status{white-space:pre-wrap;font-size:13px}body.capture header,body.capture aside,body.capture .controls,body.capture input{display:none}body.capture main{padding:0;max-width:none}body.capture .layout{display:block}body.capture #canvas-wrap{width:100vmin;height:100vmin}body.capture #label{font-size:11px}#archive-status{overflow-wrap:anywhere}@media(max-width:700px){.layout{grid-template-columns:minmax(0,1fr)}}
+#canvas-wrap canvas{position:absolute;inset:0}#build-status,#status{overflow-wrap:anywhere}#rep-builder select{margin-right:4px}button:disabled{cursor:default}
+select{color-scheme:dark}
+.layout[hidden]{display:none}
+.recording-only .layout:not([hidden]){display:block;max-width:650px;margin:auto}
+#pose-review{min-width:0;margin:12px 0;padding:6px 0;border:0}#pose-review .controls{margin:4px 0}#recorded-pose{font-variant-numeric:tabular-nums}
+@media(max-width:700px){body:not(.capture) #label{display:none}}
+#appearance-tools[hidden]{display:none}#appearance-tools button[aria-pressed=true],body.athlete-benchmark button[data-view][aria-pressed=true]{border-color:#ffc16e;color:#ffc16e}
+body.athlete-benchmark #canvas-wrap{background:#cdcfcd}body.athlete-benchmark #label{color:#18212a;background:#eef1ed;padding:3px 6px}
+body.athlete-benchmark #frame-status{font-variant-numeric:tabular-nums}
+@media(max-width:700px){body.athlete-benchmark header,body.athlete-benchmark main{padding:14px}body.athlete-benchmark .layout{gap:12px}}
 </style>
 <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
-</head><body><header><h1>Forged Motion Studio</h1><p><a href="equipment/">Equipment catalog and experimental use demonstrations</a></p><small>LOCAL TECHNICAL PREVIEW · SYNTHETIC MOTION · NOT APPROVED</small></header>
-<main><div class="layout"><section><div id="canvas-wrap"><div id="label">SYNTHETIC FIXTURE · Movement and anatomy unreviewed</div></div>
-<div class="controls"><button id="play">Pause</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="three">Three-quarter</button><button data-view="rear">Rear</button><select id="speed" aria-label="Speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div><input id="scrub" aria-label="Animation time" type="range" min="0" max="1000" value="0"></section>
-<aside><h2>Bodyweight squat</h2><p>MPFB / MakeHuman character. Analytic motion tests the build pipeline; it is not a cleared capture or exercise instruction.</p><p>Painted regions are approximate editorial highlights, not isolated muscle geometry or measured activation.</p><div id="status">Loading final GLB…</div><p><a href="../outputs/bodyweight/validation.json">Validation</a> · <a href="../outputs/bodyweight/provenance.json">Provenance</a> · <a href="../outputs/bodyweight/squat-technical.glb">GLB</a></p><video controls loop muted playsinline poster="../outputs/bodyweight/squat-technical.png" src="../outputs/bodyweight/squat-technical.mp4"></video><p>Playback and orbit adapted from OpenGym3D (MIT). Review feet, knees, hips, shoulders and the loop seam.</p></aside></div></main><script type="module" src="viewer.js"></script></body></html>
+</head><body><header><h1>Forged Motion Studio</h1><p><strong id="exercise-entry"><a href="exercise_studio.html">Exercise Studio</a> · </strong><a href="review/?item=squat-technical">Return to evidence library</a> · <a href="animation_authoring.html">Build or open a farmer’s carry review</a> · <a href="equipment/">Equipment catalog and experimental use demonstrations</a></p><small>LOCAL TECHNICAL PREVIEW · SYNTHETIC MOTION · NOT APPROVED</small></header>
+<main><p id="renderer-status" role="status" hidden>Interactive 3D requires WebGL 2. You can still build a squat, play its camera recording and open a review ZIP.</p>
+<form id="open-review" hidden><h2>Open a timed review ZIP</h2>
+<p>Choose a 3- or 4-second air-squat package. To create one, <a href="?fixture=bodyweight-contact#rep-builder">build a timed air squat</a>.</p>
+<p><label>Review ZIP<input id="review-file" type="file" accept=".zip,application/zip" required></label></p>
+<details><summary>Match a sender’s SHA-256</summary><label>Expected ZIP SHA-256<input id="review-hash" type="text" autocomplete="off" spellcheck="false" pattern="[0-9a-fA-F]{64}"></label></details>
+<p><button type="submit">Open package</button></p><p id="review-feedback" role="status"></p>
+<a id="new-zip-review" hidden href="?fixture=review-file">Start a new ZIP review</a></form>
+<div class="layout"><section><div id="appearance-tools" class="controls" role="group" aria-label="Character appearance" hidden>
+<button type="button" data-appearance="original" aria-pressed="false">Muscle overlay</button><button type="button" data-appearance="skin" aria-pressed="false">Athlete skin</button></div>
+<div id="canvas-wrap"><div id="label">SYNTHETIC FIXTURE · Movement and anatomy unreviewed</div></div>
+<div class="controls"><button id="play" disabled>Pause</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="three">Three-quarter</button><button data-view="rear">Rear</button><select id="speed" aria-label="Preview speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div><input id="scrub" aria-label="Animation time" type="range" min="0" max="1000" value="0" disabled><output id="frame-status" role="status"></output></section>
+<aside><h2>Bodyweight squat</h2><p><a id="switch-fixture" href="?fixture=bodyweight-contact">Open contact experiment</a> <a id="author-link" href="?fixture=bodyweight-contact#rep-builder">Build a timed squat</a></p><p id="appearance-entry"><a href="?fixture=athlete-appearance">Compare athlete skin</a></p><p id="default-character-note">MPFB / MakeHuman character. Analytic motion tests the build pipeline; it is not a cleared capture or exercise instruction.</p><p id="default-muscle-note">Painted regions are approximate editorial highlights, not isolated muscle geometry or measured activation.</p><div id="status">Loading final GLB…</div>
+<div id="appearance-notes" hidden>
+<p>Both appearances use the same four-second synthetic Counterbalance rep. Skin color and roughness use the MPFB UV layout and bundled region masks.</p>
+<p>The base face has simple features. Hair, fitted clothing and skin translucency are absent. Hip and knee skin still intersect at depth.</p>
+<p id="appearance-files" hidden><a download>Download displayed GLB</a> · <a data-provenance>Provenance</a> · <a data-attribution>Attribution and licenses</a></p>
+</div>
+<section id="rep-builder" hidden aria-labelledby="build-heading">
+<h3 id="build-heading">Build a timed squat</h3>
+<p><label for="build-arm-path">Arm path</label><br><select id="build-arm-path"><option value="low-arm">Low arm</option><option value="counterbalance">Counterbalance</option></select></p>
+<label for="build-duration">Exported rep duration</label>
+<div class="controls"><select id="build-duration"><option value="3">3 seconds</option><option value="4">4 seconds</option></select>
+<button id="build-start" type="button">Build and preview</button></div>
+<p id="build-status" role="status" aria-live="polite"></p>
+<p id="restore-review" hidden><a href="">Return to the displayed asset</a></p>
+</section>
+<div id="asset-files" hidden><p><a data-file="validation.json" href="../outputs/bodyweight/validation.json">Validation</a> · <a data-file="provenance.json" href="../outputs/bodyweight/provenance.json">Provenance</a> · <a data-file="squat-technical.glb" href="../outputs/bodyweight/squat-technical.glb">GLB</a></p><section id="archive-controls" hidden aria-label="Review ZIP">
+<label for="archive-camera">Recorded camera for preview and ZIP</label>
+<select id="archive-camera"><option value="front">Front</option><option value="side">Side</option></select>
+<p><button id="archive-save" type="button" disabled>Download review ZIP</button> <button id="archive-retry" type="button" hidden>Retry recording</button></p>
+<p id="archive-status" role="status"></p><p><a id="reopen-frame" hidden></a></p>
+</section>
+<fieldset id="pose-review" hidden disabled><legend>Review a pose</legend>
+<div class="controls"><button type="button" data-phase="stand">Stand</button><button type="button" data-phase="descent">Descent</button><button type="button" data-phase="bottom">Bottom</button><button type="button" data-phase="ascent">Ascent</button></div>
+<div class="controls"><button type="button" id="previous-frame">Previous frame</button><button type="button" id="next-frame">Next frame</button></div>
+<span id="recorded-pose"></span><p id="pose-measurement" hidden></p>
+<a data-file="timeline.json" hidden>Pose evidence</a>
+<p id="recording-evidence" hidden><span></span> <a data-file="media.json" target="_blank">Recording evidence</a></p></fieldset>
+<p id="recording-fallback" role="status" hidden>This browser could not play the verified recording. <a></a> to open it in a local player.</p>
+<video controls loop muted playsinline></video><button type="button" id="inspect-frame" hidden disabled>Inspect this frame in 3D</button></div><p>Playback and orbit adapted from OpenGym3D (MIT). Review feet, knees, hips, shoulders and the loop seam.</p></aside></div></main><script type="module" src="viewer.js"></script></body></html>

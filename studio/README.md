@@ -7,21 +7,292 @@ approved exercise demonstration. No private repository or MOCAP_TOKEN is needed.
 
 ## Windows commands
 
-Prerequisites: Python 3.13, Node/npm, FFmpeg and ffprobe on PATH. The tested FFmpeg
+The tested Windows build uses Python 3.13 with NumPy 2.3.5, SciPy 1.17.0 and
+Pillow 11.3.0, plus Node/npm, FFmpeg and ffprobe on PATH. The tested FFmpeg
 build is recorded in each provenance.json; identical encoded bytes across other
 FFmpeg/GPU versions are not promised. Setup downloads ~400 MB Blender plus MPFB
 and Chromium. After setup, building and viewing use local files only.
 
 ```powershell
 Set-Location C:\ws_c\ForgedMotionStudio
+python -m pip install -r studio/requirements-repair.txt Pillow==11.3.0
 python studio/setup.py
-python studio/build.py
-python -m http.server 8765 --bind 127.0.0.1
+python studio/serve.py --port 8765
 ```
 
-Open http://127.0.0.1:8765/studio/ . Stop the server with Ctrl+C. The viewer offers
+Open http://127.0.0.1:8765/ for the Studio library. Stop the server with Ctrl+C.
+To prepare the original control alone in a fresh workspace, run `python studio/build.py` and open
+http://127.0.0.1:8765/studio/ on the running server. The viewer offers
 orbit, front/side/rear/three-quarter views, pause, speed and synchronized scrubbing.
 MP4 looping is a player setting (`loop` is enabled in the viewer), not an MP4 flag.
+
+## Exercise Studio
+
+Start `python studio/serve.py --port 8765`, then open
+[Exercise Studio](http://127.0.0.1:8765/studio/exercise_studio.html) directly or
+follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
+Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
+
+| Selection | Available action | Review limit |
+| --- | --- | --- |
+| Air squat | Generate Low arm or Counterbalance at 3 or 4 seconds per rep | Synthetic MPFB. Hip and knee appearance and movement review remain open. |
+| Farmer’s carry with two dumbbells | Generate a diagnostic at 1.6 or 2 seconds per stride | **Engineering BLOCKED**. In motion, index and middle pads miss both shafts. Hip and knee deformation and gait quality remain unresolved. |
+| Standing single-arm dumbbell supinated biceps curl | Open an existing sealed ZIP with its expected SHA-256 | **Generation BLOCKED**. A deep inner elbow pocket and outer bulge remain at peak flexion. |
+| High-bar barbell back squat | Read the pending requirements | **PENDING**. No complete motion, builder or preview. |
+
+1. Select an exercise and choose its settings. Wait for the local input check,
+   then press **Generate review**. Studio can prepare a missing squat parent.
+   If you see **Local inputs NOT VERIFIED** or **Missing build tools**, expand
+   **How to restore this build**. Restore the named group and choose **Check again**.
+   Your choices stay in place. If only Counterbalance failed, **Use Low arm**
+   keeps the rep duration. **Open a ZIP instead** lets you review a sealed delivery
+   with its checksum. See [recovery steps](#recover-a-local-build).
+   The worker builds a new delivery in an isolated run. A carry needs the prepared
+   planted stride and neutral grips described [below](#generate-or-reopen-a-farmers-carry-diagnostic).
+   Keep the server running. The counter shows installed base models, comparison poses or camera frames
+   for the current stage. Other checks can continue after it reaches its total.
+   To reconnect after a refresh or switch, select the same
+   exercise and **Return to last run**. You can also open **Recent builds** under the
+   exercise list. It keeps the last completed run for each setting in this tab,
+   even if a retry fails. Opening a run rechecks the server job and its downloads
+   without submitting another build. A server restart expires job IDs.
+2. Choose **Side** or **Front** above the recording. Changing cameras keeps the
+   current frame, playback speed and 3D orbit. **Left hand** and **Right hand**
+   follow the athlete's hand. Drag to orbit or choose **Full body** to reset.
+   Use **Play**, the slider or **Previous frame** and **Next frame** to inspect a pose.
+   On narrow screens these controls sit between the model and the MP4.
+   In portrait view, tap **Fit both** to see the model, frame controls,
+   recording and camera choices together. Tap again to return to full width.
+   The MP4 link follows the recording camera. Hand close-ups affect only the 3D view.
+   On a receiver without WebGL or the local Three.js module the verified recording
+   and downloads remain available. Capturing new media requires Chromium and WebGL.
+3. Choose **Download verified ZIP**. Each squat ZIP contains the selected recording.
+   Switch cameras and save again to keep both. The carry ZIP includes both recordings
+   and the poster. The squat poster is a separate build download.
+4. Choose **Save ZIP checksum** to save the matching `.sha256` file separately.
+   To reopen, select the exercise, expand **Reopen a review ZIP**, choose the ZIP
+   and load your saved checksum or paste the expected SHA-256. Press **Open package**.
+   A checksum supplied alongside an unfamiliar ZIP does not identify its sender.
+   Confirm the digest through a trusted channel. The browser checks the archive
+   and the exact media and evidence bytes identified by the local receiver.
+   It also compares the ZIP's input records with those on this computer.
+   **Local match NOT VERIFIED** can mean an older generator was used or a
+   source is missing. The ZIP can still play if it passed the archive checks.
+   **Checks and file hashes** includes the recorded build input digest.
+5. To return to a specific frame, pause there before downloading. In browsers
+   that report presented frames, a **Reopen** link appears below the review title.
+   Bookmark it or copy the link address. It opens a new tab on the same local
+   server and fills in the expected checksum. Select the matching ZIP to restore
+   the recording, frame and hand preset. A custom orbit is not saved.
+   Keep the original server port if you restart Studio.
+
+### Open a saved squat and carry together
+
+After restarting Studio, open **Open saved reviews** under the exercise list.
+Select the ZIPs and their separate `.sha256` files together. You can select
+them in any order. Use checksums you saved or verified independently.
+
+| What to reopen | Files to select |
+| --- | --- |
+| One squat recording | One ZIP and its checksum |
+| Both squat cameras | Side and front ZIPs from one build and both checksums |
+| Carry, both cameras | One carry ZIP and its checksum |
+| Both exercises and all cameras | All three ZIPs and all three checksums |
+
+Press **Check files**. Select a checked exercise to open it. **Switch to**
+moves between the two reviews without a new build. If both squat cameras are
+present, **Side** and **Front** keep the same frame and hand focus. Each
+download still uses the original camera ZIP. If the squat reports differ,
+open one camera at a time or choose a pair from the same build.
+
+**Clear files** releases the selection. Refreshing also clears it. A missing
+local source can disable generation while a verified package remains playable.
+For a single ZIP and a pasted digest use the exercise's **Reopen a review ZIP**.
+Curl still requires its own diagnostic receiver.
+[Browser evidence and recovery limits](../docs/knowledge/handoffs/ASTRA63-EXERCISE-RECOVERY.md)
+
+To repeat a build after restarting Studio, expand **Save or load build settings**
+on either generation form. **Save settings** downloads a small JSON file. Load
+it from either form to restore the exercise, arm path when applicable, and
+timing. Check the choices and press **Generate review** for a fresh run.
+Loading alone starts no work. A stale or edited file that fails validation
+leaves the current choices in place. Select the settings again from the
+current catalog if a source revision changed.
+
+The settings file is a `fms-exercise-request/1` input. It contains no media,
+job ID or approval. **Recipe** under a finished preview still downloads the
+original builder's record. Keep the ZIP and its separately saved checksum
+to review the exact original bytes. A fresh run can have a different ZIP
+hash because the reports include run names and validation times.
+
+### Rebuild and compare
+
+Open a verified review from a local run or a saved ZIP. When its recorded
+inputs match this computer and the tools are available, choose **Rebuild and
+compare** below the preview. Studio starts a new run with the same settings.
+Keep this tab open. Reloading lets you reconnect to the build but loses the
+original comparison.
+
+**Identical files** lists the files that match by SHA-256. The comparison
+includes the 3D model, each recording available in the original review and
+the poster if present. For both squat recordings, open the pair together.
+A single front squat ZIP compares only the model and front MP4. **Save
+comparison** downloads a JSON record of both sets of hashes, input counts,
+settings and review limits. Keep the ZIPs and their checksums separately.
+The comparison cannot authorize a build or grant movement or public-use approval.
+
+An older ZIP with different inputs can still play. To make a separate
+review with today's inputs, check the settings and use **Generate review**.
+For a saved frame link, return to exercise settings and reopen the ZIP
+before rebuilding. Curl and high-bar have no rebuild action.
+
+Exercise Studio, the timed viewer and the standalone reader check squat recordings,
+geometry, attribution and consumer measurements against the four reviewed exports.
+Only recognized earlier builds can omit the frame report. A new renderer or
+toolchain can produce different bytes. An unknown study is **NOT VERIFIED** until
+its outputs are independently qualified. No download implies technique, anatomical
+or public-use approval.
+
+In the [athlete comparison](http://127.0.0.1:8765/studio/?fixture=athlete-appearance),
+a failed texture load or first draw keeps the previous model and its download.
+If graphics are interrupted during a change, wait for the previous pose to
+reappear, then select the new appearance again. Playback resumes if it was
+running. A failed evidence recheck removes the affected download.
+For browser checks, point `FMS_EVIDENCE_ROOT` at a scratch directory. The
+appearance, relaxed hand, recording-only and bodyweight smokes create fresh
+subdirectories there. For scripts taking a capture directory, supply an unused
+path each time. The direct original and contact build commands also refuse
+existing study destinations or camera frame folders. Use **Generate review**
+for another timed run and keep earlier evidence in place. See
+[graphics recovery, capture safety and first builds](../docs/knowledge/handoffs/ASTRA63-EXERCISE-LIFETIME.md).
+
+The [read-only catalog](http://127.0.0.1:8765/api/exercises) and an
+[exact lookup](http://127.0.0.1:8765/api/exercises/air-squat) describe supported
+operations. A listed capability does not certify installed dependencies, an existing
+output or a movement. The [registry](exercise_variations.py) owns parameter types,
+discrete choices, required evidence and review limits. See the
+[registry tests](../docs/knowledge/handoffs/ASTRA63-EXERCISE-REGISTRY.md) and
+[camera and frame checks](../docs/knowledge/handoffs/ASTRA63-EXERCISE-CAMERAS.md).
+The [rebuild handoff](../docs/knowledge/handoffs/ASTRA63-EXERCISE-REBUILDS.md)
+records both carry clocks, source notices and compatibility checks.
+Read-only [squat input checks](http://127.0.0.1:8765/api/exercises/air-squat/sources)
+and [carry input checks](http://127.0.0.1:8765/api/exercises/farmers-carry-two-dumbbells/sources)
+report installed source records separately from missing build tools and movement review.
+See the [input comparison and refusal tests](../docs/knowledge/handoffs/ASTRA63-EXERCISE-INPUTS.md).
+
+### Recover a local build
+
+Studio names the first input group that failed. A new check may identify another
+group. Preserve any incomplete evidence and restore the matching files from a
+trusted installation. A portable review contains the delivered files. Generating a
+new run also requires the original studies and the tools that produced them.
+
+| Message | What to check |
+| --- | --- |
+| Synthetic squat motion or source notices | Restore the matching motion and license files from the checkout. Keep their original contents and attribution. |
+| Original squat model or planted squat study | Check the original `outputs/bodyweight` and `outputs/bodyweight-contact` studies. A clean first build can generate missing folders. A missing contact model can be recovered from a verified local camera archive with the remaining evidence intact. |
+| Counterbalance study | Restore the complete `outputs/bodyweight-counterbalance` study, including the arm path and crossing reports. Low arm uses the planted study directly. |
+| Walk, carry athlete, dumbbell, neutral grip studies or planted stride | Restore the [prepared carry inputs](#generate-or-reopen-a-farmers-carry-diagnostic), including their referenced files. Installing Blender alone does not create those studies. |
+| Build files, export tools or missing tools | Follow [Windows setup](#windows-commands). Check the server's Python dependencies, Blender installation, MPFB add-on for new squat parents, Node, Three.js, FFmpeg and ffprobe. Restart Studio after changing its environment. |
+
+If a running build stops, match the short run ID on the page to the Studio
+server terminal for details. The initial squat build runs the regression suite.
+A partially installed optional fixture can fail that step. For example, restoring
+the index pad GLB also requires its pinned manifest, measurements and controls.
+Restore the complete fixture before retrying. A failed job creates no review.
+
+The tool check looks for the files and programs it names. It cannot certify that
+Blender, the video encoders or Chromium will run successfully. Only the worker
+and the verified result establish that a build finished.
+[Browser checks and limitations](../docs/knowledge/handoffs/ASTRA63-EXERCISE-RECOVERY.md)
+
+### Generate a timed air squat
+
+With the local build dependencies installed, start `python studio/serve.py`,
+open the printed address and choose **Build a timed air squat**. Select
+**Low arm** or **Counterbalance**, select **3 seconds** or **4 seconds**, then **Build and preview**. A checkout can
+start with zero generated outputs. Studio runs regression discovery, reproduces
+the original MPFB squat and checks its model, recordings and stills against the
+reviewed bytes. It then generates the contact study and, for the counterbalance recipe, the phase-shaped arm study. Parent builds use private
+staging directories before their verified files appear under `outputs/`.
+Refreshing the page reconnects to the same request while the server is running.
+If a contact bundle lacks only its GLB, Studio can restore its exact bytes from
+an indexed camera ZIP after checking the surviving evidence. A partial original
+directory or a failed gate surfaces a build error and retains the local evidence.
+
+The initial timed build runs native
+Blender readback, motion checks and three Chromium recordings. Studio checks the
+saved files before reusing a completed build. **Preview speed** affects viewing.
+**Arm path** selects the normalized source and Blender parent. **Exported rep duration** changes the timestamps stored in the GLB.
+
+After the build opens, choose a recorded camera and **Download review ZIP**.
+The ZIP includes the GLB, parent pose source, timing recipe, license notices,
+per-file hashes and the engineering checks for that duration. From the local
+Studio library, choose **Open a timed review ZIP**, select the file, then
+**Open package**. A receiver with standard Python and the Studio viewer can play the
+packaged recording and open its evidence. Interactive 3D also requires the local
+Three.js runtime and WebGL 2. To identify the sender's exact revision, paste their
+full ZIP SHA-256 under **Match a sender’s SHA-256**. The local reader verifies
+the archive in memory. The browser uses the selected file for 3D playback, its
+camera recording and the validation and provenance links.
+
+Choose **Descent** in the side recording to see the arm reach at one third of
+the rep. Choose **Bottom** to inspect depth. Changing the recorded camera
+preserves the frame. Each pose button also parks the interactive model when
+3D is available. **Inspect this frame in 3D** lets you orbit an arbitrary
+presented frame from the video. New builds show left-side rig measurements at
+the four marked poses and include their definitions under **Pose evidence**.
+
+For a closer look at the four-second squat, choose the side recording,
+select **Descent**, then select **Next frame** three times. At **1.433 s**
+the left knee joint reaches its furthest forward position. Step toward
+**Bottom** to inspect the continuing pelvic descent. The 3D scrubber also
+steps by recording frame and preserves your orbit. **Recording evidence**
+opens the checks carried by this build or ZIP.
+
+To hand off a particular frame on this Studio server, pause the recording,
+choose **Download review ZIP**, then use the **Reopen** link beneath the
+download. It identifies the exact ZIP and frame. Choose the downloaded file
+in the picker. The viewer restores the camera, time and pose after checking
+the ZIP fingerprint. Browsers that report presented video frames support
+frame links. Earlier timed ZIPs retain their timing evidence.
+
+A browser without WebGL 2 can use the build, recorded playback, evidence and
+ZIP controls. Saved timed links can also play their verified recordings when
+the local Three.js files are missing. Generating recordings requires a working
+Chromium renderer on the build machine.
+
+If a model, camera recording or ZIP is missing or damaged, select its arm path
+and duration and choose **Build and preview**. For the current source revision,
+Studio can restore the model from an intact camera ZIP. If one camera has lost
+both copies, Studio can render that camera and restore the original ZIP when the
+recording and archive hashes match. If an encoder produces different bytes, the
+error identifies the recording to restore. To create a new review revision,
+run the timed build with the same arm path and duration and add `--rebuild`.
+**Retry recording** reloads a restored recording on an already open review.
+The loopback server checks each timed ZIP against its URL and the open review's
+recording and evidence before download.
+
+The command-line reader is `python studio/serve.py --review-zip "path/to/download.zip"`.
+Add `--sha256 FULL_DIGEST` to match a supplied fingerprint. The engineering
+verdict comes from the recorded build. Movement, appearance and public use await review.
+
+The command-line equivalent of the build button is
+`python studio/squat_timed_build.py --seconds 4 --arm-path counterbalance`. Use `--arm-path low-arm` for the original contact study. Add `--rebuild` to repeat the
+qualification. Runs and diagnostics are in `work/squat-builds/`. Completed
+deliveries are in `outputs/squat-builds/` under their recipe IDs.
+
+After preparing the low-arm contact proof, run `python studio/squat_counterbalance_build.py`
+to generate the experimental arm path. In the contact viewer choose **Compare
+counterbalance study**. The review contains the animated GLB, synchronized
+side comparison and links to validation and provenance. Add `--repeat-export`
+to compare a fresh Blender export with the displayed model, motion and recipe.
+[Technical evidence and limitations](../docs/knowledge/handoffs/ASTRA-SQUAT-COUNTERBALANCE.md)
+
+For standalone equipment, choose **Dumbbell** in the local library and then
+**Prepare and inspect dumbbell**. The Studio can start with no generated
+equipment files. The inspection view provides the measured dimensions, nominal
+contact markers, source and license, and the verified GLB download.
 
 Validation alone, against the current bundle:
 
@@ -115,6 +386,56 @@ View `/studio/heatsy-squat/?repair=final` or add `&compare=before` for the prese
 broken Heatsy comparison. See [HEATSY_DEFORMATION_REPAIR.md](../docs/HEATSY_DEFORMATION_REPAIR.md)
 for the explicit weight derivative, controlled diagnostics, before/after evidence,
 renderer profiling and remaining limitations. Earlier output bundles are retained.
+
+## Generate or reopen a farmer’s carry diagnostic
+
+Run `python studio/serve.py --port 8785` and open
+`http://127.0.0.1:8785/studio/animation_authoring.html`. Choose the two-dumbbell
+variation and a 1.6- or 2-second stride, then select **Generate review**. The result
+shows the decoded sole support, wrist mounts, grip and skin-deformation verdicts.
+Use the frame slider or video controls to inspect synchronized 3D in the front or
+side camera. **Download verified ZIP** saves the GLB, recordings, poster, recipe,
+measurements and notices. **Open a review ZIP** verifies and plays its own members.
+
+The builder uses the prepared planted stride, both pinned MPFB neutral grip
+sources, the vendored Mesh2Motion Walk clip, Blender, Node, Chromium and FFmpeg.
+The duration changes the exported frame clock. The stride keeps its measured
+foot path and now carries the palm, thumb, ring and little-finger patches on
+each wrist-mounted shaft. Run the same build from the terminal with a fresh run
+name using `python studio/athlete_carry_loaded.py carry-repro --seconds 1.6 --generate`.
+Exit 2 with a sealed recipe records blocked engineering gates. The index and
+middle fingers still miss each shaft and the lower-body skin fails its strain
+limits. Appearance and movement reviews are pending.
+[Measured comparisons and commands](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
+
+## Reopen a sealed right-arm curl diagnostic
+
+From the Studio evidence library, choose **Open a curl diagnostic**, select the
+sealed ZIP and enter its SHA-256 from the handoff. To open the same ZIP in a
+dedicated read-only session, run the following and open the printed address.
+
+```powershell
+python studio/serve.py --curl-review-zip "path/to/review.zip" --sha256 "SHA-256 from the handoff"
+```
+
+The read-only session uses the verified ZIP, the viewer and the installed Three.js
+modules. Studio synchronizes the GLB with the fixed-camera MP4 and exposes the
+manifest, recipe and measurements. For archives with a measured elbow fold
+failure, **Inspect nearest recorded frame** seeks both views and selects the 3D
+elbow camera. **Download verified ZIP** saves the exact reviewed bytes.
+
+The latest diagnostic passes sampled six-region grip and equipment clearance.
+Peak elbow appearance blocks curl generation. Human movement, anatomy and
+rights review remain pending. [Exact archive and independent checks](../docs/knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#independent-final-review--december-11-2026)
+
+The receiver checks the complete authored time grid, pad witnesses and shared
+faces, model and motion, consumer reports, camera and recording against the
+[pinned studies](curl_review.py). A new outer checksum alone cannot extend that
+set. Before adding a study, independently decode the exported GLB and compare
+all named patches and clearances, replay native and Chromium probes and compare
+the sealed frame sequence and MP4. Keep prior packages, record the source hashes
+and run the genuine and reissued ZIP controls. Retain the generation veto until
+the separate review gates change.
 
 ## Input needed after technical review
 

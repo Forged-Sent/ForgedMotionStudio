@@ -1,0 +1,90 @@
+{
+  "ContactOpt": {
+    "commit": "9eeb59a1cdddf4a5e94fec39d77808ddd5ed512c",
+    "remote": "https://github.com/facebookresearch/ContactOpt.git",
+    "licenses": {
+      "LICENSE": "fa8fa5746c77b478b773be03e4f620337ead86665aadc58c3446ca06fffa3e86"
+    }
+  },
+  "ContactPose": {
+    "commit": "89cec790f2c7bdb3c81f4d9e98b337387ce6dda8",
+    "remote": "https://github.com/facebookresearch/ContactPose.git",
+    "licenses": {
+      "LICENSE.txt": "a5c4ea812f407f9708f8af3ae172da69d203e37f7d68adc23ee1a572d51d195b"
+    }
+  },
+  "dex-retargeting": {
+    "commit": "3f56141bc8bd2760d5e452e382937269554ebb21",
+    "remote": "https://github.com/dexsuite/dex-retargeting.git",
+    "licenses": {
+      "LICENSE": "c07469e465e47db8fe620417fd84b2e4f50d664a40f9a8111f466a8079d7d7f1"
+    }
+  },
+  "GrabNet": {
+    "commit": "c90ce891952e251bed5fd37bf054d2272bad59ee",
+    "remote": "https://github.com/otaheri/GrabNet.git",
+    "licenses": {
+      "LICENSE": "a423d7eb8ae220edbbc447d49fc51a0fdb7d3b85aec55b1aa1143075015411db"
+    }
+  },
+  "GraspXL": {
+    "commit": "53ab112d05c55712030af58c10a6055e6f3da36a",
+    "remote": "https://github.com/zdchan/GraspXL.git",
+    "licenses": {
+      "LICENSE.md": "62573543b5464d3a113880f4e9f02907d7e796aba3a1a7018b3f4388fce3a378"
+    }
+  },
+  "handhold": {
+    "commit": "270b74ee4d5c64f8e7d7ac19aea760115d3aba59",
+    "remote": "https://github.com/Ozbrett/handhold.git",
+    "licenses": {
+      "LICENSE": "f95988124673c284825e5db5950053bcd3af9ac5effc433542517e9657479563"
+    },
+    "additional_evidence": {
+      "package-lock.json": "ce176e92c8ec4af904d59a192c7b42e432c31e741659bfc4f9904c2d4ef7ce5a"
+    }
+  },
+  "HOGraspNet": {
+    "commit": "2555f359deb40e8a58379e986e10c06fea939ae2",
+    "remote": "https://github.com/kaist-uvr-lab/HOGraspNet.git",
+    "licenses": {}
+  },
+  "hug": {
+    "commit": "8d1c52d4c24bfae5a369e32e3f134f5601a02630",
+    "remote": "https://github.com/KevinyWu/hug.git",
+    "licenses": {
+      "LICENSE": "b2e47ec2eeb13b9de99ddd1e672fdddb83a7f27c7841d5f11a243433544ccc56"
+    }
+  },
+  "kinematic-motion-retargeting": {
+    "commit": "d5f5a3d227cc3d7b17bfc8704b0716e150f460b7",
+    "remote": "https://github.com/lakshmipathyarjun6/kinematic-motion-retargeting.git",
+    "licenses": {
+      "LICENSE.txt": "8cd14029c876f103aed9deb5ca79d33d1437889466f059667bac3d1f4f8af92f"
+    }
+  },
+  "libhand": {
+    "commit": "d4e85aea22cd4e591e97befb3a24ab37dcd05664",
+    "remote": "https://github.com/libhand/libhand.git",
+    "licenses": {
+      "license.txt": "cb6f03b2de382f5540ab7b3e43903a261fa0efecd3cf880f748f4404ac63b6a3"
+    },
+    "additional_evidence": {
+      "hand_model/hand_model_license.txt": "f46fde9a66518b176d8b5b90898ad5e1506edf28c8fe0c4de8565870ef5026ce"
+    }
+  },
+  "myosuite": {
+    "commit": "d914c4aa1eea568dd45bcc3d760a83dc9362c093",
+    "remote": "https://github.com/MyoHub/myosuite.git",
+    "licenses": {
+      "LICENSE": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6"
+    }
+  },
+  "myo_sim": {
+    "commit": "5cd36ee4d823bced6cbd7c02424458ed0fefb2b2",
+    "remote": "https://github.com/MyoHub/myo_sim.git",
+    "licenses": {
+      "LICENSE": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6"
+    }
+  }
+}

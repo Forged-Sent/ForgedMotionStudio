@@ -17,6 +17,35 @@ def contact_distance(kind, positions):
     return abs(np.linalg.norm(p[:,1:],axis=1)-(.017 if kind=='dumbbell' else .014))
 
 
+def measure_geometry(path, item):
+    """Measure the actual exported world-space vertices and nominal handle targets."""
+    gltf, blob = load(path)
+    if gltf.get('animations') or gltf.get('skins'):
+        raise ValueError('Standalone asset must have no animation or character')
+    world = Clip(gltf, blob).world(0)
+    points = []
+    for index, node in enumerate(gltf['nodes']):
+        if 'matrix' in node:
+            raise ValueError('Static matrix nodes require explicit decoder support')
+        if 'mesh' not in node:
+            continue
+        for primitive in gltf['meshes'][node['mesh']]['primitives']:
+            vertices = accessor(gltf, blob, primitive['attributes']['POSITION'])
+            if not np.isfinite(vertices).all():
+                raise ValueError('Nonfinite equipment vertex')
+            points.append((np.c_[vertices, np.ones(len(vertices))] @ np.array(world[index]).T)[:, :3])
+    points = np.concatenate(points)
+    lo, hi = points.min(axis=0), points.max(axis=0)
+    dimensions = item['dimensions']
+    expected = [dimensions[key] for key in ('length', 'height', 'width')]
+    np.testing.assert_allclose(hi - lo, expected, atol=1e-5)
+    gaps = contact_distance(item['id'], [contact['position'] for contact in item['contactPoints']])
+    if not np.isfinite(gaps).all() or max(gaps) >= 1e-6:
+        raise ValueError('Nominal contact is outside the generator handle surface')
+    return dict(bounds=dict(min=lo.tolist(), max=hi.tolist()), vertex_count=len(points),
+                bounds_error_m=float(np.max(abs(hi-lo-expected))), nominal_contact_error_m=float(max(gaps)))
+
+
 def main():
     report_path=OUT/'catalog-validation.json'
     report_path.write_text(json.dumps(dict(status='BUILDING')))
@@ -24,8 +53,7 @@ def main():
         catalog=json.loads((OUT/'catalog.json').read_text());validate_catalog(catalog)
         records=[]
         for item in catalog['items']:
-            path=OUT/item['geometry'];g,b=load(path)
-            assert not g.get('animations') and not g.get('skins'),'Standalone asset must have no animation or character'
+            path=OUT/item['geometry']
             assert sha(path)==item['sha256']
             assert sha(OUT/item['thumbnail'])==item['thumbnailSha256']
             assert sha(ROOT/item['provenance']['sourcePath'])==item['provenance']['generatorSha256']
@@ -33,21 +61,11 @@ def main():
             validation=json.loads(Path(str(path)+'.gltf.json').read_text())
             assert validation['status']=='PASS' and validation['glb_sha256']==sha(path)
             assert validation['issues']['numErrors']==0 and not validation['issues'].get('truncated')
-            world=Clip(g,b).world(0);points=[]
-            for index,node in enumerate(g['nodes']):
-                assert 'matrix' not in node,'Static matrix nodes require explicit decoder support'
-                if 'mesh' not in node:continue
-                for prim in g['meshes'][node['mesh']]['primitives']:
-                    x=accessor(g,b,prim['attributes']['POSITION']);assert np.isfinite(x).all()
-                    points.append((np.c_[x,np.ones(len(x))]@np.array(world[index]).T)[:,:3])
-            points=np.concatenate(points);lo=points.min(axis=0);hi=points.max(axis=0)
-            np.testing.assert_allclose(lo,item['bounds']['min'],atol=1e-6)
-            np.testing.assert_allclose(hi,item['bounds']['max'],atol=1e-6)
-            d=item['dimensions'];np.testing.assert_allclose(hi-lo,[d['length'],d['height'],d['width']],atol=1e-5)
-            gaps=contact_distance(item['id'],[c['position'] for c in item['contactPoints']])
-            assert max(gaps)<1e-6
-            records.append(dict(id=item['id'],sha256=sha(path),bounds_error_m=float(np.max(abs(hi-lo-[d['length'],d['height'],d['width']]))),
-                                nominal_contact_error_m=float(max(gaps)),bytes=path.stat().st_size,thumbnail_bytes=(OUT/item['thumbnail']).stat().st_size))
+            measured=measure_geometry(path,item)
+            for key in ('min','max'):
+                np.testing.assert_allclose(measured['bounds'][key],item['bounds'][key],atol=1e-6)
+            records.append(dict(id=item['id'],sha256=sha(path),bounds_error_m=measured['bounds_error_m'],
+                                nominal_contact_error_m=measured['nominal_contact_error_m'],bytes=path.stat().st_size,thumbnail_bytes=(OUT/item['thumbnail']).stat().st_size))
         report=dict(status='PASS',catalog_sha256=sha(OUT/'catalog.json'),items=records,
                     scope='Static geometry, dimensions, nominal analytic contact targets and provenance; no equipment technique approval')
         report_path.write_text(json.dumps(report,indent=2));print(json.dumps(report,indent=2))

@@ -1,0 +1,16 @@
+{
+  "schema": "fms-reference-build/1",
+  "research_snapshot_date": "2026-11-23",
+  "grip_research_date": "2026-11-23",
+  "batches": [
+    {"id": "freeweights", "research_date": "2026-11-23"},
+    {"id": "upperbody", "research_date": "2026-11-23"},
+    {"id": "machines", "research_date": "2026-11-23"},
+    {"id": "expansion-02", "research_date": "2026-11-23"},
+    {"id": "visual-expansion-02", "research_date": "2026-11-23"},
+    {"id": "breadth-05-lower", "research_date": "2026-11-23"},
+    {"id": "breadth-05-upper", "research_date": "2026-11-23"},
+    {"id": "breadth-05-core", "research_date": "2026-11-23"},
+    {"id": "breadth-05-mobility", "research_date": "2026-11-23"}
+  ]
+}
