@@ -30,6 +30,8 @@ ELBOW_SHA = '9c39fd561bc6893478fece411173ddbfd9031ba164d55b8a5243af0d4bc26a06'
 PATCH_SHA = '1f1d5e9899485f53a5e1b62b1e050705d7b7d8211ccf73bdc23e7e6a398e3a76'
 CREASE_SHA = 'adbba2162ed9d44738854d8ac0896e6fa554176ad6aafd06a6ecf97bf99af51e'
 CREASE_PATCH = '8e1d16fa2c9bde8e1088c6d8887c5122f725a3e6619d3bcb494bec7772b6a3bb'
+CORRECTIVE_SHA = '77d8e5f6b0c6aa8e79a5c206ffae2aac20ac8027a63b1badda6e3e5e6e81393f'
+REGISTERED = (ELBOW_SHA, CREASE_SHA, CORRECTIVE_SHA)
 
 
 def patch(skin):
@@ -213,18 +215,18 @@ def calibrate(run, parent):
 def checked_elbow(path):
     with path.open('rb') as stream:
         raw = stream.read(2**19)
-    require(len(raw) < 2**19 and sha256(raw).hexdigest() in (ELBOW_SHA, CREASE_SHA), 'Unregistered elbow fit')
+    require(len(raw) < 2**19 and sha256(raw).hexdigest() in REGISTERED, 'Unregistered elbow fit')
     return json_record(raw)
 
 
 def elbow_digest(record):
     pin = sha256(encoded(record) + b'\n').hexdigest()
-    require(pin in (ELBOW_SHA, CREASE_SHA), 'Unregistered elbow fit')
+    require(pin in REGISTERED, 'Unregistered elbow fit')
     return pin
 
 
 def elbow_patch(skin, record):
-    if elbow_digest(record) == CREASE_SHA:
+    if elbow_digest(record) in (CREASE_SHA, CORRECTIVE_SHA):
         from motion_clip_crease import expanded
         return expanded(skin)
     return skin, *patch(skin)
@@ -233,7 +235,7 @@ def elbow_patch(skin, record):
 def elbow_skin(skin, record, *, transfer=False):
     """Replay exact rows only. A stress control may have a different wrist field."""
     prepared, weld, slots = elbow_patch(skin, record)
-    extended = record['schema'] == 'fms-elbow-fit/2'
+    extended = record['schema'] in ('fms-elbow-fit/2', 'fms-elbow-fit/3')
     attrs = skin['attributes']
     before = attrs['WEIGHTS_0']
     ids = np.asarray(record['vertices'])
@@ -279,6 +281,9 @@ def apply_elbow(document, binary, record, folder):
                    vertices=len(record['vertices']), weights_sha256=record['weights_sha256'], public_ready=False)
     if 'joints' in record:
         receipt.update(joints_sha256=record['joints_sha256'])
+    if receipt['sha256'] == CORRECTIVE_SHA:
+        from motion_clip_shapes import append_shapes
+        receipt.update(corrective=append_shapes(document, binary, result, record))
     return receipt
 
 

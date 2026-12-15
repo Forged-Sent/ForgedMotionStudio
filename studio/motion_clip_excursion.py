@@ -16,6 +16,7 @@ from hand_capabilities_validate import Clip, body, posed_vertices
 from motion_clip_build import SUBDIVISIONS
 from motion_clip_geometry import SLIP_SUBSTEPS, patches
 from motion_clip_review import TOOLS, read
+from motion_clip_shapes import Playback
 from motion_clips import FPS, PROFILES, open_pack, pinned_glb, write
 from squat_portable import fields, require
 
@@ -75,6 +76,7 @@ def excursions(ticks, vertices, xz):
 
 def measure(clip, skin, areas, rate):
     ids = np.concatenate(list(areas.values()))
+    Playback(clip, skin).require_fixed(ids)
     subset = dict(skin, attributes={k: v[ids] for k, v in skin['attributes'].items()})
     count = round(clip.duration * rate) + 1
     active = {name: [] for name in areas}

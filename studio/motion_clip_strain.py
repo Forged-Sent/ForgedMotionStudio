@@ -70,7 +70,7 @@ def doubled_areas(points, triangles):
     return norm(np.cross(b - a, c - a))
 
 
-def scan(clip, skin, candidate, times, source_clip, source_skin):
+def scan(clip, skin, candidate, times, source_clip, source_skin, *, playback=None):
     """Independent POSITION denominators for MPFB, native bind for the other topology."""
     attrs = skin['attributes']
     pos = attrs['POSITION'].astype(float)
@@ -87,6 +87,8 @@ def scan(clip, skin, candidate, times, source_clip, source_skin):
     counts = np.zeros((2, len(edges)), int)
     changed = np.logical_or.reduce([(candidate['attributes'][k] != attrs[k]).any(axis=1)
                                     for k in ('JOINTS_0', 'WEIGHTS_0')])
+    if playback is not None:
+        changed |= playback.active
     hands = np.logical_or.reduce([masks(skin, side)[name] for name in ('hand', 'wrist_boundary')
                                   for side in 'LR'])
     feet = np.isin(attrs['JOINTS_0'], [i for i, n in enumerate(skin['names'])
@@ -100,7 +102,8 @@ def scan(clip, skin, candidate, times, source_clip, source_skin):
     for time in times:
         world = clip.world(time)
         operators.append(np.array([world[i] for i in skin['joints']]) @ skin['ibm'])
-        a, b = (posed_vertices(s, world) for s in (skin, candidate))
+        a = posed_vertices(skin, world)
+        b = posed_vertices(candidate, world) if playback is None else playback.posed(world, time)
         source = posed_vertices(source_skin, source_clip.world(time))
         _, src = bounds(source, se, sl, source_counts)
         old, before = bounds(a, edges, lengths, counts[0])

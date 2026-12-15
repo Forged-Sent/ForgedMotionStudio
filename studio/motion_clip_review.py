@@ -28,7 +28,8 @@ TOOLS = ('studio/motion_clips.py', 'studio/motion_clip_build.py', 'studio/motion
          'studio/motion_clip_landing.py', 'studio/motion_clip_planted.py',
          'studio/motion_clip_wrist_fit.py', 'studio/motion_clip_shoulder.py',
          'studio/motion_clip_surface.py', 'studio/motion_clip_strain.py', 'studio/motion_clip_elbow.py',
-         'studio/motion_clip_crease.py',
+         'studio/motion_clip_crease.py', 'studio/motion_clip_corrective.py', 'studio/motion_clip_shapes.py',
+         'studio/hand_reusable.py', 'studio/hand_reusable_export.py',
          'studio/hand_deformation_lab.py', 'studio/hand_grip_rig.py',
          'studio/motion_clip_geometry.py', 'studio/motion_clip_contacts.py',
          'studio/motion_clip_native.py', 'studio/motion_clip_capture.mjs',
@@ -590,7 +591,7 @@ def main():
     parser.add_argument('--wrist-fit', help='Opt into the pinned wrist fit when generating')
     parser.add_argument('--shoulder-fit', help='Add the pinned experimental shoulder fit to its wrist control')
     parser.add_argument('--surface-fit', help='Add the pinned hip and shoulder weights to their shoulder control')
-    parser.add_argument('--elbow-fit', help='Test the shared elbow weights on the pinned contact derivatives')
+    parser.add_argument('--elbow-fit', help='Test a frozen elbow field on the pinned contact derivatives')
     parser.add_argument('--rolling-fit', action='store_true', help='Refine the fitted rolling sole on its source clock')
     parser.add_argument('--planted-fit', action='store_true', help='Repeat the fitted stationary diagnostic')
     parser.add_argument('--crossings-only', action='store_true', help='Transfer sole crossings without horizontal fitting')

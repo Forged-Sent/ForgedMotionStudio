@@ -86,10 +86,12 @@ def summary(rows):
 
 
 def compare(plan, model, browser, native, stock=None):
-    from hand_capabilities_validate import Clip, body, posed_vertices
+    from hand_capabilities_validate import Clip, body
+    from motion_clip_shapes import Playback
     from motion_clip_source_native import component_prediction
 
     clip, skin = Clip(*model), body(*model)
+    playback = Playback(clip, skin)
     n, names = plan['vertices'], plan['joints']
     rows = dict(browser_cpu=[], native_cpu=[], browser_native=[])
     if stock is not None:
@@ -106,7 +108,7 @@ def compare(plan, model, browser, native, stock=None):
         for j, t in enumerate(block):
             i = start + j
             world = clip.world(t)
-            xyz = posed_vertices(skin, world).astype('<f4')
+            xyz = playback.posed(world, t).astype('<f4')
             heads = [np.asarray(world[clip.by_name[name]])[:3, 3] for name in names]
             cpu = np.vstack((xyz, heads))
             rows['browser_cpu'].append(error(browser[i], cpu, n, names, t))

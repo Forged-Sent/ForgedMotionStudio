@@ -118,6 +118,9 @@ def patch_slip(areas, samples, rate):
 def sampled_support(clip, skin, areas, rate, policy, source=None, scale=1.):
     """Audit signed patch minima on exactly the same poses as material slip."""
     ids = np.concatenate(list(areas.values()))
+    if any(p.get('targets') for mesh in clip.gltf['meshes'] for p in mesh['primitives']):
+        from motion_clip_shapes import Playback
+        Playback(clip, skin).require_fixed(ids)
     subset = dict(skin, attributes={k: a[ids] for k, a in skin['attributes'].items()})
     count = round(clip.duration * rate) + 1
     gaps = {name: [] for name in areas}
@@ -387,10 +390,16 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
         expected = shoulder_skin(expected, checked_shoulder(folder / 'shoulder-fit.json'))
     if 'surface_fit' in solve:
         expected = surface_skin(expected, checked_surface(folder / 'surface-fit.json'))
+    elbow = None
     if 'elbow_fit' in solve:
         from motion_clip_elbow import checked_elbow, elbow_skin
-        expected = elbow_skin(expected, checked_elbow(folder / 'elbow-fit.json'))
+        elbow = checked_elbow(folder / 'elbow-fit.json')
+        expected = elbow_skin(expected, elbow)
     preserved = preservation(skin, expected)
+    from motion_clip_shapes import Playback
+    playback = Playback(clip, skin, elbow)
+    if (playback.values is not None) != ('corrective' in solve.get('elbow_fit', {})):
+        raise ValueError('Missing or unexpected elbow corrective')
     if 'wrist_fit' in solve:
         preserved['compared_with_wrist_fit'] = solve['wrist_fit']
     if 'shoulder_fit' in solve:
@@ -448,7 +457,7 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
 
     for i, (time, src) in enumerate(zip(times, source, strict=True)):
         world = clip.world(time)
-        xyz = posed_vertices(skin, world)
+        xyz = playback.posed(world, time)
         if not i:
             first = xyz
         if i in witnesses:
@@ -497,7 +506,7 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
             observation = holdouts[i]
             t = observation['time_s']
             pose = clip.world(t)
-            points = posed_vertices(skin, pose)
+            points = playback.posed(pose, t)
             samples.append(expected_pose(folder, 'quarter', i, t, points, clip, pose, [], None))
             extra.append(dict(after_index=i, **surface(points, observation, extra_trace)))
     peak_direction = max(direction_errors.values())
@@ -545,7 +554,7 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
         for tick in clock:
             t = tick / rate
             world = clip.world(t)
-            points = posed_vertices(skin, world)
+            points = playback.posed(world, t)
             if tick in (0, 1, last_tick-1, last_tick):
                 endpoints[tick] = points
             if t in keyed and np.linalg.norm(point(world, rig.bind.root) - keyed[t]) >= 1e-5:

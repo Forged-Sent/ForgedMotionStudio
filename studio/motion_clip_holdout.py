@@ -19,7 +19,8 @@ from motion_clip_build import SUBDIVISIONS
 from motion_clip_rig import (ATHLETE_SHA, BODY_NOTICE, CanonicalRig, EXPORT_NOTICE, SEGMENTS,
                              bind_body, yup)
 from motion_clip_shoulder import CONTROLS, FIT_SHA, checked_shoulder, control, replace_skin, shoulder_skin
-from motion_clip_strain import SHARED_SHA, fixed_tracks, scan, shared_pairs, trace
+from motion_clip_shapes import Playback, append_shapes, verify_derivative
+from motion_clip_strain import SHARED_SHA, scan, shared_pairs, trace
 from motion_clip_surface import SURFACE_SHA, checked_surface, surface_skin
 from motion_clips import (ADDON, BASIC, FPS, LIBRARY_PATH, NOTICE, ROOT, checked_assets, directory, encoded,
                           normalize, open_pack, structure, write)
@@ -33,6 +34,7 @@ CONTROLS_ONLY = {
     'meditate': (ADDON, 47, 'Meditate'),
     'walk': (BASIC, 80, 'Walk'),
     'swim': (BASIC, 67, 'Swim_Fwd'),
+    'idle': (BASIC, 68, 'Swim_Idle'),
 }
 
 # Unregistered action from the checked pack inventory. Never synthesize an
@@ -40,6 +42,8 @@ CONTROLS_ONLY = {
 PACK_ONLY = {
     'swim': ('af41dd8feca428d2b4e6b994a213d98d9ff69d9eae4383f85902b607c237e6ad',
              '7798528001f3e87dbc4f246aacf4d56907e39a36dde3e505ac3806224d340900'),
+    'idle': ('d660070fddeaa9182de4198062c15a42beca239e6fe8ad599ae8766e60921e87',
+             'bf64bfb1528a1499ba1bf8ae99fe7f669d0ba3c0d0b5e7980f935a34fb8d7213'),
 }
 
 
@@ -127,6 +131,7 @@ def witnesses(isolation):
 
 
 def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fit=None):
+    elbow = None
     if elbow_fit is not None:
         from motion_clip_elbow import checked_elbow, elbow_digest, elbow_skin
         require(surface_fit is not None and key != 'crawl', 'Expected a non-calibration surface control')
@@ -171,14 +176,17 @@ def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fi
         control_skin = expected
         expected = elbow_skin(control_skin, elbow, transfer=True)
         replace_skin(doc, blob, control_skin, expected)
+        if 'offsets_m' in elbow:
+            header.update(corrective=append_shapes(doc, blob, expected, elbow))
         header.update(elbow_fit_sha256=elbow_sha, control_sha256=sha(baseline))
     save(output, doc, blob)
     original, revised = (Clip(*load(p)) for p in (baseline, output))
-    fixed_tracks(original, revised)
+    verify_derivative(original, revised, elbow, transfer=True)
     skin = body(original.gltf, original.blob)
     edited = body(revised.gltf, revised.blob)
     preservation(skin, control_skin)
     preservation(edited, expected)
+    playback = Playback(revised, edited, elbow)
     errors = []
     for frame in dense['frames']:
         world = revised.world(frame['time_s'])
@@ -193,13 +201,15 @@ def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fi
     samples = []
     for i, time in enumerate(sorted([grid[i] for i in probes] + extras)):
         world = revised.world(time)
-        samples.append(expected_pose(folder, 'sample', i, time, posed_vertices(edited, world),
+        samples.append(expected_pose(folder, 'sample', i, time, playback.posed(world, time),
                                      revised, world, [], None))
     write(folder / 'parity-samples.json', dict(glb=output.name, sha256=sha(output), variation=folder.name,
                                                duration_s=revised.duration, fps=FPS, samples=samples,
                                                contact_views={}))
     times = sorted(grid + extras)
-    report, operators = scan(original, skin, edited, times, src, src_skin)
+    report, operators = scan(original, skin, edited, times, src, src_skin, playback=playback)
+    if playback.values is not None:
+        report.update(corrective=header['corrective'], total_channels=len(tracks) + 1)
     report.update(schema='fms-skin-holdout/1', engineering='BLOCKED', public_ready=False, contacts='unqualified',
                   movement_approved=False, control_sha256=sha(baseline), candidate_sha256=sha(output),
                   signed_off=False, wrist_fit=False, shoulder_fit_sha256=FIT_SHA, channels=len(tracks),
@@ -213,6 +223,7 @@ def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fi
         report.update(elbow_fit_sha256=elbow_sha, unfitted_sha256=sha(unfitted),
                       comparison='surface-to-elbow', used_for_elbow_calibration=calibrated)
     if pairs is not None:
+        playback.require_fixed(np.unique(pairs))
         before, after = [trace(original, s, operators, pairs, times) for s in (skin, edited)]
         path = folder / 'edges.json'
         write(path, dict(pairs_sha256=SHARED_SHA, control_sha256=report['control_sha256'],
