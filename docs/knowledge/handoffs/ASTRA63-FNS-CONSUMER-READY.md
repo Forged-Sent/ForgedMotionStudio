@@ -4,9 +4,67 @@
 
 Work stays on `codex/astra63-motion-continuation-20261214-235506` for draft PR #7, stacked on #6 and #5. The supervisor owns Git checkpoints. The [previous independent review](ASTRA63-MOTION-CONTINUATION-20261215.md#independent-final-review--15-december-2026-mst) still governs Pushup and Jumping Jacks. The delivery work leaves both motion and geometry unchanged.
 
+## Cycle 3 · Current player
+
+**Use this [offline page](../../../outputs/fns-consumer/20261216-c3/low-arm4/preview.html) and choose its [229,932-byte ZIP](../../../outputs/fns-consumer/20261216-c3/low-arm4/c6e0d7fbfec71693ab55bb92f45d1c64ce6497390ab32fd28d96e0cf96780af2.zip).** The [catalog](../../../outputs/fns-consumer/20261216-c3/low-arm4/catalog.json) binds Low Arm, side, four seconds, with the original MP4, midpoint PNG, attribution and five notices. The page and ZIP work offline without a server, Python, Blender or WebGL. These links require the private workstation files. For a copy, verify the page against trusted code before opening it. Earlier HTML pages are historical evidence. Regenerate them from verified ZIPs and trusted catalog digests.
+
+| View | First frame | Poster shortcut |
+| --- | --- | --- |
+| Touch, 320 × 640 | [Standing at 0.000 s](../../../work/fns-consumer-20261216-c3/checked-mobile/opened-320.png) | [Frame 61 at 2.000 s](../../../work/fns-consumer-20261216-c3/checked-mobile/review-320.png) · [Rotated 640 × 320](../../../work/fns-consumer-20261216-c3/checked-mobile/landscape.png) |
+| Desktop, 960 × 768 | [Standing at 0.000 s](../../../work/fns-consumer-20261216-c3/checked-mobile/opened-960.png) | [Frame 61 at 2.000 s](../../../work/fns-consumer-20261216-c3/checked-mobile/review-960.png) |
+
+**Play** runs once. **Go to poster frame** pauses at the exact still time. The frame counter starts at one and the file index starts at zero. **Cancel** stops verification. **Close** releases the recording. Replacing the ZIP clears the old film immediately. A failed replacement leaves the selector available. Hiding the page pauses playback. Press **Play** to resume.
+
+### Verify or rebuild the mobile example
+
+From the Studio root, use PowerShell and the [private contract](../../architecture/FNS-CONSUMER.md#offline-player). Ordinary verification takes the expected catalog digest independently. Add `--probe` to repeat the FFmpeg and FFprobe checks. The browser check needs the local Playwright installation and a new evidence directory.
+
+~~~powershell
+$dest = 'outputs/fns-consumer/20261216-c3/low-arm4'
+$catalog = 'bbdbab404892c0838e10eac647b28c931a47ea81249525474a62dc217bf497e3'
+$page = 'd7cfaacf76d4960e621e9733680e3cd081c6ac13d9b1fa97f4aa3703282dcb6a'
+$zip = "$dest/c6e0d7fbfec71693ab55bb92f45d1c64ce6497390ab32fd28d96e0cf96780af2.zip"
+$key = @('--movement-id','Goblet Squat','--equipment','Bodyweight Only')
+python -S studio/consumer_bundle.py verify $zip --catalog "$dest/catalog.json" --catalog-sha256 $catalog @key --player "$dest/preview.html"
+node studio/consumer_smoke.mjs $dest $catalog $page work/fns-mobile-check-01
+~~~
+
+To recreate the delivery, use the [side build and review digest](#reproduce-the-side-delivery) below with a fresh destination. Omit `--include-model` for the mobile variant. To update only a historical page, use that delivery's **own** ZIP and catalog, then replace `--player` with `--write-player work/new-review.html`. Supply the new trusted page digest to the browser check and append `work/new-review.html` as its fifth argument. A wrong or stale page fails verification even if the ZIP is intact.
+
+The [four delivery records](../../../work/fns-consumer-20261216-c3/selection.json) bind every member, manifest, player, ZIP and catalog. All four regenerated identically in memory. Removing the optional model saved 5,971,365 bytes (96.29%). The eight common payloads, reviewed source and film ID `830997b28b54dd2c13834b57be5172d90e3a8c40c46658241c3aecf590b43237` matched the full Low Arm delivery. The mobile manifest SHA-256 is `6f4ec387c6095eb8816238ce25a6d79cce2762f87e95d55cf66231cb8468c370`. The [pack](../../../work/fns-consumer-20261216-c3/pack.json) and [readback](../../../work/fns-consumer-20261216-c3/verify-probe.json) agree on film, player, gates and probe. Only the pack receipt includes the catalog digest. The independent digest check passed.
+
+### Before and after
+
+At `b6771f6aa9f4c59c5970b65f594c7bcd5399ccdb`, Chromium displayed the [bottom pose](../../../work/fns-consumer-20261216-c3/baseline/open-320.png) at 0.000 s. A step forward and back revealed [the actual first frame](../../../work/fns-consumer-20261216-c3/baseline/zero-320.png). The video element's poster covered the decoded image. The [player](../../../studio/consumer_player.html) now keeps the verified PNG in a separate seek button and shows “Seeking…” until the requested frame is presented. Both widths matched the returned frame pixel for pixel on opening. See the [original measurements](../../../work/fns-consumer-20261216-c3/baseline/metrics.json) and [same-ZIP replay](../../../work/fns-consumer-20261216-c3/after/metrics.json).
+
+| Measurement | Before | After |
+| --- | --- | --- |
+| 320 px verification message bottom | 682.34 px | 632.83 px within 640 px |
+| 320 px Close bottom | 650.73 px | 605.22 px |
+| Scrubber touch height | 32 px | 44 px |
+| Rotated 640 × 320 playback | [Controls ended at 851.19 px](../../../work/fns-consumer-20261216-c3/second-resizing.json) before the landscape rule | Film, controls and status end by 314.57 px |
+| Cancel during verification | Hidden | Available through read and both decodes |
+| Delayed read completed after simulated page exit | 11 hashes | 0 hashes, 0 live URLs |
+| Simulated hidden tab during play | Continued playing | Paused, stayed paused on return |
+
+The first mobile shortcut test [failed](../../../work/fns-consumer-20261216-c3/smoke-01/journey.json) because scrolling put the top of the film 0.28125 px outside the viewport. The player now has a scroll margin. The visibility assertion stayed strict.
+
+### Verification and limits
+
+- **Offline Chromium 145.0.7632.6 PASS.** [Low Arm mobile](../../../work/fns-consumer-20261216-c3/checked-mobile/journey.json), [Low Arm with GLB](../../../work/fns-consumer-20261216-c3/checked-side/journey.json), [Counterbalance front 4 s](../../../work/fns-consumer-20261216-c3/checked-counter/journey.json) and [Counterbalance side 3 s](../../../work/fns-consumer-20261216-c3/checked-three/journey.json) ran at both widths. All 900 seeks, 24 off-grid seeks and 892 continuous callbacks after frame zero passed. Maximum PTS error was below 0.334 µs against 10 µs. Every frame's decoded RGBA matched across widths. All four touch rotations kept the selected frame. The [file picker, slider, keyboard and reload checks](../../../work/fns-consumer-20261216-c3/interaction.json) also passed. These are emulated viewports on one squat family. Physical phones and another exercise are **NOT VERIFIED**.
+- **Recovery PASS.** [Fault injection](../../../studio/consumer_recovery.mjs) followed ordinary playback. Eight interrupted file reads and 96 combinations of delay and cancellation, replacement, invalid replacement or simulated page exit left the expected state. The eight runs also covered 32 bursts of seven seek inputs, 16 failed decodes with reopen and 32 corrupted or truncated selections. Recovery created and released 216 URLs. Separate [20 s timeout checks](../../../work/fns-consumer-20261216-c3/timeouts.json) recovered from stalled poster and video loads at both widths, with elapsed times of 20.282–20.384 s including automation. All 14 wrong deliveries stopped before reading the file. These included the unregistered front review, the larger ZIP for the same film, carry and curl.
+- **Selection PASS.** [All 218 IDs and 872 pairs](../../../work/fns-consumer-20261216-c3/crosswalk.json) were replayed against the mobile ZIP. One private candidate opened, ten diagnostic candidates and 861 unmapped pairs were refused. Zero confirmed or releasable. The [run audit](../../../work/fns-consumer-20261216-c3/audit-run.json) reproduced the 121-sample strict motion and camera evidence. The [Low Arm front control](../../../work/fns-consumer-20261216-c3/refused-front.json) still failed export.
+- **Native parity PASS within scope.** Blender 4.5.11 LTS reimported the same MPFB 2.0.16 model bytes from the two model-bearing ZIPs. [Low Arm](../../../work/fns-consumer-20261216-c3/native-side.json) peaked at 2.181125 µm and [Counterbalance](../../../work/fns-consumer-20261216-c3/native-counter.json) at 2.679600 µm. Each checked 241 frame, half-frame and endpoint samples, 70,325 vertices by symmetric nearest distance and 17 joint heads against strict <10 µm. No indexed or appearance claim. Three fresh Khronos checks had zero errors and one `NODE_SKINNED_MESH_NON_ROOT` warning each. The 60 Hz sole comparisons reproduced the original 241, 241 and 181 samples. No source, rig, motion or deformation change.
+- **Regression PASS for the consumer and both generator review paths.** [Python](../../../work/fns-consumer-20261216-c3/python-suite.log) 811/811 in 477.801 s with the pinned curl fixture, [Node](../../../work/fns-consumer-20261216-c3/node-suite.log) 54/54, [isolated source gate](../../../work/fns-consumer-20261216-c3/isolated-gate.log) 37 Python and 23 Node, real [side](../../../work/fns-consumer-20261216-c3/real-side.log) and [front](../../../work/fns-consumer-20261216-c3/real-counter.log) suites 21/21 each. No skips. [Empty PATH verification](../../../work/fns-consumer-20261216-c3/isolated-verification.json) accepted four current pages and refused seven mismatches or historical pages. [Studio replay](../../../work/fns-consumer-20261216-c3/studio-generators/journey.json) alternated squat and diagnostic carry four times per width and compared interactive and recording-only playback. All four squat and two carry requests remain supported. No new generator or fresh render. Hosted CI remains blocked by the supervisor path policy.
+- **Separate Studio curl WebGL check PARTIAL.** Both [initial](../../../work/fns-consumer-20261216-c3/studio-context/journey.json) and [repeat](../../../work/fns-consumer-20261216-c3/studio-repeat/journey.json) exact framebuffer checks exited 1 after all 12 squat and carry interruptions matched. Curl failed consecutive draws at 960 px, then at 320 px on the repeat. One 960 px seek changed blue at (192, 89) from 81 to 80. At the same 1 s wrist pose, 24 camera redraws and 24 repeated seeks per width gave one differing 320 px seek in 96 [D3D11 draws](../../../work/fns-consumer-20261216-c3/hardware-curl/journey.json), three channels and maximum delta 4. The [software control](../../../work/fns-consumer-20261216-c3/software-curl/journey.json) differed on 0/96 within its own backend. Read `strict_framebuffer` for this diagnostic, as the outer status records capture completion. No cause established, tolerance change or curl promotion.
+
+[Cycle receipt and custody](../../../work/fns-consumer-20261216-c3/result.json) · [Player contract](../../architecture/FNS-CONSUMER.md#offline-player). Next, use one recipe and catalog preflight to return either a qualified private source or a specific refusal. Preserve the exact equipment key, family contacts, rights and human decisions. Hip and knee intersections remain. Human movement, technique, anatomy, appearance, safety, artwork and redistribution are still pending.
+
 ## Cycle 2 · Fresh Low Arm delivery
 
-Open the [offline player](../../../outputs/fns-consumer/20261216-c2/low-arm4/preview.html) and choose the [6,201,297-byte ZIP](../../../outputs/fns-consumer/20261216-c2/low-arm4/93c5b185bb3528e1cc9a190dc82653b112cca0946d905504d52760e683c91bee.zip). The [catalog](../../../outputs/fns-consumer/20261216-c2/low-arm4/catalog.json) identifies one side view with its MP4, poster, GLB, attribution and five license notices. See the [320 px](../../../work/fns-consumer-20261216-c2/play-side/review-320.png) and [960 px](../../../work/fns-consumer-20261216-c2/play-side/review-960.png) screenshots. These links point to private, ignored files on the prepared workstation.
+Use the [current Low Arm page with model](../../../work/fns-consumer-20261216-c3/clock.html) for this ZIP. Reproduction commands below use the updated player digest.
+
+The [original player](../../../outputs/fns-consumer/20261216-c2/low-arm4/preview.html) is retained as a stale-page control. The [6,201,297-byte ZIP](../../../outputs/fns-consumer/20261216-c2/low-arm4/93c5b185bb3528e1cc9a190dc82653b112cca0946d905504d52760e683c91bee.zip) and [catalog](../../../outputs/fns-consumer/20261216-c2/low-arm4/catalog.json) identify one side view with its MP4, poster, GLB, attribution and five license notices. The [320 px](../../../work/fns-consumer-20261216-c2/play-side/review-320.png) and [960 px](../../../work/fns-consumer-20261216-c2/play-side/review-960.png) screenshots show the earlier player.
 
 At `218cb7bccfed3cecf8b73c5c2aa5aab6fbf22284`, the receiver recognized four Counterbalance sources. It checked registered poster hashes but had no repeatable way to prove which capture a new still represented. The new [run audit](../../architecture/FNS-CONSUMER.md#proving-a-new-camera) checks both cameras against the live Studio inputs, the independent job receipt, the numbered encoder inputs and a fresh replay of strict motion. It never adds a registration.
 
@@ -41,7 +99,7 @@ $mov = 'C:\ws_c\ForgedAndSent\ForgedAndSentFitness-main\mobile\assets\content\mo
 $key = @('--movement-id','Goblet Squat','--equipment','Bodyweight Only')
 $reviewSha = 'a441966fa0758fbd960196c1b000ece1d64585bfc1f195f99f2f0abf7cab2346'
 $catalog = '14cb33d6ddda1e7bad4ce69b7baece87f599a1be6c8514f017fa597f72508153'
-$page = 'f0d74f95f2bfccfd7a934be8215d0195fcf0c7a550bb63841973a1e639a3f6fb'
+$page = 'ce4f5ad89fc8a757e253cce82b951db556b32151af1a042287ff620373882e01'
 $dest = 'outputs/fns-consumer/low-arm-replay-01'
 $zip = "$dest/93c5b185bb3528e1cc9a190dc82653b112cca0946d905504d52760e683c91bee.zip"
 python studio/consumer_bundle.py audit-run --run $run --receipt-sha256 $receipt --arm-path low-arm --seconds 4
@@ -67,17 +125,21 @@ The full [Python suite](../../../work/fns-consumer-20261216-c2/python-suite.log)
 
 Six protected files and nine app inputs matched their opening digests. The [custody check](../../../work/fns-consumer-20261216-c2/after-checks.json) covers 529 earlier files with hashes and modification times. The [cycle receipt](../../../work/fns-consumer-20261216-c2/result.json) binds the code, artifacts and test results. All controls here use the same squat family. No held-out exercise, hardware phone or fitness-app integration was tested.
 
-Next, test the small-screen player's recovery from interrupted replacements, rapid seeks and close during verification. Keep the exact setup key and both approval and rights vetoes. Preserve the unregistered Low Arm front view as a refusal control.
+Cycle 3 above covers interrupted replacements, rapid seeks and close during verification.
 
 ## Cycle 1 · Counterbalance baseline
 
 This cycle started at `6ae05d05be1efa7b8625cb1eab254ed9a2b85a3a`.
 
-## Open the private example
+## Historical private example
 
-1. On the prepared workstation, open the [mobile player](../../../outputs/fns-consumer/20261216-c1/mobile4/preview.html) and choose the [matching ZIP](../../../outputs/fns-consumer/20261216-c1/mobile4/8b38da3e1f110042af931c43a9a9dd05484cdb3bb5266fccac2a2fb9937571dd.zip). **Play** runs once. The slider and frame buttons show the decoded time. **Close** releases the recording. There is no server or network request.
-2. For a copy from another location, use the independent digest and `verify --player` below before opening any HTML. Use `--write-player` with an unused HTML path to recreate the player from trusted code.
-3. For the optional model, use [the full review page](../../../outputs/fns-consumer/20261216-c1/front4/review.html) with its [larger ZIP](../../../outputs/fns-consumer/20261216-c1/front4/ffa2cf11541a911d8f9bb8bf0f191ba785503830e99a899994b1c53b020b6ab7.zip). The [three-second side control](../../../outputs/fns-consumer/20261216-c1/side3/review.html) has [its own ZIP](../../../outputs/fns-consumer/20261216-c1/side3/f87e6410961e2dd52072eff0158303e2c11646ea0ce90dcaf443c8a8b1d1bb4b.zip). Use `review.html` for these two folders. Their earlier `preview.html` files predate the final verification checks and are retained as negative controls.
+Use a regenerated page for each original ZIP. All Cycle 1 HTML files are historical.
+
+| Current page | Original archive |
+| --- | --- |
+| [Video only](../../../work/fns-consumer-20261216-c3/prior-mobile.html) | [Four-second front ZIP](../../../outputs/fns-consumer/20261216-c1/mobile4/8b38da3e1f110042af931c43a9a9dd05484cdb3bb5266fccac2a2fb9937571dd.zip) |
+| [Front with model](../../../work/fns-consumer-20261216-c3/counter.html) | [Four-second ZIP with GLB](../../../outputs/fns-consumer/20261216-c1/front4/ffa2cf11541a911d8f9bb8bf0f191ba785503830e99a899994b1c53b020b6ab7.zip) |
+| [Side control](../../../work/fns-consumer-20261216-c3/three.html) | [Three-second side ZIP](../../../outputs/fns-consumer/20261216-c1/side3/f87e6410961e2dd52072eff0158303e2c11646ea0ce90dcaf443c8a8b1d1bb4b.zip) |
 
 All links under `work/` and `outputs/` refer to ignored, private evidence. The player presents a synthetic engineering model with known hip and knee intersections. The branded outfit and its owner-reserved artwork are excluded. Movement, technique, safety, anatomical appearance, artwork and legal redistribution decisions remain open. No playback here is training instruction.
 
@@ -112,7 +174,7 @@ $dest = 'outputs/fns-consumer/replay-01'
 python -S studio/consumer_bundle.py list --movements $mov --out work/fns-crosswalk-replay-01.json
 python -S studio/consumer_bundle.py pack --movements $mov --review $review --review-sha256 $reviewSha --poster "$build/front-bottom.png" @key --out $dest
 $catalog = '0d8bd5fb695621391f95c1c8dbe7190fbc45c8fe1fb69621799a585fce316202'
-$page = '150e3d516f5e05c3fd4fed91898ade9b1bc549649ff977ec57e044ab71253cc1'
+$page = '2cb5881f2dd24141b180d8c368baf486bcc36ceb2adbaee1542192fa377bd733'
 $zip = "$dest/8b38da3e1f110042af931c43a9a9dd05484cdb3bb5266fccac2a2fb9937571dd.zip"
 python -S studio/consumer_bundle.py verify $zip --catalog "$dest/catalog.json" --catalog-sha256 $catalog @key --player "$dest/preview.html"
 node studio/consumer_smoke.mjs $dest $catalog $page work/fns-browser-replay-01
@@ -135,11 +197,11 @@ Omit `--out` on `list` to print all IDs and candidates. Add `--include-model` to
 | [Mobile catalog](../../../outputs/fns-consumer/20261216-c1/mobile4/catalog.json) | `0d8bd5fb695621391f95c1c8dbe7190fbc45c8fe1fb69621799a585fce316202` |
 | [Full catalog](../../../outputs/fns-consumer/20261216-c1/front4/catalog.json) | `7b957419aa1910d6664f30cc94dbc46a39dc8870f559722ac999a94410735420` |
 | [Side control catalog](../../../outputs/fns-consumer/20261216-c1/side3/catalog.json) | `18dfcf34542b4b8f3efabb4832b4ce0eb6b245492ed4959a3de5194181572657` |
-| Mobile `preview.html` | `150e3d516f5e05c3fd4fed91898ade9b1bc549649ff977ec57e044ab71253cc1` |
-| Full `review.html` | `8bcad8c97aa83c40d514c936ea0ed80b7df9ee0d99e6f75af939f051e630e590` |
-| Side control `review.html` | `3770cdb5ffeb750af1566389a13f1d599958588bac1d0f0e4a415d78fdb1ab4f` |
+| Historical mobile `preview.html` | `150e3d516f5e05c3fd4fed91898ade9b1bc549649ff977ec57e044ab71253cc1` |
+| Historical full `review.html` | `8bcad8c97aa83c40d514c936ea0ed80b7df9ee0d99e6f75af939f051e630e590` |
+| Historical side control `review.html` | `3770cdb5ffeb750af1566389a13f1d599958588bac1d0f0e4a415d78fdb1ab4f` |
 
-For the side control, use [the three-second build](../../../outputs/squat-builds/3d1fdf4389b96e063e293627a2dde1c9c910784c060e7d08ed165d24787bf6ee/) with `air-squat-side-8a2b60b29a9169d9.zip`, its `side3.review` digest in the source checks and `side-bottom.png`. For either existing `review.html` page, pass the page path as the fifth argument to `consumer_smoke.mjs` after the fresh evidence directory.
+For the side control, use [the three-second build](../../../outputs/squat-builds/3d1fdf4389b96e063e293627a2dde1c9c910784c060e7d08ed165d24787bf6ee/) with `air-squat-side-8a2b60b29a9169d9.zip`, its `side3.review` digest in the source checks and `side-bottom.png`. Pass the regenerated page path as the fifth argument to `consumer_smoke.mjs` after the fresh evidence directory.
 
 The **mobile ZIP is 249,518 bytes** and the same film with GLB is 6,221,167 bytes. The three-second side control is 219,519 bytes. ZIP names above are the full digests. [Source checks](../../../work/fns-consumer-20261216-c1/source-checks.json) bind both front and side recordings at 3 s and 4 s. [Repack and refusal results](../../../work/fns-consumer-20261216-c1/replay-and-refusals.json) give the exact catalog, ZIP and player hashes for all eight camera, timing and model choices. All eight reproduced byte for byte from the same inputs with reversed asset insertion order. A new GPU render was not attempted.
 

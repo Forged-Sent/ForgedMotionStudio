@@ -37,6 +37,11 @@ For private offline review, use [the consumer export commands](../docs/knowledge
 to list exact FNS equipment mappings, audit a completed squat run or package a
 registered Counterbalance or Low Arm camera ZIP with its matching still.
 `verify --probe` repeats the video clock and poster checks with FFprobe and FFmpeg.
+Check a supplied page with `verify --player` or regenerate it with `verify --write-player`
+when the reader changes. Open that page locally and select the matching consumer
+ZIP. The video starts paused at zero. **Go to poster frame** jumps to the exact
+still time. **Cancel** stops verification and **Close** releases playback.
+Neither the offline player nor ordinary verification needs Blender.
 The [development contract](../docs/architecture/FNS-CONSUMER.md) keeps movement,
 appearance, safety and redistribution approvals separate.
 

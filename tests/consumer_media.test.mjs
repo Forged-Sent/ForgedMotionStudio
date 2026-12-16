@@ -18,7 +18,7 @@ function fixture() {
   }));
   const binding = {movementId:key[0], equipment:key[1], variation_id:'air-squat', mapping:'candidate'};
   const request = {variation_id:'air-squat', parameters:{duration_s:4}};
-  const presentation = {fps:30, codec:'h264', duration_s:4, frames:120, loop_policy:'play_once'};
+  const presentation = {fps:30, codec:'h264', duration_s:4, frames:120, poster_frame:60, loop_policy:'play_once'};
   const film = {binding, request, presentation, status:'TECHNICAL_PREVIEW', public_ready:false,
     bundle:{bytes:data.length, sha256:hash(data)}, manifest_sha256:members[0].sha256};
   const review = {public_ready:false, technical:'PASS', movement:'unapproved', anatomy:'unapproved',
@@ -84,4 +84,48 @@ test('size and fingerprint checks precede decoding and consume only one snapshot
   assert.equal(reads, 1);
   data[8] ^= 1;
   await assert.rejects(checkedFilm(new Blob([data]), fixture().plan, ...key), /unchanged/);
+});
+
+test('the poster shortcut needs an actual zero-based recording frame', async () => {
+  const {file,plan} = fixture();
+  for (const frame of [undefined, null, '60', 60.1, -1, 120]) {
+    plan.film.presentation.poster_frame = frame;
+    await assert.rejects(checkedFilm(file, plan, ...key), /clock/);
+  }
+});
+
+test('a closed selection cannot read or finish a delayed snapshot', async () => {
+  const {file,plan} = fixture();
+  const cancelled = new AbortController();
+  cancelled.abort();
+  let reads = 0;
+  const delayed = new AbortController();
+  const input = {size:file.size, arrayBuffer() {
+    reads++;
+    delayed.abort();
+    return file.arrayBuffer();
+  }};
+  await assert.rejects(checkedFilm(input, plan, ...key, cancelled.signal), {name:'AbortError'});
+  assert.equal(reads, 0);
+  await assert.rejects(checkedFilm(input, plan, ...key, delayed.signal), {name:'AbortError'});
+  assert.equal(reads, 1);
+  const retry = await checkedFilm(file, plan, ...key, new AbortController().signal);
+  assert.equal(await retry.video.text(), 'movie');
+});
+
+test('cancelling during a member digest stops further checks and the return of media', async () => {
+  for (const index of [0, 1, 4]) {
+    const {file,plan} = fixture();
+    const active = new AbortController();
+    const visited = [];
+    const members = plan.members.map((member, i) => ({
+      ...member, get sha256() {
+        visited.push(i);
+        if (i === index) queueMicrotask(() => active.abort());
+        return member.sha256;
+      }
+    }));
+    await assert.rejects(checkedFilm(file, {...plan, members}, ...key, active.signal), {name:'AbortError'});
+    assert.deepEqual(visited, members.slice(0,index+1).map((_, i) => i));
+  }
 });
