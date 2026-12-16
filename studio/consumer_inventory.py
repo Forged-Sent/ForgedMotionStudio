@@ -16,18 +16,26 @@ from squat_portable import COMPONENT_NOTICES, digest, encoded, fields, require
 WORKOUTS_SHA256 = 'ce0a96d33bfcd60d7295887e279375c1a2bb79480eea63168a3231c90c942863'
 
 
-def plan_slots(raw, movement_ids):
+def plan_days(raw, movement_ids):
     """Mirror WorkoutLibrary's planned exercise rows. Do not parse titles, prescriptions or warmups as IDs."""
     require(digest(raw) == WORKOUTS_SHA256, 'Unknown FNS workouts_forged.json SHA-256. Review the source revision.')
     plan = json.loads(raw)
     require(isinstance(plan, list) and len(plan) == 365, 'Expected 365 plan days')
-    slots = {key: [] for key in movement_ids}
+    known = set(movement_ids)
     for day, entry in enumerate(plan, 1):
         fields(entry, day=day)
         require(isinstance(entry['exercises'], list), 'Missing planned exercises')
         for position, item in enumerate(entry['exercises'], 1):
             require(isinstance(item, list) and len(item) == 2 and all(isinstance(v, str) and v for v in item)
-                    and item[0] in slots, f'Unknown planned exercise at day {day}, slot {position}')
+                    and item[0] in known, f'Unknown planned exercise at day {day}, slot {position}')
+    return plan
+
+
+def plan_slots(raw, movement_ids):
+    """All source rows, including the rest and optional days hidden by some plans."""
+    slots = {key: [] for key in movement_ids}
+    for day, entry in enumerate(plan_days(raw, slots), 1):
+        for position, item in enumerate(entry['exercises'], 1):
             slots[item[0]].append([day, position])
     return slots
 

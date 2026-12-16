@@ -80,6 +80,16 @@ Neither the offline player nor ordinary verification needs Blender.
 The [development contract](../docs/architecture/FNS-CONSUMER.md) keeps movement,
 appearance, safety and redistribution approvals separate.
 
+**Review several films by plan day**
+
+Use the [offline plan library](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-8--offline-plan-library)
+to check an entire recipe catalog with one ZIP. Verify the supplied player and
+library against the independent digest. Open the HTML, choose the unopened
+library ZIP, then choose **Bodyweight Only**, **Day 145**, **2 · Bodyweight
+Squat** and a recording. The fourth day is optional. Turning it off hides the
+corresponding workouts. A changed setup or slot clears the current film.
+These private files include plan data and unapproved technical recordings.
+
 Choose **Browse exercise research**. Search by name, alias, variation ID, publisher,
 reference ID, asset or contact profile. Combine the family and equipment filters
 with **Evidence → CC0 candidates** to see only explicit motion matches. For example,

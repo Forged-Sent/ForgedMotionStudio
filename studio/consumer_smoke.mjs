@@ -8,6 +8,7 @@ import {chromium} from 'playwright';
 import {beginCapture, finishCapture, trackResources} from './capture_evidence.mjs';
 import {watchFrames} from './exercise_playback_checks.mjs';
 import {checkCleared, checkRecovery} from './consumer_recovery.mjs';
+import {frameReader, checkPlayback} from './consumer_frames.mjs';
 
 const [source, expectedCatalog, expectedPlayer, directory, pagePath] = process.argv.slice(2);
 if (!source || !directory || ![expectedCatalog,expectedPlayer].every(s => /^[a-f0-9]{64}$/.test(s)))
@@ -117,40 +118,7 @@ async function inspect(width) {
   assert.ok(result.layout.statusBottom <= result.layout.height && result.layout.closeBottom <= result.layout.height);
   assert.ok(result.layout.minTarget >= 44);
 
-  // Independent compositor timestamps, including the first and final frames.
-  const presented = async index => {
-    await page.waitForFunction(({index,fps}) => {
-      const movie = document.querySelector('video');
-      const scrub = document.getElementById('scrub'), label = document.getElementById('frame').textContent;
-      return movie.paused && !movie.seeking && movie.readyState >= 2 &&
-        window.lastPresented?.source === movie.currentSrc && Math.abs(lastPresented.mediaTime-index/fps) < 1e-5 &&
-        Number(scrub.value) === index && scrub.getAttribute('aria-valuetext') === label &&
-        label === 'Frame ' + (index+1) + ' of ' + (Number(scrub.max)+1) + ' · ' + (index/fps).toFixed(3) + ' s';
-    }, {index, fps:view.fps}, {timeout:5000});
-    return page.evaluate(() => lastPresented.mediaTime);
-  };
-  const seek = async (index, fraction = 0) => {
-    await page.evaluate(({index,fraction,fps}) => {
-      if (fraction) document.querySelector('video').currentTime = (index + fraction) / fps;
-      else {
-        const input = document.getElementById('scrub');
-        input.value = index;
-        input.dispatchEvent(new Event('input'));
-      }
-    }, {index, fraction, fps:view.fps});
-    return presented(index);
-  };
-  const pixels = () => page.evaluate(async () => {
-    const video = document.querySelector('video');
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(video,0,0);
-    const bytes = ctx.getImageData(0,0,canvas.width,canvas.height).data;
-    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
-      n => n.toString(16).padStart(2,'0')).join('');
-  });
+  const {presented, seek, pixels} = frameReader(page, view);
   await presented(0);
   await press('#next');
   await presented(1);
@@ -209,25 +177,7 @@ async function inspect(width) {
     assert.equal(rgba, result.rgba[index], 'Fractional seek presented different pixels');
     result.off_grid.push({index,fraction,time,rgba});
   }
-  await seek(0);
-  await page.evaluate(() => {
-    const movie = document.querySelector('video');
-    window.played = [];
-    const record = (_, frame) => {
-      played.push(frame.mediaTime);
-      if (!movie.ended) movie.requestVideoFrameCallback(record);
-    };
-    movie.requestVideoFrameCallback(record);
-  });
-  await press('#play');
-  await page.waitForFunction(() => document.querySelector('video').ended, null, {timeout:12000});
-  result.played = await page.evaluate(() => played);
-  // Frame zero is already presented by seek(0). A decoder may submit it once
-  // more on play. After that, every frame through the endpoint must arrive.
-  const first = result.played[0] === 0 ? 0 : 1;
-  assert.equal(result.played.length, view.frames - first, 'Incomplete continuous playback');
-  for (const [i, time] of result.played.entries())
-    assert.ok(Math.abs(time - (i + first)/view.fps) < 1e-5, 'Unexpected continuous frame timestamp');
+  await checkPlayback(page, view, seek, press, result);
   await press('#previous');
   await presented(view.frames-2);
   await press('#next');

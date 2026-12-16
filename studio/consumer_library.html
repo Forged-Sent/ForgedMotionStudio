@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; media-src blob:">
+<title>Workout films | Forged Motion Studio</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{font:16px/1.45 system-ui,sans-serif;color:#142d33;background:#eff4f3;--mint:#8beac0;--green:#096756;--muted:#496568}
+body,h1,h2,p,figure{margin:0}
+header,figure{background:#122b31;color:white}
+nav,main{width:min(910px,92%);margin:auto}
+nav,.row,.buttons{display:flex;justify-content:space-between;align-items:center;gap:8px}
+nav{padding:14px 0;font-weight:680;letter-spacing:-.02em}
+nav span,.eyebrow{font-size:.7rem;font-weight:750;letter-spacing:.09em;text-transform:uppercase}
+nav span{color:var(--mint)}
+.brand{display:flex;align-items:center;gap:9px}
+.brand i{width:20px;height:21px;transform:skew(-17deg);background:linear-gradient(var(--mint) 24%,transparent 24% 37%,var(--mint) 37% 62%,transparent 62% 74%,var(--mint) 74%);clip-path:polygon(0 0,100% 0,100% 26%,77% 26%,77% 63%,35% 63%,35% 100%,0 100%)}
+main{padding:20px 0 32px}
+h1,h2{line-height:1.1;letter-spacing:-.04em}
+h1{font-size:clamp(1.7rem,5vw,2.45rem)}
+h2{font-size:1.45rem}
+.row{flex-wrap:wrap;margin-bottom:16px}
+.badge{font-size:.78rem;font-weight:650;color:#754309;background:#ffebc6;padding:5px 10px;border-radius:6px}
+.card{background:white;border-radius:15px;border:1px solid #cfdfdc;padding:clamp(14px,2vw,20px)}
+#intro{max-width:550px;margin:6vh auto 0}
+#intro svg{color:var(--green);margin-bottom:14px}
+#intro p{margin:10px 0 18px}
+p,small{color:var(--muted)}
+small{font-size:.86rem}
+.eyebrow{color:var(--green);margin-bottom:6px}
+button,select,.file{font:inherit;min-height:44px;border-radius:8px;cursor:pointer;border:0}
+button,.file{padding:10px 15px;font-weight:650;background:#dfece8;color:#16443c}
+.file{position:relative;display:flex;align-items:center;justify-content:center;background:var(--green);color:white}
+.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+:focus-visible,.file:focus-within{outline:3px solid #4197dc;outline-offset:3px}
+button:disabled{opacity:.45}
+#workspace{display:grid;gap:16px;align-items:start;grid-template-columns:minmax(0,1fr)}
+#filters{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+label{font-size:.88rem;font-weight:680}
+select{display:block;width:100%;font-size:1rem;font-weight:500;color:#193638;border:1px solid #adc6c0;background:white;padding:6px;margin-top:4px;text-overflow:ellipsis}
+#toggle{display:flex;align-items:center;gap:9px;min-height:44px;cursor:pointer}
+#fourth{width:21px;height:21px;margin:0;accent-color:var(--green)}
+#days{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+#days button{min-width:44px;font-size:.93rem;padding:6px}
+#days [aria-pressed=true]{color:white;background:var(--green)}
+#days:empty{display:none}
+#context{border-top:1px solid #dbe6e3;padding-top:12px;overflow-wrap:anywhere}
+#status{font-weight:600;font-size:.94rem}
+#status[data-state=error]{color:#943524}
+#status[data-state=verified]{color:var(--green)}
+#intro #error{color:#943524;margin-bottom:0}
+#viewer{scroll-margin-top:10px;overflow-wrap:anywhere}
+#screen{margin-top:10px}
+figure{background:#10141b;border-radius:14px;overflow:hidden}
+figcaption{background:#1a2a31;padding:0 10px 12px}
+video{display:block;width:100%;aspect-ratio:1}
+#scrub{display:block;width:100%;margin:0;accent-color:var(--mint);height:44px;cursor:pointer}
+.buttons button{background:#314952;color:white;min-width:46px}
+button#play{flex:1;background:var(--mint);color:#112a2f}
+#frame{display:block;text-align:center;font-size:.88rem;font-variant-numeric:tabular-nums;color:#d3e3e4;margin-top:7px}
+#poster{width:52px;height:52px;border-radius:6px}
+#midpoint{display:flex;align-items:center;gap:12px;width:100%;background:white;padding:7px 10px;border:1px solid #cfdfdc;margin-top:10px;font-size:.95rem}
+#notice{font-size:.89rem;margin:16px 0 0}
+#notice strong{color:#804511}
+summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--green);font-weight:600}
+code{display:block;overflow-wrap:anywhere;font-size:.77rem;margin:6px 0}
+@media(min-width:740px){
+  #workspace{grid-template-columns:minmax(295px,1fr) minmax(0,1.45fr);gap:24px}
+  #viewer{position:sticky;top:12px}
+  #filters{padding:20px}
+  main{padding-top:28px}
+  #intro{padding:32px}
+}
+@media(min-width:900px) and (max-height:860px){
+  #workspace{grid-template-columns:minmax(0,1fr) clamp(440px,100svh - 304px,54%)}
+  main{padding-top:12px}
+  .row{margin-bottom:10px}
+  #screen{margin-top:6px}
+  #frame{margin:0 3px}
+  .buttons{flex-wrap:nowrap}
+}
+@media(max-width:739px){
+  .row h1{font-size:1.45rem}
+  .row .badge{order:2}
+  .row button{font-size:.82rem;padding:8px}
+  .buttons{flex-wrap:wrap}
+  #frame{width:100%;margin-top:0}
+}
+</style>
+</head>
+<body>
+<header><nav><div class="brand"><i aria-hidden="true"></i>Forged Motion Studio</div><span>Offline</span></nav></header>
+<main>
+  <div class="row"><h1>Workout films</h1><span class="badge">Private technical preview</span>
+    <button id="close" hidden>Close library</button></div>
+  <section class="card" id="intro">
+    <svg width="44" height="44" viewBox="0 0 48 48" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="4" y="8" width="40" height="32" rx="5"/><path d="M20 17l11 7-11 7z"/></svg>
+    <h2>Open a film library</h2>
+    <p>Choose the matching ZIP to review a planned exercise by equipment and day. Files stay on this device.</p>
+    <small>Expected ZIP SHA-256</small><code id="hash"></code>
+    <label class="file">Choose library ZIP<input id="zip" type="file" accept=".zip,application/zip" disabled></label>
+    <p id="error" role="alert"></p>
+  </section>
+  <div id="workspace" hidden>
+    <div id="filters" class="card">
+      <label>Equipment setup<select id="equipment"></select></label>
+      <label id="toggle"><input id="fourth" type="checkbox">Include optional fourth day</label>
+      <div><label>Plan day<select id="day"></select></label>
+        <small id="count"></small><div id="days" role="group" aria-label="Days with films"></div>
+      </div>
+      <label>Exercise<select id="slot" disabled></select></label>
+      <div id="context" hidden>
+        <p id="key"></p><small id="decision"></small>
+      </div>
+      <label>Film<select id="film" disabled></select></label>
+    </div>
+    <div id="viewer">
+      <p class="eyebrow" id="setup"></p>
+      <h2 id="name">Choose your setup</h2>
+      <p role="status" aria-atomic="true" id="status"></p>
+      <div id="screen" hidden>
+        <figure>
+          <video muted playsinline aria-label="Private exercise recording"></video>
+          <figcaption>
+            <input id="scrub" type="range" min="0" step="1" value="0" aria-label="Recording frame">
+            <div class="buttons"><button id="previous" aria-label="Previous frame">−1</button>
+              <button id="play">Play</button><button id="next" aria-label="Next frame">+1</button>
+              <output id="frame" for="scrub" aria-live="off"></output></div>
+          </figcaption>
+        </figure>
+        <button id="midpoint"><img id="poster" alt=""><span>Go to poster frame</span></button>
+        <details><summary>Film and checksums</summary>
+          <small>Film ID</small><code id="filmId"></code>
+          <small>Media ZIP SHA-256</small><code id="bundleId"></code>
+        </details>
+      </div>
+      <p id="notice"><strong>Private review only.</strong> Movement, technique, anatomy, appearance, safety, artwork and redistribution require review. <span id="blocker"></span></p>
+    </div>
+  </div>
+</main>
+<script type="module">
+/* READER */
+const library = /* LIBRARY */null;
+if (library) startLibrary(library);
+</script>
+</body>
+</html>

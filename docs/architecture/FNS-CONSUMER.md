@@ -28,6 +28,26 @@ The [inventory](../../studio/consumer_inventory.py) retains distinct evidence sc
 
 For a new variation, register an exact mapping only after reviewing the source revision. Supply its verified Studio request and source projector, declare the implement counts and surfaces, and implement the matching evidence verifier. Register a specific review and projection only after measuring them. A missing verifier, a changed surface set or a blocked capability refuses export. An existing compatible projector and contact verifier can serve multiple reviewed sources. If a source needs additional license files, extend the file contract and receiver before admitting it. Never drop notices to fit the current layout.
 
+## Offline plan library
+
+The [library CLI](../../studio/consumer_library.py) takes a complete registered recipe catalog, its independent digest, the two pinned FNS content files and one **inner** consumer ZIP per film. See the [worked example](../knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-8--offline-plan-library). Do not supply a Studio download wrapper. Choose either the model or video-only ZIP for each film. A missing, repeated, unregistered or extra film fails the entire batch. Build rechecks the individual reader's evidence, including every notice and review flag, then probes the video clock and poster of each film before writing.
+
+The three files are private development artifacts. The lookup includes FNS content. Keep all three in ignored storage and verify the catalog digest independently before running supplied HTML.
+
+| File | Purpose |
+| --- | --- |
+| `library.json` | `fms-consumer-library/1` binds the plan and movement source revisions, a hash-pinned lookup, exact candidate pairs, current profiles, closed review gates, the canonical recipe catalog digest, all single-film records and the outer ZIP identity. |
+| `<sha256>.zip` | A canonical stored ZIP containing only unchanged, content-addressed v1 media ZIPs. Up to 100 distinct films and **32 MiB total**, including headers. A large catalog needs separately pinned smaller sets. |
+| `preview.html` | One self-contained [player](../../studio/consumer_library.html) generated with the verified plan, byte ranges and film identities. No ZIP supplies instructions, URLs or filenames to open. |
+
+The offline receiver bounds the index and data, checks the independent pin and derives the inner byte ranges from the expected fixed stored headers. It never extracts or trusts offsets from the outer directory. It reopens every nested film through the [v1 reader](../../studio/consumer_bundle.py), reconstructs the registered recipe set, and requires byte equality of the whole ZIP and catalog. Rechecking the page compares the entire HTML with local code. The [browser](../../studio/consumer_library.js) hashes one snapshot of the selected outer ZIP and checks each selected ZIP and its members before decoding. Changes to the effective setup, optional day, day, slot or film cancel pending checks and release the old media. Closing also discards the library snapshot.
+
+### Which planned rows can play
+
+The pinned lookup contains equipment-specific names and weight modes for each exact ID. Each day carries only `templateDay`, `sessionType` and the ordered exercise IDs. Prescriptions, titles, dates, identities, workout history and prayer text are absent. The selector accepts the **resolved one-based program day and one-based exercise slot**. The app's own calendar logic remains responsible for resolving the date. Future adapters must add one to a zero-based position when using this interface.
+
+The [selector](../../studio/consumer_lookup.js) excludes `Rest` sessions and template day 6 when the optional fourth day is off. It requires the exact movement ID at that position, the original equipment setup and a full, explicitly selected film ID. Matching names or an earlier session's weight field cannot reconstruct a missing setup. The CLI emits `fms-consumer-selection/1` with program, day, slot, fourth-day switch, exact binding, film and library digest. It conveys no new rights or confirmation. The source `coverage` report continues to count **all** exercise rows. The library reports active rows and preview positions separately for both fourth-day settings.
+
 ## Studio download and recovery
 
 Start the [authoring server](../../studio/serve.py) with one `--film-library MOVEMENTS RECIPES SHA256` and optional repeatable `--film-run ID` arguments. The [walkthrough](../knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#connect-the-private-library) uses the existing private archives. Read-only ZIP servers cannot enable the library. No browser request supplies a path, starts a job or registers a review.
@@ -89,6 +109,6 @@ For private GLB deliveries, the [manual Blender check](../../tests/consumer_nati
 
 ## Future Flutter boundary
 
-The app currently uses `WorkoutLibrary.nameFor` for labels. A future adapter should retain `PlannedExercise.movementId` and `WorkoutPlan.equipment` together when constructing the planned row and starting a session. Preserve the session's equipment context if the plan changes. The current name fallback remains valid for text only.
+The app currently uses `WorkoutLibrary.nameFor` for labels. The planned line contains a name and prescription. A started session can reopen without the current plan and stores the movement ID, shown name and logging fields. Neither display names nor weight modes prove the original equipment setup. A future adapter should retain `PlannedExercise.movementId`, `WorkoutPlan.equipment`, the resolved slot and the plan revision together when constructing the planned row and starting a session. Keep earlier sessions without that context text-only. The current name fallback remains valid for text only.
 
 Use a separate production catalog with a trusted embedded digest or verified signature, explicit revocation policy and per-film decisions for technique, anatomy, appearance, exercise safety, artwork and legal redistribution. Require a confirmed setup match **and** all approvals. Never ship this engineering catalog or its development HTML. Prefer a bundled MP4 and poster for offline use. If downloads are introduced, fetch only from a configured origin, bound sizes, verify before atomically caching by content hash, and evict invalid or revoked bytes. Keep the existing text and logging flow available for missing, stale, unapproved, ambiguous or undecodable media. Do not silently substitute another exercise.

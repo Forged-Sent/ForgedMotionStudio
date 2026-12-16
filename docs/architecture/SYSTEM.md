@@ -376,6 +376,14 @@ one [offline download](FNS-CONSUMER.md#studio-download-and-recovery) containing
 the unchanged player, catalog and media ZIP. Missing evidence stops export
 while the open recording remains available.
 
+The [offline plan library](FNS-CONSUMER.md#offline-plan-library) groups the
+unchanged media ZIPs for a complete recipe catalog. Its independent reader
+reconstructs the whole set and checks the FNS lookup against a pinned digest.
+An active day, one-based position, exact movement ID and setup, and explicit
+film ID must agree. The [offline selector](../../studio/consumer_lookup.js)
+resets playback when the selection changes. The original plan coverage
+report still counts all source rows, including rest and optional days.
+
 ### Exercise Studio on loopback
 
 The [research index](../../studio/exercise_research.py) joins the curated
