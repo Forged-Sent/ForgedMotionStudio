@@ -19,7 +19,7 @@ export async function checkCleared(page, state) {
   }, state), 'Stale media, controls or checks after ' + state);
 }
 
-function interruptions() {
+export function interruptions() {
   const probe = window.probe = {reads:0, aborted:0, hashes:0};
   const hold = stage => {
     if (probe.next !== stage) return;
@@ -59,6 +59,12 @@ function interruptions() {
   // Only damage observations in an explicitly armed, paused scan. Do not
   // alter any encoded data, or provide a timestamp for an unobserved frame.
   document.addEventListener('seeked', event => {
+    if (probe.next === 'restore-seeked') {
+      probe.next = null;
+      event.stopImmediatePropagation();
+      probe.waiting = 'restore-seeked';
+      return;
+    }
     if (probe.next !== 'seeked' || document.getElementById('scan').dataset.state !== 'running') return;
     probe.next = null;
     event.stopImmediatePropagation();
@@ -66,7 +72,8 @@ function interruptions() {
   const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
   HTMLVideoElement.prototype.requestVideoFrameCallback = function(callback) {
     return request.call(this, (time, frame) => {
-      if (probe.next === 'timestamp' && document.getElementById('scan').dataset.state === 'running')
+      if (probe.next === 'restore-time' ||
+          (probe.next === 'timestamp' && document.getElementById('scan').dataset.state === 'running'))
         return callback(time, {...frame, mediaTime:frame.mediaTime + .000020});
       callback(time, frame);
     });

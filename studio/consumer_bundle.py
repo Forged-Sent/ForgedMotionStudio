@@ -203,6 +203,10 @@ def player_html(plan, *, preview=None):
             .replace('/* CONSUMER_MEDIA */', media).replace('/* CONSUMER_CLOCK */', clock)
             .replace('/* PREVIEW_READER */', module).replace('<!-- PREVIEW_ARCHIVE -->', archive)
             .replace('/* VERIFIED_PLAN */null', payload))
+    return seal_player(html)
+
+
+def seal_player(html):
     # Pin the executable module (including the plan) independently of the inert
     # ZIP. This guards against edits under the original policy. The external
     # page check is still necessary because the policy is part of the file.

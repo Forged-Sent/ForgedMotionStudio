@@ -1,8 +1,83 @@
 # FNS offline film handoff · 16 December 2026
 
-**Private download, decoded frames and sampled model playback PASS. Overall PARTIAL. Release BLOCKED.** [Open Day 145](../../../outputs/fns-consumer/20261216-c15-day-145.html) locally for a four-second side view. The [installed catalog](../../../outputs/fns-consumer/20261216-c15/cache.json) offers five recordings of one variation. Only **Goblet Squat + Bodyweight Only**, displayed as **Bodyweight Squat**, has films. All mappings and human decisions remain unconfirmed. No Flutter integration.
+**Private workout resume and sampled model playback PASS. Overall PARTIAL. Release BLOCKED.** [Open Day 145](../../../outputs/fns-consumer/20261216-c17/session.html) locally for a four-second side view. The [installed catalog](../../../outputs/fns-consumer/20261216-c15/cache.json) offers five recordings of one variation. Only **Goblet Squat + Bodyweight Only**, displayed as **Bodyweight Squat**, has films. All mappings and human decisions remain unconfirmed. No Flutter integration.
 
 Work stays on `codex/astra63-motion-continuation-20261214-235506` for draft PR #7, stacked on #6 and #5. The supervisor owns Git checkpoints. The [independent review](ASTRA63-MOTION-CONTINUATION-20261215.md#independent-final-review--15-december-2026-mst), [Cycle 13 leg study](ASTRA63-MPFB-LEGS-20261216.md) and [Cycle 14 carry study](ASTRA63-CARRY-LEGS-20261216.md) document the separate motion restrictions. This delivery reuses the original registered recordings and geometry.
+
+## Cycle 17 · Resuming a private workout
+
+**Day 145 at 320 and 960 px PASS. Broader playback PARTIAL. Release BLOCKED.** Started at `44e5a8c079f0ba105320ec2e24da3b7ed203e31e`. [Session contract](../../architecture/FNS-CONSUMER.md#resuming-a-private-workout) · [Machine receipt](../../../work/fns-20261216-c17/result.json) · [320 px](../../../work/fns-20261216-c17/proof-side4-stock/review-320.png) · [960 px](../../../work/fns-20261216-c17/proof-side4-stock/review-960.png) · [Rotated phone](../../../work/fns-20261216-c17/proof-side4-stock/landscape-320.png) · [After withdrawal](../../../work/fns-20261216-c17/proof-side4-stock/withdrawn-320.png)
+
+Open the [private preview](../../../outputs/fns-consumer/20261216-c17/session.html) in Chromium offline. The original **Forged day 145, slot 2** has fourth day off. It requests `Goblet Squat` with `Bodyweight Only`. Only the explicit `air-squat` Counterbalance side film is present. Try **Go to poster frame**, enter a local set note and choose **Close**. **Resume preview** pauses on frame 61 at 2.000 s after a fresh verification. Under **Preview access**, **Withdraw preview** removes the film and poster and leaves the planned sets and note available. The [text-only page](../../../outputs/fns-consumer/20261216-c17/withdrawn.html) is what the host can issue without current permission.
+
+The note and frame position last for this visit only. Reloading starts a new visit. An offline copy cannot discover a remote withdrawal or recall another copy. A host must recheck independently held pins at every launch and abort the active grant on change. No clinical or movement recommendation is implied by the displayed plan line. There is no write to the app or a real workout log.
+
+### Reopen or reproduce the example
+
+The [660-byte record](../../../outputs/fns-consumer/20261216-c17/session.json) binds the two plan hashes, original setup, exercise position, day setting, prescription, film and exact cache. Keep the session SHA-256 separately. The app plan is a read-only input to `begin`. Python with the standard library can issue and verify the files offline. Playback needs only the single HTML file. All five pages reproduced with an empty `PATH`. Use a fresh directory on a volume with hard links.
+
+```powershell
+$cache = 'outputs/fns-consumer/20261216-c15'
+$pin = '0f2c7510d7333017a6d67edadb5e26e2ac8d2c4681b57a19a710de64a2abd6a3'
+$film = '60e50598f28e42ab6d061a8575e7a06705821ca129507cdf08a2207024f66e41'
+$row = 'work/fns-20261216-c15/row-145.json'
+$content = 'C:/ws_c/ForgedAndSent/ForgedAndSentFitness-main/mobile/assets/content'
+$fresh = 'work/session-' + [guid]::NewGuid().ToString('N')
+python -S studio/consumer_session.py begin $cache --cache-sha256 $pin --row $row --film-id $film --workouts "$content/workouts_forged.json" --out "$fresh/session.json"
+$session = 'b58c7cb3e4a9726b200c0e9ecfb5edc79bb19c7db1f75f28ac786fba7cf97275'
+python -S studio/consumer_session.py resume "$fresh/session.json" --session-sha256 $session --current $cache $pin --write-page "$fresh/session.html"
+python -S studio/consumer_session.py resume "$fresh/session.json" --session-sha256 $session --current $cache $pin --page "$fresh/session.html"
+# Omitting current trust deliberately returns TEXT_ONLY and exits 1.
+python -S studio/consumer_session.py resume "$fresh/session.json" --session-sha256 $session --write-page "$fresh/withdrawn.html"
+```
+
+A bad session cannot supply even a fallback page. For the browser checks use the exact [saved receipt](../../../outputs/fns-consumer/20261216-c17/receipt.json) below. It uses indented JSON. The SHA-256 covers those file bytes. Compare the receipt, the page and the independently probed timeline before using a local copy.
+
+```powershell
+$folder = 'outputs/fns-consumer/20261216-c17'
+$receipt = 'e5949f356b53583f0a1d802fd4c7643987fd98214b5a29485293ec5e6c023373'
+$withdrawn = '554b031a9fc43ff891237fa2a00086e7bf8978ca86e2af9d3a4a0c829056fc63'
+$probe = 'work/fns-20261216-c16/side4-video.json'
+$timeline = 'cd815abffed7838b800de847ad5d460c4cf4d6edd27d21eecaab045d265b3630'
+$proof = 'work/resume-' + [guid]::NewGuid().ToString('N')
+node tests/consumer_session_browser.mjs $folder $receipt $withdrawn $probe $timeline "$proof-stock" stock
+node tests/consumer_session_browser.mjs $folder $receipt $withdrawn $probe $timeline "$proof-software" no-gpu
+node tests/consumer_session_recovery.mjs $folder $receipt $probe $timeline "$proof-recovery"
+```
+
+| Day 145 file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Session HTML | 372,200 | `3d36b7de0de9f0cee37cc149842f310282f1ed55c990d84178631ac5a90c411f` |
+| Embedded `fms-consumer-bundle/1` | 246,200 | `8858b379fea1ce6c8c9c2b3ce21304fcb41569c2276d016c871b67567f0c9829` |
+| H.264 MP4 | 144,621 | `950174946b008e69bef9a50294fa1113e1ea32340c5b1ede2e6e9f9727789bb2` |
+| Poster PNG | 42,090 | `370e2880c47c89b805dec40b6390e22fb5a63db880040fe580712bb105ea8086` |
+
+The ZIP contains the manifest, MP4, poster, attribution and five license files. See the [original model, motion, renderer and rights](#what-changed-on-the-real-transfer). The page excludes the GLB, alternate films, unqualified sources and other plan rows. The withdrawn page is 8,596 bytes with no embedded archive. A changed current pin also requires fresh selection even if the new installation contains the identical film.
+
+### Session decisions and playback evidence
+
+- [Before](../../../work/fns-20261216-c17/witness-before.json), hiding the earlier static page left two object URLs attached at both widths. The viewer could step from frame 61 to 62 on return. A previously checked cache snapshot still yielded 245,144 bytes in all ten trials after removing one of five source or five decoded timeline registrations from the process. [After](../../../work/fns-20261216-c17/negative.json), fresh opens returned zero media bytes in all ten. The 158 refusals include those ten, missing and changed bytes for all 46 installed files, three extra members, four trust changes and 49 session edits. Restoring the original files allowed retry.
+- The [crosswalk](../../../work/fns-20261216-c17/crosswalk.json) still has 218 IDs × four setups, 11 candidate pairs, ten blocked candidates, 861 unmapped pairs and zero confirmed or approved. Across [17,528 plan contexts](../../../work/fns-20261216-c17/contexts.json), 17,500 were refused. Eight eligible slots with the fourth day off and 20 with it on each opened five explicitly chosen films. Withdrawing or replacing the pin withheld all 140 selections in each case. [Studio](../../../work/fns-20261216-c17/generators.json) reopened 28 squat and two diagnostic carry packages. Curl remains review-only and high bar planned. No generator changed.
+- [Independent FFmpeg decode](../../../work/fns-20261216-c17/independent.json) matched all 540 registered frame hashes at 512 × 512, 30 fps. The [probe](../../../work/fns-20261216-c17/probes.json) measured 39.227824 dB for the side poster at 30,720 ticks against a threshold above 35 dB. Frames are 512 ticks at 1/15,360 s. The four-second example plays once.
+- [Stock](../../../work/fns-20261216-c17/proof-side4-stock/journey.json) and [GPU disabled](../../../work/fns-20261216-c17/proof-side4-no-gpu/journey.json) in offline Chromium 145.0.7632.6 with Playwright 1.58.2 passed the four-second side example. Across both modes and both widths, 480 seeks and 480 paused checks, 16 fractional seeks, 16 explicit restores, four live interruptions and 476/476 advancing callbacks on both play and replay passed. Peak timestamp error was below 0.334 µs against the strict 10 µs limit. No reported drops. All 48 object URLs were released. The 320 × 640, 960 × 768 and 640 × 320 views fit 294.39, 476 and 268 px square movies with controls at least 44 px across. The test simulated a hidden tab because headless occlusion left the tab visible. Actual navigation exercised `pagehide`.
+- [Recovery](../../../work/fns-20261216-c17/stress-01/journey.json) with [Low Arm](../../../work/fns-20261216-c17/stress-low4/journey.json) and [shorter timing](../../../work/fns-20261216-c17/stress-side3/journey.json) restored 660/660 frames with fresh timestamps and exact YUV hashes. In 54 races the old work could not restore withdrawn media. Thirty failures covered archive, image, video, a 20 µs offset and missing seek completion. Drafts survived. All 1,626 object URLs were released.
+- [Across five films](../../../work/fns-20261216-c17/comparison.json), each complete set of clean runs per mode checked 1,080 seeks, 40 fractional seeks, 1,080 paused checks and 1,070 advancing callbacks each on play and replay. **Two additional GPU-disabled 320 px runs failed the zero-drop gate** on [Low Arm](../../../work/fns-20261216-c17/proof-low4-no-gpu/journey.json) and [four-second front](../../../work/fns-20261216-c17/repeat-front4-no-gpu/journey.json). The dropped counter rose from zero to one during each initial play despite all 119 advancing timestamps and contiguous submission counts 128–246. The on-page timing result covers callbacks only. Both unchanged repeats and [six instrumented initial plays](../../../work/fns-20261216-c17/observe.log) reported zero drops. The intermittent cause and physical display timing remain unverified.
+
+### Which clock describes a paused pose
+
+Blender 4.5.11 LTS `4db51e9d1e1e` evaluated the original MPFB 2.0.16 models. Compare 70,325 indexed vertices, 105,776 triangle triples and 163 joint heads against the CPU playback. The 30 fps scene includes film frames, midpoints, endpoints, 91 packed times and 36 irregular times per control. A separate 24 fps scene measured each restored presentation timestamp and the actual browser seek position independently. Each like-for-like comparison requires less than 10 µm. The last column deliberately compares two different times.
+
+| Recording | 30 fps samples and peak | 24 fps peak at matched times | Using seek position as displayed time |
+| --- | ---: | ---: | ---: |
+| [Counterbalance 4 s](../../../work/fns-20261216-c17/native-side4.json) | 365 · 2.679600 µm | [2.580205 µm](../../../work/fns-20261216-c17/seek-side4.json) | 109/120 at least 10 µm, peak 130.581837 µm |
+| [Low Arm 4 s](../../../work/fns-20261216-c17/native-low4.json) | 365 · 2.200366 µm | [2.261827 µm](../../../work/fns-20261216-c17/seek-low4.json) | 104/120, peak 44.410624 µm |
+| [Counterbalance 3 s](../../../work/fns-20261216-c17/native-side3.json) | 301 · 2.115313 µm | [2.072925 µm](../../../work/fns-20261216-c17/seek-side3.json) | 84/90, peak 174.238732 µm |
+
+The browser seeks about 100 µs inside nonzero frames. Even when decoded bytes match, that offset changes a continuously sampled pose. Use the confirmed presentation timestamp for model comparisons. [Geometry](../../../work/fns-20261216-c17/geometry.json) and registered model hashes matched Cycle 16. Worst sole gap ≤0.019154 mm and travel ≤0.180472 mm against 1 mm. Floor ≥−0.234198 mm against −1 mm, skin seam zero against 0.1 mm, foot-joint drift ≤0.235112 mm against 20 mm, root closure zero against 5 mm and joint loop ≤0.000002958° against 2°. Three Khronos 2.0.0-dev.3.10 checks gave zero errors and one `NODE_SKINNED_MESH_NON_ROOT` warning each. These controls vary arm motion, duration and view within one exercise.
+
+[Python](../../../work/fns-20261216-c17/python-final.log) 3.13.7 passed 948/948 twice with the pinned curl fixture. [Node](../../../work/fns-20261216-c17/node-source-final.log) 22.19.0 passed 98/98. The [isolated source check](../../../work/fns-20261216-c17/source-source-final.log) passed 133 Python and 67 Node tests without private assets. All three real model examples passed 24 inner and ten outer checks each. The supervisor excludes workflow changes. Hosted CI and the supervisor regression are unverified.
+
+**Next** trace presentation counters against physical display timing during initial play and test a host that retains withdrawals across cold starts. Hip and knee intersections at depth remain open. No change to the source, rig or separate carry, curl, high bar, Jumping Jacks and Pushup restrictions. Human movement, technique, safety, anatomy, appearance, artwork and redistribution reviews remain required.
 
 ## Cycle 16 · Unopened Studio downloads
 

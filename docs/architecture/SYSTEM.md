@@ -445,6 +445,15 @@ explicit film ID and return checked bytes. Preserve text and logging if
 the row, trusted pin or playback is unavailable. Production delivery and
 human approvals remain outside this development path.
 
+The [private session reader](FNS-CONSUMER.md#resuming-a-private-workout)
+retains one original row, prescription, film choice and cache identity.
+The host keeps the session digest and supplies independent current trust.
+Each host resume reopens the installation. Withdrawal or a changed library
+leaves only the workout text and draft field. The browser separately
+releases the recording when hidden and requires a new presented frame on
+return. Static copies have no remote withdrawal mechanism. This path does
+not create a workout in the app or change either Studio builder.
+
 ### Exercise Studio on loopback
 
 The [research index](../../studio/exercise_research.py) joins the curated

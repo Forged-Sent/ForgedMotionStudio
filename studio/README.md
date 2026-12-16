@@ -121,6 +121,17 @@ Neither the offline player nor ordinary verification needs Blender.
 The [development contract](../docs/architecture/FNS-CONSUMER.md) keeps movement,
 appearance, safety and redistribution approvals separate.
 
+For a workout that has already started, use the
+[saved session commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-17--resuming-a-private-workout).
+Keep the session fingerprint at creation and supply the current library
+fingerprint separately on return. The page shows the original exercise,
+equipment and prescription. **Close** or hiding the page releases the movie.
+**Resume preview** checks it again and returns paused at the last observed
+frame. **Preview access → Withdraw preview** ends access for this visit.
+The set log is a local draft. It survives these actions and clears on reload.
+If access has changed, reopen through the host with current trust. An old
+HTML file cannot learn that a library was withdrawn.
+
 **Review several films by plan day**
 
 To export a whole catalog directly from registered camera reviews, follow

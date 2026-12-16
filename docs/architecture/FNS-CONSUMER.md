@@ -60,6 +60,32 @@ For Python, `OfflineCache(folder, pin).open_film(row, film_id)` returns the matc
 
 Errors and aborted reads must clear playback and preserve text and logging. The CLI exits nonzero for invalid input. The web reader depends on the trusted verifier for registration, plan revision and rights evidence. A local digest supplied by an untrusted sender cannot establish those facts. The cache cannot authenticate the caller's original equipment choice, revoke itself or confer release approval.
 
+## Resuming a private workout
+
+The [session CLI](../../studio/consumer_session.py) models the boundary between an app that owns a workout and an optional recording. See the [Day 145 example](../knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-17--resuming-a-private-workout). This is separate from a Studio author's saved camera position.
+
+1. At session creation, `begin` requires the verified cache, independent cache SHA-256, a complete `fms-fns-row/1`, an explicit film ID and the original workout source. It checks the actual plan digest and copies only the prescription at that exact position after film selection. Save the canonical `fms-consumer-session/1` record and retain its SHA-256 separately in trusted host state. The record has a 4,096-byte limit. It contains the original row, display name, weight mode, prescription, film ID, cache digest and development restrictions. It contains no workout history, personal identifiers, file locations or media.
+2. On return, `resume` verifies the independent session digest, schema, types and canonical bytes. Never reconstruct a missing setup from a label, the latest plan or the mode of a weight field. A session without verified original context cannot supply this page. The app must continue using its own text and logging.
+3. The host supplies `--current FOLDER CACHE_SHA256` only while it independently trusts that installation. Never copy the saved cache hash into this flag as evidence of current trust. A matching pin prompts a new check of every installed file, the complete recipe set and current source and timeline registrations. Reopen the selected video-only ZIP through the ordinary receiver. Even an identical film in a changed installation needs a fresh selection.
+
+| Host decision | Media | Result |
+| --- | --- | --- |
+| Exact current installation and session | One video, poster, manifest and six notices | `TECHNICAL_PREVIEW`, exit 0. No model bytes or alternative films. |
+| Omitted current trust, changed pin or failed cache checks | None | `TEXT_ONLY`, exit 1, with `WITHDRAWN`, `CHANGED_CACHE` or `NOT_VERIFIED`. A verified session can still render its original plan line. |
+| Bad session, page comparison or output failure | None delivered | Exit 1 with an error. Do not open a stale file. |
+
+Use `--write-page` for a fresh HTML file or `--page` to compare all bytes against the current decision. The result names a page digest only on successful write or comparison, including the deliberately text-only case. Without either switch the command reports the decision. Publication uses a checked temporary file and a non-replacing hard link in the same directory. Keep outputs outside installed caches. The destination filesystem must support hard links. This does not guarantee power-loss durability.
+
+### Within a visit
+
+The [recording controller](../../studio/consumer_session.js) exports `sessionAccess(identity, current, clear)`. An embedding host returns its current trusted `session_sha256`, `cache_sha256` and a live `AbortSignal` synchronously from `current()`. Abort that signal immediately on withdrawal or replacement. Each open checks both pins and returns a new cancellation signal for the read, or null on refusal. A close aborts the pending load. Withdrawal also invalidates the suspended session. A new grant cannot revive a withdrawn controller. Keep the draft and planned line outside the media cleanup callback.
+
+The [standalone page](../../studio/consumer_session.html) uses the decision verified when it was built and offers a local withdrawal control. It cannot observe external changes, invalidate other copies, erase already delivered bytes or enforce a withdrawal after reload. Recheck through the trusted host before opening any persisted page. Production revocation, signatures and persistent logging remain outside this proof.
+
+On hide, close or failure the reader detaches the video and poster, revokes their object URLs, cancels timing checks and removes the notices and frame label. Reopening requires explicit action. The ZIP and all nine members get fresh checks before any new media URL. Wait for the selected frame's callback within the strict 10 µs tolerance and a settled seek when required. The three-second restore window starts at loaded data. Missing callback support leaves the row usable without a film. A seek just inside a frame is a decoder request. Only the observed frame index selects its authored timestamp. The scratch field belongs to the page and is never included in the session or media receipt.
+
+The [browser proof](../../tests/consumer_session_browser.mjs) compares the native planes to an independent decoded timeline and tests navigation. The [recovery proof](../../tests/consumer_session_recovery.mjs) reopens every frame and injects failures separately. Preserve playback, decoder drop counters and per-frame comparison results as distinct measurements.
+
 ## Offline plan library
 
 The [library CLI](../../studio/consumer_library.py) takes a complete registered recipe catalog, its independent digest, the two pinned FNS content files and one **inner** consumer ZIP per film. See the [worked example](../knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-8--offline-plan-library). Do not supply a Studio download wrapper. Choose either the model or video-only ZIP for each film. A missing, repeated, unregistered or extra film fails the entire batch. Build rechecks the individual reader's evidence, including every notice and review flag, then probes the video clock and poster of each film before writing.
