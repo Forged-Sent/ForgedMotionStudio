@@ -22,31 +22,34 @@ export function playbackCheck(view, start, submitted) {
   return {exact, observed:seen.size};
 }
 
-export function filmClock(player, view, signal) {
+export function filmClock(player, view, signal, onPlayback) {
   const {movie} = player;
   const {fps, frames} = view;
   const el = id => document.getElementById(id);
   const button = el('checkFrames'), panel = el('timing');
   const controls = document.querySelector('figcaption');
-  let lastTime, playback, scan, timer;
+  let lastTime, starting, playback, scan, timer;
   const set = (id, state, text) => {
+    if (id === 'continuous' && state !== 'exact' && state !== 'incomplete') onPlayback?.(null);
     el(id).dataset.state = state;
     el(id).textContent = text;
   };
   function finish(state, text) {
     clearTimeout(timer);
+    const target = scan?.replay ? 'continuous' : 'scan';
     scan = null;
     controls.inert = false;
     el('midpoint').disabled = false;
     button.textContent = 'Check every frame';
-    set('scan', state, text);
+    set(target, state, text);
   }
   signal.addEventListener('abort', () => {
     clearTimeout(playback?.deadline);
     finish('idle', '');
+    set('scan', 'idle', '');
     set('continuous', 'idle', '');
     panel.hidden = true;
-    playback = null;
+    starting = playback = null;
   }, {once:true});
   const supported = typeof movie.requestVideoFrameCallback === 'function';
   button.disabled = !supported;
@@ -57,19 +60,30 @@ export function filmClock(player, view, signal) {
   // A continuous run and a series of paused seeks answer different questions.
   // Neither resets, completes or repairs the other.
   function interrupt() {
+    starting = null;
     if (!playback) return;
     clearTimeout(playback.deadline);
     playback = null;
     set('continuous', 'partial', 'Playback interrupted. Play from frame 1 to check again.');
   }
+  function fromZero() {
+    if (movie.playbackRate !== 1 || movie.seeking || player.presentedFrame() !== 0 ||
+        !timestampMatches(lastTime, 0, fps) || movie.currentTime >= 1 / fps) return null;
+    return {start:lastTime, submitted:[], callbacks:onPlayback ? [] : null};
+  }
   movie.addEventListener('play', () => {
+    // The first moving frame can be presented after the Play click but
+    // before its queued media event. Keep that actual callback and the
+    // confirmed paused zero. A seek, pause or rate change discards both.
+    const requested = starting;
     interrupt();
     if (scan) finish('partial', 'Frame check interrupted.');
-    if (movie.playbackRate !== 1 || !timestampMatches(lastTime, 0, fps) || movie.currentTime >= 1 / fps) {
+    playback = requested ?? fromZero();
+    if (!playback || movie.playbackRate !== 1 || movie.seeking || movie.currentTime >= 1 / fps) {
+      playback = null;
       set('continuous', 'partial', 'Play from frame 1 at normal speed to check playback.');
       return;
     }
-    playback = {start:lastTime, submitted:[]};
     set('continuous', 'running', 'Checking continuous playback…');
   }, {signal});
   movie.addEventListener('seeking', interrupt, {signal});
@@ -78,10 +92,12 @@ export function filmClock(player, view, signal) {
   function conclude() {
     if (!playback) return;
     clearTimeout(playback.deadline);
-    const {exact, observed} = playbackCheck(view, playback.start, playback.submitted);
+    const {start, submitted, callbacks} = playback;
+    const {exact, observed} = playbackCheck(view, start, submitted);
     playback = null;
     set('continuous', exact ? 'exact' : 'incomplete', 'Playback · ' + observed + '/' + frames +
       (exact ? ' frames reported in order' : ' frames reported. Timing incomplete.'));
+    onPlayback?.({exact, observed, start, callbacks});
   }
   movie.addEventListener('ended', () => {
     if (!playback) return;
@@ -106,6 +122,17 @@ export function filmClock(player, view, signal) {
     const {index, stamp} = scan;
     if (!movie.paused || player.presentedFrame() !== index || !timestampMatches(stamp, index, fps))
       return finish('incomplete', 'Frame ' + (index+1) + ' did not match its timestamp.');
+    if (scan.replay) {
+      finish('idle', 'Starting playback…');
+      // The normal play listener still has to admit the run. Neither the
+      // previous playback nor a paused sweep supplies its starting timestamp.
+      starting = fromZero();
+      movie.play().catch(error => {
+        if (!signal.aborted && error.name !== 'AbortError')
+          set('continuous', 'partial', 'Playback could not start. Press Play to retry.');
+      });
+      return;
+    }
     if (scan.priming) {
       scan.priming = false;
       return seek(0);
@@ -126,6 +153,24 @@ export function filmClock(player, view, signal) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && scan) finish('partial', 'Frame check interrupted.');
   }, {signal});
+  // After ended, native play() can emit play before the implicit rewind has
+  // even finished seeking. Explicitly present frame zero before replaying.
+  el('play').addEventListener('click', event => {
+    if (!movie.paused) return;
+    if (!movie.ended && player.presentedFrame() !== frames - 1) {
+      starting = fromZero();
+      return;
+    }
+    event.stopImmediatePropagation();
+    if (scan || document.hidden) return;
+    interrupt();
+    controls.inert = true;
+    el('midpoint').disabled = true;
+    button.textContent = 'Cancel replay';
+    set('continuous', 'running', 'Returning to frame 1…');
+    scan = {replay:true};
+    seek(0);
+  }, {capture:true, signal});
   button.addEventListener('click', () => {
     if (scan) return finish('partial', 'Frame check stopped.');
     interrupt();
@@ -139,12 +184,14 @@ export function filmClock(player, view, signal) {
     scan = {maximum:0, priming:movie.currentTime < 1/fps};
     seek(scan.priming ? 1 : 0);
   }, {signal});
-  return ({mediaTime}) => {
+  return ({mediaTime, presentedFrames, presentationTime, expectedDisplayTime}) => {
     if (signal.aborted) return;
     lastTime = mediaTime;
-    if (playback && playback.submitted.length <= frames) {
-      playback.submitted.push(mediaTime);
-      if (playback.deadline != null && timestampMatches(mediaTime, frames-1, fps)) conclude();
+    const run = playback ?? (!movie.paused && starting);
+    if (run && run.submitted.length <= frames) {
+      run.submitted.push(mediaTime);
+      run.callbacks?.push({mediaTime, presentedFrames, presentationTime, expectedDisplayTime});
+      if (run.deadline != null && timestampMatches(mediaTime, frames-1, fps)) conclude();
     }
     if (scan) {
       scan.stamp = mediaTime;

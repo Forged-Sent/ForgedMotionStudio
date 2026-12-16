@@ -33,7 +33,22 @@ Start `python studio/serve.py --port 8765`, then open
 follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
 Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
 
-**Save a private offline preview**
+**Open one private workout offline**
+
+Use [the verified Day 145 example](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-10--one-offline-workout).
+For an exact slot in a trusted plan library, add `--write-preview NEW.html`
+to `consumer_library.py select`. Verify it with the same selection and
+`--preview NEW.html` before opening. The single file includes one video,
+poster and notices. It opens paused without the plan library, ZIP picker,
+Blender, network or app checkout.
+
+Press **Play** for one run. Press it again at the end to replay from a fresh
+first frame. **Save playback timing** keeps a local diagnostic for that run.
+**Check every frame** performs a separate paused check. Missing callbacks
+remain visible even if all paused seeks succeed. This technical film is
+unapproved and private.
+
+**Save a private offline preview from Studio**
 
 For the five saved air-squat films, start Studio with the
 [private library command](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#connect-the-private-library).
@@ -72,7 +87,7 @@ workout key to pack a specific film or check it on reopen.
 [Recipe workflow and limits](../docs/architecture/FNS-CONSUMER.md#authoring-and-exact-film-selection)
 
 `verify --probe` checks the video clock, every decoded YUV frame digest and the
-poster with FFprobe and FFmpeg. See the [current verified player and commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-9--decoded-frames-and-playback).
+poster with FFprobe and FFmpeg. See the [current verified player and commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-10--one-offline-workout).
 Check a supplied page with `verify --player` or regenerate it with `verify --write-player`
 when the reader changes. Open that page locally and select the matching consumer
 ZIP. The video starts paused at zero. **Go to poster frame** jumps to the exact

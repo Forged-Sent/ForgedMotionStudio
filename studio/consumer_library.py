@@ -21,6 +21,7 @@ SCHEMA = 'fms-consumer-library/1'
 LOOKUP_SHA256 = '73e1cda0bb8f364cad6bd00ca9eb49ff03cfcc7f18430ec56edd357163c40b7b'
 MAX_INDEX = 1024 * 1024
 MAX_PLAYER = 2 * 1024 * 1024
+MAX_PREVIEW_ZIP = 1024 * 1024
 
 
 def project(movements, workouts):
@@ -157,6 +158,32 @@ def player_html(index, plans):
     return html
 
 
+def slot_preview(data, plans, selection):
+    """Reduce one exact selection from a reopened library to a portable video-only page."""
+    chosen, = [p for p in plans if p['film']['film_id'] == selection['film_id']]
+    binding = selection['binding']
+    require(binding == chosen['film']['binding'], 'Selection differs from film')
+    start = chosen['start']
+    original = data[start:start + chosen['film']['bundle']['bytes']]
+    require(digest(original) == chosen['film']['bundle']['sha256'], 'Selected library member differs')
+    files, _ = bundle.read_members(original)
+    source = json_record(files.pop('manifest.json'))['source']
+    # Rebuild through the ordinary v1 writer, even when a library includes
+    # optional models. Keep all notices, never embed the plan or another film.
+    media, catalog = bundle.package(binding, source, files, include_model=False)
+    require(len(media) <= MAX_PREVIEW_ZIP, 'Video bundle too large for a single page')
+    pin = digest(catalog)
+    manifest, plan = bundle.reopen(media, catalog, pin, binding['movementId'], binding['equipment'])
+    require(manifest['film_id'] == selection['film_id'] and
+            all(r['role'] != 'model' for r in plan['members']), 'Unexpected preview contents')
+    html = bundle.player_html(plan, preview=(selection, media))
+    require(len(html) <= MAX_PLAYER, 'Preview page too large')
+    receipt = dict(schema='fms-consumer-preview/1', selection=selection, catalog_sha256=pin,
+                   bundle=plan['film']['bundle'], members=plan['members'], player_sha256=digest(html),
+                   bytes=len(html), development_only=True, public_ready=False)
+    return html, receipt
+
+
 def build(args):
     lookup = project(read_limited(args.movements, bundle.MAX_FNS), read_limited(args.workouts, bundle.MAX_FNS))
     path, pin = args.recipes
@@ -207,6 +234,15 @@ def run(args):
                 require((out / name).read_bytes() == content, 'Library readback differs')
         else:
             require(html == read_limited(args.player, MAX_PLAYER), 'Player differs from the verified library')
+    if args.command == 'select' and (args.write_preview or args.preview):
+        html, result['preview'] = slot_preview(data, plans, result['selection'])
+        page = args.preview
+        if args.write_preview:
+            page = bundle.destination(args.write_preview)
+            require(page.suffix == '.html', 'Choose a new HTML file')
+            with page.open('xb') as stream:
+                stream.write(html)
+        require(html == read_limited(page, MAX_PLAYER), 'Page differs from verified workout selection')
     return result
 
 
@@ -231,6 +267,11 @@ def main():
     lookup.add_argument('--fourth-day', action=bundle.SingleValue, choices=('off', 'on'), required=True)
     for name in ('movement-id', 'equipment', 'film-id'):
         lookup.add_argument('--' + name, action=bundle.SingleValue, required=True)
+    page = lookup.add_mutually_exclusive_group()
+    page.add_argument('--write-preview', action=bundle.SingleValue, type=Path,
+                      help='Write a new single-file offline preview for this exact workout slot')
+    page.add_argument('--preview', action=bundle.SingleValue, type=Path,
+                      help='Compare an offline preview with this exact workout slot before opening it')
     try:
         print(encoded(run(parser.parse_args())).decode('ascii'))
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError,

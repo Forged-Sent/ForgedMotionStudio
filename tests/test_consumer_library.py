@@ -1,6 +1,8 @@
 """Portable plan library tests with synthetic references only. No Flutter or native tools."""
 
+from base64 import b64decode, b64encode
 from copy import deepcopy
+import hashlib
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -121,7 +123,7 @@ class PortableLibrary(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             args = SimpleNamespace(command='select', catalog=root/'index', catalog_sha256=digest(self.raw),
-                                   zip=root/'media', player=None, probe=False,
+                                   zip=root/'media', player=None, probe=False, preview=None, write_preview=None,
                                    movement_id=self.movement, equipment=self.setup, film_id=self.film)
             args.catalog.write_bytes(self.raw)
             args.zip.write_bytes(self.archive)
@@ -132,6 +134,106 @@ class PortableLibrary(unittest.TestCase):
                     schema='fms-consumer-selection/1', library_sha256=digest(self.raw), program='Forged',
                     day=day, slot=slot, fourth_day=fourth == 'on', binding=self.binding, film_id=self.film,
                     development_only=True, public_ready=False))
+
+    def preview_args(self, film=None):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(bundle, 'ROOT', root))
+        folder = root/'outputs'
+        folder.mkdir()
+        args = SimpleNamespace(command='select', catalog=root/'index', catalog_sha256=digest(self.raw),
+                               zip=root/'media', player=None, probe=False, preview=None, write_preview=folder/'day.html',
+                               day=1, slot=2, fourth_day='off', movement_id=self.movement,
+                               equipment=self.setup, film_id=film or self.film)
+        args.catalog.write_bytes(self.raw)
+        args.zip.write_bytes(self.archive)
+        return args
+
+    def test_single_page_reopens_the_same_video_only_bundle_from_both_layouts(self):
+        for i, row in enumerate(self.rows):
+            args = self.preview_args(row['film_id'])
+            result = library.run(args)
+            page = args.write_preview.read_bytes()
+            receipt = result['preview']
+            self.assertEqual(receipt['schema'], 'fms-consumer-preview/1')
+            self.assertEqual(receipt['selection'], result['selection'])
+            self.assertIs(receipt['public_ready'], False)
+            self.assertEqual(receipt['player_sha256'], digest(page))
+            self.assertEqual(receipt['bytes'], len(page))
+            self.assertIn(encoded(result['selection']), page)
+            self.assertIn(row['film_id'].encode(), page)
+            for token in (self.rows[1-i]['film_id'].encode(), b'Pause Squat', b'Farmer Carry',
+                          b'Push-Up', b'templateDay', b'localhost', b'file:///', b'unsafe-inline'):
+                self.assertNotIn(token, page)
+            for tag, start in [(b'style', b'<style>'), (b'script', b'<script type="module">')]:
+                content = page.split(start)[1].split(b'</' + tag + b'>')[0]
+                pin = b64encode(hashlib.sha256(content).digest())
+                self.assertIn(tag + b"-src 'sha256-" + pin + b"'", page)
+            raw = b64decode(page.split(b'id="archive">')[1].split(b'</script>')[0], validate=True)
+            original, _ = bundle.read_members(self.media[i])
+            original.pop('manifest.json')
+            expected, catalog = bundle.package(self.binding, row['source'], original, False)
+            self.assertEqual(expected, raw)
+            manifest, plan = bundle.reopen(raw, catalog, receipt['catalog_sha256'], *KEY)
+            self.assertEqual(manifest['film_id'], row['film_id'])
+            self.assertEqual(plan['members'], receipt['members'])
+            self.assertEqual(plan['film']['bundle'], receipt['bundle'])
+            self.assertEqual({item['path'] for item in plan['members']},
+                             bundle.NOTICES | {'preview.mp4', 'poster.png', 'manifest.json'})
+            args.preview, args.write_preview = args.write_preview, None
+            self.assertEqual(library.run(args), result)
+
+    def test_same_film_cannot_substitute_another_position_setup_or_library(self):
+        args = self.preview_args()
+        result = library.run(args)
+        args.preview, args.write_preview = args.write_preview, None
+        for changes in [dict(slot=3), dict(fourth_day='on'), dict(day=6, slot=1, fourth_day='on'),
+                        dict(day=6, slot=1), dict(day=7, slot=1), dict(equipment=fns.FULL),
+                        dict(movement_id='Bodyweight Squat'), dict(film_id=self.rows[1]['film_id']),
+                        dict(catalog_sha256='0' * 64)]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                library.run(SimpleNamespace(**{**vars(args), **changes}))
+        index, media, _ = library.inspect_films(self.lookup, [self.other, self.media[1]], self.pin)
+        args.catalog.write_bytes(encoded(index))
+        args.zip.write_bytes(media)
+        args.catalog_sha256 = digest(encoded(index))
+        self.assertNotEqual(args.catalog_sha256, result['library_sha256'])
+        with self.assertRaisesRegex(ValueError, 'Page differs'):
+            library.run(args)
+
+    def test_page_identity_checks_code_context_and_data_no_overwrite(self):
+        args = self.preview_args()
+        library.run(args)
+        page = args.write_preview.read_bytes()
+        with self.assertRaises(FileExistsError):
+            library.run(args)
+        self.assertEqual(args.write_preview.read_bytes(), page)
+        args.preview, args.write_preview = args.write_preview, None
+        for edit in [page.replace(b'"day":1', b'"day":2'), page.replace(b'unapproved', b'approved'),
+                     page.replace(b'id="archive">U', b'id="archive">A'), page + b'<script></script>',
+                     page.replace(b'Private technical preview', b'Approved'), page[:-1]]:
+            self.assertNotEqual(page, edit)
+            args.preview.write_bytes(edit)
+            with self.assertRaisesRegex(ValueError, 'Page differs'):
+                library.run(args)
+
+    def test_no_page_before_complete_members_probes_and_limits(self):
+        args = self.preview_args()
+        args.probe = True
+        with patch.object(bundle, 'probe_members', side_effect=[{}, ValueError('decode')]):
+            with self.assertRaisesRegex(ValueError, 'decode'):
+                library.run(args)
+        args.probe = False
+        for limit in ('MAX_PREVIEW_ZIP', 'MAX_PLAYER'):
+            with patch.object(library, limit, 1), self.assertRaisesRegex(ValueError, 'too large'):
+                library.run(args)
+        self.assertFalse(args.write_preview.exists())
+        for key, value in [('slot', 1), ('player', args.zip), ('film_id', 'a'*64),
+                           ('write_preview', args.write_preview.with_suffix('.txt')),
+                           ('write_preview', args.catalog.parent/'elsewhere.html')]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                library.run(SimpleNamespace(**{**vars(args), key: value}))
+        self.assertFalse(any(args.write_preview.parent.iterdir()))
+        self.assertFalse((args.catalog.parent/'elsewhere.html').exists())
 
     def test_unchosen_and_duplicate_film_validation(self):
         a, b = self.media

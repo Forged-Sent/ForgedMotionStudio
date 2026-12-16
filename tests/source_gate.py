@@ -22,7 +22,7 @@ def main():
     ], cwd=ROOT, check=True)
     subprocess.run([
         'node', '--experimental-default-type=module', '--test', 'tests/consumer_media.test.mjs',
-        'tests/consumer_clock.test.mjs',
+        'tests/consumer_clock.test.mjs', 'tests/consumer_preview.test.mjs',
         'tests/consumer_lookup.test.mjs', 'tests/exercise_downloads.test.mjs', 'tests/exercise_films.test.mjs',
         'tests/exercise_recording.test.mjs',
         'tests/exercise_runs.test.mjs', 'tests/exercise_sources.test.mjs',

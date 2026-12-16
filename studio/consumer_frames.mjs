@@ -39,8 +39,9 @@ export function frameReader(page, view) {
   return {presented, seek, pixels};
 }
 
-export async function checkPlayback(page, view, seek, press, result) {
-  await seek(0);
+export async function checkPlayback(page, view, seek, press, result, {replay=false} = {}) {
+  if (replay) assert.ok(await page.locator('video').evaluate(v => v.ended));
+  else await seek(0);
   await page.evaluate(() => {
     const movie = document.querySelector('video');
     window.played = [];
@@ -50,6 +51,16 @@ export async function checkPlayback(page, view, seek, press, result) {
     };
     window.beforePlay = videoCounts();
     window.submissions = [];
+    // Keep event ordering and the player's actual verdict if a playback
+    // cannot reach the paused check. Callback counts alone can look complete.
+    window.transportEvents = [];
+    window.transportWatch = new AbortController();
+    for (const type of ['seeking','seeked','play','playing','ratechange','pause','ended']) {
+      movie.addEventListener(type, () => transportEvents.push({
+        type, time:movie.currentTime, ended:movie.ended, paused:movie.paused,
+        reported:document.getElementById('continuous').dataset.state
+      }), {signal:transportWatch.signal});
+    }
     const record = (now, frame) => {
       played.push(frame.mediaTime);
       submissions.push([now, frame.presentedFrames]);
@@ -62,14 +73,20 @@ export async function checkPlayback(page, view, seek, press, result) {
     document.querySelector('#continuous').dataset.state !== 'running', null, {timeout:12000});
   result.played = await page.evaluate(() => {
     document.querySelector('video').cancelVideoFrameCallback(playCallback);
+    transportWatch.abort();
     return played;
   });
-  result.playback = await page.evaluate(() => ({before:beforePlay, after:videoCounts(), submissions}));
+  result.playback = await page.evaluate(() => ({before:beforePlay, after:videoCounts(), submissions,
+    events:transportEvents, state:document.getElementById('continuous').dataset.state,
+    message:document.getElementById('continuous').textContent}));
   // Frame zero is already presented by seek(0). A decoder may submit it once
   // more on play. After that, every frame through the endpoint must arrive.
-  const first = result.played[0] === 0 ? 0 : 1;
-  assert.equal(result.played.length, view.frames - first, 'Incomplete continuous playback');
-  for (const [i, time] of result.played.entries())
+  // Replay must also supply its own fresh, paused frame zero.
+  if (replay) assert.equal(result.played[0], 0, 'Replay did not return to zero');
+  const played = replay ? result.played.slice(1) : result.played;
+  const first = played[0] === 0 ? 0 : 1;
+  assert.equal(played.length, view.frames - first, 'Incomplete continuous playback');
+  for (const [i, time] of played.entries())
     assert.ok(Math.abs(time - (i + first)/view.fps) < 1e-5, 'Unexpected continuous frame timestamp');
 }
 

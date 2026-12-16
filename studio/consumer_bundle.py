@@ -1,6 +1,7 @@
 """Build and reopen a private FMS video bundle for an exact FNS workout key."""
 
 import argparse
+from base64 import b64encode
 from io import BytesIO
 from pathlib import Path
 import struct
@@ -163,19 +164,36 @@ def reopen(data, catalog, expected_catalog_sha256, movement_id, equipment):
         raise ValueError('Invalid consumer catalog or archive') from error
 
 
-def player_html(plan):
+def player_html(plan, *, preview=None):
     """Inline the same frame transport used by Exercise Studio for a file://-only page."""
     here = Path(__file__).parent
     template = (here / 'consumer_player.html').read_text(encoding='utf-8')
     transport = (here / 'exercise_recording.js').read_text(encoding='utf-8')
     media = (here / 'consumer_media.js').read_text(encoding='utf-8')
     clock = (here / 'consumer_clock.js').read_text(encoding='utf-8')
+    module = archive = ''
+    if preview is not None:
+        selection, data = preview
+        require(digest(data) == plan['film']['bundle']['sha256'], 'Preview archive differs')
+        plan = dict(plan, workout=selection)
+        module = (here / 'consumer_preview.js').read_text(encoding='utf-8')
+        archive = '<script type="application/octet-stream" id="archive">' + b64encode(data).decode('ascii') + '</script>'
     # No HTML or JS from the opened file. Prevent a literal closing script tag
     # even if a future trusted label contains one.
     payload = encoded(plan).decode('ascii').replace('<', r'\u003c')
-    return (template.replace('/* STUDIO_TRANSPORT */', transport)
+    html = (template.replace('/* STUDIO_TRANSPORT */', transport)
             .replace('/* CONSUMER_MEDIA */', media).replace('/* CONSUMER_CLOCK */', clock)
-            .replace('/* VERIFIED_PLAN */null', payload).encode())
+            .replace('/* PREVIEW_READER */', module).replace('<!-- PREVIEW_ARCHIVE -->', archive)
+            .replace('/* VERIFIED_PLAN */null', payload))
+    # Pin the executable module (including the plan) independently of the inert
+    # ZIP. This guards against edits under the original policy. The external
+    # page check is still necessary because the policy is part of the file.
+    for tag, opening in [('script', '<script type="module">'), ('style', '<style>')]:
+        require(html.count(opening) == 1, 'Unexpected player template')
+        block = html.split(opening, 1)[1].split('</' + tag + '>', 1)[0]
+        fingerprint = b64encode(bytes.fromhex(digest(block.encode()))).decode('ascii')
+        html = html.replace(tag + "-src 'unsafe-inline'", tag + "-src 'sha256-" + fingerprint + "'")
+    return html.encode()
 
 
 def verify_player(plan, html):

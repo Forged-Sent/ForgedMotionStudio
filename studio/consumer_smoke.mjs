@@ -99,9 +99,10 @@ async function inspect(width) {
   assert.equal(await page.locator('#setup').textContent(), binding.equipment);
   assert.match(await page.locator('#warning').innerText(), /Private/);
   assert.ok(await page.locator('#blocker').innerText());
-  await page.locator('summary').click();
+  const fileChecks = page.locator('details:has(#digest) > summary');
+  await fileChecks.click();
   assert.equal(await page.locator('#digest').innerText(), bundle.sha256);
-  await page.locator('summary').click();
+  await fileChecks.click();
   await page.evaluate(() => scrollTo(0, 0));
   result.verified = await page.locator('#status').innerText();
   result.video = await page.locator('video').evaluate(v => [v.videoWidth, v.videoHeight, v.duration, v.loop]);

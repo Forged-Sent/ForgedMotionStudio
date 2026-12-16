@@ -390,6 +390,13 @@ film ID must agree. The [offline selector](../../studio/consumer_lookup.js)
 resets playback when the selection changes. The original plan coverage
 report still counts all source rows, including rest and optional days.
 
+The [single workout export](FNS-CONSUMER.md#one-offline-workout) reuses this
+selection and the v1 writer to produce a standalone page for one slot. It
+keeps the verified movie, poster and notices. The rest of the plan and all
+model bytes stay outside the page. A reviewer can save actual callback times
+locally, including incomplete runs. The reader never accepts these reports as
+evidence of eligibility.
+
 ### Exercise Studio on loopback
 
 The [research index](../../studio/exercise_research.py) joins the curated

@@ -69,8 +69,27 @@ dd{text-align:right;font-size:.92rem;font-weight:550;margin-left:auto}
 #timing button{width:100%;margin-bottom:6px}
 #timing [data-state=incomplete]{color:#9c3217;font-weight:650}
 #timing [data-state=exact]{color:var(--teal)}
+#saveTiming{display:inline-flex;align-items:center;min-height:44px;color:var(--teal);font-weight:650}
+#timingBrief{display:none;font-size:.84rem;font-weight:650;color:var(--teal)}
+#timingBrief[data-state=incomplete]{color:#9c3217}
+@media(max-width:735px){
+  #timingBrief{display:block}
+  #actions:has(#timingBrief:not([hidden])) #status{display:none}
+}
 summary{cursor:pointer;color:var(--teal);font-weight:650;min-height:44px;padding:8px 0}
 code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
+#notices pre{max-height:18rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;padding:12px;background:white}
+#notices summary{overflow-wrap:anywhere}
+.workout .tag{letter-spacing:.06em;white-space:nowrap}
+.workout .tag::before{display:none}
+.workout .actions{justify-content:space-between;margin:0}
+.workout #status{font-size:.84rem}
+.workout #close{min-width:66px}
+.workout #empty{min-height:240px}
+.workout #context{font-size:.88rem;color:#435b60;margin-top:6px}
+.workout #caution{color:#804511;font-size:.86rem;font-weight:600}
+.workout #overview{display:grid;gap:6px}
+.workout aside{gap:12px}
 @media(min-width:736px){
   nav{font-size:1rem;padding:16px 0}
   .tag,.eyebrow{font-size:.73rem}
@@ -84,6 +103,9 @@ code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
   figcaption{padding:4px 16px 16px}
   .controls{gap:8px}
   #frame{width:auto}
+  .workout #overview{padding:0 0 14px;border-bottom:1px solid var(--line)}
+  .workout #status,.workout #caution{font-size:.95rem}
+  .workout aside{gap:16px}
 }
 @media(min-width:736px) and (min-height:800px){
   main{padding-top:32px}
@@ -103,7 +125,7 @@ code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
-<header><nav><span class="brand"><i aria-hidden="true"></i>Forged Motion Studio</span><span class="tag">Offline</span></nav></header>
+<header><nav><span class="brand"><i aria-hidden="true"></i>Forged Motion Studio</span><span class="tag" id="position">Offline</span></nav></header>
 <main>
   <div class="heading">
     <p class="eyebrow" id="setup">Private film review</p>
@@ -114,7 +136,7 @@ code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
     <div id="empty">
       <svg width="44" height="44" viewBox="0 0 48 48" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="4" y="8" width="40" height="32" rx="5"/><path d="M20 17l11 7-11 7z"/></svg>
       <h2 id="prompt">Open the matching ZIP</h2>
-      <p>The film stays on this device. Look for a ZIP that starts with</p>
+        <p id="instruction">The film stays on this device. Look for a ZIP that starts with</p>
       <code id="hint"></code>
     </div>
     <figure id="screen" hidden>
@@ -130,12 +152,15 @@ code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
       </figcaption>
     </figure>
     <aside>
-      <div>
-        <div class="actions">
+      <div id="overview">
+        <div class="actions" id="actions">
           <label><span id="choose">Choose ZIP</span><input id="zip" type="file" accept=".zip,application/zip" disabled></label>
+          <span id="timingBrief" hidden></span>
+          <button id="reopen" hidden>Open film</button>
           <button id="close" hidden>Close</button>
         </div>
-        <p id="status" role="status" aria-atomic="true">Export a verified bundle to use this page.</p>
+        <p id="status" role="status" aria-atomic="true">Film not verified. Check the page before opening it.</p>
+        <p id="caution" hidden>Movement and anatomy await review.</p>
       </div>
       <button id="midpoint" hidden>
         <img id="poster" alt="">
@@ -146,9 +171,11 @@ code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
         <button id="checkFrames">Check every frame</button>
         <p id="continuous" role="status"></p>
         <p id="scan"></p>
+        <a id="saveTiming" download="playback-timing.json" hidden>Save playback timing</a>
       </section>
       <section class="details">
         <h2>Review details</h2>
+        <p id="context" hidden></p>
         <dl>
           <div><dt>Movement ID</dt><dd id="movement"></dd></div>
           <div><dt>Mapping</dt><dd>Candidate</dd></div>
@@ -164,18 +191,25 @@ code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
       <details><summary>File checks</summary>
         <p class="notes">Expected ZIP SHA-256</p><code id="digest"></code>
         <p class="notes" id="checks"></p>
+        <div id="identity" hidden>
+          <p class="notes">Selected film SHA-256</p><code id="filmId"></code>
+          <p class="notes">Library catalog SHA-256</p><code id="libraryId"></code>
+        </div>
       </details>
+      <details id="credits" hidden><summary>Attribution and licenses</summary><div id="notices"></div></details>
     </aside>
   </div>
 </main>
+<!-- PREVIEW_ARCHIVE -->
 <script type="module">
 /* STUDIO_TRANSPORT */
 /* CONSUMER_MEDIA */
 /* CONSUMER_CLOCK */
+/* PREVIEW_READER */
 const plan = /* VERIFIED_PLAN */null;
 if (plan) start(plan);
 
-function start({film, members, blocker}) {
+function start({film, members, blocker, workout}) {
   const byId = id => document.getElementById(id);
   const put = (id, value) => { byId(id).textContent = value; };
   const {binding, presentation: view, bundle, request} = film;
@@ -208,6 +242,20 @@ function start({film, members, blocker}) {
   put('blocker', blocker);
   put('hint', bundle.sha256.slice(0, 16) + '…');
   put('digest', bundle.sha256);
+  if (workout) {
+    document.body.classList.add('workout');
+    document.title = binding.displayName + ' · Private workout preview';
+    put('position', 'Day ' + workout.day + ' · #' + workout.slot);
+    put('context', 'Forged · Day ' + workout.day + ' · Exercise ' + workout.slot +
+      ' · Fourth day ' + (workout.fourth_day ? 'on' : 'off'));
+    put('instruction', 'This offline copy contains one private recording. It stays on this device.');
+    put('filmId', film.film_id);
+    put('libraryId', workout.library_sha256);
+    for (const id of ['context','identity','caution']) byId(id).hidden = false;
+    byId('hint').hidden = true;
+    input.closest('label').hidden = true;
+    byId('actions').prepend(byId('status'));
+  }
   function state(value, message) {
     byId('status').dataset.state = value;
     put('status', message);
@@ -219,6 +267,10 @@ function start({film, members, blocker}) {
     byId('screen').hidden = true;
     byId('empty').hidden = false;
     byId('close').hidden = true;
+    byId('reopen').hidden = !workout;
+    byId('credits').hidden = true;
+    byId('credits').open = false;
+    byId('notices').replaceChildren();
     byId('midpoint').hidden = true;
     poster.removeAttribute('src');
     player.clear();
@@ -228,13 +280,14 @@ function start({film, members, blocker}) {
     scrub.value = 0;
     scrub.removeAttribute('aria-valuetext');
     put('frame', '');
-    put('prompt', 'Open the matching ZIP');
+    put('prompt', workout ? 'Film closed' : 'Open the matching ZIP');
     put('checks', '');
     put('choose', 'Choose ZIP');
-    state('idle', 'Waiting for the matching ZIP.');
+    state('idle', workout ? 'Offline preview' : 'Waiting for the matching ZIP.');
   }
   function fail(message) {
     clear();
+    if (workout) put('prompt', 'Film unavailable');
     state('error', 'Not verified. ' + message);
   }
   function localURL(blob) {
@@ -244,7 +297,8 @@ function start({film, members, blocker}) {
   }
   async function open(file) {
     clear();
-    if (!file) return;
+    if (!workout && !file) return;
+    byId('reopen').hidden = true;
     selection = new AbortController();
     const {signal} = selection;
     put('prompt', 'Checking your film…');
@@ -252,11 +306,25 @@ function start({film, members, blocker}) {
     put('close', 'Cancel');
     byId('close').hidden = false;
     state('checking', 'Checking the ZIP and each file…');
-    const timer = setTimeout(() => fail('Check timed out. Choose the ZIP again.'), 20000);
+    const timer = setTimeout(() => fail('Check timed out. Open the film again.'), 20000);
     signal.addEventListener('abort', () => clearTimeout(timer), {once:true});
     try {
-      const media = await checkedFilm(file, plan, binding.movementId, binding.equipment, signal);
+      if (workout) file = previewArchive(plan, byId('archive')?.textContent);
+      const key = workout?.binding ?? binding;
+      const media = await checkedFilm(file, plan, key.movementId, key.equipment, signal);
       if (signal.aborted) return;
+      if (workout) {
+        const notices = await previewNotices(file, members);
+        if (signal.aborted) return;
+        for (const {path, text} of notices) {
+          const detail = document.createElement('details');
+          const title = document.createElement('summary'), body = document.createElement('pre');
+          title.textContent = path;
+          body.textContent = text;
+          detail.append(title, body);
+          byId('notices').append(detail);
+        }
+      }
       // The PNG shows the middle of the squat. Using it as video.poster
       // would conceal the first decoded frame until the first play or seek.
       poster.src = localURL(media.poster);
@@ -265,7 +333,7 @@ function start({film, members, blocker}) {
       if (poster.naturalWidth !== view.width || poster.naturalHeight !== view.height)
         throw Error('Unexpected poster dimensions.');
       clearTimeout(timer);
-      observe = filmClock(player, view, signal);
+      observe = filmClock(player, view, signal, workout ? timingDownload(plan) : undefined);
       await player.load(localURL(media.video), {fps:view.fps, parameters:request.parameters});
       if (signal.aborted) return;
       if (player.movie.videoWidth !== view.width || player.movie.videoHeight !== view.height)
@@ -274,18 +342,23 @@ function start({film, members, blocker}) {
       byId('empty').hidden = true;
       byId('midpoint').hidden = false;
       byId('timing').hidden = false;
+      byId('credits').hidden = !workout;
       put('close', 'Close');
       put('checks', members.map(member => member.path).join(' · '));
-      state('verified', 'ZIP verified · ' + members.length + ' files matched');
+      state('verified', workout ? 'Files verified · ' + view.duration_s + ' s · ' + view.fps + ' fps' :
+        'ZIP verified · ' + members.length + ' files matched');
     } catch (error) {
-      if (!signal.aborted) fail(error.message);
+      if (!signal.aborted) fail(workout ? 'Check the original file and reopen it.' : error.message);
     }
   }
-  input.onchange = () => open(input.files[0]);
-  input.disabled = false;
+  if (workout) byId('reopen').onclick = () => open();
+  else {
+    input.onchange = () => open(input.files[0]);
+    input.disabled = false;
+  }
   byId('close').onclick = () => {
     clear();
-    input.focus();
+    (workout ? byId('reopen') : input).focus();
   };
   byId('midpoint').onclick = () => {
     if (byId('screen').hidden) return;
@@ -298,7 +371,8 @@ function start({film, members, blocker}) {
     if (document.hidden) player.freeze(true);
   });
   addEventListener('pagehide', clear);
-  clear();
+  if (workout) open();
+  else clear();
 }
 </script>
 </body>
