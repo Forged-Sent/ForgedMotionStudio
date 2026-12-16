@@ -27,7 +27,8 @@ def fixture():
     """Tiny stand-ins isolate the container. These bytes cannot pass the actual source check."""
     assets = {name: ('test-' + name).encode() for name in bundle.ROLES}
     row = capability(SQUAT)
-    record = dict(request=request_for(SQUAT, dict(arm_path='counterbalance', duration_s=4)),
+    record = dict(review_sha256=digest(b'test review'),
+                  request=request_for(SQUAT, dict(arm_path='counterbalance', duration_s=4)),
                   rig=row['rig'], source_revision_sha256=row['source_revision_sha256'],
                   motion=dict(sha256='0' * 64), evidence=dict(contact='PASS', gltf_errors=0),
                   rights=dict(reference=dict(rights_review='unreviewed', included_media=False),
@@ -52,7 +53,7 @@ class ConsumerTests(unittest.TestCase):
         else:
             record, assets = fixture()
             # Only this test class recognizes the synthetic source fingerprint.
-            pins = patch.dict(source.STUDIES, {SQUAT: {digest(encoded(record))}})
+            pins = patch.dict(source.STUDIES, {SQUAT: {record['review_sha256']: digest(encoded(record))}})
             pins.start()
             cls.addClassCleanup(pins.stop)
             cls.data, cls.catalog = bundle.package(cls.binding, record, assets, True)
@@ -127,6 +128,9 @@ class ConsumerTests(unittest.TestCase):
         self.reject(b'prefix' + self.data)
 
     def test_rewritten_manifest_cannot_relabel_provenance_licensing_or_review(self):
+        view = self.source['presentation']
+        other_camera = 'front' if view['camera'] == 'side' else 'side'
+        other_duration = 3 if view['duration_s'] == 4 else 4
         for path, value in [
             (('schema',), 'fms-consumer-bundle/2'), (('public_ready',), True), (('ready',), True),
             (('development_only',), False), (('status',), 'APPROVED'), (('review', 'movement_approved'), True),
@@ -135,10 +139,12 @@ class ConsumerTests(unittest.TestCase):
             (('review', 'safety_approved'), True), (('binding', 'mapping'), 'confirmed'),
             (('binding', 'movementId'), 'Tempo Squat'), (('binding', 'equipment'), FULL),
             (('movements_sha256',), '1' * 64), (('source', 'motion', 'sha256'), '2' * 64),
+            (('source', 'review_sha256'), '3' * 64), (('source', 'review_sha256'), []),
             (('source', 'rights', 'notices_sha256', 'ATTRIBUTION.md'), '3' * 64),
             (('source', 'evidence', 'contact'), 'BLOCKED'), (('source', 'approval', 'public_ready'), True),
-            (('source', 'request', 'parameters', 'duration_s'), 3), (('source', 'presentation', 'fps'), 25),
-            (('source', 'presentation', 'camera'), 'side'), (('source', 'request', 'equipment'), {'barbell': 1}),
+            (('source', 'request', 'parameters', 'duration_s'), other_duration),
+            (('source', 'presentation', 'fps'), 25), (('source', 'presentation', 'camera'), other_camera),
+            (('source', 'request', 'equipment'), {'barbell': 1}),
             (('files', 0, 'mime'), 'text/html'), (('files', 0, 'path'), '../preview.mp4'),
             (('files', 0, 'bytes'), 1), (('film_id',), '4' * 64)]:
             bad = deepcopy(self.manifest)
@@ -148,6 +154,7 @@ class ConsumerTests(unittest.TestCase):
             parent[path[-1]] = value
             bad['source_sha256'] = digest(encoded(bad['source']))
             with self.subTest(path=path):
+                self.assertNotEqual(encoded(bad), self.files['manifest.json'])
                 data = bundle.stored_zip({**self.files, 'manifest.json': encoded(bad)})
                 self.reject(data, encoded(bundle.catalog_for(bad, data)))
 
@@ -206,6 +213,33 @@ class ConsumerTests(unittest.TestCase):
             struct.pack_into('<I', altered, len(altered) - 12, 5000)
             self.reject(bytes(altered))
 
+    def test_directory_overrides_are_refused_before_constructing_zip_entries(self):
+        for offset, value in [(-42, b'PK\x06\x07'), (-14, b'\xff\xff'), (-12, b'\xff' * 4),
+                              (-8, b'\x00' * 4), (-2, b'\x01\x00'), (-18, b'\x01\x00')]:
+            altered = bytearray(self.data)
+            altered[offset:len(altered) + offset + len(value)] = value
+            with self.subTest(offset=offset), patch.object(bundle, 'ZipFile', side_effect=AssertionError):
+                self.reject(bytes(altered))
+
+    def test_local_and_central_metadata_cannot_disagree_even_with_reissued_catalog(self):
+        # Offsets are relative to the first local and central headers.
+        central = struct.unpack_from('<I', self.data, len(self.data) - 6)[0]
+        for offset, value in [(6, b'\x08'), (8, b'\x08'), (14, b'\x00' * 4), (18, b'\xff' * 4),
+                              (28, b'\x01'), (30, b'\x00'), (central+8, b'\x01'), (central+10, b'\x08'),
+                              (central+16, b'\x00' * 4), (central+24, b'\xff' * 4),
+                              (central+38, struct.pack('<I', 0o120777 << 16)),
+                              (central+42, b'\x01'), (central+46, b'\x00')]:
+            modified = self.data[:offset] + value + self.data[offset+len(value):]
+            with self.subTest(offset=offset):
+                self.assertNotEqual(self.data, modified)
+                self.reject(modified)
+
+    def test_probes_consume_verified_browser_ranges(self):
+        with patch.object(bundle, 'measure_film') as measured:
+            bundle.probe_members(self.data, self.plan)
+            measured.assert_called_once_with(self.source['presentation'], self.assets['preview.mp4'],
+                                             self.assets['poster.png'])
+
 
 class SourceCheckTests(unittest.TestCase):
     def test_fabricated_source_record_cannot_be_exported(self):
@@ -216,6 +250,84 @@ class SourceCheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'No verified'):
             source.verified_inputs('push-up', b'data', digest(b'data'), b'png')
 
+    def test_reissued_studio_review_never_reaches_a_parser_or_decoder(self):
+        with patch.object(source, 'verify_archive', side_effect=AssertionError), \
+                patch.object(source.subprocess, 'run', side_effect=AssertionError):
+            with self.assertRaisesRegex(ValueError, 'Unregistered Studio review'):
+                source.verified_inputs(SQUAT, b'reissued', digest(b'reissued'), b'poster')
+
+    def test_midpoint_is_the_numbered_capture_and_the_whole_sequence_is_bound(self):
+        view = dict(frames=4, poster_frame=2)
+        # Chunk boundaries only. These test bytes never reach a decoder.
+        def png(data):
+            return (b'\x89PNG\r\n\x1a\n' + struct.pack('>I4sII', 13, b'IHDR', 512, 512) + bytes(9)
+                    + struct.pack('>I4s', len(data), b'IDAT') + data + bytes(4)
+                    + b'\0\0\0\0IEND\xaeB\x60\x82')
+        frames = [png(data) for data in (b'first', b'down', b'bottom', b'up')]
+        expected = digest(b''.join(frames))
+        shifted = [frames[0] + frames[1][:1], frames[1][1:], *frames[2:]]
+        self.assertEqual(digest(b''.join(shifted)), expected)
+        for sequence, poster, valid in [(frames, frames[2], True), (frames, frames[1], False),
+                                         (frames[:3]+[png(b'wrong')], frames[2], False),
+                                         (shifted, frames[2], False),
+                                         ([frames[1], frames[0], *frames[2:]], frames[2], False)]:
+            with self.subTest(sequence=sequence, poster=poster), patch.object(
+                    source, 'read_limited', side_effect=sequence) as read:
+                if valid:
+                    self.assertEqual(source.capture_sequence(Path('frames'), view, poster, expected), expected)
+                    self.assertEqual([c.args[0].name for c in read.call_args_list],
+                                     ['0000.png', '0001.png', '0002.png', '0003.png'])
+                else:
+                    with self.assertRaises(ValueError):
+                        source.capture_sequence(Path('frames'), view, poster, expected)
+
+    def test_audit_requires_a_valid_studio_run_and_matching_request(self):
+        for run, arm, seconds in [('../run', 'low-arm', 4), ('0'*32, 'unknown', 4), ('0'*32, 'low-arm', 5)]:
+            with self.subTest(run=run, arm=arm, seconds=seconds), self.assertRaises(ValueError):
+                source.audit_run(run, '0'*64, arm, seconds)
+
+    def test_reread_receipt_must_still_match_the_completed_job(self):
+        with patch.object(source, 'delivery', return_value={}), \
+                patch.object(source, 'read_limited', return_value=b'changed'), \
+                patch.object(source, 'replay_motion', side_effect=AssertionError):
+            with self.assertRaisesRegex(ValueError, 'receipt changed'):
+                source.audit_run('0'*32, digest(b'original'), 'low-arm', 4)
+
+    def test_local_motion_proof_must_reproduce_even_after_reissuing_the_receipt(self):
+        measured = dict(glb_sha256='a'*64, samples=121, status='PASS', checks=[dict(value=.001, limit=.02)])
+        verdict = dict(technical_pass=True, errors=[], movement_approved=False,
+                       appearance_approved=False, public_ready=False)
+        pipeline = SimpleNamespace(aggregate=lambda folder: verdict, strict_motion=lambda model: measured)
+        with patch.dict(sys.modules, validate_squat=pipeline):
+            def replay(record):
+                raw = encoded(record)
+                hashes = {'strict-motion.json': digest(raw), source.MODEL: measured['glb_sha256']}
+                with patch.object(source, 'read_limited', return_value=raw):
+                    return source.replay_motion(Path('build'), hashes)
+
+            self.assertEqual(replay(measured), 121)
+            for change in (dict(samples=120), dict(checks=[]), dict(checks=[dict(value=.001, limit=1)])):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'Strict motion'):
+                    replay({**measured, **change})
+            verdict['technical_pass'] = False
+            with self.assertRaisesRegex(ValueError, 'technical_pass'):
+                replay(measured)
+
+    def test_measurement_needs_the_selected_decoded_frame_and_actual_poster(self):
+        view = dict(frames=120, fps=30, width=1, height=1, poster_frame=60, duration_s=4)
+        with patch.object(source, 'check_video', return_value=dict(ticks_per_frame=512)):
+            for still in [b'abc', b'abd', b'zzZ', b'ab', b'']:
+                with self.subTest(still=still), patch.object(source, 'decode_rgb', side_effect=[b'abc', still]) as rgb:
+                    if still in (b'abc', b'abd'):
+                        result = source.measure_film(view, b'movie', b'png')
+                        self.assertEqual(result['poster_pts'], 30720)
+                        self.assertEqual(result['poster_identical'], still == b'abc')
+                    else:
+                        with self.assertRaises(ValueError):
+                            source.measure_film(view, b'movie', b'png')
+                    self.assertEqual([c.args for c in rgb.call_args_list],
+                                     [(b'movie', 'mov', 60), (b'png', 'png_pipe', 0)])
+
     def test_presentation_time_is_measured_on_every_decoded_frame(self):
         for fps in (25, 30):
             stream = dict(codec_name='h264', codec_type='video', pix_fmt='yuv420p', width=512, height=512,
@@ -225,7 +337,9 @@ class SourceCheckTests(unittest.TestCase):
             with patch.object(source.subprocess, 'run', return_value=SimpleNamespace(stdout=encoded(probe), stderr=b'')):
                 source.check_video(b'movie', fps, fps, 512, 512)
             for item, key, value in [(stream, 'codec_name', 'vp9'), (stream, 'duration_ts', 1),
-                                     (stream, 'width', 480), (probe['frames'][7], 'pts', 15),
+                                     (stream, 'width', 480), (stream, 'time_base', '1/0'),
+                                     (probe['frames'][0], 'pts', False), (probe['frames'][1], 'pts', 2.0),
+                                     (probe['frames'][7], 'pts', 15), (probe['frames'][12], 'duration', 2.0),
                                      (probe['frames'][-1], 'duration', 1)]:
                 original = item[key]
                 item[key] = value

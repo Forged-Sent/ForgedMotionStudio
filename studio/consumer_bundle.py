@@ -8,7 +8,7 @@ import subprocess
 from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 from animation_recipe import ROOT
-from consumer_source import validate_source, verified_inputs
+from consumer_source import MAX_POSTER, audit_run, measure_film, read_limited, validate_source, verified_inputs
 from fns_crosswalk import MOVEMENTS_SHA256, crosswalk, select_preview
 from squat_portable import MAX_BYTES, NOTICES, digest, encoded, json_record, require
 
@@ -16,7 +16,6 @@ from squat_portable import MAX_BYTES, NOTICES, digest, encoded, json_record, req
 BUNDLE = 'fms-consumer-bundle/1'
 CATALOG = 'fms-consumer-catalog/1'
 MAX_JSON = 64 * 1024
-MAX_POSTER = 2 * 1024 * 1024
 MAX_FNS = 1024 * 1024
 # These are the entire allowed path vocabulary, including case. Keep original
 # notice paths so the attribution's relative references still work.
@@ -28,13 +27,6 @@ ROLES = {
               'text/markdown' if name.endswith('.md') else 'text/plain') for name in sorted(NOTICES)},
 }
 LAYOUTS = (set(ROLES), set(ROLES) - {'model.glb'})
-
-
-def read_limited(path, maximum):
-    with path.open('rb') as stream:
-        data = stream.read(maximum + 1)
-    require(0 < len(data) <= maximum, 'Empty or oversized input')
-    return data
 
 
 def stored_zip(files):
@@ -97,7 +89,10 @@ def read_members(data):
     """Bound the central directory before constructing ZipInfo objects. Never extract."""
     require(22 <= len(data) <= MAX_BYTES and data[-22:-18] == b'PK\x05\x06', 'Invalid size or ZIP footer')
     disk, start, count, total, size, offset, comment = struct.unpack_from('<4H2IH', data, len(data) - 18)
-    require(disk == start == comment == 0 and count == total <= len(ROLES) + 1 and size <= 4096
+    # A ZIP64 locator immediately before the end record can override the
+    # ordinary counts and directory bounds inside ZipFile. V1 never uses it.
+    require(data[-42:-38] != b'PK\x06\x07' and disk == start == comment == 0
+            and count == total and count in (len(ROLES), len(ROLES) + 1) and size <= 4096
             and offset + size == len(data) - 22, 'Unsupported ZIP directory or duplicate members')
     with ZipFile(BytesIO(data)) as archive:
         entries = archive.infolist()
@@ -168,6 +163,13 @@ def verify_player(plan, html):
     return digest(html)
 
 
+def probe_members(data, plan):
+    """Recheck the two verified slices the offline page will actually play."""
+    media = {r['role']: data[r['start']:r['start'] + r['bytes']] for r in plan['members']
+             if r['role'] in ('video', 'poster')}
+    return measure_film(plan['film']['presentation'], media['video'], media['poster'])
+
+
 def destination(path):
     target = path.resolve()
     require(any(target.is_relative_to(ROOT / folder) for folder in ('work', 'outputs')),
@@ -179,8 +181,8 @@ def export(args):
     report = crosswalk(read_limited(args.movements, MAX_FNS))
     binding = select_preview(args.movement_id, args.equipment)
     require(binding in report['pairs'], 'Missing candidate in FNS source')
-    source, assets = verified_inputs(binding['variation_id'], read_limited(args.review, MAX_BYTES),
-                                     args.review_sha256, read_limited(args.poster, MAX_POSTER))
+    source, assets, proof = verified_inputs(binding['variation_id'], read_limited(args.review, MAX_BYTES),
+                                            args.review_sha256, read_limited(args.poster, MAX_POSTER))
     data, catalog = package(binding, source, assets, args.include_model)
     expected = digest(catalog)
     manifest, plan = reopen(data, catalog, expected, args.movement_id, args.equipment)
@@ -192,7 +194,7 @@ def export(args):
         with (out / name).open('xb') as stream:
             stream.write(content)
         require((out / name).read_bytes() == content, 'Export readback differs')
-    return dict(integrity='PASS', catalog_sha256=expected, player_sha256=digest(outputs['preview.html']),
+    return dict(integrity='PASS', probe=proof, catalog_sha256=expected, player_sha256=digest(outputs['preview.html']),
                 film=plan['film'], review=manifest['review'], public_ready=False)
 
 
@@ -200,6 +202,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     listing = commands.add_parser('list', help='Audit the read-only FNS catalog')
+    audit = commands.add_parser('audit-run', help='Measure a local Studio squat run without granting export')
+    audit.add_argument('--run', required=True)
+    audit.add_argument('--receipt-sha256', required=True)
+    audit.add_argument('--arm-path', required=True)
+    audit.add_argument('--seconds', type=int, required=True)
     pack = commands.add_parser('pack', help='Export a verified Studio camera and its matching still')
     verify = commands.add_parser('verify', help='Reopen without access to Studio builds or FNS')
     for sub in (listing, pack):
@@ -215,6 +222,7 @@ def main():
     verify.add_argument('zip', type=Path)
     verify.add_argument('--catalog', type=Path, required=True)
     verify.add_argument('--catalog-sha256', required=True)
+    verify.add_argument('--probe', action='store_true', help='Decode and measure the verified video and poster again')
     page = verify.add_mutually_exclusive_group()
     page.add_argument('--player', type=Path, help='Check the page against this reader before opening it')
     page.add_argument('--write-player', type=Path, help='Create a fresh offline page from this reader')
@@ -227,24 +235,30 @@ def main():
                 with destination(args.out).open('xb') as stream:
                     stream.write(raw)
                 result = dict(result['summary'], crosswalk_sha256=digest(raw))
+        elif args.command == 'audit-run':
+            result = audit_run(args.run, args.receipt_sha256, args.arm_path, args.seconds)
         elif args.command == 'pack':
             result = export(args)
         else:
-            manifest, plan = reopen(read_limited(args.zip, MAX_BYTES), read_limited(args.catalog, MAX_JSON),
+            data = read_limited(args.zip, MAX_BYTES)
+            manifest, plan = reopen(data, read_limited(args.catalog, MAX_JSON),
                                     args.catalog_sha256, args.movement_id, args.equipment)
+            proof = probe_members(data, plan) if args.probe else None
             player = args.player
             if args.write_player:
                 player = destination(args.write_player)
                 require(player.suffix == '.html', 'Choose a new HTML file')
                 with player.open('xb') as stream:
                     stream.write(player_html(plan))
-            result = dict(integrity='PASS', film=plan['film'], review=manifest['review'], public_ready=False,
+            result = dict(integrity='PASS', probe=proof, film=plan['film'], review=manifest['review'], public_ready=False,
                           player_sha256=verify_player(plan, read_limited(player, MAX_JSON)) if player else None)
         print(encoded(result).decode('ascii'))
     except (ValueError, OSError, TypeError, KeyError, IndexError, OverflowError, AttributeError,
-            RecursionError, RuntimeError, struct.error, subprocess.SubprocessError, BadZipFile) as error:
+            RecursionError, RuntimeError, ImportError, struct.error, subprocess.SubprocessError, BadZipFile) as error:
         if isinstance(error, FileExistsError):
             reason = 'Destination already exists. Choose a new path.'
+        elif isinstance(error, ImportError):
+            reason = 'Run audit requires the local Studio builder dependencies. Use the regular Studio Python.'
         elif isinstance(error, OSError):
             reason = 'Cannot access the selected file, destination or local tool.'
         elif isinstance(error, ValueError):

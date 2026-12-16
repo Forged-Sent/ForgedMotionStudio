@@ -1,12 +1,41 @@
 """Project a verified Studio review into a small, portable film source record."""
 
 from fractions import Fraction
+import hashlib
+import math
+import re
 import struct
 import subprocess
 
-from exercise_variations import SQUAT, capability, check_local_sources, request_for, validate_request
-from squat_portable import (MODEL, NOTICES, RECORDING_SCHEMA, REPORTS, digest, encoded, fields,
+from animation_recipe import ROOT
+from exercise_variations import SQUAT, capability, check_local_sources, delivery, request_for, validate_request
+from squat_portable import (MAX_BYTES, MODEL, NOTICES, RECORDING_SCHEMA, REPORTS, digest, encoded, fields,
                             json_record, require, verify_archive)
+from squat_timing import ARM_PATHS, build_id, recipe_for
+
+
+MAX_POSTER = 2 * 1024 * 1024
+
+
+def read_limited(path, maximum):
+    with path.open('rb') as stream:
+        data = stream.read(maximum + 1)
+    require(0 < len(data) <= maximum, 'Empty or oversized input')
+    return data
+
+
+def check_capture_png(image):
+    """Check frame boundaries separately from the hash of the concatenated PNG stream."""
+    require(image.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' + struct.pack('>II', 512, 512)),
+            'Expected a 512 px square PNG capture')
+    # The Studio screenshot encoder writes one IHDR, IDAT chunks, then IEND.
+    # Reject concatenation and trailing data even if the stream hash matches.
+    offset = 33
+    while image[offset + 4:offset + 8] == b'IDAT':
+        length, = struct.unpack_from('>I', image, offset)
+        offset += length + 12
+    require(offset > 33 and image[offset:] == b'\0\0\0\0IEND\xaeB\x60\x82',
+            'Expected exactly one complete Studio capture')
 
 
 def check_video(video, fps, frames, width, height):
@@ -22,12 +51,46 @@ def check_video(video, fps, frames, width, height):
     stream, = report['streams']
     fields(stream, codec_name='h264', codec_type='video', pix_fmt='yuv420p', width=width, height=height,
            r_frame_rate=f'{fps}/1', avg_frame_rate=f'{fps}/1', nb_frames=str(frames))
+    require(re.fullmatch(r'[1-9][0-9]*/[1-9][0-9]*', stream['time_base']), 'Invalid video time base')
     unit = Fraction(stream['time_base'])
-    require(unit > 0 and stream['duration_ts'] * unit == Fraction(frames, fps)
+    require(type(stream['duration_ts']) is int and stream['duration_ts'] * unit == Fraction(frames, fps)
             and len(report['frames']) == frames, 'Video duration or frame count differs')
     for index, frame in enumerate(report['frames']):
-        require(frame['pts'] * unit == Fraction(index, fps) and frame['duration'] * unit == Fraction(1, fps),
+        require(type(frame['pts']) is type(frame['duration']) is int
+                and frame['pts'] * unit == Fraction(index, fps) and frame['duration'] * unit == Fraction(1, fps),
                 f'Incorrect video presentation time at frame {index}')
+    return dict(frames=frames, fps=fps, time_base=stream['time_base'], duration_ts=stream['duration_ts'],
+                first_pts=report['frames'][0]['pts'], final_pts=report['frames'][-1]['pts'],
+                ticks_per_frame=report['frames'][0]['duration'], frame_table_sha256=digest(encoded(report['frames'])))
+
+
+def decode_rgb(data, container, index):
+    """Only decode bytes already bound to a registered film or verified local build."""
+    result = subprocess.run([
+        'ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-f', container, '-i', 'pipe:0',
+        '-map', '0:v:0', '-vf', f'select=eq(n\\,{index})', '-frames:v', '1',
+        '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1',
+    ], input=data, capture_output=True, timeout=30, check=True)
+    require(not result.stderr, 'Could not decode the selected film frame')
+    return result.stdout
+
+
+def measure_film(view, video, poster):
+    """Check the entire decoded clock, then compare the actual poster frame in RGB."""
+    frames, fps, width, height = (view[k] for k in ('frames', 'fps', 'width', 'height'))
+    index = view['poster_frame']
+    require(type(index) is int and 0 <= index < frames and frames == fps * view['duration_s'],
+            'Invalid film length or poster frame')
+    report = check_video(video, fps, frames, width, height)
+    actual = decode_rgb(video, 'mov', index)
+    still = decode_rgb(poster, 'png_pipe', 0)
+    require(len(actual) == len(still) == width * height * 3, 'Incomplete decoded frame or poster')
+    error = sum((a - b) ** 2 for a, b in zip(actual, still))
+    psnr = 10 * math.log10(255 ** 2 * len(actual) / error) if error else None
+    require(psnr is None or psnr > 35, 'Poster differs from the selected camera frame')
+    return dict(**report, poster_frame=index, poster_pts=index * report['ticks_per_frame'],
+                poster_identical=error == 0, poster_rgb_psnr_db=psnr,
+                decoded_frame_rgb_sha256=digest(actual), poster_rgb_sha256=digest(still))
 
 
 def squat_source(archive, archive_sha256, poster):
@@ -48,12 +111,19 @@ def squat_source(archive, archive_sha256, poster):
     frames, fps = media['frames'], row['fps']
     fields(media['recorded_body']['cameras'][camera]['encode_replay'], frames=frames, mp4_sha256=digest(movie))
     sole = reports['sole-motion.json']
-    require(sole['identical_topology'] is True and all(v is True for v in sole['checks'].values()),
+    contacts = {'L_heel', 'R_heel', 'L_forefoot', 'R_forefoot'}
+    checks = contacts | {'floor', 'mesh_closure', 'eased_knee_L', 'eased_knee_R'}
+    require(sole['identical_topology'] is True and sole['checks'].keys() == checks
+            and all(v is True for v in sole['checks'].values())
+            and sole['after']['patches'].keys() == contacts,
             'Missing planted-foot contact or topology proof')
-    require(all(c['status'] == 'PASS' for c in reports['strict-motion.json']['checks']),
-            'Failed strict motion check')
-    require(poster.startswith(b'\x89PNG\r\n\x1a\n') and poster[12:16] == b'IHDR'
-            and struct.unpack('>II', poster[16:24]) == (512, 512), 'Expected a 512 px square PNG poster')
+    fields(sole['after'], samples=identity['duration_s'] * 60 + 1)
+    motion_checks = reports['strict-motion.json']['checks']
+    required = {'planted_drift_foot.L', 'planted_drift_foot.R', 'root_closure_m', 'max_joint_loop_degrees'}
+    require(len(motion_checks) == len(required) and required == {c['check'] for c in motion_checks}
+            and all(c['status'] == 'PASS' for c in motion_checks), 'Missing or failed strict motion check')
+    fields(reports['strict-motion.json'], samples=frames + 1)
+    check_capture_png(poster)
     assets = {'preview.mp4': movie, 'poster.png': poster, 'model.glb': files[MODEL],
               **{name: files[name] for name in NOTICES}}
     provenance = reports['provenance.json']
@@ -85,22 +155,34 @@ def squat_source(archive, archive_sha256, poster):
     return source, assets
 
 
-# The receiver pins the verified source record, including the review fingerprint,
-# external camera still, recordings, model, gates, tools and rights. Changing the
-# packaging, including omitting the GLB, does not create a new source study.
+# Check the registered review digest before opening an input ZIP. Its value
+# pins the full projection, including the external still, gates and rights.
 STUDIES = {
     SQUAT: {
-        # Counterbalance, front and side respectively for each duration.
-        'bd978224557898c0da54d956bbc0a4f02d791fe4087ae64182ee86ebf8fa012d',  # 4 s
-        '3900264556ce14edc9a1d1eb98af55f352f2909dbc406656c9bc5cd1910d77eb',
-        '6368de79b5a359ef8f9acdeca598184df9246d4cbdc9a05bda45ac9e8e5032ff',  # 3 s
-        'f59e5148fca4a5e4151df15fad9e3131c75979b85f1f557a02aced07b4a9a726',
+        # Counterbalance, front and side respectively for 4 s and 3 s.
+        'e034f8692817dac1744bce99db120f47a94844180491118d39e2690098cd731f':
+            'bd978224557898c0da54d956bbc0a4f02d791fe4087ae64182ee86ebf8fa012d',
+        '7fab4865d03f6fae03ca8fb79b1d96e08e38f761680bbf2eefab1af34439e0e1':
+            '3900264556ce14edc9a1d1eb98af55f352f2909dbc406656c9bc5cd1910d77eb',
+        '8f978305359421145367d3e74ad278c16c4ac053159ca32badf2885dfb926a6d':
+            '6368de79b5a359ef8f9acdeca598184df9246d4cbdc9a05bda45ac9e8e5032ff',
+        '8a2b60b29a9169d9ddb111df2b63d0eb7d16b51d67e2a13834fa5de4a6b9451c':
+            'f59e5148fca4a5e4151df15fad9e3131c75979b85f1f557a02aced07b4a9a726',
+        # Low Arm, side 4 s only. See ASTRA63-FNS-CONSUMER-READY.md.
+        'a441966fa0758fbd960196c1b000ece1d64585bfc1f195f99f2f0abf7cab2346':
+            '60bb233ab13d86f2a7e0f0ec23215db9fd6f375f2ef839fce3cab6a5cc4d890d',
     },
 }
 
 
 def validate_source(source, variation):
-    require(digest(encoded(source)) in STUDIES.get(variation, ()), 'Unregistered source, poster or evidence')
+    expected = STUDIES.get(variation, {}).get(source['review_sha256'])
+    require(digest(encoded(source)) == expected, 'Unregistered source, poster or evidence')
+    return check_source_fields(source, variation)
+
+
+def check_source_fields(source, variation):
+    """Check the current capability and veto flags even when auditing an unregistered run."""
     current = capability(variation)
     fields(source, request=validate_request(source['request']), blocker=current['blocker'],
            source_revision_sha256=current['source_revision_sha256'], rig=current['rig'])
@@ -116,8 +198,79 @@ def verified_inputs(variation, archive, expected, poster):
     adapters = {SQUAT: squat_source}
     require(variation in adapters, 'No verified consumer source for this variation')
     require(isinstance(expected, str) and digest(archive) == expected, 'Studio review SHA-256 differs')
+    require(expected in STUDIES.get(variation, {}), 'Unregistered Studio review. Audit its original run first.')
     source, assets = adapters[variation](archive, expected, poster)
     validate_source(source, variation)
-    view = source['presentation']
-    check_video(assets['preview.mp4'], view['fps'], view['frames'], view['width'], view['height'])
-    return source, assets
+    proof = measure_film(source['presentation'], assets['preview.mp4'], assets['poster.png'])
+    return source, assets, proof
+
+
+def capture_sequence(folder, view, poster, expected):
+    """Bind the external camera still to the numbered PNGs used by both encoders."""
+    sequence = hashlib.sha256()
+    frame = view['poster_frame']
+    require(0 <= frame < view['frames'], 'Invalid camera capture index')
+    for i in range(view['frames']):
+        image = read_limited(folder / f'{i:04d}.png', MAX_POSTER)
+        check_capture_png(image)
+        if i == frame:
+            require(image == poster, 'Poster differs from the exact numbered camera capture')
+        sequence.update(image)
+    require(sequence.hexdigest() == expected, 'Numbered captures differ from the verified encoder input')
+    return sequence.hexdigest()
+
+
+def replay_motion(folder, hashes):
+    # Only the local audit needs the scientific builder dependencies. The
+    # portable receiver uses a pinned, already measured source projection.
+    from validate_squat import aggregate, strict_motion
+    fields(aggregate(folder), technical_pass=True, errors=[], movement_approved=False,
+           appearance_approved=False, public_ready=False)
+    raw = read_limited(folder / 'strict-motion.json', 64 * 1024)
+    measured = strict_motion(folder / MODEL)
+    require(digest(raw) == hashes['strict-motion.json'] and encoded(measured) == encoded(json_record(raw)),
+            'Strict motion measurements differ from the Studio receipt')
+    fields(measured, status='PASS', glb_sha256=hashes[MODEL])
+    return measured['samples']
+
+
+def audit_run(run, receipt_sha256, arm_path, seconds):
+    """Measure a local Studio run without registering a source or writing any media."""
+    request = request_for(SQUAT, dict(arm_path=arm_path, duration_s=seconds))
+    key = build_id(recipe_for(seconds, arm_path))
+    result = dict(id=key, run=run, arm_path=arm_path, duration_s=seconds, cached=False,
+                  glb_sha256=ARM_PATHS[arm_path]['timed'][seconds], receipt_sha256=receipt_sha256)
+    # Reuse the Generate receiver. It checks the run ID before using it as a
+    # path, live generator inputs, loose evidence and *both* camera ZIPs.
+    review = delivery(run, request, result)
+    root = ROOT / 'outputs/squat-builds/runs' / run
+    folder = root / key
+    raw = read_limited(folder / 'receipt.json', 64 * 1024)
+    require(digest(raw) == receipt_sha256, 'Studio receipt changed during audit')
+    receipt = json_record(raw)
+    samples = replay_motion(folder, receipt['files_sha256'])
+    media = read_limited(folder / 'media.json', 1024 * 1024)
+    cameras = {}
+    for item in (review, review['alternate']):
+        camera, checksum = item['camera'], item['archive_sha256']
+        name = f'air-squat-{camera}-{checksum[:16]}.zip'
+        poster_name = camera + '-bottom.png'
+        archive = read_limited(folder / name, MAX_BYTES)
+        poster = read_limited(folder / poster_name, MAX_POSTER)
+        fields(receipt['files_sha256'], **{name: checksum, poster_name: digest(poster), 'media.json': digest(media)})
+        source, assets = squat_source(archive, checksum, poster)
+        check_source_fields(source, SQUAT)
+        fields(source, request=request, build_id=key)
+        fields(source['evidence']['sha256'], **{'media.json': digest(media)})
+        view = source['presentation']
+        fields(view, camera=camera)
+        replay = json_record(media)['recorded_body']['cameras'][camera]['encode_replay']
+        sequence = capture_sequence(root / ('frames-' + camera), view, poster, replay['png_sequence_sha256'])
+        proof = measure_film(view, assets['preview.mp4'], poster)
+        fingerprint = digest(encoded(source))
+        cameras[camera] = dict(review_sha256=checksum, source_sha256=fingerprint,
+                               registered=STUDIES[SQUAT].get(checksum) == fingerprint,
+                               files_sha256=source['files_sha256'], png_sequence_sha256=sequence, probe=proof)
+    return dict(schema='fms-consumer-run-audit/1', run=run, receipt_sha256=receipt_sha256,
+                request=request, inputs_sha256=digest(encoded(receipt['inputs_sha256'])),
+                build_id=key, strict_motion_samples=samples, cameras=cameras, integrity='PASS', public_ready=False)

@@ -39,9 +39,22 @@ async function inspect(width) {
   });
   await page.addInitScript(trackResources);
   await page.addInitScript(watchFrames);
+  // Observe the actual blobs independently of the page's verification text.
+  await page.addInitScript(() => {
+    const create = URL.createObjectURL.bind(URL);
+    window.openedMedia = [];
+    URL.createObjectURL = blob => {
+      openedMedia.push(blob.arrayBuffer().then(async bytes => ({
+        mime:blob.type, bytes:bytes.byteLength,
+        sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+          n => n.toString(16).padStart(2,'0')).join('')
+      })));
+      return create(blob);
+    };
+  });
   await page.goto(pathToFileURL(html).href);
   const input = page.locator('#zip');
-  const result = {width, frames:[], off_grid:[], controls:[]};
+  const result = {width, frames:[], rgba:[], off_grid:[], controls:[]};
   report.runs.push(result);
   const status = async expected => {
     await page.locator('#status[data-state="verified"],#status[data-state="error"]').waitFor({timeout:25000});
@@ -54,11 +67,18 @@ async function inspect(width) {
   const valid = async () => {
     await input.setInputFiles(zipPath);
     await status('verified');
+    const media = await page.evaluate(() => Promise.all(openedMedia.splice(0)));
+    assert.deepEqual(media.map(m => m.mime).sort(), ['image/png','video/mp4']);
+    if (result.media) assert.deepEqual(media, result.media);
+    else result.media = media;
   };
   const invalid = async (buffer, label) => {
     await input.setInputFiles({name:bundle.path, mimeType:'application/zip', buffer});
     await status('error');
-    assert.ok(await page.evaluate(() => !document.querySelector('video').getAttribute('src')));
+    assert.ok(await page.evaluate(() => {
+      const video = document.querySelector('video');
+      return !openedMedia.length && !video.hasAttribute('src') && !video.hasAttribute('poster');
+    }));
     result.controls.push(label);
   };
   await valid();
@@ -101,25 +121,31 @@ async function inspect(width) {
     }, {index, fps:view.fps}, {timeout:5000});
     return page.evaluate(() => lastPresented.mediaTime);
   };
+  const pixels = () => page.evaluate(async () => {
+    const video = document.querySelector('video');
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video,0,0);
+    const bytes = ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+      n => n.toString(16).padStart(2,'0')).join('');
+  });
   for (let index = 0; index < view.frames; index++) {
     result.frames.push(await seek(index));
-    if (index === view.poster_frame) {
+    result.rgba.push(await pixels());
+    if (index === view.poster_frame)
       await page.screenshot({path:join(out, 'review-' + width + '.png'), fullPage:true});
-      result.midpoint_rgba = await page.evaluate(async () => {
-        const video = document.querySelector('video');
-        const canvas = document.createElement('canvas');
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(video,0,0);
-        const bytes = ctx.getImageData(0,0,canvas.width,canvas.height).data;
-        return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
-          n => n.toString(16).padStart(2,'0')).join('');
-      });
-    }
   }
-  for (const [index,fraction] of [[1,.25],[view.poster_frame,.5],[view.frames-2,.75]])
-    result.off_grid.push({index,fraction,time:await seek(index,fraction)});
+  result.midpoint_rgba = result.rgba[view.poster_frame];
+  assert.notEqual(result.rgba[0], result.midpoint_rgba);
+  for (const [index,fraction] of [[1,.25],[view.poster_frame,.5],[view.frames-2,.75]]) {
+    const time = await seek(index,fraction);
+    const rgba = await pixels();
+    assert.equal(rgba, result.rgba[index], 'Fractional seek presented different pixels');
+    result.off_grid.push({index,fraction,time,rgba});
+  }
   await seek(0);
   await page.evaluate(() => {
     const movie = document.querySelector('video');
@@ -144,13 +170,25 @@ async function inspect(width) {
   await page.locator('#next').click();
   await page.waitForFunction(n => Number(document.querySelector('#scrub').value) === n, view.frames-1);
 
+  // Locate the real player blobs in the verified stored ZIP. A matching file
+  // name and byte count must not allow even a single changed byte to play.
+  for (const {mime,bytes,sha256} of result.media) {
+    const index = mime === 'image/png' ? original.indexOf(Buffer.from('89504e470d0a1a0a','hex'))
+      : original.indexOf('ftyp') - 4;
+    assert.ok(index >= 0);
+    assert.equal(hash(original.subarray(index,index+bytes)), sha256);
+    const changed = Buffer.from(original);
+    changed[index + Math.floor(bytes/2)] ^= 1;
+    await invalid(changed, 'changed ' + mime);
+  }
   const changed = Buffer.from(original);
   changed[Math.floor(changed.length/2)] ^= 1;
-  await invalid(changed, 'changed byte');
+  await invalid(changed, 'changed archive midpoint');
   await invalid(original.subarray(1), 'truncated');
   await valid();
   await page.locator('#close').click();
-  assert.equal(await page.evaluate(() => live.ObjectURL), 0);
+  result.remaining_urls = await page.evaluate(() => live.ObjectURL);
+  assert.equal(result.remaining_urls, 0);
   assert.ok(await page.locator('#screen').isHidden());
   result.controls.push('reopen', 'close');
   await page.close();
@@ -160,7 +198,8 @@ try {
   browser = await chromium.launch({channel:'chromium'});
   report.chromium = browser.version();
   for (const width of [320,960]) await inspect(width);
-  assert.equal(report.runs[0].midpoint_rgba, report.runs[1].midpoint_rgba);
+  assert.deepEqual(report.runs[0].media, report.runs[1].media);
+  assert.deepEqual(report.runs[0].rgba, report.runs[1].rgba);
   assert.deepEqual(report.errors, []);
   report.status = 'PASS';
 } catch (error) {
