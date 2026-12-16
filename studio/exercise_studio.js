@@ -8,7 +8,8 @@ import {athletePreview} from './athlete_preview.js';
 
 const $ = id => document.getElementById(id);
 const lifetime = new AbortController();
-const films = filmControls(selection => work('film',selection),() => { clear(); status(''); },lifetime.signal);
+const films = filmControls(selection => work('film',selection),() => { clear(); status(''); },lifetime.signal,
+  () => player.movie.paused ? player.presentedFrame() : null);
 const athlete = athletePreview(lifetime.signal);
 const player = recordingPlayer(time => preview?.seek(time), fail);
 const runPath = '/api/exercise-runs';
@@ -621,7 +622,7 @@ async function checkMedia(row, review, file, alternate) {
   return {views,blobs,second};
 }
 
-async function show({review, file, poster, alternate, originalFilm}) {
+async function show({review, file, poster, alternate, originalFilm, filmFrame}) {
   const {views,blobs,second} = await checkMedia(selected,review,file,alternate);
   const other = review.alternate;
   const initial = target ? views.find(view => view.camera === target.camera) : views[0];
@@ -667,7 +668,7 @@ async function show({review, file, poster, alternate, originalFilm}) {
   }
   if (preview) await preview.load(await blobs.glb.arrayBuffer(), review, lifetime.signal);
   lifetime.signal.throwIfAborted();
-  await player.load(urls.get(initial.camera), review, target?.index);
+  await player.load(urls.get(initial.camera), review, target?.index ?? filmFrame);
   lifetime.signal.throwIfAborted();
   current = {review, views, inputs, originalFilm};
   $('athlete-compare').hidden = !matchesAthlete(review);

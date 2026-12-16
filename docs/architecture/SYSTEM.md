@@ -376,7 +376,10 @@ capabilities control Generate.
 
 The [optional film library](../../studio/consumer_studio.py) serves those
 registered recipes on the authoring server. [Studio](../../studio/exercise_films.js)
-opens each recording through the existing ZIP receiver. The CLI and Studio
+checks the selected camera ZIP separately from export inputs. A saved place
+selects the exact film and paused frame after a restart. If the installed ZIP
+is missing or changed, a matching local copy can enter the existing review
+receiver. Export still rereads the installed originals. The CLI and Studio
 share the same export, readback and exact film checks. The browser offers
 one [offline download](FNS-CONSUMER.md#studio-download-and-recovery) containing
 the unchanged player, catalog and media ZIP. Missing evidence stops export

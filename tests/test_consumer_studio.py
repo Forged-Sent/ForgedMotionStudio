@@ -19,7 +19,7 @@ import consumer_studio as films
 from exercise_variations import SQUAT, SourceProblem
 from fns_crosswalk import select_preview
 from serve import EXERCISE_FILMS, Studio
-from squat_portable import digest, encoded
+from squat_portable import digest, encoded, json_record
 from squat_timing import build_id, recipe_for
 
 
@@ -41,6 +41,7 @@ class StudioFilms(unittest.TestCase):
         self.decode = self.enterContext(patch.object(films, 'verified_inputs',
                                                      return_value=(self.source, self.assets, {})))
         self.enterContext(patch.object(films.shutil, 'which', return_value='decoder'))
+        self.sources = self.enterContext(patch.object(films, 'check_local_sources'))
         directory = self.library.roots[1] / self.source['build_id']
         directory.mkdir(parents=True)
         self.review = directory / ('air-squat-front-' + self.source['review_sha256'][:16] + '.zip')
@@ -49,6 +50,7 @@ class StudioFilms(unittest.TestCase):
         self.poster.write_bytes(self.assets['poster.png'])
         self.choice, = self.library.listing()['films']
         self.request = dict(action='export', selection=self.choice, include_model=False)
+        self.check = dict(self.request, action='check')
 
     def refused(self, reason, request=None):
         with self.assertRaises(films.FilmProblem) as caught:
@@ -103,6 +105,82 @@ class StudioFilms(unittest.TestCase):
         self.library.deliver(self.request)
         self.decode.assert_called_once_with(SQUAT, b'test review', self.source['review_sha256'],
                                             self.assets['poster.png'])
+
+    def test_input_check_binds_the_exact_post_without_delivering_or_decoding(self):
+        raw = encoded(self.check)
+        server = self.handler(raw)
+        server.do_POST()
+        headers, data = server.wfile.getvalue().split(b'\r\n\r\n', 1)
+        self.assertIn(b'200 OK', headers)
+        self.assertIn(b'Cache-Control: no-store', headers)
+        self.assertIn(b'application/json', headers)
+        self.assertEqual(json_record(data), dict(schema='fms-film-inputs/1', public_ready=False,
+                                                 export_problem=None, request_sha256=digest(raw)))
+        self.sources.assert_called_once_with(SQUAT)
+        self.decode.assert_not_called()
+        self.refused('selection', self.check)
+
+    def test_check_separates_opening_from_each_export_dependency_and_recovers(self):
+        def expect(problem):
+            self.assertEqual(self.library.check(self.check),
+                             dict(schema='fms-film-inputs/1', public_ready=False, export_problem=problem))
+            self.assertEqual(self.library.deliver(dict(self.request, action='review')), (b'test review', {}))
+            self.decode.assert_not_called()
+
+        self.poster.unlink()
+        expect('poster-missing')
+        self.poster.write_bytes(b'wrong angle')
+        expect('poster-changed')
+        self.poster.write_bytes(self.assets['poster.png'])
+        for missing in ('ffprobe', 'ffmpeg'):
+            with patch.object(films.shutil, 'which', side_effect=lambda tool: None if tool == missing else tool):
+                expect('decoder')
+        for failure, code in [(SourceProblem('notices'), 'notices'), (SourceProblem('squat-motion'), 'motion'),
+                              (OSError('C:/private'), 'verification')]:
+            self.sources.side_effect = failure
+            expect(code)
+        self.sources.side_effect = None
+        expect(None)
+
+    def test_check_refuses_stale_selection_ambiguous_files_and_missing_reviews(self):
+        def blocked(problem, **changes):
+            with self.assertRaises(films.FilmProblem) as caught:
+                self.library.check(dict(self.check, **changes))
+            self.assertEqual(str(caught.exception), problem)
+        for bad in [dict(include_model=True), dict(include_model=0), dict(action='export'), dict(path='other'),
+                    dict(selection=dict(self.choice, camera='side')), dict(public_ready=True)]:
+            blocked('selection', **bad)
+        with self.library.lock:
+            blocked('busy')
+        other = self.library.roots[0] / self.review.parent.name / self.review.name
+        other.parent.mkdir()
+        other.write_bytes(b'test review')
+        blocked('ambiguous')
+        other.unlink()
+        self.review.write_bytes(b'wrong')
+        blocked('review-changed')
+        self.review.unlink()
+        blocked('review-missing')
+        self.library.recipes.unlink()
+        blocked('recipes')
+        self.crosswalk.side_effect = ValueError('private')
+        blocked('movements')
+        self.sources.assert_not_called()
+        self.decode.assert_not_called()
+
+    def test_source_check_confers_no_reuse_after_inputs_change(self):
+        self.assertIsNone(self.library.check(self.check)['export_problem'])
+        self.poster.write_bytes(b'stale')
+        self.refused('poster-changed')
+        self.review.write_bytes(b'stale')
+        self.refused('review-changed', dict(self.request, action='review'))
+        self.refused('review-changed')
+        self.review.write_bytes(b'test review')
+        self.poster.write_bytes(self.assets['poster.png'])
+        self.assertIsNone(self.library.check(self.check)['export_problem'])
+        self.decode.side_effect = SourceProblem('notices')
+        self.refused('notices')
+        self.decode.assert_called_once()
 
     def test_missing_changed_or_ambiguous_original_is_never_replaced(self):
         self.review.write_bytes(b'other')

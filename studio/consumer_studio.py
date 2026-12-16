@@ -12,7 +12,7 @@ from animation_recipe import ROOT
 from consumer_bundle import MAX_FNS, delivery_files, stored_zip
 from consumer_recipes import MAX_CATALOG, MAX_FILMS, read_catalog
 from consumer_source import MAX_POSTER, read_limited, verified_inputs
-from exercise_variations import SQUAT, SourceProblem
+from exercise_variations import SQUAT, SourceProblem, check_local_sources
 from fns_crosswalk import crosswalk
 from squat_portable import MAX_BYTES, digest, encoded
 from squat_timing import build_id, recipe_for
@@ -118,11 +118,12 @@ class FilmLibrary(StudioReviews):
     def listing(self):
         return dict(schema=SCHEMA, public_ready=False, films=[item for item, _ in self.entries()])
 
-    def deliver(self, request):
-        """Open the exact Studio review, or pack it with the verified still on explicit request."""
+    @contextmanager
+    def selected_review(self, request, actions):
+        """Resolve a single current selection and keep its bytes within this operation."""
         if (not isinstance(request, dict) or request.keys() != {'action', 'selection', 'include_model'}
-                or request['action'] not in ('review', 'export') or type(request['include_model']) is not bool
-                or (request['action'] == 'review' and request['include_model'])):
+                or request['action'] not in actions or type(request['include_model']) is not bool
+                or (request['action'] != 'export' and request['include_model'])):
             raise FilmProblem('selection')
         with checking('selection'):
             wanted = encoded(request['selection'])
@@ -133,15 +134,40 @@ class FilmLibrary(StudioReviews):
         if not self.lock.acquire(blocking=False):
             raise FilmProblem('busy')
         try:
-            source = row['source']
             review, poster = self.locate(row)
-            archive = checked_bytes(review, MAX_BYTES, source['review_sha256'], 'review')
+            archive = checked_bytes(review, MAX_BYTES, row['source']['review_sha256'], 'review')
+            yield row, archive, poster
+        finally:
+            self.lock.release()
+
+    @staticmethod
+    def export_inputs(source, poster):
+        still = checked_bytes(poster, MAX_POSTER, source['files_sha256']['poster.png'], 'poster')
+        with checking('decoder'):
+            if not all(shutil.which(tool) for tool in ('ffprobe', 'ffmpeg')):
+                raise FilmProblem('decoder')
+        return still
+
+    def check(self, request):
+        """A recording can open even when the inputs for making a new download are unavailable."""
+        with self.selected_review(request, ('check',)) as (row, _, poster):
+            problem = None
+            try:
+                self.export_inputs(row['source'], poster)
+                with checking('verification'):
+                    check_local_sources(SQUAT)
+            except FilmProblem as error:
+                problem = str(error)
+            return dict(schema='fms-film-inputs/1', export_problem=problem, public_ready=False)
+
+    def deliver(self, request):
+        """Recheck every input. A previous source check is never an authorization."""
+        with self.selected_review(request, ('review', 'export')) as (row, archive, poster):
             if request['action'] == 'review':
                 # The browser reopens this snapshot through the ordinary Studio receiver.
                 return archive, {}
-            still = checked_bytes(poster, MAX_POSTER, source['files_sha256']['poster.png'], 'poster')
-            if not all(shutil.which(tool) for tool in ('ffprobe', 'ffmpeg')):
-                raise FilmProblem('decoder')
+            source = row['source']
+            still = self.export_inputs(source, poster)
             with checking('verification'):
                 actual, assets, _ = verified_inputs(SQUAT, archive, source['review_sha256'], still)
             with checking('package'):
@@ -150,5 +176,3 @@ class FilmLibrary(StudioReviews):
                 return stored_zip(files), {'X-Film-Catalog': receipt['catalog_sha256'],
                                            'X-Film-Player': receipt['player_sha256'],
                                            'X-Film-Bundle': receipt['film']['bundle']['sha256']}
-        finally:
-            self.lock.release()

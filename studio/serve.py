@@ -353,7 +353,11 @@ class Studio(SimpleHTTPRequestHandler):
             raw = self.rfile.read(length)
             if len(raw) != length:
                 raise FilmProblem('selection')
-            data, headers = library.deliver(json_record(raw))
+            request = json_record(raw)
+            if isinstance(request, dict) and request.get('action') == 'check':
+                result = library.check(request)
+                return self.json_response(200, dict(result, request_sha256=digest(raw)))
+            data, headers = library.deliver(request)
         except FilmProblem as error:
             return self.json_response(422, dict(problem=str(error), integrity='NOT VERIFIED', public_ready=False))
         except (ValueError, RecursionError, OverflowError):

@@ -55,8 +55,8 @@ For the five saved air-squat films, start Studio with the
 Ordinary Generate and review ZIPs still work without a library.
 
 1. Select **Air squat** and expand **Open a film for offline preview**.
-   Pick an arm path, time and camera, then **Open film**. This opens a saved
-   recording without running the builder. Check the camera and play the motion.
+   Pick an arm path, time and camera. Studio checks the files for that recording.
+   Choose **Open film** to watch it without running the builder.
    The candidate is **Bodyweight Squat** for **Goblet Squat** with **Bodyweight Only**.
 2. Choose **Offline preview options**. Leave **Include the 3D model (GLB)**
    unchecked for a smaller download. Choose **Prepare preview**, then
@@ -66,11 +66,26 @@ Ordinary Generate and review ZIPs still work without a library.
    Studio checks it locally. If it differs, leave it closed and download again.
    Unzip a matching download **once**. Open `preview.html` and select the ZIP
    beside it. Keep `catalog.json` with both files. All three work offline.
-4. If the library is unavailable, reconnect it and use **Refresh list**.
-   For a missing or changed file, restore the original review or camera still
-   and choose **Try again**. A build poster can show a different angle. A fresh
-   build has its own identity even if the recording looks identical. Use
-   **Find a saved film** to choose a registered recording instead.
+4. To return later, pause the video and choose **Save my place** under
+   **Offline preview options**. Keep the small `place-…json` file and the
+   original recording. If a download is prepared, the place also records its
+   checksum. You can save your place while export is blocked.
+5. After reopening Studio, go back to the film list and choose **Load a saved
+   place**. Check the camera, frame and model option, then choose **Open saved
+   frame**. The recording opens paused. Choose **Prepare preview** to repeat
+   the checks. A different download for the same option is withheld. To inspect
+   a new version separately, choose **Clear saved place** and reopen the film.
+   This leaves the file on your computer intact.
+
+**When a film is unavailable**
+
+| What happened | What to do |
+| --- | --- |
+| Library disconnected | Reconnect the original library and choose **Refresh list**. An ordinary review ZIP can still open with its own trusted checksum under **Reopen a review ZIP**. |
+| Camera ZIP missing or changed | Use **Watch a saved review ZIP instead** with your earlier Studio review ZIP. A matching copy restores the saved frame for review. To export, restore the originals on the Studio computer. Expand **Which files do I need?** for their names and checksums. |
+| Camera still missing or changed | You can watch the recording. Restore its original camera picture beside the ZIP. The build poster can show a different angle. |
+| Export interrupted | Keep the film open. Choose **Try again** after correcting the problem. The frame and model option stay in place. |
+| Recording unregistered | A fresh build has a new identity even if its video looks identical. Use **Find a saved film** to choose a registered recording. |
 
 The ordinary **Download review ZIP** is for returning to Studio. Its recording
 can still play when the original build inputs are unavailable. **Local match
