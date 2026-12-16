@@ -235,6 +235,17 @@ def publish(path, files):
         stage.rename(target)
 
 
+def export_selection(book, chosen, movements, workouts, runs, out):
+    """Both the terminal and Studio export the same exact subset through the measured batch reader."""
+    rows = [r for r in book['recipes'] if r['film_id'] in chosen]
+    require(len(rows) == len(chosen), 'Incomplete selection')
+    raw = encoded(recipes.catalog_for(rows))
+    options = argparse.Namespace(out=out, movements=movements, workouts=workouts,
+                                 run=runs, source=[], all_models=False, limit_bytes=MAX_BYTES,
+                                 model=[fid for fid, item in chosen.items() if item['include_model']])
+    return batch.export_book(options, raw, digest(raw))
+
+
 def execute(args):
     recipe_input = None
     if args.recipes:
@@ -256,13 +267,8 @@ def execute(args):
             chosen = selection(read_limited(Path(path), MAX_SELECTION), expected, index)
             root = Path(folder).resolve()
             require(not args.out.resolve().is_relative_to(root), 'Export outside the authoring folder')
-            rows = [r for r in book['recipes'] if r['film_id'] in chosen]
-            require(len(rows) == len(chosen), 'Incomplete selection')
-            raw = encoded(recipes.catalog_for(rows))
-            options = argparse.Namespace(out=args.out, movements=args.movements, workouts=args.workouts,
-                                         run=args.run, source=[], all_models=False, limit_bytes=MAX_BYTES,
-                                         model=[fid for fid, item in chosen.items() if item['include_model']])
-            result.update(selection_sha256=expected, batch=batch.export_book(options, raw, digest(raw)))
+            result.update(selection_sha256=expected,
+                          batch=export_selection(book, chosen, args.movements, args.workouts, args.run, args.out))
     return result
 
 

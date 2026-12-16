@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 from threading import Lock
 from zipfile import BadZipFile
@@ -34,7 +35,7 @@ def checking(code):
     except SourceProblem as error:
         raise FilmProblem('notices' if error.group == 'notices' else 'motion') from error
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError,
-            RecursionError, RuntimeError, BadZipFile, subprocess.SubprocessError) as error:
+            ImportError, AssertionError, struct.error, RuntimeError, BadZipFile, subprocess.SubprocessError) as error:
         raise FilmProblem(code) from error
 
 

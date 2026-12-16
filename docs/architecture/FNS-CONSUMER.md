@@ -45,6 +45,42 @@ Neither file is an app asset or a release authorization.
 4. **Review the selection.** A `fms-authoring-selection/1` of at most 64 KiB binds the catalog SHA-256 to 1–100 distinct films in full ID order. Each entry names `movementId`, `equipment`, `variation_id`, `film_id` and a boolean `include_model`. Review the list of exact keys and model choices before saving. Keep its checksum independently. The page has no media or path access. It cannot discover later withdrawals.
 5. **Recheck and export.** `verify` and `export` reconstruct the canonical snapshot (maximum 4 MiB) from current inputs, compare the independent catalog pin and reproduce both files byte for byte. Any changed source, setting, review set or availability requires a fresh snapshot. The page also checks its embedded catalog at load time. A changed page cannot authenticate itself. Use the CLI before opening a transferred copy. Export requires the selection's own pin, recomputes each choice and passes the exact subset to the existing [batch exporter](../../studio/consumer_batch.py). It checks the files again, decodes, packages and probes the reopened result. Only a completed fresh directory is exposed.
 
+## Studio workout exports
+
+The [loopback service](../../studio/consumer_studio_batch.py) is opt-in.
+`--authoring WORKOUTS FOLDER SHA256` accompanies one `--film-library`. Supply
+the original `--film-run` and `--authoring-diagnostic VARIATION ZIP SHA256`
+entries used to compile the catalog. See the [checked invocation](../knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-19--studio-workout-exports).
+
+- **Browse and restore.** GET or HEAD on `/api/exercise-batch` checks the
+  independently pinned snapshot and its companion page. This lets authors
+  see saved choices while originals are disconnected. The [editor](../../studio/exercise_export.js)
+  checks the saved selection against its separate digest and reconstructs
+  canonical bytes before replacing any choices. Opening a file sends no job.
+- **Prepare.** A same-origin POST accepts only that selection and
+  `X-Selection-SHA256`. The service shares the single-film export lock.
+  It recompiles and compares the entire catalog, including unselected
+  sources, before packaging and again after readback. It calls the same
+  [selection exporter](../../studio/consumer_authoring.py) as the CLI in a
+  temporary directory under `work/`. A failed check returns a fixed problem
+  code and, when available, a film ID for the local label. No partial download
+  survives. Cancelling in the browser can leave the current decode finishing.
+- **Deliver.** The browser route supports one part, up to 32 MiB of library ZIP
+  and 33 MiB of total transfer. Larger selections use the batch CLI. The
+  deterministic outer ZIP holds the two batch JSON files and the three original
+  part files. Recheck each digest, ordered film and model decision against the
+  measured result. No request field supplies a local path or a destination.
+- **Watch.** The response binds the request and catalog digests, counts, batch,
+  length and whole download SHA-256. The host reopens the library and reproduces
+  the player before identifying two hashed byte ranges for the plan and media.
+  The [preview reader](../../studio/exercise_export_preview.js) checks those
+  ranges, the selected settings, component notices, media hashes, review flags,
+  and all bundle members before creating player blobs. It never executes a
+  downloaded page or reads offsets from a user file. Copy comparison only
+  checks size and SHA-256 against the current response. Repeat checks last
+  for the current visit. The loopback host remains the trust boundary.
+  A disconnected download cannot learn of a later withdrawal.
+
 ## Export a complete recipe catalog
 
 The [batch CLI](../../studio/consumer_batch.py) accepts the same pinned recipe catalog as Studio. It resolves each registered original review and still, creates the inner bundles and writes one or more [offline plan libraries](#offline-plan-library). See the [reproduction commands](../knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-11--batch-export). A batch does not run the motion generator or grant a new source registration.

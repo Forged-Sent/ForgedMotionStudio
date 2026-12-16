@@ -150,6 +150,11 @@ def reopen(data, raw, expected):
         raise ValueError('Invalid library catalog or archive') from error
 
 
+def player_json(value):
+    """Canonical JSON safe to embed in the offline player."""
+    return encoded(value).decode('ascii').replace('<', r'\u003c')
+
+
 def player_html(index, plans):
     here = Path(__file__).parent
     scripts = ['exercise_recording.js', 'consumer_media.js', 'consumer_clock.js',
@@ -157,7 +162,7 @@ def player_html(index, plans):
     script = '\n'.join((here / name).read_text(encoding='utf-8') for name in scripts)
     template = (here / 'consumer_library.html').read_text(encoding='utf-8')
     context = {key: index[key] for key in ('lookup', 'setups', 'archive', 'candidates', 'profiles')}
-    payload = encoded(dict(**context, plans=plans)).decode('ascii').replace('<', r'\u003c')
+    payload = player_json(dict(**context, plans=plans))
     html = template.replace('/* READER */', script).replace('/* LIBRARY */null', payload).encode()
     require(len(html) <= MAX_PLAYER, 'Library player too large')
     return html

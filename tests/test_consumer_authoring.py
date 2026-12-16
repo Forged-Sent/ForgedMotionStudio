@@ -20,7 +20,7 @@ from exercise_variations import (CARRY, CURL, HIGH_BAR, SOURCES, SQUAT, SourcePr
 from squat_portable import digest, encoded, json_record
 
 
-class Authoring(BatchFixture):
+class AuthoringFixture(BatchFixture):
     def setUp(self):
         super().setUp()
         self.record.update(renderer={'capture_sha256': digest(b'capture')}, tools={'recording': 'test'})
@@ -84,6 +84,8 @@ class Authoring(BatchFixture):
         choice.write_bytes(raw)
         self.args.selection = (choice, digest(raw))
 
+
+class Authoring(AuthoringFixture):
     def test_union_preserves_nonresearch_profiles_and_no_alias_inherits_a_builder(self):
         before = catalog()
         index = self.index()

@@ -103,11 +103,38 @@ inputs. Loading it never starts a job.
 
 For a recording, use **Workout lookup**. Choose the exact movement ID and
 equipment setup. Select the cameras and any GLBs, review the list and choose
-**Save selection**. Use the selection and its displayed SHA-256 with
-`consumer_authoring.py export`. Keep the original catalog digest and supply
+**Save selection**. Keep the displayed SHA-256 separately. Use the
+[Studio export page](#export-workout-previews) or `consumer_authoring.py export`.
+Keep the original catalog digest and supply
 the same recipe book, reviewed run IDs and diagnostic inputs. A changed
 installation needs a fresh catalog and selection. Unmapped rows and blocked
 profiles have no selectable media. See the [contract](../docs/architecture/FNS-CONSUMER.md#browse-variations-and-choose-a-private-batch).
+
+### Export workout previews
+
+Have the Studio operator [connect the catalog and reviewed films](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-19--studio-workout-exports).
+Open **Export workout previews** from Exercise Studio. This page prepares
+private recordings for review. It never starts a build.
+
+1. Choose recordings and tick **+ 3D** only for the models you want. Or use
+   **Load a saved selection** with its JSON and the checksum you kept separately.
+   **Save selection** lets you return after a reload. Build settings belong in
+   Exercise Studio and open a different kind of file.
+2. Review the list, then choose **Prepare ZIP**. If an original is missing,
+   reconnect the named build and choose **Try again**. Your choices stay on
+   the page. A new render cannot stand in for a missing original.
+3. Choose a film under **Watch before downloading**. Use the poster button,
+   single-frame controls or **Check every frame**. The player opens paused.
+   These are technical recordings with visible joint defects.
+4. **Download ZIP** and keep its SHA-256. Use **Check an unopened copy**
+   before extracting it. If it differs, leave it closed. **Prepare again**
+   checks for an exact repeat in the same visit. Changing a choice removes
+   the old download and preview.
+5. Unzip the checked download once. In `part-001`, open `preview.html` and
+   select the ZIP beside it. For the checked example, choose **Bodyweight Only**,
+   **Day 145**, **2 · Bodyweight Squat**, then a camera. Keep the files private.
+
+### Other private review tools
 
 For private offline review, use [the consumer export commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md)
 to list exact FNS equipment mappings, audit a completed squat run or package a

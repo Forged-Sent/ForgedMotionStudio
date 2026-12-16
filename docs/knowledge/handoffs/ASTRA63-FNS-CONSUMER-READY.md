@@ -1,8 +1,80 @@
 # FNS offline film handoff · 16 December 2026
 
-**Private authoring and selected batch PASS. Overall PARTIAL. Release BLOCKED.** Open the [exercise catalog](../../../outputs/fns-consumer/20261216-c18/authoring/index.html) to browse the evidence or [play the private workout](../../../outputs/fns-consumer/20261216-c17/session.html). Only **Goblet Squat + Bodyweight Only**, displayed as **Bodyweight Squat**, has films. No confirmed mappings, human approvals or Flutter integration.
+**Private Studio export and playback PASS. Overall PARTIAL. Release BLOCKED.** [Prepare a private workout in Studio](../../../studio/README.md#export-workout-previews), [browse the catalog](../../../outputs/fns-consumer/20261216-c18/authoring/index.html) or [open the checked offline player](../../../outputs/fns-consumer/20261216-c18/batch/part-001/preview.html). Only **Goblet Squat + Bodyweight Only**, displayed as **Bodyweight Squat**, has films. No confirmed mappings, human approvals or Flutter integration.
 
 Work stays on `codex/astra63-motion-continuation-20261214-235506` for draft PR #7, stacked on #6 and #5. The supervisor owns Git checkpoints. The [independent review](ASTRA63-MOTION-CONTINUATION-20261215.md#independent-final-review--15-december-2026-mst), [Cycle 13 leg study](ASTRA63-MPFB-LEGS-20261216.md) and [Cycle 14 carry study](ASTRA63-CARRY-LEGS-20261216.md) document the separate motion restrictions. This delivery reuses the original registered recordings and geometry.
+
+## Cycle 19 · Studio workout exports
+
+**Private technical check PASS.** Started at `17c8b9973d439123bf319682c715991272449d25`. [Contract](../../architecture/FNS-CONSUMER.md#studio-workout-exports) · [Machine receipt](../../../work/fns-20261216-c19/result.json) · [Private ZIP](../../../outputs/fns-consumer/20261216-c19/private-workout-a71573e66fe0.zip) · [Selection](../../../work/fns-20261216-c19/accepted/selection-320.json)
+
+**For the author** open **Export workout previews** in Exercise Studio. Choose the five recordings and tick **+ 3D** on **Counterbalance · 4 s · side** only. Or open **Load a saved selection** and use the linked file and its separately kept digest. Choose **Prepare ZIP**, then **Watch before downloading**. To return after a reload, save the selection and keep its checksum. **Prepare again** compares against the first download of the same choices in this visit.
+
+| Step | 320 px touch | 960 px desktop |
+| --- | --- | --- |
+| Connect a missing catalog | [Reconnect](../../../work/fns-20261216-c19/live-04/disconnected-320.png) | [Reconnect](../../../work/fns-20261216-c19/live-04/disconnected-960.png) |
+| Choose recordings | [First visit](../../../work/fns-20261216-c19/live-03/start-320.png) | [First visit](../../../work/fns-20261216-c19/live-03/start-960.png) |
+| Restore the named camera ZIP and retry | [Missing recording](../../../work/fns-20261216-c19/live-03/missing-320.png) | [Missing recording](../../../work/fns-20261216-c19/live-03/missing-960.png) |
+| Inspect the actual side film at 2.000 s | [Poster frame](../../../work/fns-20261216-c19/live-03/watch-320.png) | [Poster frame](../../../work/fns-20261216-c19/live-03/watch-960.png) |
+| Check the unopened download | [Matching copy](../../../work/fns-20261216-c19/live-03/matched-320.png) | [Matching copy](../../../work/fns-20261216-c19/live-03/matched-960.png) |
+| Play the unpacked copy offline | [Side film](../../../work/fns-20261216-c19/play-stock/film-1-320.png) | [Side film](../../../work/fns-20261216-c19/play-stock/film-1-960.png) |
+
+**For offline review** use **Check an unopened copy** or compare its SHA-256 with the value below before opening it. Extract the outer ZIP once. In `part-001`, open `preview.html` and choose the ZIP next to it. Select **Bodyweight Only → Day 145 → 2 · Bodyweight Squat → Counterbalance · 4 s · side**. This is a private, unapproved MPFB technical recording. Hip and knee intersections remain visible at depth.
+
+### Connect the original inputs
+
+Run the first PowerShell block in [Reproduce the checked catalog](#reproduce-the-checked-catalog) from the repository root. It sets the recipe, run, diagnostic, selection and catalog variables and verifies the original snapshot. Keep the read-only app sources and the installed FFmpeg tools available. The server prints its local page address.
+
+```powershell
+$serverArgs = @(
+  '--film-library', "$content/movements.json", $book[1], $book[2],
+  '--film-run', $runs[1],
+  '--authoring', "$content/workouts_forged.json", "$path/authoring", $pin
+) + ($diag -replace '^--diagnostic$', '--authoring-diagnostic')
+python studio/serve.py --port 0 @serverArgs
+```
+
+Stop the interactive server before running the independent browser check below. It starts its own loopback servers. The selection SHA-256 is `a0abcbb1e4135d68f0edd7141022d6c0970100245ee8d0864b94b8fbd2e86b39`. This example checks the exact registered batch. Different choices require their own digests.
+
+```powershell
+$download = 'outputs/fns-consumer/20261216-c19/private-workout-a71573e66fe0.zip'
+$transfer = 'a71573e66fe024cf92ec4ade6f1639830b19f4310bd0741610d4e8329c502108'
+if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -ne $transfer) { throw 'Download differs' }
+$proof = 'work/preview-' + [guid]::NewGuid().ToString('N')
+node tests/exercise_export_browser.mjs "$proof-live" $selection[1] $selection[2] $transfer @serverArgs
+Expand-Archive -LiteralPath $download -DestinationPath "$proof-batch"
+python -S studio/consumer_batch.py verify "$proof-batch" --batch-sha256 $batch --probe
+$part = "$proof-batch/part-001"
+$library = 'c40ff5ba83d62ee73e0df771884aef28fafea806261fd382a5f31cd475e2feee'
+$player = '309a2f6886ed192b47cad50623fcd738ec0d54570f6008c781b6f2bb1c7378c8'
+node studio/consumer_library_smoke.mjs "$part/library.json" $library "$part/preview.html" $player "$proof-stock" stock
+node studio/consumer_library_smoke.mjs "$part/library.json" $library "$part/preview.html" $player "$proof-no-gpu" no-gpu
+python studio/consumer_bundle.py audit-run --run b9d0a7469fe34deba8b6c37944482c95 --receipt-sha256 8d19569e1d7b57693a5af22beca7a4be36e5ad1d3738031babf44851dd16d660 --arm-path counterbalance --seconds 4
+```
+
+### Selection, delivery and source recovery
+
+- [Before](../../../work/fns-20261216-c19/witness/journey.json), both widths lost five choices on reload. The catalog had no file input. The separate 1 KiB build settings control rejected the 1,061-byte selection. Zero job posts and no batch link. Studio now accepts the original selection in a dedicated 64 KiB control. A correct file and independent checksum restore all five choices with zero submissions.
+- [The browser](../../../work/fns-20261216-c19/live-03/journey.json) kept the exact selection when Low Arm was absent, named the missing camera and offered a retry. Reconnecting the original run on the same page restored export. It rejected a wrong pin, a short copy, an altered copy and a corrupt response. Clearing or cancelling while waiting left no stale link. A failed poster URL allocation released the video URL and a second open succeeded. Choosing in reverse order reproduced the saved selection. An early test read URL totals after reload. Recording them before navigation fixed the test. A separate [failed desktop check](../../../work/fns-20261216-c19/live-02/journey.json) measured the video top at −0.046875 px. Adding scroll margin and a film label moved it to 37.875 px. The 320 px top is 38.296875 px. All measured playback targets are at least 44 px.
+- [Exact transfer](../../../work/fns-20261216-c19/offline.log) of 7,471,563 bytes. All five members matched a fresh [CLI export](../../../work/fns-20261216-c19/export.log) and the previous batch. The batch digest is `279559192e3fc09a3d1895855727538eae4313b11c6a8abde2a75a27fe3c8578`. The 7,143,501-byte library ZIP `3d6e18892eb4f9f43433aa871cf02ab20507d03a4ed5e8dc5ccdaeb540c26311` contains five MP4s, five stills, one chosen model and all notices. Synthetic motion under MIT, MPFB core assets under CC0 and separate GPL tool notice. No research media or branded apparel. [Reopened probes](../../../work/fns-20261216-c19/offline-verify.log) matched.
+- [Alternate deliveries](../../../work/fns-20261216-c19/alternates.json) reopened at 499,307 bytes for one short video, 1,499,737 for all videos and 31,358,578 for all five with models. Ten simulated source or decoded timeline withdrawals, missing decoders and a withdrawal after packaging all returned zero media. Restoring the inputs reproduced the original transfer. A saved copy cannot discover a later withdrawal. The browser supports a single library part up to 32 MiB and a complete transfer up to 33 MiB. Use the CLI for larger sets.
+- [Crosswalk](../../../work/fns-20261216-c19/crosswalk.json) and [coverage](../../../work/fns-20261216-c19/coverage.json) reproduced 218 IDs across four setups. Eleven candidate pairs, ten blocked, 861 unmapped, zero confirmed or approved. Eight eligible positions of 1,723 active with day four off and 20 of 2,139 on. [Negative controls](../../../work/fns-20261216-c19/negative.json) admitted five of 4,360 equipment and film combinations and refused 4,355. All 242 nonempty selections validated as requests. All 56 altered inputs refused. [Catalog checks](../../../work/fns-20261216-c19/accepted/journey.json) covered all 142 records and 872 pairs at both widths. All twelve saved settings reentered Studio validation. Four selectable films without the Low Arm run and five with it. No site packages and no book gave zero checked settings and films.
+
+### Media and movement evidence
+
+[Chromium 145.0.7632.6 and Playwright 1.58.2](../../../work/fns-20261216-c19/playback.json) covered 320 × 640 touch and 960 × 768. [The final run](../../../work/fns-20261216-c19/live-04/journey.json) started with the catalog disconnected, then the run missing. **Reconnect** and **Try again** restored both without reloading. Each width passed 17 recovery and delivery checks. Both complete live runs made two downloads per width. All eight files matched the primary transfer. [A two-tab test](../../../work/fns-20261216-c19/shared-01/journey.json) also exercised all three alternate sizes. The short request met a [busy server](../../../work/fns-20261216-c19/shared-01/busy.png) while the five-model export ran. Retry kept the selection and returned the expected 499,307 bytes. Switching the large selection to video alone released the old preview. The three poster jumps showed frame 46 of 90 at 1.500 s and all 9 URLs were released.
+
+Each full live run and each offline mode ([stock](../../../work/fns-20261216-c19/play-stock/journey.json) and [GPU disabled](../../../work/fns-20261216-c19/play-no-gpu/journey.json)) passed 1,080 seeks, 30 fractional probes, 1,080 paused checks and 1,070 advancing callbacks. Maximum presentation timestamp error <0.334 µs against <10. Zero reported drops. All 30 URLs per live run and 32 per offline mode released. Live and offline stock matched 1,080/1,080 RGBA samples. Stock and GPU disabled matched 0/1,080. Physical display timing and earlier intermittent drops remain open. [Independent FFmpeg decode](../../../work/fns-20261216-c19/independent.json) with `2025-10-01-git-1a02412170` matched 540/540 YUV420p frames, H.264 at 512 square, 30 fps and 512 ticks per frame at 1/15,360 s. The fresh four-second front and side posters measured 39.123774 and 39.227824 dB against >35 at zero-based frame 60.
+
+[Fresh Generate](../../../work/fns-20261216-c19/generate-01/journey.json) loaded the four-second Counterbalance settings at 320 px and started one job. [Audit](../../../work/fns-20261216-c19/audit.json) checked 60 inputs, 121 strict samples, eight Blender and 136 viewer samples. Peak errors were 1.969661 and 0.227282 µm against <10. Both camera exports retained 9/9 media and notice hashes. Ten input digests, the validator timestamp and dependent manifests changed. Both new ZIPs were refused as unregistered. Only the registered inputs yielded the repeatable download. [Comparison](../../../work/fns-20261216-c19/witness-final.json) · [28 squat and two carry packages reopened](../../../work/fns-20261216-c19/generators.json)
+
+[Blender and MPFB](../../../work/fns-20261216-c19/geometry.json) reproduced the prior results on 70,325 indexed vertices, 105,776 triangle triples and 163 heads. Blender 4.5.11 LTS `4db51e9d1e1e` with MPFB 2.0.16. [Counterbalance 4 s](../../../work/fns-20261216-c19/native-side4.json), [Low Arm 4 s](../../../work/fns-20261216-c19/native-low4.json) and [Counterbalance 3 s](../../../work/fns-20261216-c19/native-side3.json) covered 365, 365 and 301 distinct times, including 91 packed keys and 36 irregular probes each. Peaks 2.679600, 2.200366 and 2.115313 µm against <10. Irregular peaks 1.963165, 2.116755 and 2.115313 µm. [Strict, sole and Khronos checks](../../../work/fns-20261216-c19/replayed/) measured gap ≤0.019154 and travel ≤0.180472 mm against ≤1, floor ≥−0.234198 against ≥−1, seam zero against ≤0.1 mm, foot drift ≤0.235112 against ≤20 mm, root zero against ≤5 mm and joint loop ≤0.000002958° against ≤2°. Khronos 2.0.0-dev.3.10 returned zero errors and one `NODE_SKINNED_MESH_NON_ROOT` warning per model. These are arm, timing and camera controls within one variation.
+
+### Regression and open decisions
+
+Python 3.13.7 with the pinned curl fixture passed [971 tests](../../../work/fns-20261216-c19/python.log), then [972 in 596.076 s](../../../work/fns-20261216-c19/python-final.log) including preview ranges. Node 22.19.0 passed [111](../../../work/fns-20261216-c19/node-source-seal.log). The [source gate](../../../work/fns-20261216-c19/source-source-seal.log) ran 157 Python and 80 Node tests in a separate 726-file snapshot. Zero skips. Three actual model deliveries each passed 24 inner and ten outer checks. Reproduce with `python -m unittest discover -s tests -v` with the pinned curl fixture, `node --test tests/*.test.mjs` and `python -S tests/source_gate.py`. The supervisor excludes `.github/workflows` from its checkpoint paths. Hosted CI and the Cycle 19 supervisor run are **NOT VERIFIED**. The previous supervisor lacked access to private fixtures. No permissions changed.
+
+**Next** observe a first-time author reconnecting an original and opening the correct day and camera offline. Require a second family to qualify against its own rights, contacts, movement and shape checks. Carry still lacks two pads on each hand and a qualifying loaded gait. Curl elbow shape, high bar, Jumping Jacks and Pushup retain their separate restrictions. No change to the rig or source motion. Human technique, movement, safety, anatomy, appearance, owner artwork and redistribution decisions are pending. No app integration or release.
 
 ## Cycle 18 · Exercise catalog and batch selection
 

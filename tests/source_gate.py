@@ -18,14 +18,15 @@ def main():
         'tests.test_consumer_bundle', 'tests.test_consumer_recipes', 'tests.test_consumer_studio',
         'tests.test_fns_crosswalk', 'tests.test_consumer_library', 'tests.test_consumer_decode',
         'tests.test_consumer_batch', 'tests.test_consumer_cache', 'tests.test_consumer_download',
-        'tests.test_consumer_session', 'tests.test_consumer_authoring', 'tests.test_animation_recipe',
+        'tests.test_consumer_session', 'tests.test_consumer_authoring', 'tests.test_consumer_studio_batch',
+        'tests.test_animation_recipe',
         *('tests.test_specs.TestSpecs.test_' + name for name in specs),
     ], cwd=ROOT, check=True)
     subprocess.run([
         'node', '--experimental-default-type=module', '--test', 'tests/consumer_media.test.mjs',
         'tests/consumer_clock.test.mjs', 'tests/consumer_preview.test.mjs', 'tests/consumer_planes.test.mjs',
         'tests/consumer_lookup.test.mjs', 'tests/consumer_cache.test.mjs', 'tests/consumer_session.test.mjs',
-        'tests/consumer_authoring.test.mjs',
+        'tests/consumer_authoring.test.mjs', 'tests/exercise_export.test.mjs',
         'tests/exercise_downloads.test.mjs', 'tests/exercise_films.test.mjs',
         'tests/exercise_recording.test.mjs',
         'tests/exercise_runs.test.mjs', 'tests/exercise_sources.test.mjs',

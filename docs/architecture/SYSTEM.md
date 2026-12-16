@@ -463,6 +463,14 @@ not create a workout in the app or change either Studio builder.
 
 ### Exercise Studio on loopback
 
+The optional [workout export page](../../studio/exercise_export.html) restores
+catalog selections separately from build settings. The
+[batch service](../../studio/consumer_studio_batch.py) shares the original
+film locator, lock, selection compiler and measured batch exporter. It rechecks
+the installed sources before releasing a download. The page plays the checked
+MP4 and still directly from those bytes through the Studio recording controls.
+See [the transfer and recovery contract](FNS-CONSUMER.md#studio-workout-exports).
+
 The [research index](../../studio/exercise_research.py) joins the curated
 variation, family, equipment and reference records for `GET /api/exercise-research`.
 The [read-only source projection](../../studio/exercise_research_sources.py)
