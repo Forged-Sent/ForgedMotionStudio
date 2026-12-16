@@ -36,11 +36,14 @@ CONTROLS_ONLY = {
     'swim': (BASIC, 67, 'Swim_Fwd'),
     'idle': (BASIC, 68, 'Swim_Idle'),
     'victory': (ADDON, 65, 'Victory'),
+    'land': (BASIC, 32, 'Jump_Land'),
 }
 
 # Unregistered action from the checked pack inventory. Never synthesize an
 # asset ID, exercise recipe or support policy from an animation title.
 PACK_ONLY = {
+    'land': ('5a8c6272e0666b6c6bd4fe176e55754032074dc1a0f231c450244c2750f05ca1',
+             'faffb26024981c097dc42a19326e6cd540da78d7cba10d083ae103963957c01d'),
     'swim': ('af41dd8feca428d2b4e6b994a213d98d9ff69d9eae4383f85902b607c237e6ad',
              '7798528001f3e87dbc4f246aacf4d56907e39a36dde3e505ac3806224d340900'),
     'idle': ('d660070fddeaa9182de4198062c15a42beca239e6fe8ad599ae8766e60921e87',

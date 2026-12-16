@@ -62,7 +62,7 @@ def probes(times):
     return np.unique(np.r_[grid, keys, (keys[1:] + keys[:-1]) / 2, random])
 
 
-def scan(clip, playback, expected):
+def scan(clip, playback, expected, *, revised=None):
     g, b, times, values, active = expected
     prepared = incident(active)
     rows, edges, _, faces, _ = prepared
@@ -73,14 +73,17 @@ def scan(clip, playback, expected):
     samples = []
     for start in range(0, len(clock), 32):
         t = clock[start:start+32]
-        center, linear = transport(playback.skin, rows, operators_at(clip, playback.skin, t))
+        operators = operators_at(clip, playback.skin, t)
+        original = transport(playback.skin, rows, operators)
+        modified = original if revised is None else transport(revised, rows, operators)
 
-        def posed(keys, factors):
+        def posed(keys, factors, transform):
+            center, linear = transform
             delta = np.einsum('ti,inj->tnj', interpolate(keys, factors, t), field[:factors.shape[1]])
             return center * .001 + np.einsum('tnij,tnj->tni', linear, delta)
 
-        old = posed(playback.times, playback.values)
-        new = posed(times, values)
+        old = posed(playback.times, playback.values, original)
+        new = posed(times, values, modified)
         for instant, x, y in zip(t, old, new, strict=True):
             r, a, b1 = compare(x, y, prepared)
             union[0] |= a

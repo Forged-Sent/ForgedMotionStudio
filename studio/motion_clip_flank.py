@@ -71,6 +71,12 @@ def patch(skin, side):
 
 def domain(skin, side):
     weld, active = patch(skin, side)
+    return surface_domain(skin, weld, active)
+
+
+def surface_domain(skin, weld, active):
+    """Keep the fixed corners of every face incident on a free vertex."""
+    require(active.any() and np.array_equal(active[weld], active), 'Invalid welded patch')
     tri = skin['tri']
     faces = weld[tri[active[tri].any(axis=1)]]
     rows = np.unique(faces)
@@ -95,14 +101,17 @@ def transport(skin, rows, operators):
 def jacobian(ids, basis, linear, weights, free):
     """Sparse map from free welded offsets to vectors at selected edge/face observations."""
     count, axes, modes = len(ids), basis.shape[1], weights.shape[1]
+    # The output is always xyz. The input can be a displacement vector
+    # or one scalar controlling the weight exchange at this welded point.
+    width = linear.shape[-1]
     row = np.arange(count * axes * 3).reshape(count, axes, 3, 1, 1, 1)
-    slots = (np.cumsum(free)[ids] - 1) * modes * 3
-    col = slots[:, None, None, :, None, None] + np.arange(modes * 3).reshape(modes, 3)
+    slots = (np.cumsum(free)[ids] - 1) * modes * width
+    col = slots[:, None, None, :, None, None] + np.arange(modes * width).reshape(modes, width)
     values = (basis[:, :, None, :, None, None] * linear.transpose(0, 2, 1, 3)[:, None, :, :, None, :]
               * weights[:, None, None, None, :, None])
     i, j, keep = np.broadcast_arrays(row, col, free[ids][:, None, None, :, None, None])
     matrix = coo_matrix((values[keep], (i[keep], j[keep])),
-                        shape=(count * axes * 3, free.sum() * modes * 3)).tocsr()
+                        shape=(count * axes * 3, free.sum() * modes * width)).tocsr()
     matrix.eliminate_zeros()
     return matrix
 
@@ -159,22 +168,33 @@ def worst(values, threshold):
 
 
 def solve(skin, side, operators, weights):
-    rows, free, points, faces, edges, lengths = domain(skin, side)
+    prepared = domain(skin, side)
+    return solve_patch(side, prepared, *transport(skin, prepared[0], operators), weights)
+
+
+def solve_patch(label, prepared, center, linear, weights, *, bounds=None):
+    """Fit a shared affine perturbation of posed points across the calibration poses."""
+    rows, free, points, faces, edges, lengths = prepared
+    width = linear.shape[-1]
+    require(linear.shape == (*center.shape, width) and center.shape == (len(weights), len(rows), 3)
+            and (width == 3 if bounds is None else width == weights.shape[1] == 1),
+            'Unexpected patch operator')
     u, v = edges.T
     smooth = laplacian(len(rows), edges, lengths)[free][:, free]
-    center, linear = transport(skin, rows, operators)
     basis = tangent_map(points, faces)
     reference = unit(np.cross(*(basis @ center[:, faces]).transpose(2, 0, 1, 3)))
     links = adjacent(faces)
     first, second = links.T
     prior = dot(reference[:, first], reference[:, second])
     limit = np.minimum(.80, np.maximum(prior - .04, np.minimum(.60, prior + .06)))
-    z = np.zeros((len(rows), weights.shape[1], 3))
+    z = np.zeros((len(rows), weights.shape[1], width))
     active = np.zeros((len(weights), len(edges)), bool)
     planes = np.zeros((len(weights), len(faces)), bool)
     folds = np.zeros_like(prior, bool)
     raised = weights.shape[1] == 2
     schedule = (5e-5, 5e-6, 6e-7, 5e-8, 2e-5, 2e-5) if raised else (5e-5, 1e-6, 2e-7)
+    if bounds is not None:
+        schedule = (5e-5, 3e-6, 3e-7, 5e-8)
     for stage, stiffness in enumerate((*schedule, None)):
         offsets = (weights @ z).transpose(1, 0, 2)
         delta = np.einsum('tnij,tnj->tni', linear, offsets)
@@ -184,7 +204,7 @@ def solve(skin, side, operators, weights):
         signed = dot(normals, reference)
         directions = unit(normals)
         cosine = dot(directions[:, first], directions[:, second])
-        print(side, weights.shape[1], stage, ratio.min(), ratio.max(), signed.min(),
+        print(label, weights.shape[1], stage, ratio.min(), ratio.max(), signed.min(),
               norm(delta).max(), int((cosine < .5).sum()), flush=True)
         if stiffness is None:
             break
@@ -207,11 +227,11 @@ def solve(skin, side, operators, weights):
                 reference[f, r], index[h[:, None], links[l]].T, limit[h, l])
         start = z[free].ravel()
         loss = energy(edge, face, smooth, stiffness, start if polish else None)
-        result = minimize(loss, start, jac=True, method='L-BFGS-B',
+        result = minimize(loss, start, jac=True, method='L-BFGS-B', bounds=bounds,
                           options=dict(maxiter=470, ftol=1e-12, gtol=1e-7))
         require(np.isfinite(result.fun) and result.fun <= loss(start)[0] and
-                (result.success or result.nit == 470), 'Unusable flank correction')
-        z[free] = result.x.reshape(-1, weights.shape[1], 3)
+                (result.success or result.nit == 470), 'Unusable surface correction')
+        z[free] = result.x.reshape(-1, weights.shape[1], width)
     return z
 
 

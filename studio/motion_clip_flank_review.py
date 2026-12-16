@@ -41,10 +41,14 @@ UNAPPROVED = dict(engineering='BLOCKED', movement_approved=False, public_ready=F
 def control(run, key, elbow):
     """Reject stale or unregistered solves, sources, notices and fits before writing."""
     require(key in PARENTS, 'Unknown flank control')
+    return checked_parent(run, key, elbow, PARENTS[key], BASIC if key == 'swim-control' else ADDON)
+
+
+def checked_parent(run, key, elbow, digest, pack):
+    """Verify a registered exercise or unqualified stress control and its original inputs."""
     folder = directory(run) / key
-    g, b, _ = pinned_glb(folder / 'diagnostic.glb', PARENTS[key])
+    g, b, _ = pinned_glb(folder / 'diagnostic.glb', digest)
     meta = g['asset']['extras']['diagnostic']
-    pack = BASIC if key == 'swim-control' else ADDON
     open_pack(pack)
     fields(meta, variation=key, source_sha256=pack.sha256, movement_approved=False, public_ready=False)
     for name, field in [('motion.json', 'motion_sha256'), ('source.json', 'source_receipt_sha256')]:
@@ -85,9 +89,14 @@ def normal_field(skin, side, operators, offsets):
     Adding a lift field directly to the *unposed* armpit can reverse its
     faces. Compute the normal changes where the modes actually act instead.
     """
-    rows, free, _, faces, *_ = domain(skin, side)
-    center, linear = transport(skin, rows, operators)
     weights = drive(skin, operators, side)
+    return posed_normals(skin, domain(skin, side), operators, weights, offsets)
+
+
+def posed_normals(skin, prepared, operators, weights, offsets):
+    """Pull back the posed change and project onto the same modes as position."""
+    rows, free, _, faces, *_ = prepared
+    center, linear = transport(skin, rows, operators)
     shift = (weights @ offsets).transpose(1, 0, 2)
     revised = center.copy()
     revised[:, free] += np.einsum('tnij,tnj->tni', linear[:, free], shift * 1000.)
@@ -102,8 +111,8 @@ def normal_field(skin, side, operators, offsets):
         changes.append(pull_back(after) - pull_back(before))
     flat = np.reshape(changes, (len(weights), -1))
     result, _, rank, _ = np.linalg.lstsq(weights, flat, rcond=None)
-    require(rank == 3 and np.isfinite(result).all(), 'Invalid posed normals')
-    return result.reshape(3, -1, 3).transpose(1, 0, 2).astype('<f4')
+    require(rank == weights.shape[1] and np.isfinite(result).all(), 'Invalid posed normals')
+    return result.reshape(rank, -1, 3).transpose(1, 0, 2).astype('<f4')
 
 
 def calibrate(run, jump, push, elbow):

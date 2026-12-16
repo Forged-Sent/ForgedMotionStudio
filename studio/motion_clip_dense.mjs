@@ -22,15 +22,18 @@ if (![run, variation, job.review].every(s => /^[a-z0-9][a-z0-9_-]*$/.test(s)) ||
 
 // Flank derivatives have no source assessment. The ordinary diagnostic
 // still requires both lanes, including when a source receipt is missing.
-const study = job.schema === 'fms-flank-parity/1';
+const leg = job.schema === 'fms-leg-parity/1';
+const study = leg || job.schema === 'fms-flank-parity/1';
 if (study) {
   const data = await readFile(join(dirname(dirname(folder)), job.review, variation, 'study.json'));
   const record = JSON.parse(data);
   if ('source' in job || 'playback' in job || hash(data) !== job.study_sha256 ||
-      record.schema !== 'fms-flank-study/1' || record.variation !== variation ||
+      record.schema !== (leg ? 'fms-leg-study/1' : 'fms-flank-study/1') || record.variation !== variation ||
+      (leg && (record.contacts !== 'unqualified' || record.rig_joints !== 163 ||
+        !/^[a-f0-9]{64}$/.test(record.leg_fit_sha256) || record.leg_fit_sha256 !== job.leg_fit_sha256)) ||
       record.glb_sha256 !== job.sha256 || record.engineering !== 'BLOCKED' ||
       record.public_ready !== false || record.movement_approved !== false ||
-      record.eligible_for_assessment !== false) throw Error('Wrong flank study');
+      record.eligible_for_assessment !== false) throw Error(leg ? 'Wrong leg study' : 'Wrong flank study');
 }
 
 const capture = join(folder, 'capture');
