@@ -101,6 +101,16 @@ appearance, safety and redistribution approvals separate.
 
 **Review several films by plan day**
 
+To export a whole catalog directly from registered camera reviews, follow
+the [batch example](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-11--batch-export).
+`python -S studio/consumer_batch.py export` creates video libraries by default.
+Use `--model FILM_ID` for specific GLBs or `--all-models` for every film.
+The exporter starts another part when the next ZIP would exceed the size
+limit. Keep the batch directory intact. Check it with `verify` and the
+independent batch SHA-256. Use `select` with a full film ID and the exact
+workout slot to find its part or save a single page outside the batch.
+[Input choices and limits](../docs/architecture/FNS-CONSUMER.md#export-a-complete-recipe-catalog)
+
 Use the [offline plan library](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-8--offline-plan-library)
 to check an entire recipe catalog with one ZIP. Verify the supplied player and
 library against the independent digest. Open the HTML, choose the unopened

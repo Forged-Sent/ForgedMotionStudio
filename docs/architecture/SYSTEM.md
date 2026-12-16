@@ -390,6 +390,15 @@ film ID must agree. The [offline selector](../../studio/consumer_lookup.js)
 resets playback when the selection changes. The original plan coverage
 report still counts all source rows, including rest and optional days.
 
+The [batch exporter](../../studio/consumer_batch.py) streams verified source
+reviews into [bounded libraries](FNS-CONSUMER.md#export-a-complete-recipe-catalog).
+It shares Studio's installed lookup or accepts a complete set of explicit
+review and poster paths from the developer. It checks all parts against the
+original recipe book and compares the reopened media measurements before
+making the new directory available. An exact selection verifies every part,
+then uses the ordinary plan selector and page writer. The complete book
+counts each eligible workout position once across cameras and parts.
+
 The [single workout export](FNS-CONSUMER.md#one-offline-workout) reuses this
 selection and the v1 writer to produce a standalone page for one slot. It
 keeps the verified movie, poster and notices. The rest of the plan and all

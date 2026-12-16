@@ -17,6 +17,7 @@ def main():
         sys.executable, '-S', '-X', 'utf8', '-m', 'unittest', '-v',
         'tests.test_consumer_bundle', 'tests.test_consumer_recipes', 'tests.test_consumer_studio',
         'tests.test_fns_crosswalk', 'tests.test_consumer_library', 'tests.test_consumer_decode',
+        'tests.test_consumer_batch',
         'tests.test_animation_recipe',
         *('tests.test_specs.TestSpecs.test_' + name for name in specs),
     ], cwd=ROOT, check=True)

@@ -40,6 +40,10 @@ def checking(code):
 
 def checked_bytes(path, limit, pin, role):
     with checking(role + '-missing'):
+        if path.resolve() != path.absolute():
+            raise FilmProblem('location')
+        if not path.is_file():
+            raise FilmProblem(role + '-missing')
         # An empty or oversized existing file also fails the identity check.
         try:
             data = read_limited(path, limit)
@@ -58,32 +62,20 @@ def choice(recipe, pin):
                     name: source['files_sha256'][name] for name in ('preview.mp4', 'model.glb', 'poster.png')})
 
 
-class FilmLibrary:
-    def __init__(self, movements, recipes, pin, runs=()):
-        if (not re.fullmatch('[0-9a-f]{64}', pin) or len(runs) > MAX_FILMS or
-                len(set(runs)) != len(runs) or any(not re.fullmatch('[0-9a-f]{32}', run) for run in runs)):
-            raise ValueError('Supply one recipe catalog SHA-256 and distinct Studio run IDs.')
-        self.movements, self.recipes, self.pin = Path(movements), Path(recipes), pin
+class StudioReviews:
+    """Resolve producer-owned files for the loopback server and offline batch exporter."""
+
+    def __init__(self, runs=()):
+        if (len(runs) > MAX_FILMS or len(set(runs)) != len(runs)
+                or any(not re.fullmatch('[0-9a-f]{32}', run) for run in runs)):
+            raise ValueError('Supply distinct Studio run IDs.')
         root = ROOT / 'outputs/squat-builds'
         self.roots = [root, *(root / 'runs' / run for run in runs)]
-        self.lock = Lock()
-
-    def entries(self):
-        # Never cache a verdict across opening a film, switching camera or retrying.
-        with checking('movements'):
-            report = crosswalk(read_limited(self.movements, MAX_FNS))
-        with checking('recipes'):
-            book = read_catalog(read_limited(self.recipes, MAX_CATALOG), self.pin)
-            if any(row['binding'] not in report['pairs'] or row['binding']['variation_id'] != SQUAT
-                   for row in book['recipes']):
-                raise FilmProblem('recipes')
-            return [(choice(row, self.pin), row) for row in book['recipes']]
-
-    def listing(self):
-        return dict(schema=SCHEMA, public_ready=False, films=[item for item, _ in self.entries()])
 
     def locate(self, row):
         """Resolve only producer-owned paths. Never search for a replacement by display name."""
+        if row['binding']['variation_id'] != SQUAT:
+            raise FilmProblem('recipes')
         source = row['source']
         params = source['request']['parameters']
         camera = source['presentation']['camera']
@@ -102,6 +94,29 @@ class FilmLibrary:
             if review.resolve() != review or poster.resolve() != poster:
                 raise FilmProblem('location')
         return review, poster
+
+
+class FilmLibrary(StudioReviews):
+    def __init__(self, movements, recipes, pin, runs=()):
+        super().__init__(runs)
+        if not re.fullmatch('[0-9a-f]{64}', pin):
+            raise ValueError('Supply one recipe catalog SHA-256.')
+        self.movements, self.recipes, self.pin = Path(movements), Path(recipes), pin
+        self.lock = Lock()
+
+    def entries(self):
+        # Never cache a verdict across opening a film, switching camera or retrying.
+        with checking('movements'):
+            report = crosswalk(read_limited(self.movements, MAX_FNS))
+        with checking('recipes'):
+            book = read_catalog(read_limited(self.recipes, MAX_CATALOG), self.pin)
+            if any(row['binding'] not in report['pairs'] or row['binding']['variation_id'] != SQUAT
+                   for row in book['recipes']):
+                raise FilmProblem('recipes')
+            return [(choice(row, self.pin), row) for row in book['recipes']]
+
+    def listing(self):
+        return dict(schema=SCHEMA, public_ready=False, films=[item for item, _ in self.entries()])
 
     def deliver(self, request):
         """Open the exact Studio review, or pack it with the verified still on explicit request."""

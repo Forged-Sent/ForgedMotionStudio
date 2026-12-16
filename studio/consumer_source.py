@@ -126,6 +126,23 @@ def check_planted(sole, seconds, model_sha256):
                 'Failed standing knee measurement ' + side)
 
 
+def check_strict_motion(report, frames, model_sha256):
+    """Recheck the 30 Hz joint limits from pipeline.validate_squat.strict_motion before registration."""
+    fields(report, status='PASS', glb_sha256=model_sha256, samples=frames + 1)
+    limits = {'planted_drift_foot.L': .020, 'planted_drift_foot.R': .020,
+              'root_closure_m': .005, 'max_joint_loop_degrees': 2}
+    checks = report.get('checks')
+    require(isinstance(checks, list) and len(checks) == len(limits)
+            and all(isinstance(row, dict) and isinstance(row.get('check'), str) for row in checks)
+            and {row['check'] for row in checks} == limits.keys(), 'Incomplete strict motion checks')
+    for row in checks:
+        name = row['check']
+        limit, value = limits[name], row.get('value')
+        fields(row, status='PASS', limit=limit)
+        require(type(value) in (int, float) and 0 <= value <= limit,
+                'Failed strict motion measurement ' + name)
+
+
 def squat_source(archive, archive_sha256, poster):
     """Consume the original camera ZIP without extraction or a new render."""
     check_local_sources(SQUAT)
@@ -144,12 +161,9 @@ def squat_source(archive, archive_sha256, poster):
     frames, fps = media['frames'], row['fps']
     fields(media['recorded_body']['cameras'][camera]['encode_replay'], frames=frames, mp4_sha256=digest(movie))
     sole = reports['sole-motion.json']
-    check_planted(sole, identity['duration_s'], digest(files[MODEL]))
-    motion_checks = reports['strict-motion.json']['checks']
-    required = {'planted_drift_foot.L', 'planted_drift_foot.R', 'root_closure_m', 'max_joint_loop_degrees'}
-    require(len(motion_checks) == len(required) and required == {c['check'] for c in motion_checks}
-            and all(c['status'] == 'PASS' for c in motion_checks), 'Missing or failed strict motion check')
-    fields(reports['strict-motion.json'], samples=frames + 1)
+    model_sha256 = digest(files[MODEL])
+    check_planted(sole, identity['duration_s'], model_sha256)
+    check_strict_motion(reports['strict-motion.json'], frames, model_sha256)
     check_capture_png(poster)
     assets = {'preview.mp4': movie, 'poster.png': poster, 'model.glb': files[MODEL],
               **{name: files[name] for name in NOTICES}}
@@ -218,8 +232,10 @@ def check_source_fields(source, variation):
     fields(source, request=validate_request(source['request']), blocker=current['blocker'],
            source_revision_sha256=current['source_revision_sha256'], rig=current['rig'])
     fields(source['request'], variation_id=variation)
-    fields(source['approval'], technical='PASS', movement='unapproved', anatomy='unapproved',
-           redistribution='unreviewed', public_ready=False)
+    # The projection is also the input to the portable review record. A new
+    # adapter must not add its own decisions alongside the human vetoes.
+    fields(source, approval=dict(technical='PASS', movement='unapproved', anatomy='unapproved',
+                                 redistribution='unreviewed', public_ready=False))
     fields(source['evidence'], contact='PASS', gltf_errors=0)
     fields(source['rights']['reference'], rights_review='unreviewed', included_media=False)
     return source

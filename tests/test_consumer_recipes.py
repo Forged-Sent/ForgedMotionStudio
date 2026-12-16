@@ -227,8 +227,36 @@ class FilmRecipes(unittest.TestCase):
                     changed['review_sha256']: digest(encoded(changed))}), self.assertRaises(ValueError):
                 recipes.recipe_for(self.binding, changed)
 
+    def test_even_a_newly_registered_source_cannot_supply_extra_review_decisions(self):
+        for name in ('appearance', 'technique_review', 'safety', 'artwork', 'release', 'confirmed',
+                     'approved', 'human_approved', *recipes.human_gates()):
+            changed = deepcopy(self.front)
+            changed['approval'][name] = 'approved'
+            with self.subTest(name=name), patch.dict(source.STUDIES[SQUAT], {
+                    changed['review_sha256']: digest(encoded(changed))}), self.assertRaisesRegex(ValueError, 'approval'):
+                bundle.package(self.binding, changed, self.assets, False)
+
 
 class ContactEvidence(unittest.TestCase):
+    def test_passing_labels_do_not_replace_strict_joint_measurements(self):
+        limits = [('planted_drift_foot.L', .020), ('planted_drift_foot.R', .020),
+                  ('root_closure_m', .005), ('max_joint_loop_degrees', 2)]
+        checks = [dict(check=k, status='PASS', value=v, limit=v) for k, v in limits]
+        report = dict(checks=checks, samples=121, status='PASS', glb_sha256='a'*64)
+        source.check_strict_motion(report, 120, 'a'*64)
+        for index, (_, maximum) in enumerate(limits):
+            for edit in [dict(value=maximum + 1e-12), dict(value=-1e-12), dict(value=False),
+                         dict(value=float('nan')), dict(value=float('inf')), dict(value=None),
+                         dict(limit=maximum * 2), dict(status='FAIL'), dict(check='alternate')]:
+                modified = deepcopy(report)
+                modified['checks'][index].update(edit)
+                with self.subTest(index=index, edit=edit), self.assertRaises(ValueError):
+                    source.check_strict_motion(modified, 120, 'a'*64)
+        for edit in [dict(checks=checks[:-1]), dict(checks=checks[:3] + checks[:1]), dict(checks=None),
+                     dict(samples=120), dict(status='FAIL'), dict(glb_sha256='0'*64)]:
+            with self.assertRaises(ValueError):
+                source.check_strict_motion(dict(report, **edit), 120, 'a'*64)
+
     def test_passing_flags_cannot_hide_missing_witnesses_or_numerical_failures(self):
         patch_data = dict(vertices=12, witnesses=3, min_gap_mm=-1, max_gap_mm=1, max_travel_mm=1)
         knees = {k: dict(standing_reversal_m_s=.049, peak_m_s=1.3) for k in 'LR'}

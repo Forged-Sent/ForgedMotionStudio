@@ -198,6 +198,30 @@ def build(args):
     return archive, encoded(index)
 
 
+def selection_for(args, index, expected):
+    """Resolve a single exact workout after checking its complete library."""
+    require(args.fourth_day in ('on', 'off'), 'Choose whether to include the fourth day')
+    fourth = args.fourth_day == 'on'
+    film = select(index, args.day, args.slot, fourth, args.movement_id, args.equipment, args.film_id)
+    selection = dict(schema='fms-consumer-selection/1', library_sha256=expected,
+                     program='Forged', day=args.day, slot=args.slot, fourth_day=fourth,
+                     binding=film['binding'], film_id=film['film_id'],
+                     development_only=True, public_ready=False)
+    return dict(film=film, selection=selection)
+
+
+def preview_for(args, data, plans, selection):
+    html, receipt = slot_preview(data, plans, selection)
+    page = args.preview
+    if args.write_preview:
+        page = bundle.destination(args.write_preview)
+        require(page.suffix == '.html', 'Choose a new HTML file')
+        with page.open('xb') as stream:
+            stream.write(html)
+    require(html == read_limited(page, MAX_PLAYER), 'Page differs from verified workout selection')
+    return receipt
+
+
 def run(args):
     building = args.command == 'build'
     if building:
@@ -212,13 +236,7 @@ def run(args):
                   films=len(plans), coverage=[coverage(index, fourth) for fourth in (False, True)],
                   player_sha256=None, probes=None)
     if args.command == 'select':
-        fourth = args.fourth_day == 'on'
-        film = select(index, args.day, args.slot, fourth, args.movement_id, args.equipment, args.film_id)
-        result['film'] = film
-        result['selection'] = dict(schema='fms-consumer-selection/1', library_sha256=expected,
-                                   program='Forged', day=args.day, slot=args.slot, fourth_day=fourth,
-                                   binding=film['binding'], film_id=film['film_id'],
-                                   development_only=True, public_ready=False)
+        result.update(selection_for(args, index, expected))
     if building or args.probe:
         result['probes'] = {p['film']['film_id']: bundle.probe_members(
             data[p['start']:p['start'] + p['film']['bundle']['bytes']], p) for p in plans}
@@ -235,15 +253,21 @@ def run(args):
         else:
             require(html == read_limited(args.player, MAX_PLAYER), 'Player differs from the verified library')
     if args.command == 'select' and (args.write_preview or args.preview):
-        html, result['preview'] = slot_preview(data, plans, result['selection'])
-        page = args.preview
-        if args.write_preview:
-            page = bundle.destination(args.write_preview)
-            require(page.suffix == '.html', 'Choose a new HTML file')
-            with page.open('xb') as stream:
-                stream.write(html)
-        require(html == read_limited(page, MAX_PLAYER), 'Page differs from verified workout selection')
+        result['preview'] = preview_for(args, data, plans, result['selection'])
     return result
+
+
+def selection_arguments(lookup):
+    for name in ('day', 'slot'):
+        lookup.add_argument('--' + name, action=bundle.SingleValue, type=int, required=True)
+    lookup.add_argument('--fourth-day', action=bundle.SingleValue, choices=('off', 'on'), required=True)
+    for name in ('movement-id', 'equipment', 'film-id'):
+        lookup.add_argument('--' + name, action=bundle.SingleValue, required=True)
+    page = lookup.add_mutually_exclusive_group()
+    page.add_argument('--write-preview', action=bundle.SingleValue, type=Path,
+                      help='Write a new single-file offline preview for this exact workout slot')
+    page.add_argument('--preview', action=bundle.SingleValue, type=Path,
+                      help='Compare an offline preview with this exact workout slot before opening it')
 
 
 def main():
@@ -262,16 +286,7 @@ def main():
         sub.add_argument('--catalog-sha256', action=bundle.SingleValue, required=True)
         sub.add_argument('--player', action=bundle.SingleValue, type=Path)
         sub.add_argument('--probe', action=bundle.SingleValue, nargs=0, default=False)
-    for name in ('day', 'slot'):
-        lookup.add_argument('--' + name, action=bundle.SingleValue, type=int, required=True)
-    lookup.add_argument('--fourth-day', action=bundle.SingleValue, choices=('off', 'on'), required=True)
-    for name in ('movement-id', 'equipment', 'film-id'):
-        lookup.add_argument('--' + name, action=bundle.SingleValue, required=True)
-    page = lookup.add_mutually_exclusive_group()
-    page.add_argument('--write-preview', action=bundle.SingleValue, type=Path,
-                      help='Write a new single-file offline preview for this exact workout slot')
-    page.add_argument('--preview', action=bundle.SingleValue, type=Path,
-                      help='Compare an offline preview with this exact workout slot before opening it')
+    selection_arguments(lookup)
     try:
         print(encoded(run(parser.parse_args())).decode('ascii'))
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError,
