@@ -9,12 +9,14 @@ import subprocess
 
 from animation_recipe import ROOT
 from exercise_variations import SQUAT, capability, check_local_sources, delivery, request_for, validate_request
-from squat_portable import (MAX_BYTES, MODEL, NOTICES, RECORDING_SCHEMA, REPORTS, digest, encoded, fields,
+from squat_portable import (CONTROL_SHA, MAX_BYTES, MODEL, NOTICES, RECORDING_SCHEMA, REPORTS, digest, encoded, fields,
                             json_record, require, verify_archive)
 from squat_timing import ARM_PATHS, build_id, recipe_for
 
 
 MAX_POSTER = 2 * 1024 * 1024
+PLANTED = 'planted-heels-and-forefeet'
+PATCHES = ('L_heel', 'L_forefoot', 'R_heel', 'R_forefoot')
 
 
 def read_limited(path, maximum):
@@ -93,6 +95,35 @@ def measure_film(view, video, poster):
                 decoded_frame_rgb_sha256=digest(actual), poster_rgb_sha256=digest(still))
 
 
+def check_planted(sole, seconds, model_sha256):
+    """Recheck the measurements from squat_contact_measure.compare, including the half-frames."""
+    fields(sole, status='PASS', identical_topology=True, control_sha256=CONTROL_SHA, glb_sha256=model_sha256)
+    after = sole['after']
+    fields(after, samples=seconds * 60 + 1, vertices=70325, duration_s=float(seconds))
+    checks = set(PATCHES) | {'floor', 'mesh_closure', 'eased_knee_L', 'eased_knee_R'}
+    require(sole['checks'].keys() == checks and all(v is True for v in sole['checks'].values())
+            and after['patches'].keys() == set(PATCHES), 'Missing planted-foot contact or topology proof')
+
+    def number(row, key):
+        value = row[key]
+        require(type(value) in (int, float) and math.isfinite(value), 'Invalid measurement for ' + key)
+        return value
+
+    require(number(after, 'min_skin_height_mm') >= -1 and 0 <= number(after, 'max_skin_loop_error_mm') <= .1,
+            'Floor or loop measurement failed')
+    for name, patch in after['patches'].items():
+        require(type(patch['witnesses']) is int and type(patch['vertices']) is int
+                and 0 < patch['witnesses'] <= patch['vertices']
+                and -1 <= number(patch, 'min_gap_mm') <= number(patch, 'max_gap_mm') <= 1
+                and 0 <= number(patch, 'max_travel_mm') <= 1, 'Failed planted-foot patch ' + name)
+    for side in ('L', 'R'):
+        knee = after['knee_speeds'][side]
+        baseline = sole['before']['knee_speeds'][side]
+        require(0 <= number(knee, 'standing_reversal_m_s') < .05
+                and 0 <= number(knee, 'peak_m_s') <= 1.3 * number(baseline, 'peak_m_s'),
+                'Failed standing knee measurement ' + side)
+
+
 def squat_source(archive, archive_sha256, poster):
     """Consume the original camera ZIP without extraction or a new render."""
     check_local_sources(SQUAT)
@@ -111,13 +142,7 @@ def squat_source(archive, archive_sha256, poster):
     frames, fps = media['frames'], row['fps']
     fields(media['recorded_body']['cameras'][camera]['encode_replay'], frames=frames, mp4_sha256=digest(movie))
     sole = reports['sole-motion.json']
-    contacts = {'L_heel', 'R_heel', 'L_forefoot', 'R_forefoot'}
-    checks = contacts | {'floor', 'mesh_closure', 'eased_knee_L', 'eased_knee_R'}
-    require(sole['identical_topology'] is True and sole['checks'].keys() == checks
-            and all(v is True for v in sole['checks'].values())
-            and sole['after']['patches'].keys() == contacts,
-            'Missing planted-foot contact or topology proof')
-    fields(sole['after'], samples=identity['duration_s'] * 60 + 1)
+    check_planted(sole, identity['duration_s'], digest(files[MODEL]))
     motion_checks = reports['strict-motion.json']['checks']
     required = {'planted_drift_foot.L', 'planted_drift_foot.R', 'root_closure_m', 'max_joint_loop_degrees'}
     require(len(motion_checks) == len(required) and required == {c['check'] for c in motion_checks}
@@ -146,7 +171,7 @@ def squat_source(archive, archive_sha256, poster):
                     notices_sha256={name: digest(files[name]) for name in NOTICES}),
         approval=manifest['approval'], blocker=row['blocker'],
         evidence=dict(sha256={name: digest(files[name]) for name in REPORTS},
-                      contact='PASS', contact_profile='planted-heels-and-forefeet',
+                      contact='PASS', contact_profile=PLANTED,
                       samples=sole['after']['samples'], recording=media['recorded_body']['schema'],
                       gltf_errors=gltf['issues']['numErrors'], gltf_warnings=gltf['issues']['numWarnings']),
         presentation=dict(camera=camera, width=512, height=512, codec='h264', fps=fps, frames=frames,
@@ -175,7 +200,11 @@ STUDIES = {
 }
 
 
+ADAPTERS = {SQUAT: squat_source}
+
+
 def validate_source(source, variation):
+    require(callable(ADAPTERS.get(variation)), 'No verified consumer source for this variation')
     expected = STUDIES.get(variation, {}).get(source['review_sha256'])
     require(digest(encoded(source)) == expected, 'Unregistered source, poster or evidence')
     return check_source_fields(source, variation)
@@ -195,11 +224,10 @@ def check_source_fields(source, variation):
 
 
 def verified_inputs(variation, archive, expected, poster):
-    adapters = {SQUAT: squat_source}
-    require(variation in adapters, 'No verified consumer source for this variation')
+    require(callable(ADAPTERS.get(variation)), 'No verified consumer source for this variation')
     require(isinstance(expected, str) and digest(archive) == expected, 'Studio review SHA-256 differs')
     require(expected in STUDIES.get(variation, {}), 'Unregistered Studio review. Audit its original run first.')
-    source, assets = adapters[variation](archive, expected, poster)
+    source, assets = ADAPTERS[variation](archive, expected, poster)
     validate_source(source, variation)
     proof = measure_film(source['presentation'], assets['preview.mp4'], assets['poster.png'])
     return source, assets, proof

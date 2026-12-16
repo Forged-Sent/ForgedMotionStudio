@@ -346,6 +346,14 @@ the existing frame transport and hashes the local ZIP and every member before
 opening the recording. No Studio job, server, FNS checkout or WebGL is needed
 for playback. This private export has no production selection or release path.
 
+The [authoring inventory](../../studio/consumer_inventory.py) separates local
+source checks, sealed diagnostics and planned contact requirements. A
+[recipe catalog](../../studio/consumer_recipes.py) can bind several verified
+films to one workout key. Selection requires the exact key and film ID and
+rechecks every catalog entry. The [plan coverage check](FNS-CONSUMER.md#authoring-and-exact-film-selection)
+counts planned slots separately for each setup. Only the existing Studio
+capabilities control Generate.
+
 ### Exercise Studio on loopback
 
 The [research index](../../studio/exercise_research.py) joins the curated

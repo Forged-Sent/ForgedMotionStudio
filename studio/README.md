@@ -36,6 +36,12 @@ Each selection is one exercise variation. Sets, reps and rest are outside this w
 For private offline review, use [the consumer export commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md)
 to list exact FNS equipment mappings, audit a completed squat run or package a
 registered Counterbalance or Low Arm camera ZIP with its matching still.
+`inventory` shows source, rights and contact requirements for each variation.
+Use `recipes` to check several cameras, then `coverage` to inspect actual plan
+slots by equipment. Pass `--selection RECIPES SHA256 FILM_ID` with the exact
+workout key to pack a specific film or check it on reopen.
+[Recipe workflow and limits](../docs/architecture/FNS-CONSUMER.md#authoring-and-exact-film-selection)
+
 `verify --probe` repeats the video clock and poster checks with FFprobe and FFmpeg.
 Check a supplied page with `verify --player` or regenerate it with `verify --write-player`
 when the reader changes. Open that page locally and select the matching consumer

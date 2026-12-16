@@ -8,7 +8,8 @@ import subprocess
 from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 from animation_recipe import ROOT
-from consumer_source import MAX_POSTER, audit_run, measure_film, read_limited, validate_source, verified_inputs
+import consumer_recipes as recipes
+from consumer_source import MAX_POSTER, audit_run, measure_film, read_limited, verified_inputs
 from fns_crosswalk import MOVEMENTS_SHA256, crosswalk, select_preview
 from squat_portable import MAX_BYTES, NOTICES, digest, encoded, json_record, require
 
@@ -47,8 +48,7 @@ def file_record(path, role, mime, data):
 
 def manifest_for(binding, source, assets):
     """Reconstruct the whole manifest on both paths. Never inherit an input readiness flag."""
-    require(binding == select_preview(binding['movementId'], binding['equipment']), 'Wrong FNS mapping')
-    validate_source(source, binding['variation_id'])
+    recipe = recipes.recipe_for(binding, source)
     require(set(assets) in LAYOUTS, 'Missing or unexpected consumer asset')
     records = []
     for path, (role, mime) in ROLES.items():
@@ -57,14 +57,9 @@ def manifest_for(binding, source, assets):
             require(record['bytes'] > 0 and record['sha256'] == source['files_sha256'][path],
                     'Content differs from verified source for ' + path)
             records.append(record)
-    source_hash = digest(encoded(source))
-    film_id = digest(encoded([MOVEMENTS_SHA256, binding, source_hash]))
-    return dict(schema=BUNDLE, film_id=film_id, source_sha256=source_hash, source=source,
-                movements_sha256=MOVEMENTS_SHA256, binding=binding, status='TECHNICAL_PREVIEW',
-                development_only=True, public_ready=False, files=records,
-                review=dict(movement_approved=False, appearance_approved=False, anatomy_approved=False,
-                            safety_approved=False, redistribution_approved=False, artwork_approved=False,
-                            **source['approval']))
+    return dict(schema=BUNDLE, film_id=recipe['film_id'], source_sha256=recipe['source_sha256'], source=source,
+                movements_sha256=MOVEMENTS_SHA256, binding=binding, status=recipe['status'],
+                development_only=True, public_ready=False, files=records, review=recipe['review'])
 
 
 def catalog_for(manifest, data):
@@ -177,15 +172,32 @@ def destination(path):
     return target
 
 
+def selection(args):
+    if args.selection is None:
+        return None
+    path, expected, film_id = args.selection
+    raw = read_limited(Path(path), recipes.MAX_CATALOG)
+    return recipes.select_recipe(raw, expected, film_id, args.movement_id, args.equipment)
+
+
+def match_selection(selected, manifest):
+    if selected is not None:
+        require(encoded(selected) == encoded(recipes.recipe_for(manifest['binding'], manifest['source'])),
+                'Verified film differs from the selected recipe')
+
+
 def export(args):
     report = crosswalk(read_limited(args.movements, MAX_FNS))
     binding = select_preview(args.movement_id, args.equipment)
     require(binding in report['pairs'], 'Missing candidate in FNS source')
+    selected = selection(args)
+    expected_review = selected['source']['review_sha256'] if selected else args.review_sha256
     source, assets, proof = verified_inputs(binding['variation_id'], read_limited(args.review, MAX_BYTES),
-                                            args.review_sha256, read_limited(args.poster, MAX_POSTER))
+                                            expected_review, read_limited(args.poster, MAX_POSTER))
     data, catalog = package(binding, source, assets, args.include_model)
     expected = digest(catalog)
     manifest, plan = reopen(data, catalog, expected, args.movement_id, args.equipment)
+    match_selection(selected, manifest)
     out = destination(args.out)
     bundle_name = plan['film']['bundle']['path']
     outputs = {bundle_name: data, 'catalog.json': catalog, 'preview.html': player_html(plan)}
@@ -198,51 +210,101 @@ def export(args):
                 film=plan['film'], review=manifest['review'], public_ready=False)
 
 
+def write_report(path, report):
+    raw = encoded(report)
+    target = destination(path)
+    with target.open('xb') as stream:
+        stream.write(raw)
+    require(target.read_bytes() == raw, 'Report readback differs')
+    return digest(raw)
+
+
+class SingleValue(argparse.Action):
+    """Do not silently discard the first setup, identity, digest or destination."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not self.default:
+            raise ValueError('Repeated option ' + option_string)
+        setattr(namespace, self.dest, True if self.nargs == 0 else values)
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest='command', required=True)
-    listing = commands.add_parser('list', help='Audit the read-only FNS catalog')
-    audit = commands.add_parser('audit-run', help='Measure a local Studio squat run without granting export')
-    audit.add_argument('--run', required=True)
-    audit.add_argument('--receipt-sha256', required=True)
-    audit.add_argument('--arm-path', required=True)
-    audit.add_argument('--seconds', type=int, required=True)
-    pack = commands.add_parser('pack', help='Export a verified Studio camera and its matching still')
-    verify = commands.add_parser('verify', help='Reopen without access to Studio builds or FNS')
-    for sub in (listing, pack):
-        sub.add_argument('--movements', type=Path, required=True)
-        sub.add_argument('--out', type=Path, required=sub is pack)
+    listing = commands.add_parser('list', allow_abbrev=False, help='Audit the read-only FNS catalog')
+    inventory = commands.add_parser('inventory', allow_abbrev=False, help='Inspect source, rights and contact requirements')
+    inventory.add_argument('--diagnostic', action='append', default=[], nargs=3,
+                           metavar=('VARIATION', 'ZIP', 'SHA256'), help='Attach a checked carry or curl review')
+    coverage = commands.add_parser('coverage', allow_abbrev=False, help='Measure private film coverage of the FNS plan')
+    coverage.add_argument('--workouts', action=SingleValue, type=Path, required=True)
+    coverage.add_argument('--recipes', action=SingleValue, nargs=2, required=True, metavar=('RECIPES', 'SHA256'))
+    compile_films = commands.add_parser('recipes', allow_abbrev=False, help='Check a batch and export a recipe catalog')
+    compile_films.add_argument('--film', nargs=6, action='append', required=True,
+                               metavar=('MOVEMENT', 'SETUP', 'VARIATION', 'REVIEW', 'SHA256', 'POSTER'))
+    audit = commands.add_parser('audit-run', allow_abbrev=False, help='Measure a Studio squat run without granting export')
+    audit.add_argument('--run', action=SingleValue, required=True)
+    audit.add_argument('--receipt-sha256', action=SingleValue, required=True)
+    audit.add_argument('--arm-path', action=SingleValue, required=True)
+    audit.add_argument('--seconds', action=SingleValue, type=int, required=True)
+    pack = commands.add_parser('pack', allow_abbrev=False, help='Export a verified Studio camera and its matching still')
+    verify = commands.add_parser('verify', allow_abbrev=False, help='Reopen without access to Studio builds or FNS')
+    for sub in (listing, inventory, coverage, compile_films, pack):
+        sub.add_argument('--movements', action=SingleValue, type=Path, required=True)
+        sub.add_argument('--out', action=SingleValue, type=Path, required=sub in (pack, compile_films))
     for sub in (pack, verify):
-        sub.add_argument('--movement-id', required=True)
-        sub.add_argument('--equipment', required=True)
-    pack.add_argument('--review', type=Path, required=True)
-    pack.add_argument('--review-sha256', required=True)
-    pack.add_argument('--poster', type=Path, required=True)
-    pack.add_argument('--include-model', action='store_true')
+        sub.add_argument('--movement-id', action=SingleValue, required=True)
+        sub.add_argument('--equipment', action=SingleValue, required=True)
+    pack.add_argument('--review', action=SingleValue, type=Path, required=True)
+    study = pack.add_mutually_exclusive_group(required=True)
+    study.add_argument('--review-sha256', action=SingleValue)
+    for sub in (study, verify):
+        sub.add_argument('--selection', action=SingleValue, nargs=3, metavar=('RECIPES', 'SHA256', 'FILM_ID'),
+                         help='Require an exact film from a separately trusted recipe catalog')
+    pack.add_argument('--poster', action=SingleValue, type=Path, required=True)
+    pack.add_argument('--include-model', action=SingleValue, nargs=0, default=False)
     verify.add_argument('zip', type=Path)
-    verify.add_argument('--catalog', type=Path, required=True)
-    verify.add_argument('--catalog-sha256', required=True)
-    verify.add_argument('--probe', action='store_true', help='Decode and measure the verified video and poster again')
+    verify.add_argument('--catalog', action=SingleValue, type=Path, required=True)
+    verify.add_argument('--catalog-sha256', action=SingleValue, required=True)
+    verify.add_argument('--probe', action=SingleValue, nargs=0, default=False,
+                        help='Decode and measure the verified video and poster again')
     page = verify.add_mutually_exclusive_group()
-    page.add_argument('--player', type=Path, help='Check the page against this reader before opening it')
-    page.add_argument('--write-player', type=Path, help='Create a fresh offline page from this reader')
-    args = parser.parse_args()
+    page.add_argument('--player', action=SingleValue, type=Path, help='Check the page against this reader before opening it')
+    page.add_argument('--write-player', action=SingleValue, type=Path, help='Create a fresh offline page from this reader')
     try:
-        if args.command == 'list':
+        args = parser.parse_args()
+        if args.command in ('list', 'inventory', 'coverage', 'recipes'):
             result = crosswalk(read_limited(args.movements, MAX_FNS))
+            if args.command == 'inventory':
+                from consumer_inventory import inventory_for
+                result = inventory_for(result, args.diagnostic)
+            elif args.command == 'coverage':
+                from consumer_inventory import coverage_for
+                path, expected = args.recipes
+                result = coverage_for(result, read_limited(args.workouts, MAX_FNS),
+                                      read_limited(Path(path), recipes.MAX_CATALOG), expected)
+            elif args.command == 'recipes':
+                result = recipes.compile_catalog(result, args.film)
             if args.out:
-                raw = encoded(result)
-                with destination(args.out).open('xb') as stream:
-                    stream.write(raw)
-                result = dict(result['summary'], crosswalk_sha256=digest(raw))
+                checksum = write_report(args.out, result)
+                if args.command == 'recipes':
+                    result = dict(recipes_sha256=checksum, distinct_variations=result['distinct_variations'],
+                                  films=[dict(film_id=r['film_id'], binding=r['binding'],
+                                              presentation=r['source']['presentation'],
+                                              request=r['source']['request']) for r in result['recipes']],
+                                  public_ready=False)
+                elif args.command in ('inventory', 'coverage'):
+                    result = dict(result['summary'], **{args.command + '_sha256': checksum}, public_ready=False)
+                else:
+                    result = dict(result['summary'], crosswalk_sha256=checksum)
         elif args.command == 'audit-run':
             result = audit_run(args.run, args.receipt_sha256, args.arm_path, args.seconds)
         elif args.command == 'pack':
             result = export(args)
         else:
+            selected = selection(args)
             data = read_limited(args.zip, MAX_BYTES)
             manifest, plan = reopen(data, read_limited(args.catalog, MAX_JSON),
                                     args.catalog_sha256, args.movement_id, args.equipment)
+            match_selection(selected, manifest)
             proof = probe_members(data, plan) if args.probe else None
             player = args.player
             if args.write_player:
@@ -252,6 +314,10 @@ def main():
                     stream.write(player_html(plan))
             result = dict(integrity='PASS', probe=proof, film=plan['film'], review=manifest['review'], public_ready=False,
                           player_sha256=verify_player(plan, read_limited(player, MAX_JSON)) if player else None)
+        if args.command in ('pack', 'verify') and args.selection:
+            # Receipts identify the chosen catalog. The film and ZIP remain
+            # portable across catalogs containing the same verified recipe.
+            result['recipes_sha256'] = args.selection[1]
         print(encoded(result).decode('ascii'))
     except (ValueError, OSError, TypeError, KeyError, IndexError, OverflowError, AttributeError,
             RecursionError, RuntimeError, ImportError, struct.error, subprocess.SubprocessError, BadZipFile) as error:

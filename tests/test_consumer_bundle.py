@@ -27,12 +27,15 @@ def fixture():
     """Tiny stand-ins isolate the container. These bytes cannot pass the actual source check."""
     assets = {name: ('test-' + name).encode() for name in bundle.ROLES}
     row = capability(SQUAT)
-    record = dict(review_sha256=digest(b'test review'),
+    record = dict(schema='fms-consumer-source/1', review_sha256=digest(b'test review'),
                   request=request_for(SQUAT, dict(arm_path='counterbalance', duration_s=4)),
                   rig=row['rig'], source_revision_sha256=row['source_revision_sha256'],
-                  motion=dict(sha256='0' * 64), evidence=dict(contact='PASS', gltf_errors=0),
-                  rights=dict(reference=dict(rights_review='unreviewed', included_media=False),
-                              notices_sha256={'ATTRIBUTION.md': digest(assets['ATTRIBUTION.md'])}),
+                  motion=dict(sha256='0' * 64, license='MIT'), evidence=dict(
+                      contact='PASS', gltf_errors=0, contact_profile=source.PLANTED,
+                      samples=241, recording=source.RECORDING_SCHEMA,
+                      sha256={'sole-motion.json': '1' * 64, 'strict-motion.json': '2' * 64}),
+                  rights=dict(motion_license='MIT', reference=dict(rights_review='unreviewed', included_media=False),
+                              notices_sha256={name: digest(assets[name]) for name in bundle.NOTICES}),
                   presentation=dict(camera='front', fps=30, duration_s=4, frames=120),
                   approval=dict(technical='PASS', movement='unapproved', anatomy='unapproved',
                                 redistribution='unreviewed', public_ready=False),
