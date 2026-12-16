@@ -1,8 +1,9 @@
 """Build and replay private, blocked lower-body studies on pinned motion controls.
 
-The time-independent ankle skin is stress tested even outside calibration.
-Do not extrapolate the pose fields to an unsupported take. No exercise
-builder, sealed archive or consumer reads these files.
+The original study stress tests a static ankle exchange. With --ankle the
+same controls keep their skin weights and test a synthetic rotation fit.
+Neither path extrapolates the exercise-fitted flank, knee or hip fields.
+No exercise builder, sealed archive or consumer reads these files.
 """
 
 import argparse
@@ -10,6 +11,7 @@ from hashlib import sha256
 
 import numpy as np
 
+import motion_clip_ankle as ankle_field
 from hand_capabilities_validate import Clip, body, preservation, sha
 from hand_reusable_export import sparse
 from heatsy_gltf import accessor, load, save
@@ -27,12 +29,23 @@ from squat_portable import fields, json_record, require
 
 
 PINS = dict(PARENTS, **{
+    'takeoff-control': 'b8401018c418479767e1f77b41524a1b248273f06f2194d2afc1c27889c1c265',
     'land-control': '7cf8c5590616c2c20b4963cb37db2a39ccd87027615bef8523da06e20c94a74d',
     'idle-control': '6a0404b31af6fe9bf22a661bfa5f1a88e122f1917cfc44f55ce7a9c582c700dd',
     'walk-control': '393ca7bf7a3d94e1d85854bed428593b603f9a0e8f2e259c0165d0ae0760a541',
 })
 LEG_SHA = '7d52d3d8f24bf0d14541a00057e177b2df31d949ab561141b197939a56a170d2'
 TRAINING = {k: PARENTS[k] for k in INTERVALS}
+
+
+def calibrate_ankle(run):
+    folder = directory(run)
+    require(folder.resolve() == folder and not folder.exists(), 'Expected fresh ankle fit directory')
+    record = ankle_field.fit()
+    require(sha256(encoded(record) + b'\n').hexdigest() == ankle_field.FIT_SHA, 'Unregistered ankle fit')
+    folder.mkdir(parents=True)
+    write(folder / 'ankle-fit.json', record)
+    print('Ankle fit', ankle_field.FIT_SHA, flush=True)
 
 
 def calibrate(run, jump, push, elbow):
@@ -119,13 +132,32 @@ def packed_clock(original, refined):
     return np.concatenate(result)
 
 
-def build(key, clip, playback, operators, flank, leg):
+def extend_ankles(clip, skin, ankle, times, weights, vectors):
+    """Keep the other modes on their existing piecewise-linear curves."""
+    additions = list(ankle_field.targets(skin, ankle))
+    bounds = np.array([norm(v['POSITION'].astype(float)).max() for v in additions])
+
+    def evaluate(clock):
+        ops = operators_at(clip, skin, clock)
+        return np.column_stack([ankle_field.drive(skin, ops, side) for side in 'LR'])
+
+    refined, _ = refine(times, evaluate, bounds)
+    clock = packed_clock(times, refined)
+    prior = interpolate(times, weights, clock).astype('<f4')
+    require(np.array_equal(prior[np.searchsorted(clock, times)], weights), 'Changed leg key')
+    values = evaluate(clock.astype(float)).astype('<f4')
+    vectors.extend(additions)
+    return clock, np.column_stack((prior, values)), len(refined)
+
+
+def build(key, clip, playback, operators, flank, leg, ankle=None):
     skin = playback.skin
-    revised = ankle_skin(skin, leg['ankle'])
+    revised = ankle_skin(skin, leg['ankle']) if ankle is None else skin
     changed = (skin['attributes']['WEIGHTS_0'] != revised['attributes']['WEIGHTS_0']).any(1)
     grid = np.linspace(0., clip.duration, round(clip.duration * 384) + 1)
     probes = np.unique(np.r_[grid, playback.times])
-    reach = coverage(skin, operators, operators_at(clip, skin, probes))
+    observed = operators_at(clip, skin, probes)
+    reach = coverage(skin, operators, observed)
     enabled = {k: v['covered'] for k, v in reach.items()}
     vectors = [*flank_targets(skin, flank), *leg_targets(skin, leg)]
     bounds = np.array([norm(v['POSITION'].astype(float)).max() for v in vectors])
@@ -136,12 +168,17 @@ def build(key, clip, playback, operators, flank, leg):
     refined, _ = refine(playback.times, evaluate, bounds)
     times = packed_clock(playback.times, refined)
     weights = evaluate(times.astype(float)).astype('<f4')
+    modes = FLANK_NAMES + NAMES
+    if ankle is not None:
+        prior_count = len(times)
+        times, weights, ankle_count = extend_ankles(clip, skin, ankle, times, weights, vectors)
+        modes += ankle_field.NAMES
     elbow = interpolate(playback.times, playback.values, times).astype('<f4')
     require(np.array_equal(elbow[np.searchsorted(times, playback.times)], playback.values)
             and (weights >= 0).all() and (weights <= 1).all(), 'Changed elbow or invalid leg driver')
     # Store only modes used by the action. The remaining ones are exactly zero.
     used = np.flatnonzero(weights.any(axis=0))
-    names = [(FLANK_NAMES + NAMES)[i] for i in used]
+    names = [modes[i] for i in used]
     values = np.column_stack((elbow, weights[:, used]))
     doc, binary = rebake(clip, times, values, PINS[key])
     replace_skin(doc, binary, skin, revised)
@@ -165,11 +202,20 @@ def build(key, clip, playback, operators, flank, leg):
                    ankle_rows=int(changed.sum()), affected_rows=int(affected.sum()), targets=names,
                    original_keys=len(playback.times), refined_keys=len(refined), keys=len(times),
                    rig_joints=len(skin['joints']), contacts='unqualified', **UNAPPROVED)
+    if ankle is not None:
+        envelope = ankle_field.envelope(skin, observed)
+        info = dict(ankle_fit_sha256=ankle_field.FIT_SHA, ankle_mode='directional',
+                    outside_stress_box=any(row['outside'] for row in envelope.values()))
+        meta.update(info)
+        receipt.update(info, schema='fms-ankle-study/1', ankle_envelope=envelope,
+                       leg_keys=prior_count, ankle_refined_keys=ankle_count)
     return (doc, binary, times, values, affected), receipt, revised
 
 
-def replay(key, parent, jump, push, elbow, field, leg):
+def replay(key, parent, jump, push, elbow, field, leg, ankle=None):
     require(key in PINS, 'Unknown leg control')
+    directional = (read_fit(directory(ankle) / 'ankle-fit.json', ankle_field.FIT_SHA)
+                   if ankle is not None else None)
     flank = read_fit(directory(field) / 'flank-fit.json', FIT_SHA)
     record = read_fit(directory(leg) / 'leg-fit.json', LEG_SHA)
     fields(flank, schema='fms-flank-fit/1', field_sha256=FIELD_SHA, **UNAPPROVED)
@@ -178,7 +224,7 @@ def replay(key, parent, jump, push, elbow, field, leg):
     _, operators = calibration(jump, push, elbow)
     clip, playback = (control(parent, key, elbow) if key in PARENTS else
                       checked_parent(parent, key, elbow, PINS[key], BASIC))
-    expected, receipt, revised = build(key, clip, playback, operators, flank, record)
+    expected, receipt, revised = build(key, clip, playback, operators, flank, record, directional)
     return clip, playback, expected, receipt, revised
 
 
@@ -213,13 +259,15 @@ def run(action, run, key, study=None, **options):
     from motion_clip_flank_audit import scan
     report = scan(clip, playback, expected, revised=revised)
     folder.mkdir(parents=True)
-    write(folder / 'audit.json', dict(schema='fms-leg-audit/1', study=receipt, **report, **UNAPPROVED))
+    schema = 'fms-ankle-audit/1' if 'ankle_fit_sha256' in receipt else 'fms-leg-audit/1'
+    write(folder / 'audit.json', dict(schema=schema, study=receipt, **report, **UNAPPROVED))
     print(key, report['count'], report['summary'], flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
+    sub.add_parser('calibrate-ankle').add_argument('run')
     for action in ('calibrate', 'export', 'audit'):
         command = sub.add_parser(action)
         command.add_argument('run')
@@ -227,12 +275,15 @@ if __name__ == '__main__':
             command.add_argument('--' + option, required=True)
         if action != 'calibrate':
             command.add_argument('key', choices=PINS)
+            command.add_argument('--ankle', help='Use the pinned directional fit with original ankle weights')
             for option in ('parent', 'field', 'leg'):
                 command.add_argument('--' + option, required=True)
         if action == 'audit':
             command.add_argument('--study', required=True)
     args = vars(parser.parse_args())
-    if args['action'] == 'calibrate':
+    if args['action'] == 'calibrate-ankle':
+        calibrate_ankle(args['run'])
+    elif args['action'] == 'calibrate':
         args.pop('action')
         calibrate(**args)
     else:

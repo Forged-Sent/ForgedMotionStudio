@@ -198,7 +198,7 @@ def solve_patch(label, prepared, center, linear, weights, *, bounds=None, bind_l
     if bind_linear is None:
         reference = unit(np.cross(*(basis @ center[:, faces]).transpose(2, 0, 1, 3)))
     else:
-        require(bounds is not None and len(bind_linear) == len(center), 'Missing weight transport')
+        require(len(bind_linear) == len(center), 'Missing bind transport')
         reference = transported_normals(basis, points, faces, bind_linear)
     links = adjacent(faces)
     first, second = links.T
@@ -208,8 +208,8 @@ def solve_patch(label, prepared, center, linear, weights, *, bounds=None, bind_l
     active = np.zeros((len(weights), len(edges)), bool)
     planes = np.zeros((len(weights), len(faces)), bool)
     folds = np.zeros_like(prior, bool)
-    raised = weights.shape[1] == 2
-    schedule = (5e-5, 5e-6, 6e-7, 5e-8, 2e-5, 2e-5) if raised else (5e-5, 1e-6, 2e-7)
+    coupled = weights.shape[1] > 1
+    schedule = (5e-5, 5e-6, 6e-7, 5e-8, 2e-5, 2e-5) if coupled else (5e-5, 1e-6, 2e-7)
     if bounds is not None:
         schedule = (5e-5, 3e-6, 3e-7, 5e-8)
         if bind_linear is not None:

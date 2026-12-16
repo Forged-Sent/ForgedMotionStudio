@@ -22,13 +22,18 @@ if (![run, variation, job.review].every(s => /^[a-z0-9][a-z0-9_-]*$/.test(s)) ||
 
 // Flank derivatives have no source assessment. The ordinary diagnostic
 // still requires both lanes, including when a source receipt is missing.
-const leg = job.schema === 'fms-leg-parity/1';
+const ankle = job.schema === 'fms-ankle-parity/1';
+const leg = ankle || job.schema === 'fms-leg-parity/1';
 const study = leg || job.schema === 'fms-flank-parity/1';
 if (study) {
   const data = await readFile(join(dirname(dirname(folder)), job.review, variation, 'study.json'));
   const record = JSON.parse(data);
+  const schema = ankle ? 'fms-ankle-study/1' : leg ? 'fms-leg-study/1' : 'fms-flank-study/1';
   if ('source' in job || 'playback' in job || hash(data) !== job.study_sha256 ||
-      record.schema !== (leg ? 'fms-leg-study/1' : 'fms-flank-study/1') || record.variation !== variation ||
+      record.schema !== schema || record.variation !== variation ||
+      (ankle && (record.ankle_mode !== 'directional' || record.ankle_rows !== 0 ||
+        record.ankle_fit_sha256 !== '4437e3059708d8201860c68162edd3bd8610a68a970fe64cfa95069baddff719' ||
+        record.ankle_fit_sha256 !== job.ankle_fit_sha256)) ||
       (leg && (record.contacts !== 'unqualified' || record.rig_joints !== 163 ||
         !/^[a-f0-9]{64}$/.test(record.leg_fit_sha256) || record.leg_fit_sha256 !== job.leg_fit_sha256)) ||
       record.glb_sha256 !== job.sha256 || record.engineering !== 'BLOCKED' ||

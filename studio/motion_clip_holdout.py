@@ -37,11 +37,14 @@ CONTROLS_ONLY = {
     'idle': (BASIC, 68, 'Swim_Idle'),
     'victory': (ADDON, 65, 'Victory'),
     'land': (BASIC, 32, 'Jump_Land'),
+    'takeoff': (BASIC, 33, 'Jump_Start'),
 }
 
 # Unregistered action from the checked pack inventory. Never synthesize an
 # asset ID, exercise recipe or support policy from an animation title.
 PACK_ONLY = {
+    'takeoff': ('94e8767b0247a257aca607347f4c8be7d146b4c9acbef5b2bc9ff92886955624',
+                'abc4fa0bde65a9caa31499ad1a928ff1e220da1db4fd8cf39639c4b7b9c8b16e'),
     'land': ('5a8c6272e0666b6c6bd4fe176e55754032074dc1a0f231c450244c2750f05ca1',
              'faffb26024981c097dc42a19326e6cd540da78d7cba10d083ae103963957c01d'),
     'swim': ('af41dd8feca428d2b4e6b994a213d98d9ff69d9eae4383f85902b607c237e6ad',
