@@ -4,11 +4,14 @@ import argparse
 from base64 import b64encode
 from io import BytesIO
 from pathlib import Path
+import re
 import struct
 import subprocess
+from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 from animation_recipe import ROOT
+from consumer_decode import registered_timeline
 import consumer_recipes as recipes
 from consumer_source import MAX_POSTER, audit_run, measure_film, read_limited, verified_inputs
 from fns_crosswalk import MOVEMENTS_SHA256, crosswalk, select_preview
@@ -19,6 +22,7 @@ BUNDLE = 'fms-consumer-bundle/1'
 CATALOG = 'fms-consumer-catalog/1'
 MAX_JSON = 64 * 1024
 MAX_FNS = 1024 * 1024
+MAX_DOWNLOAD = 33 * 1024 * 1024  # Same whole-download limit as exercise_films.js.
 REGULAR_FILE = 0o100644 << 16
 # These are the entire allowed path vocabulary, including case. Keep original
 # notice paths so the attribution's relative references still work.
@@ -85,6 +89,7 @@ def package(binding, source, assets, include_model):
 def stored_spans(data, entries, directory):
     """Preflight the entire fixed v1 layout before asking ZipFile to read even one payload."""
     cursor = 0
+    central = directory
     spans = {}
     for entry in sorted(entries, key=lambda item: item.filename):
         name = entry.filename.encode('ascii')  # Already in the closed path vocabulary.
@@ -93,38 +98,51 @@ def stored_spans(data, entries, directory):
         # uses central sizes and can otherwise ignore a contradictory local size.
         header = struct.pack('<4s5H3I2H', b'PK\x03\x04', 20, 0, ZIP_STORED, 0, 33, entry.CRC,
                              entry.file_size, entry.file_size, len(name), 0)
-        require(entry.header_offset == cursor and entry.create_system == 3
-                and entry.external_attr == REGULAR_FILE and data.startswith(header + name, cursor),
+        require(entry.header_offset == cursor and data.startswith(header + name, cursor),
                 'Noncanonical stored member header')
+        # The directory repeats the local fields from version-needed through
+        # extra length. Require Unix ZIP 2.0, no comment, disk or internal
+        # attributes, and exactly this regular file, offset and lexical order.
+        record = (struct.pack('<4sH', b'PK\x01\x02', 0x0314) + header[4:]
+                  + struct.pack('<3H2I', 0, 0, 0, REGULAR_FILE, cursor) + name)
+        require(data.startswith(record, central), 'Noncanonical ZIP directory member')
+        central += len(record)
         start = cursor + len(header) + len(name)
         cursor = start + entry.file_size
         require(cursor <= directory, 'Stored member overlaps ZIP directory')
         spans[entry.filename] = start
-    require(cursor == directory, 'Gap before ZIP directory')
+    require(cursor == directory and central == len(data) - 22, 'Gap in stored ZIP')
     return spans
 
 
-def read_members(data):
+def read_members(data, *, download=False):
     """Bound the central directory before constructing ZipInfo objects. Never extract."""
-    require(22 <= len(data) <= MAX_BYTES and data[-22:-18] == b'PK\x05\x06', 'Invalid size or ZIP footer')
+    limit = MAX_DOWNLOAD if download else MAX_BYTES
+    counts = (3,) if download else (len(ROLES), len(ROLES) + 1)
+    require(22 <= len(data) <= limit and data[-22:-18] == b'PK\x05\x06', 'Invalid size or ZIP footer')
     disk, start, count, total, size, offset, comment = struct.unpack_from('<4H2IH', data, len(data) - 18)
     # A ZIP64 locator immediately before the end record can override the
     # ordinary counts and directory bounds inside ZipFile. V1 never uses it.
     require(data[-42:-38] != b'PK\x06\x07' and disk == start == comment == 0
-            and count == total and count in (len(ROLES), len(ROLES) + 1) and size <= 4096
+            and count == total and count in counts and size <= 4096
             and offset + size == len(data) - 22, 'Unsupported ZIP directory or duplicate members')
     with ZipFile(BytesIO(data)) as archive:
         entries = archive.infolist()
         names = {e.filename for e in entries}
         require(len(names) == len(entries) == count, 'Duplicate ZIP members')
-        require('manifest.json' in names and names - {'manifest.json'} in LAYOUTS,
-                'Missing or unexpected ZIP path')
+        if download:
+            limits = {'catalog.json': MAX_JSON, 'preview.html': MAX_JSON}
+            other = names - limits.keys()
+            require(len(other) == 1 and re.fullmatch(r'[0-9a-f]{64}\.zip', next(iter(other))),
+                    'Missing or unexpected Studio download path')
+        else:
+            require('manifest.json' in names and names - {'manifest.json'} in LAYOUTS,
+                    'Missing or unexpected ZIP path')
+            limits = {'manifest.json': MAX_JSON, 'poster.png': MAX_POSTER}
         require(all(e.orig_filename == e.filename and e.compress_type == ZIP_STORED
-                    and e.compress_size == e.file_size > 0 and not e.flag_bits
+                    and 0 < e.compress_size == e.file_size <= limits.get(e.filename, MAX_BYTES) and not e.flag_bits
                     and not e.extra and not e.comment for e in entries)
-                and sum(e.file_size for e in entries) <= MAX_BYTES
-                and archive.getinfo('manifest.json').file_size <= MAX_JSON
-                and archive.getinfo('poster.png').file_size <= MAX_POSTER, 'Invalid stored payload')
+                and sum(e.file_size for e in entries) <= limit, 'Invalid stored payload')
         spans = stored_spans(data, entries, offset)
         files = {e.filename: archive.read(e) for e in entries}
         # Canonical byte equality rules out differences between central and local
@@ -242,6 +260,59 @@ def delivery_files(binding, source, assets, include_model, selected):
     return outputs, receipt
 
 
+def receive_download(data, expected, movement_id, equipment, *, selected=None, probe=False):
+    """Verify an unopened Studio download against an independent whole-file pin."""
+    require(0 < len(data) <= MAX_DOWNLOAD and digest(data) == expected, 'Studio download size or SHA-256 differs')
+    select_preview(movement_id, equipment)
+    try:
+        files, _ = read_members(data, download=True)
+    except (BadZipFile, NotImplementedError, OverflowError, struct.error) as error:
+        raise ValueError('Invalid Studio download') from error
+    catalog = files.pop('catalog.json')
+    supplied_page = files.pop('preview.html')
+    (name, media), = files.items()
+    require(name == digest(media) + '.zip', 'Studio media ZIP name differs from its content')
+    # The external download pin covers this exact catalog. No path, script
+    # or claimed verdict in the download selects a local file or tool.
+    pin = digest(catalog)
+    manifest, plan = reopen(media, catalog, pin, movement_id, equipment)
+    match_selection(selected, manifest)
+    page = player_html(plan)
+    require(supplied_page == page, 'Player differs from trusted Studio code and verified film')
+    source = manifest['source']
+    proof = probe_members(media, plan) if probe else None
+    receipt = dict(schema='fms-consumer-receipt/1', integrity='PASS', download_sha256=expected,
+                   catalog_sha256=pin, player_sha256=digest(page), film=plan['film'],
+                   source_sha256=manifest['source_sha256'], review_sha256=source['review_sha256'],
+                   motion_sha256=source['motion']['sha256'], rights_sha256=digest(encoded(source['rights'])),
+                   timeline_sha256=registered_timeline(source['files_sha256']['preview.mp4']),
+                   files=manifest['files'], probe=proof, review=manifest['review'],
+                   technique_review='pending', development_only=True, public_ready=False)
+    return {plan['film']['bundle']['path']: media, 'catalog.json': catalog, 'preview.html': page}, receipt
+
+
+def publish_delivery(path, outputs):
+    """Expose all three verified files together, even when a write or readback fails."""
+    target = destination(path)
+    require(not path.is_symlink() and not target.exists(), 'Choose a fresh delivery directory')
+    media, = outputs.keys() - {'catalog.json', 'preview.html'}
+    require(len(outputs) == 3 and media == digest(outputs[media]) + '.zip', 'Invalid delivery names')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=target.parent) as temporary:
+        folder = Path(temporary) / 'film'
+        folder.mkdir()
+        for name, content in outputs.items():
+            with (folder / name).open('xb') as stream:
+                stream.write(content)
+        require({p.name for p in folder.iterdir()} == outputs.keys(), 'Unexpected delivery contents')
+        for name, content in outputs.items():
+            member = folder / name
+            require(member.resolve() == member and member.is_file()
+                    and read_limited(member, len(content)) == content, 'Export readback differs')
+        require(not target.exists(), 'Delivery destination already exists')
+        folder.rename(target)
+
+
 def export(args):
     report = crosswalk(read_limited(args.movements, MAX_FNS))
     binding = select_preview(args.movement_id, args.equipment)
@@ -251,12 +322,7 @@ def export(args):
     source, assets, proof = verified_inputs(binding['variation_id'], read_limited(args.review, MAX_BYTES),
                                             expected_review, read_limited(args.poster, MAX_POSTER))
     outputs, receipt = delivery_files(binding, source, assets, args.include_model, selected)
-    out = destination(args.out)
-    out.mkdir(parents=True, exist_ok=False)
-    for name, content in outputs.items():
-        with (out / name).open('xb') as stream:
-            stream.write(content)
-        require((out / name).read_bytes() == content, 'Export readback differs')
+    publish_delivery(args.out, outputs)
     return dict(**receipt, probe=proof)
 
 
@@ -297,16 +363,20 @@ def main():
     audit.add_argument('--seconds', action=SingleValue, type=int, required=True)
     pack = commands.add_parser('pack', allow_abbrev=False, help='Export a verified Studio camera and its matching still')
     verify = commands.add_parser('verify', allow_abbrev=False, help='Reopen without access to Studio builds or FNS')
+    receive = commands.add_parser('receive', allow_abbrev=False, help='Check an unopened Studio film download offline')
+    receive.add_argument('download', type=Path)
+    receive.add_argument('--download-sha256', action=SingleValue, required=True, help='Independently trusted whole ZIP SHA-256')
+    receive.add_argument('--out', action=SingleValue, type=Path, help='Write the verified film to a new directory')
     for sub in (listing, inventory, coverage, compile_films, pack):
         sub.add_argument('--movements', action=SingleValue, type=Path, required=True)
         sub.add_argument('--out', action=SingleValue, type=Path, required=sub in (pack, compile_films))
-    for sub in (pack, verify):
+    for sub in (pack, verify, receive):
         sub.add_argument('--movement-id', action=SingleValue, required=True)
         sub.add_argument('--equipment', action=SingleValue, required=True)
     pack.add_argument('--review', action=SingleValue, type=Path, required=True)
     study = pack.add_mutually_exclusive_group(required=True)
     study.add_argument('--review-sha256', action=SingleValue)
-    for sub in (study, verify):
+    for sub in (study, verify, receive):
         sub.add_argument('--selection', action=SingleValue, nargs=3, metavar=('RECIPES', 'SHA256', 'FILM_ID'),
                          help='Require an exact film from a separately trusted recipe catalog')
     pack.add_argument('--poster', action=SingleValue, type=Path, required=True)
@@ -314,8 +384,9 @@ def main():
     verify.add_argument('zip', type=Path)
     verify.add_argument('--catalog', action=SingleValue, type=Path, required=True)
     verify.add_argument('--catalog-sha256', action=SingleValue, required=True)
-    verify.add_argument('--probe', action=SingleValue, nargs=0, default=False,
-                        help='Decode and measure the verified video and poster again')
+    for sub in (verify, receive):
+        sub.add_argument('--probe', action=SingleValue, nargs=0, default=False,
+                         help='Decode and measure the verified video and poster again')
     page = verify.add_mutually_exclusive_group()
     page.add_argument('--player', action=SingleValue, type=Path, help='Check the page against this reader before opening it')
     page.add_argument('--write-player', action=SingleValue, type=Path, help='Create a fresh offline page from this reader')
@@ -349,6 +420,12 @@ def main():
             result = audit_run(args.run, args.receipt_sha256, args.arm_path, args.seconds)
         elif args.command == 'pack':
             result = export(args)
+        elif args.command == 'receive':
+            selected = selection(args)
+            outputs, result = receive_download(read_limited(args.download, MAX_DOWNLOAD), args.download_sha256,
+                                               args.movement_id, args.equipment, selected=selected, probe=args.probe)
+            if args.out:
+                publish_delivery(args.out, outputs)
         else:
             selected = selection(args)
             data = read_limited(args.zip, MAX_BYTES)
@@ -364,7 +441,7 @@ def main():
                     stream.write(player_html(plan))
             result = dict(integrity='PASS', probe=proof, film=plan['film'], review=manifest['review'], public_ready=False,
                           player_sha256=verify_player(plan, read_limited(player, MAX_JSON)) if player else None)
-        if args.command in ('pack', 'verify') and args.selection:
+        if args.command in ('pack', 'verify', 'receive') and args.selection:
             # Receipts identify the chosen catalog. The film and ZIP remain
             # portable across catalogs containing the same verified recipe.
             result['recipes_sha256'] = args.selection[1]

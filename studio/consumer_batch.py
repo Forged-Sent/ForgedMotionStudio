@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
 import consumer_bundle as bundle
-from consumer_decode import TIMELINES
+from consumer_decode import registered_timeline
 import consumer_library as library
 import consumer_recipes as recipes
 from consumer_source import MAX_POSTER, read_limited, verified_inputs
@@ -41,9 +41,7 @@ def partition(items, limit, size):
 
 
 def timeline(row):
-    expected = TIMELINES.get(row['source']['files_sha256']['preview.mp4'])
-    require(expected is not None, 'Missing registered decoded timeline')
-    return expected
+    return registered_timeline(row['source']['files_sha256']['preview.mp4'])
 
 
 def source_paths(rows, runs, sources):

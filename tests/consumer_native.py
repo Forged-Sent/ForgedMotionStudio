@@ -1,7 +1,8 @@
-"""Manual Blender check of a private squat ZIP on every video frame and halfway between frames."""
+"""Manual Blender replay at film ticks, half ticks, packed keys and independent offsets."""
 
 import json
 from pathlib import Path
+from random import Random
 import sys
 from tempfile import TemporaryDirectory
 
@@ -11,15 +12,32 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'studio'))
 from consumer_bundle import MAX_BYTES, MAX_JSON, destination, read_limited, reopen
+from carry_native import positions
 from fns_crosswalk import BODYWEIGHT
 from hand_capabilities_validate import Clip, body, load, posed_vertices
 from hand_grip_motion_native import symmetric_distance
 from qa_glb import WATCH
+from squat_pelvis_consumers import maximum_distance
 from squat_portable import digest, json_record, require
 
 
+def sample_clock(clip, view):
+    """Do not snap binary key times to the rational film grid."""
+    fps = view['fps']
+    ticks = {i / (2 * fps): i for i in range(2 * view['frames'] + 1)}
+    keys = {float(t) for track in clip.tracks.values() for times, _, _ in track.values() for t in times}
+    require(keys and min(keys) == 0 and max(keys) == clip.duration, 'Missing packed endpoints')
+    rng = Random(20261216016)
+    offsets = {.413, 1.383, 1.25 / fps, 17.413 / fps, (view['frames'] - 1.25) / fps,
+               *(rng.uniform(.003, clip.duration - .003) for _ in range(31))}
+    require(len(offsets) == 36 and all(min(abs(t - k) for k in keys | ticks.keys()) > 1e-6 for t in offsets),
+            'Irregular witness too close to a key or half-frame')
+    for t in sorted(keys | ticks.keys() | offsets):
+        yield dict(time_s=t, tick=ticks.get(t), packed_key=t in keys, irregular=t in offsets)
+
+
 def compare(path, view):
-    """Use the original symmetric vertex-set and watched-head metric at the film's clock."""
+    """Keep the original symmetric and watched-head checks alongside indexed comparisons."""
     gltf, blob = load(path)
     clip, data = Clip(gltf, blob), body(gltf, blob)
     require(len(gltf['skins']) == 1 and len(gltf['skins'][0]['joints']) == 163
@@ -32,28 +50,35 @@ def compare(path, view):
     mesh, = [o for o in scene.objects if o.type == 'MESH' and any(m.type == 'ARMATURE' for m in o.modifiers)]
     rig, = [o for o in scene.objects if o.type == 'ARMATURE']
 
-    def yup(points):
-        return np.asarray(points)[:, (0, 2, 1)] * np.array([1., 1., -1.])
-
+    names = data['names']
+    require(mesh.find_armature() == rig and len(set(names)) == 163 and set(names) == set(rig.pose.bones.keys()),
+            'Wrong rig or joint set')
+    watched = [names.index(n) for n in WATCH]
+    require(len(watched) == 17, 'Incomplete watched joint list')
+    rest, _ = maximum_distance(positions(mesh), data['attributes']['POSITION'])
+    corners = np.empty(data['tri'].size, dtype=np.int32)
     rows = []
-    for tick in range(2 * view['frames'] + 1):
-        t = tick / (2 * view['fps'])
-        scene.frame_set(tick // 2, subframe=(tick % 2) / 2)
+    for sample in sample_clock(clip, view):
+        t = sample['time_s']
+        frame = t * view['fps'] if sample['tick'] is None else sample['tick'] / 2
+        scene.frame_set(int(frame), subframe=frame % 1)
         evaluated = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        points = np.empty((len(evaluated.data.vertices), 3), dtype=np.float32)
-        evaluated.data.vertices.foreach_get('co', points.ravel())
-        matrix = np.asarray(evaluated.matrix_world)
-        native = yup(points @ matrix[:3, :3].T + matrix[:3, 3])
+        require(len(evaluated.data.polygons) == len(data['tri']) and len(evaluated.data.loops) == len(corners),
+                'Triangle count changed')
+        evaluated.data.loops.foreach_get('vertex_index', corners)
+        require(np.array_equal(corners.reshape(-1, 3), data['tri']), 'Indexed triangle correspondence failed')
+        native = positions(evaluated)
         world = clip.world(t)
         expected = posed_vertices(data, world)
-        require(len(native) == len(expected) == 70325 and len(WATCH) == 17, 'Incomplete native geometry')
-        heads = yup([rig.matrix_world @ rig.pose.bones[n].head for n in WATCH])
-        target = np.array([np.asarray(world[clip.by_name[n]])[:3, 3] for n in WATCH])
-        error = float(np.linalg.norm(heads - target, axis=1).max())
-        require(np.isfinite(error), 'Nonfinite joint error')
-        rows.append(dict(time_s=t, tick=tick, max_joint_error_m=error,
+        require(len(native) == len(expected) == 70325, 'Incomplete native geometry')
+        indexed, vertex = maximum_distance(native, expected)
+        heads = np.asarray([rig.matrix_world @ rig.pose.bones[n].head for n in names])[:, (0, 2, 1)] * [1., 1., -1.]
+        target = np.array([np.asarray(world[i])[:3, 3] for i in data['joints']])
+        joint, index = maximum_distance(heads, target)
+        rows.append(dict(**sample, max_joint_error_m=maximum_distance(heads[watched], target[watched])[0],
+                         all_heads_m=joint, worst_joint=names[index], indexed_m=indexed, worst_vertex=vertex,
                          symmetric_vertex_set_m=symmetric_distance(native, expected)))
-    return rows
+    return rows, rest, len(data['tri'])
 
 
 def main():
@@ -73,13 +98,15 @@ def main():
         path = Path(scratch) / 'model.glb'
         path.write_bytes(raw[model['start']:model['start'] + model['bytes']])
         require(digest(path.read_bytes()) == model['sha256'], 'Scratch model differs')
-        rows = compare(path, view)
-    maximum = max(max(row['max_joint_error_m'], row['symmetric_vertex_set_m']) for row in rows)
+        rows, rest, triangles = compare(path, view)
+    maximum = max(rest, max(row[key] for row in rows for key in
+                            ('max_joint_error_m', 'symmetric_vertex_set_m', 'all_heads_m', 'indexed_m')))
     report = dict(status='PASS' if maximum < 1e-5 else 'FAIL', tolerance_m=1e-5, maximum_m=maximum,
                   blender=bpy.app.version_string, catalog_sha256=expected, archive_sha256=checksum,
                   film_id=manifest['film_id'], glb_sha256=model['sha256'], presentation=view, samples=rows,
-                  vertices=70325, watched_joints=17, public_ready=False,
-                  scope='Symmetric nearest vertices and joint heads. No indexed or appearance verdict.')
+                  blender_build=bpy.app.build_hash.decode('ascii'), rest_m=rest, triangles=triangles,
+                  vertices=70325, watched_joints=17, joints=163, public_ready=False,
+                  scope='Indexed and nearest positions and joint heads. No appearance or movement approval.')
     with out.open('x', encoding='utf-8') as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
     require(report['status'] == 'PASS', 'Native Blender comparison failed')

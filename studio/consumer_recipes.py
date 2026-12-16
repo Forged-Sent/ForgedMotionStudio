@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 
+from consumer_decode import registered_timeline
 from consumer_source import (ADAPTERS, MAX_POSTER, PATCHES, PLANTED, STUDIES, read_limited,
                              validate_source, verified_inputs)
 from exercise_variations import CARRY, CURL, HIGH_BAR, SQUAT, capability
@@ -85,6 +86,7 @@ def recipe_for(binding, source):
             and all(isinstance(h, str) and re.fullmatch('[0-9a-f]{64}', h) for h in (
                 source['motion']['sha256'], *source['evidence']['sha256'].values(),
                 *source['files_sha256'].values())), 'Missing motion, report or media identity')
+    registered_timeline(source['files_sha256']['preview.mp4'])
     view = source['presentation']
     require(view['camera'] in current['cameras'] and view['fps'] == current['fps']
             and view['duration_s'] == source['request']['parameters']['duration_s']

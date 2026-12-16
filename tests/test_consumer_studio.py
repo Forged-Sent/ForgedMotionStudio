@@ -11,7 +11,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_consumer_bundle import KEY, fixture
+from test_consumer_bundle import KEY, fixture, timeline_fixture
 import consumer_bundle as bundle
 import consumer_recipes as recipes
 import consumer_source as source
@@ -28,6 +28,7 @@ class StudioFilms(unittest.TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.enterContext(patch.object(films, 'ROOT', self.root))
         self.source, self.assets = fixture()
+        self.enterContext(timeline_fixture(self.assets))
         self.source['build_id'] = build_id(recipe_for(4, 'counterbalance'))
         self.binding = select_preview(*KEY)
         pins = {self.source['review_sha256']: digest(encoded(self.source))}

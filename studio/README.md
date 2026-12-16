@@ -101,6 +101,13 @@ slots by equipment. Pass `--selection RECIPES SHA256 FILM_ID` with the exact
 workout key to pack a specific film or check it on reopen.
 [Recipe workflow and limits](../docs/architecture/FNS-CONSUMER.md#authoring-and-exact-film-selection)
 
+For a single **Studio download**, save the full Download SHA-256 separately.
+Use [`receive` on the unopened ZIP](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-16--unopened-studio-downloads)
+with the original movement ID and setup. Add `--out` with an unused folder in
+`work/` or `outputs/` to get the verified player, catalog and media ZIP. Open
+the new `preview.html` and choose the ZIP next to it. Use `--probe` for an
+additional FFmpeg decode. Without `--out`, the command only reports.
+
 `verify --probe` checks the video clock, every decoded YUV frame digest and the
 poster with FFprobe and FFmpeg. See the [current verified player and commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-10--one-offline-workout).
 Check a supplied page with `verify --player` or regenerate it with `verify --write-player`

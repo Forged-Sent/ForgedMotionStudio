@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_consumer_bundle import KEY, fixture
+from test_consumer_bundle import KEY, fixture, timeline_fixture
 import consumer_bundle as bundle
 import consumer_inventory as inventory
 import consumer_recipes as recipes
@@ -30,6 +30,7 @@ class FilmRecipes(unittest.TestCase):
     def setUp(self):
         self.binding = select_preview(*KEY)
         self.front, self.assets = fixture()
+        self.enterContext(timeline_fixture(self.assets))
         self.side = deepcopy(self.front)
         self.side['presentation']['camera'] = 'side'
         self.side['review_sha256'] = digest(b'other camera')

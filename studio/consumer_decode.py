@@ -50,11 +50,17 @@ def frame_rows(raw, view, clock):
     return rows
 
 
+def registered_timeline(checksum):
+    """An offline reopen still needs a current pin. Only a probe measures the frames again."""
+    pin = TIMELINES.get(checksum)
+    require(isinstance(pin, str) and re.fullmatch('[0-9a-f]{64}', pin), 'Unregistered decoded film timeline')
+    return pin
+
+
 def decoded_timeline(video, view, clock, *, audit=False):
     """Run only on a verified source. Local audit can measure a new film but cannot register it."""
     checksum = digest(video)
-    expected = TIMELINES.get(checksum)
-    require(expected is not None or audit, 'Unregistered decoded film timeline')
+    expected = None if audit and checksum not in TIMELINES else registered_timeline(checksum)
     result = subprocess.run([
         'ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-copyts', '-f', 'mov', '-i', 'pipe:0',
         '-map', '0:v:0', '-fps_mode', 'passthrough', '-enc_time_base', 'demux',

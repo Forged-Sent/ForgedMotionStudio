@@ -14,6 +14,7 @@ from test_consumer_batch import BatchFixture
 import consumer_batch as batch
 import consumer_bundle as bundle
 import consumer_cache as cache
+import consumer_decode as decode
 import consumer_library as library
 import consumer_recipes as recipes
 import consumer_source as source
@@ -160,7 +161,7 @@ class CacheTests(BatchFixture):
             path.unlink()
         with patch.object(source, 'STUDIES', {}), self.assertRaises(ValueError):
             cache.OfflineCache(self.folder, self.pin)
-        with patch.dict(batch.TIMELINES, {}, clear=True), self.assertRaises(ValueError):
+        with patch.dict(decode.TIMELINES, {}, clear=True), self.assertRaises(ValueError):
             cache.OfflineCache(self.folder, self.pin)
 
     def test_rehashed_catalog_cannot_change_the_plan_paths_policy_or_film(self):

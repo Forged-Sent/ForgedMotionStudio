@@ -13,6 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 import consumer_bundle as bundle
+import consumer_decode as decode
 import consumer_source as source
 from exercise_variations import SQUAT, VARIATIONS, capability, request_for
 from fns_crosswalk import BODYWEIGHT, FULL, select_preview
@@ -43,6 +44,10 @@ def fixture():
     return record, assets
 
 
+def timeline_fixture(assets):
+    return patch.dict(decode.TIMELINES, {digest(assets['preview.mp4']): digest(b'test timeline')})
+
+
 class ConsumerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -59,6 +64,7 @@ class ConsumerTests(unittest.TestCase):
             pins = patch.dict(source.STUDIES, {SQUAT: {record['review_sha256']: digest(encoded(record))}})
             pins.start()
             cls.addClassCleanup(pins.stop)
+            cls.enterClassContext(timeline_fixture(assets))
             cls.data, cls.catalog = bundle.package(cls.binding, record, assets, True)
         cls.manifest, cls.plan = bundle.reopen(cls.data, cls.catalog, digest(cls.catalog), *KEY)
         cls.source = cls.manifest['source']
@@ -196,6 +202,13 @@ class ConsumerTests(unittest.TestCase):
         for update in [dict(status='Engineering BLOCKED'), dict(action='planned'), dict(rig='other'),
                        dict(blocker='New blocker'), dict(source_revision_sha256='0' * 64)]:
             with self.subTest(update=update), patch.dict(VARIATIONS[SQUAT], update), self.assertRaises(ValueError):
+                bundle.reopen(self.data, self.catalog, digest(self.catalog), *KEY)
+
+    def test_withdrawn_or_invalid_timeline_blocks_even_an_offline_reopen(self):
+        video = digest(self.assets['preview.mp4'])
+        for pins in [{}, {video: 1}, {video: 'A'*64}, {video: '0'*63}]:
+            with self.subTest(pins=pins), patch.dict(decode.TIMELINES, pins, clear=True), \
+                    self.assertRaisesRegex(ValueError, 'timeline'):
                 bundle.reopen(self.data, self.catalog, digest(self.catalog), *KEY)
 
     def test_rebuilt_page_must_match_the_trusted_player_and_film(self):

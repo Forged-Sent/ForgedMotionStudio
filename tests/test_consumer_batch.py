@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_consumer_bundle import KEY, fixture
 import consumer_batch as batch
 import consumer_bundle as bundle
+import consumer_decode as decode
 import consumer_library as library
 import consumer_recipes as recipes
 import consumer_source as source
@@ -44,7 +45,7 @@ class BatchFixture(unittest.TestCase):
         self.record['build_id'] = build_id(recipe_for(4, 'counterbalance'))
         self.video = digest(self.assets['preview.mp4'])
         self.proof = dict(decoded=dict(registered=True, sha256=digest(b'frame table')))
-        self.enterContext(patch.dict(batch.TIMELINES, {self.video: self.proof['decoded']['sha256']}))
+        self.enterContext(patch.dict(decode.TIMELINES, {self.video: self.proof['decoded']['sha256']}))
         self.check = self.enterContext(patch.object(batch, 'verified_inputs', side_effect=self.decode))
         self.replay = self.enterContext(patch.object(bundle, 'probe_members', return_value=self.proof))
         self.prepare(3)
@@ -243,7 +244,7 @@ class BatchTests(BatchFixture):
         self.assertFalse(self.out.exists())
         self.check.side_effect = self.decode
         result = batch.export(self.args)
-        with patch.dict(batch.TIMELINES, {}, clear=True), self.assertRaisesRegex(ValueError, 'timeline'):
+        with patch.dict(decode.TIMELINES, {}, clear=True), self.assertRaisesRegex(ValueError, 'timeline'):
             batch.verify(self.out, result['batch_sha256'])
         with patch.dict(source.STUDIES, {SQUAT: {}}), self.assertRaisesRegex(ValueError, 'Unregistered'):
             batch.verify(self.out, result['batch_sha256'])

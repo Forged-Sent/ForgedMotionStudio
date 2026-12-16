@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_consumer_bundle import KEY, fixture
+from test_consumer_bundle import KEY, fixture, timeline_fixture
 from test_fns_crosswalk import records
 import consumer_bundle as bundle
 import consumer_inventory as inventory
@@ -28,6 +28,7 @@ class PortableLibrary(unittest.TestCase):
         self.movement, self.setup = KEY
         self.binding = fns.select_preview(*KEY)
         front, assets = fixture()
+        self.enterContext(timeline_fixture(assets))
         side = deepcopy(front)
         side['review_sha256'] = digest(b'side')
         side['presentation']['camera'] = 'side'

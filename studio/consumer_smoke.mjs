@@ -9,8 +9,12 @@ import {beginCapture, finishCapture, trackResources} from './capture_evidence.mj
 import {watchFrames} from './exercise_playback_checks.mjs';
 import {checkCleared, checkRecovery} from './consumer_recovery.mjs';
 import {frameReader, checkPlayback, checkPausedFrames} from './consumer_frames.mjs';
+import {checkedTimeline, checkObservation, readPlanes} from './consumer_planes.mjs';
 
-const [source, expectedCatalog, expectedPlayer, directory, pagePath, mode='stock'] = process.argv.slice(2);
+const [source, expectedCatalog, expectedPlayer, directory, pagePath, mode='stock', receipt, timelinePin, ...extra] =
+  process.argv.slice(2);
+assert.ok(!extra.length && (receipt === undefined) === (timelinePin === undefined),
+  'Supply both the probed Studio receipt and independent timeline SHA-256');
 assert.ok(['stock','shell','no-gpu'].includes(mode), 'Expected stock, shell or no-gpu');
 if (!source || !directory || ![expectedCatalog,expectedPlayer].every(s => /^[a-f0-9]{64}$/.test(s)))
   throw Error('Supply the export folder, trusted catalog and player SHA-256s, fresh evidence directory and optional HTML path');
@@ -31,6 +35,8 @@ const html = pagePath ? resolve(pagePath) : resolve(source, 'preview.html');
 assert.equal(hash(await readFile(html)), expectedPlayer, 'Unverified player code');
 const report = {status:'NOT VERIFIED', mode, catalog_sha256:expectedCatalog, player_sha256:expectedPlayer,
   archive_sha256:bundle.sha256, film_id:film.film_id, binding, public_ready:false, errors:[], runs:[]};
+const table = receipt === undefined ? null : checkedTimeline(JSON.parse(await readFile(receipt)), timelinePin, film);
+if (table) report.timeline_sha256 = timelinePin;
 const out = await beginCapture(directory);
 let browser;
 
@@ -89,6 +95,15 @@ async function inspect(width) {
     result.controls.push(label);
   };
   await valid();
+  if (table) {
+    assert.equal(result.media.find(item => item.mime === 'video/mp4').sha256, table.video_sha256);
+    result.planes = [];
+  }
+  async function comparePlanes(index, fraction, time) {
+    const sample = await page.evaluate(readPlanes, view);
+    result.planes.push({index, fraction, ...sample});
+    checkObservation(sample, index, time, view.fps, table);
+  }
   // A browser can display the poster over correctly decoded frame zero.
   // Check the visible surface before seeking, independently of the canvas.
   const surface = () => page.locator('video').screenshot().then(hash);
@@ -167,6 +182,7 @@ async function inspect(width) {
   for (let index = 0; index < view.frames; index++) {
     result.frames.push(await seek(index));
     result.rgba.push(await pixels());
+    if (table) await comparePlanes(index, 0, result.frames[index]);
     if (index === view.poster_frame)
       await page.screenshot({path:join(out, 'review-' + width + '.png'), fullPage:true});
   }
@@ -178,6 +194,7 @@ async function inspect(width) {
     const rgba = await pixels();
     assert.equal(rgba, result.rgba[index], 'Fractional seek presented different pixels');
     result.off_grid.push({index,fraction,time,rgba});
+    if (table) await comparePlanes(index, fraction, time);
   }
   try {
     await checkPlayback(page, view, seek, press, result);
