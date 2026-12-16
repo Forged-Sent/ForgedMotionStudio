@@ -1,4 +1,4 @@
-"""Full stride, indexed skin and contact replay for the private Walk weight study."""
+"""Full stride, indexed skin and contact replay for the private Walk studies."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -15,6 +15,7 @@ from carry_grip_audit import contact_review, gait_review, grade_side, prior_cont
 from carry_grip_contacts import GripReadback, pad_scores
 from carry_grip_stride import BLOCKS, SIDES, TOOL, clocks
 from carry_leg_study import directory, open_export
+import carry_upper_study as upper
 from hand_capabilities_validate import Clip, posed_vertices, sha
 from hand_equipment_grip import proper
 from locomotion import StandingRig, point
@@ -30,6 +31,13 @@ from squat_portable import require
 CONTACTS = {
     'standard': 'd92f03ac02a8dc095086c4dd80d08ca849801109525d980536d98c7afe5336d0',
     'short': '9da1e6ebdda9d68afd9b905d58a83fa6899567a406f06f2649b2076c56567ba1',
+}
+
+# Bind the exact inherited camera plan and CPU probe files, including their
+# surface digests. A caller-supplied hash alone could bless empty probes.
+HELD_STUDIES = {
+    'standard': '38eaa1b912642fdf8c6e073c62dbe216ddeb074a8f6650abd48221afac6927d8',
+    'short': '601369cbcbdbf0c72548afe2dfec93c8671c533e7d6d91da7efa107df0441f32',
 }
 
 
@@ -88,8 +96,13 @@ class Readback:
     def __init__(self, source, clip, data, *, reuse=False):
         self.source, self.clip, self.data = source, clip, data
         context = source.context
-        self.hand = GripReadback(source.folder / 'carry.glb', context)
-        self.contacts = pinned_contacts(source, self.hand) if reuse else None
+        # The upper comparison starts at the leg derivative, but retains
+        # the original grip verifier, gait witnesses and both lower masks.
+        grip = getattr(source, 'grip', source)
+        self.upper = grip is not source
+        require(not (self.upper and reuse), 'Held correction requires fresh bilateral inspection')
+        self.hand = GripReadback(grip.folder / 'carry.glb', context)
+        self.contacts = pinned_contacts(grip, self.hand) if reuse else None
         _, self.original = prior_contacts(context)
         parent = context.parent
         base = deepcopy(parent.gltf)
@@ -97,23 +110,40 @@ class Readback:
         self.rig = StandingRig(Clip(base, parent.blob), context.fx.carry.data)
         # Keep the original thresholds and sets. Also test the candidate's
         # own mass masks so eligibility cannot be edited away by the solve.
-        self.frozen = lower_setup(source.skin)
+        self.frozen = lower_setup(grip.skin)
         self.current = lower_setup(dict(data, attributes=dict(data['attributes'],
                                    POSITION=source.skin['attributes']['POSITION'])))
-        before = source.skin['attributes']['WEIGHTS_0']
-        self.changed = (before != data['attributes']['WEIGHTS_0']).any(axis=1)
-        require(not self.changed[self.hand.scope].any(), 'Hand weights changed')
+        def changed(prior, key):
+            return (prior['attributes'][key] != data['attributes'][key]).any(axis=1)
+
+        self.changed = changed(source.skin, 'WEIGHTS_0') | changed(source.data, 'POSITION')
+        require(not self.changed[self.hand.scope].any(), 'Hand skin changed')
         for leg in self.rig.legs.values():
-            require(not self.changed[leg.vertices].any(), 'Sole weights changed')
+            require(not self.changed[leg.vertices].any(), 'Sole skin changed')
         self.prepared = incident(self.changed)
         self.weld, _ = region(source.skin)
-        self.faces = np.flatnonzero(self.changed[data['tri']].any(axis=1))
+        affected = self.changed.copy()
+        if self.upper:
+            require(not changed(source.skin, 'WEIGHTS_0').any(), 'Unexpected upper weight change')
+            self.whole = incident(np.ones_like(affected))
+            # Recheck the earlier leg triangles against the whole body too.
+            affected |= changed(grip.skin, 'WEIGHTS_0')
+        self.faces = np.flatnonzero(affected[data['tri']].any(axis=1))
         self.tri = data['tri'][self.faces]
-        self.links = adjacent(self.weld[self.tri])
+        if self.upper:
+            # Include creases along the rim with one stationary face.
+            links = adjacent(self.weld[data['tri']])
+            touching = links[np.isin(links, self.faces).any(axis=1)]
+            ids = np.unique(touching)
+            self.turn_tri = data['tri'][ids]
+            self.links = np.searchsorted(ids, touching)
+        else:
+            self.turn_tri = self.tri
+            self.links = adjacent(self.weld[self.tri])
         centers = source.skin['attributes']['POSITION'][self.tri].mean(axis=1)
         groups = [self.faces[side & (centers[:, 1] >= lo) & (centers[:, 1] < hi)]
                   for side in (centers[:, 0] < 0, centers[:, 0] >= 0)
-                  for lo, hi in ((-1., .3), (.3, .7), (.7, 2.))]
+                  for lo, hi in ((-1., .3), (.3, .7), (.7, 1.1), (1.1, 2.))]
         # A side with no edits (the left ankle here) has no incident
         # triangles. Require an exact partition of all affected face IDs.
         self.groups = [group for group in groups if len(group)]
@@ -154,18 +184,32 @@ class Readback:
                               for x in (before, after)]
         if self.contacts is not None:
             require(not any(new_hits.values()), 'Cannot reuse contacts across a leg crossing')
-        u, v = [turns(x, self.tri, self.links) for x in (before, after)]
+        u, v = [turns(x, self.turn_tri, self.links) for x in (before, after)]
+        extra = {}
+        if self.upper:
+            ids = self.whole[0]
+            extra['whole'] = compare(before[ids], after[ids], self.whole)[0]
         return dict(time_s=float(t), before=lower_shape(before, self.frozen),
                     after=lower_shape(after, self.frozen), revised_mask=lower_shape(after, self.current),
                     incident=strain, changes=differences(old_hits, new_hits),
                     old_turns=fold_stats(u), turns=fold_stats(v), new_over60=int(((v > 60) & (u <= 60)).sum()),
                     max_m=float(norm(delta).max()), floor_m=float(after[:, 1].min()),
                     edited_floor_m=float(after[self.changed, 1].min()), hands=hands,
-                    pair_clearance_m=distance, registered_pass=bool(held), prior_loss=loss)
+                    pair_clearance_m=distance, registered_pass=bool(held), prior_loss=loss, **extra)
 
 
-def batch(run, digest, fit, indices, reuse):
-    reader = Readback(*open_export(run, digest, fit), reuse=reuse)
+def reopen(run, digest, fit, held):
+    if held is None:
+        return open_export(run, digest, fit)
+    require(digest in HELD_STUDIES.values(), 'Unregistered upper study')
+    leg, upper_fit = held
+    source, clip, data = upper.open_export(run, digest, leg, fit, upper_fit)
+    require(digest == HELD_STUDIES[source.context.lane], 'Wrong upper study lane')
+    return source, clip, data
+
+
+def batch(run, digest, fit, indices, reuse, held=None):
+    reader = Readback(*reopen(run, digest, fit, held), reuse=reuse)
     times = np.concatenate(clocks(reader.clip))
     rows = []
     for i in indices:
@@ -198,26 +242,53 @@ def verdict(rows, times):
                 registered_pass=held, original_failure_times_s=lost, grip_transfer_pass=held and not lost)
 
 
-def audit(run, digest, fit, workers, reuse=False):
-    folder = directory(run)
+def whole_verdict(rows):
+    require(rows, 'No full-body observations')
+    result = {}
+    for phase in ('before', 'after'):
+        scans = [r['whole'][phase] for r in rows]
+        result[phase] = dict(failed=sum(bool(s['edges'] or s['faces']) for s in scans),
+                             minimum=min(s['minimum'] for s in scans), maximum=max(s['maximum'] for s in scans),
+                             edges=sum(s['edges'] for s in scans), faces=sum(s['faces'] for s in scans))
+    return dict(whole=result, whole_strain_pass=result['after']['failed'] == 0,
+                new_edge_events=sum(r['whole']['new_edges'] for r in rows),
+                new_face_events=sum(r['whole']['new_faces'] for r in rows))
+
+
+def shape_summary(result, rows):
+    if 'whole_strain_pass' not in result:
+        return f"shape {result['lower_shape_pass']}"
+    lower = not any(v['failed'] for mask in ('after', 'revised_mask') for v in result['lower'][mask].values())
+    incident_clear = not any(s['incident']['after'][k] for s in rows for k in ('edges', 'faces'))
+    return f"lower {lower} upper incident {incident_clear} whole strain {result['whole_strain_pass']}"
+
+
+def audit(run, digest, fit, workers, reuse=False, held=None):
+    require(held is None or not reuse, 'Held correction requires fresh bilateral inspection')
+    folder = directory(run) if held is None else upper.directory(run)
     output = folder / 'qualification.json'
     require(not output.exists() and 1 <= workers <= 8, 'Expected fresh audit with one to eight workers')
-    source, clip, data = open_export(run, digest, fit)
+    source, clip, data = reopen(run, digest, fit, held)
     plan = read(folder / 'capture-plan.json')
     require(plan['equipment'] == {TOOL[s]: source.context.grips[s].rig.wrist for s in SIDES}
             and len(plan['cases']) == 1 and plan['cases'][0]['sha256'] == sha(folder / 'carry.glb'),
             'Wrong carry parity plan')
     times = np.concatenate(clocks(clip))
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        jobs = [pool.submit(batch, run, digest, fit, range(i, len(times), workers), reuse)
+        jobs = [pool.submit(batch, run, digest, fit, range(i, len(times), workers), reuse, held)
                 for i in range(workers)]
         # Check both the old intervals and interleaved probes with their original
         # floor witnesses. Every sampled world and sole row is identical above.
-        gait = gait_review(source.context, source.clip, source.data)
+        grip = source if held is None else source.grip
+        gait = gait_review(grip.context, grip.clip, grip.data)
         rows = [None] * len(times)
         for i, job in enumerate(jobs):
             rows[i::workers] = job.result()
     result = verdict(rows, times)
+    schema = 'fms-carry-leg-audit/1'
+    if held is not None:
+        result.update(whole_verdict(rows))
+        schema = 'fms-carry-upper-audit/1'
     require(sorted(result['original_failure_times_s']) == gait['prior_retention']['failed_times_s'],
             'Unexpected change to grip veto')
     start, end = clip.world(0.), clip.world(clip.duration)
@@ -230,13 +301,13 @@ def audit(run, digest, fit, workers, reuse=False):
     for file in read(folder / 'study.json')['files']:
         verify_file(file, folder)
     records = checked_consumers(folder, plan)
-    write(output, dict(schema='fms-carry-leg-audit/1', lane=source.context.lane, study_sha256=digest,
+    write(output, dict(schema=schema, lane=source.context.lane, study_sha256=digest,
                        parent_contacts_sha256=CONTACTS[source.context.lane] if reuse else None,
                        verifier=fingerprint(Path(__file__)), consumers=[fingerprint(folder / p, folder)
                                                                         for p in records],
                        support_pass=bool(support), support=gait['support'], relative_seam_m=seam,
                        travel_m=travel.tolist(), rows=rows, **result, **BLOCKS))
-    print(run, 'BLOCKED', 'shape', result['lower_shape_pass'], 'support', support,
+    print(run, 'BLOCKED', shape_summary(result, rows), 'support', support,
           'crossings clear', result['crossings_clear'], 'registered', result['registered_pass'],
           'transfer', result['grip_transfer_pass'], 'qualification', sha(output))
 
@@ -246,9 +317,11 @@ if __name__ == '__main__':
     parser.add_argument('run')
     parser.add_argument('--study-sha256', required=True)
     parser.add_argument('--fit', required=True)
+    parser.add_argument('--held', nargs=2, metavar=('LEG_RUN', 'UPPER_FIT'),
+                        help='Check the held upper study against this leg export and the original grip')
     parser.add_argument('--workers', type=int, choices=range(1, 9), default=1)
     parser.add_argument('--reuse-fixed-arms', action='store_true',
                         help='Require pinned parent contacts and identical arms, remeasure pads and moving skin')
     args = parser.parse_args()
-    audit(args.run, args.study_sha256, args.fit, args.workers, args.reuse_fixed_arms)
+    audit(args.run, args.study_sha256, args.fit, args.workers, args.reuse_fixed_arms, args.held)
     raise SystemExit(2)

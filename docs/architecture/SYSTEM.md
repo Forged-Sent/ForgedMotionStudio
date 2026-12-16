@@ -362,6 +362,22 @@ Neither path can clear the earlier face loss. The field is specific to these
 two private derivatives. [Whole-body and transfer failures](../knowledge/handoffs/ASTRA63-CARRY-LEGS-20261216.md)
 exclude it from the base MPFB skin and Studio.
 
+The [held upper-body study](../../studio/carry_upper_study.py) adds a single
+static position and normal target to those two reconstructed leg exports.
+The [solver](../../studio/carry_upper.py) requires the same local pose below
+`spine05` on every contributing joint path and a separate hand support.
+It integrates midpoint skin transforms over welded edges, then restores
+signed area and adjacent face constraints. The longer stride supplies the
+field once. The shorter stride uses the same target bytes.
+
+The audit's `--held` option accepts two pinned studies with fixed consumer
+probes. It requires fresh hand measurements, preserves the earlier face
+veto and reports whole-body strain separately from regional results.
+Crossing tests include all triangles affected by either correction against
+the body. [Both strides clear sampled strain](../knowledge/handoffs/ASTRA63-CARRY-UPPER-20261216.md).
+The earlier contact loss, lack of a loaded take and failed moving-arm
+controls keep the correction out of Studio, apparel and the consumer catalog.
+
 ### Authoring inputs and review receipts
 
 The shared `fms-animation-recipe/1` contract binds local review inputs, contacts, outputs and approvals to file hashes after generation. The timed squat recipe is an executable timing input for a pinned parent. Carry and curl diagnostics consume prior sealed receipts as parent checks. [Recipe verifier](../../studio/animation_recipe.py) · [Squat timing](../../studio/squat_timing.py) · [Production milestones](../plans/ROADMAP.md#mpfb-production-milestones)
