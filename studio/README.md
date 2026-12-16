@@ -71,11 +71,15 @@ slots by equipment. Pass `--selection RECIPES SHA256 FILM_ID` with the exact
 workout key to pack a specific film or check it on reopen.
 [Recipe workflow and limits](../docs/architecture/FNS-CONSUMER.md#authoring-and-exact-film-selection)
 
-`verify --probe` repeats the video clock and poster checks with FFprobe and FFmpeg.
+`verify --probe` checks the video clock, every decoded YUV frame digest and the
+poster with FFprobe and FFmpeg. See the [current verified player and commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-9--decoded-frames-and-playback).
 Check a supplied page with `verify --player` or regenerate it with `verify --write-player`
 when the reader changes. Open that page locally and select the matching consumer
 ZIP. The video starts paused at zero. **Go to poster frame** jumps to the exact
 still time. **Cancel** stops verification and **Close** releases playback.
+Start **Play** at frame 1 for a continuous check. **Check every frame** pauses
+and verifies each timestamp separately. A missed callback remains visible
+after a successful paused check. Both controls are available in the plan library.
 Neither the offline player nor ordinary verification needs Blender.
 The [development contract](../docs/architecture/FNS-CONSUMER.md) keeps movement,
 appearance, safety and redistribution approvals separate.

@@ -65,6 +65,10 @@ button#play{flex:1;background:var(--mint);color:#112a2f}
 #midpoint{display:flex;align-items:center;gap:12px;width:100%;background:white;padding:7px 10px;border:1px solid #cfdfdc;margin-top:10px;font-size:.95rem}
 #notice{font-size:.89rem;margin:16px 0 0}
 #notice strong{color:#804511}
+#timing{margin-top:10px;font-size:.88rem}
+#timing button{width:100%;margin-bottom:6px}
+#timing [data-state=incomplete]{color:#943524;font-weight:650}
+#timing [data-state=exact]{color:var(--green)}
 summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--green);font-weight:600}
 code{display:block;overflow-wrap:anywhere;font-size:.77rem;margin:6px 0}
 @media(min-width:740px){
@@ -132,6 +136,11 @@ code{display:block;overflow-wrap:anywhere;font-size:.77rem;margin:6px 0}
           </figcaption>
         </figure>
         <button id="midpoint"><img id="poster" alt=""><span>Go to poster frame</span></button>
+        <section id="timing" hidden aria-label="Frame timing">
+          <button id="checkFrames">Check every frame</button>
+          <p id="continuous" role="status"></p>
+          <p id="scan"></p>
+        </section>
         <details><summary>Film and checksums</summary>
           <small>Film ID</small><code id="filmId"></code>
           <small>Media ZIP SHA-256</small><code id="bundleId"></code>

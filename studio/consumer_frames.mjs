@@ -53,13 +53,17 @@ export async function checkPlayback(page, view, seek, press, result) {
     const record = (now, frame) => {
       played.push(frame.mediaTime);
       submissions.push([now, frame.presentedFrames]);
-      if (!movie.ended) movie.requestVideoFrameCallback(record);
+      if (!movie.ended) window.playCallback = movie.requestVideoFrameCallback(record);
     };
-    movie.requestVideoFrameCallback(record);
+    window.playCallback = movie.requestVideoFrameCallback(record);
   });
   await press('#play');
-  await page.waitForFunction(() => document.querySelector('video').ended, null, {timeout:12000});
-  result.played = await page.evaluate(() => played);
+  await page.waitForFunction(() => document.querySelector('video').ended &&
+    document.querySelector('#continuous').dataset.state !== 'running', null, {timeout:12000});
+  result.played = await page.evaluate(() => {
+    document.querySelector('video').cancelVideoFrameCallback(playCallback);
+    return played;
+  });
   result.playback = await page.evaluate(() => ({before:beforePlay, after:videoCounts(), submissions}));
   // Frame zero is already presented by seek(0). A decoder may submit it once
   // more on play. After that, every frame through the endpoint must arrive.
@@ -67,4 +71,40 @@ export async function checkPlayback(page, view, seek, press, result) {
   assert.equal(result.played.length, view.frames - first, 'Incomplete continuous playback');
   for (const [i, time] of result.played.entries())
     assert.ok(Math.abs(time - (i + first)/view.fps) < 1e-5, 'Unexpected continuous frame timestamp');
+}
+
+// Start from the end of the unmodified play, even when its callback gate
+// failed. Collect a second independent sequence from the same video element.
+export async function checkPausedFrames(page, view, press, result) {
+  const continuous = page.locator('#continuous');
+  await page.waitForFunction(() => ['exact','incomplete'].includes(
+    document.querySelector('#continuous').dataset.state), null, {timeout:3000});
+  result.continuous = await continuous.innerText();
+  const seen = new Set([0,...result.played.map(t => Math.round(t * view.fps))]);
+  assert.ok(result.continuous.includes(seen.size + '/' + view.frames), result.continuous);
+  assert.equal(await continuous.getAttribute('data-state'), result.playFailure ? 'incomplete' : 'exact');
+  await page.evaluate(() => {
+    const movie = document.querySelector('video');
+    window.seekObservations = [];
+    function record(_, frame) {
+      seekObservations.push([frame.mediaTime, movie.paused, frame.presentedFrames]);
+      window.scanCallback = movie.requestVideoFrameCallback(record);
+    }
+    window.scanCallback = movie.requestVideoFrameCallback(record);
+  });
+  await press('#checkFrames');
+  await page.waitForFunction(() => ['exact','incomplete'].includes(
+    document.querySelector('#scan').dataset.state), null, {timeout:25000});
+  result.scan = await page.evaluate(() => {
+    document.querySelector('video').cancelVideoFrameCallback(scanCallback);
+    return {text:document.querySelector('#scan').innerText, observations:seekObservations};
+  });
+  assert.equal(await page.locator('#scan').getAttribute('data-state'), 'exact', result.scan.text);
+  assert.equal(result.scan.observations.length, view.frames);
+  for (const [i,[time,paused,number]] of result.scan.observations.entries()) {
+    assert.ok(paused && Math.abs(time - i/view.fps) < 1e-5, 'Unexpected paused timestamp at ' + i);
+    if (i > 0) assert.ok(number > result.scan.observations[i-1][2], 'Reused video callback');
+  }
+  assert.equal(await continuous.innerText(), result.continuous, 'Paused check overwrote playback result');
+  assert.ok(await page.locator('#play').isEnabled() && await page.locator('#midpoint').isEnabled());
 }

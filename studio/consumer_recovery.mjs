@@ -12,6 +12,8 @@ export async function checkCleared(page, state) {
       !el('poster').hasAttribute('src') && el('midpoint').hidden &&
       el('screen').hidden && !el('empty').hidden && el('close').hidden &&
       !el('checks').textContent && !el('frame').textContent &&
+      el('timing').hidden && !el('continuous').textContent && !el('scan').textContent &&
+      !document.querySelector('figcaption').inert &&
       !el('scrub').hasAttribute('aria-valuetext') && el('scrub').value === '0' &&
       !el('zip').value && !el('zip').disabled && live.ObjectURL === 0;
   }, state), 'Stale media, controls or checks after ' + state);
@@ -54,6 +56,21 @@ function interruptions() {
     probe.next = null;
     probe.waiting = 'video';
   }, true);
+  // Only damage observations in an explicitly armed, paused scan. Do not
+  // alter any encoded data, or provide a timestamp for an unobserved frame.
+  document.addEventListener('seeked', event => {
+    if (probe.next !== 'seeked' || document.getElementById('scan').dataset.state !== 'running') return;
+    probe.next = null;
+    event.stopImmediatePropagation();
+  }, true);
+  const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
+  HTMLVideoElement.prototype.requestVideoFrameCallback = function(callback) {
+    return request.call(this, (time, frame) => {
+      if (probe.next === 'timestamp' && document.getElementById('scan').dataset.state === 'running')
+        return callback(time, {...frame, mediaTime:frame.mediaTime + .000020});
+      callback(time, frame);
+    });
+  };
   const create = URL.createObjectURL.bind(URL);
   URL.createObjectURL = blob => {
     if (probe.next === blob.type) {
@@ -128,6 +145,26 @@ export async function checkRecovery({page, zipPath, press, view, presented, pixe
     log.decoder_failures.push({type,reason:await page.locator('#status').innerText()});
     await choose();
     await settled('verified');
+  }
+
+  log.frame_checks = [];
+  for (const fault of ['timestamp','seeked','stop','close']) {
+    await arm(fault);
+    await press('#checkFrames');
+    if (fault === 'close') {
+      await press('#close');
+      await settled('idle');
+      await choose();
+      await settled('verified');
+      log.frame_checks.push({fault, reopened:true});
+      continue;
+    }
+    if (fault === 'stop') await press('#checkFrames');
+    const state = fault === 'stop' ? 'partial' : 'incomplete';
+    await page.locator('#scan[data-state="' + state + '"]').waitFor({timeout:5000});
+    assert.ok(await page.locator('#midpoint').isEnabled());
+    log.frame_checks.push({fault, state, message:await page.locator('#scan').innerText()});
+    await arm(null);
   }
 
   log.seek_bursts = [];

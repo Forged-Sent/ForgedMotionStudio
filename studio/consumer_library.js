@@ -6,7 +6,7 @@ function startLibrary(library) {
   const slot = el('slot'), film = el('film'), scrub = el('scrub'), poster = el('poster');
   const {lookup, archive} = library;
   const urls = [];
-  let cache, reading, loading, label;
+  let cache, reading, loading, label, observe;
   function clock() {
     if (!label) return;
     const waiting = player.movie.seeking || (player.movie.requestVideoFrameCallback &&
@@ -18,7 +18,7 @@ function startLibrary(library) {
   const player = recordingPlayer(() => {
     label = el('frame').textContent;
     clock();
-  }, error => failFilm(error.message));
+  }, error => failFilm(error.message), frame => observe?.(frame));
   player.movie.addEventListener('seeked', clock);
   function status(state, message) {
     el('status').dataset.state = state;
@@ -31,6 +31,7 @@ function startLibrary(library) {
   }
   function resetFilm() {
     loading?.abort();
+    observe = null;
     loading = null;
     label = null;
     player.clear();
@@ -144,6 +145,7 @@ function startLibrary(library) {
       signal.throwIfAborted();
       if (poster.naturalWidth !== view.width || poster.naturalHeight !== view.height)
         throw Error('Unexpected poster dimensions.');
+      observe = filmClock(player, view, signal);
       await player.load(url(media.video), {fps:view.fps, parameters:request.parameters});
       signal.throwIfAborted();
       if (player.movie.videoWidth !== view.width || player.movie.videoHeight !== view.height)
@@ -155,10 +157,14 @@ function startLibrary(library) {
       el('midpoint').onclick = () => {
         scrub.value = view.poster_frame;
         scrub.dispatchEvent(new Event('input'));
-        scrub.focus();
+        // Centering just the slider can push the movie or the transport
+        // off a short touch viewport after selecting a different film.
+        scrub.focus({preventScroll:true});
+        if (innerWidth < 740) el('viewer').scrollIntoView({block:'start'});
       };
       status('verified', 'ZIP verified · ' + filmName(plan) + ' · ' + view.fps + ' fps');
       el('screen').hidden = false;
+      el('timing').hidden = false;
       if (innerWidth < 740) el('viewer').scrollIntoView({block:'start'});
     } catch (error) {
       if (!signal.aborted) failFilm(error.message);
@@ -219,7 +225,7 @@ function startLibrary(library) {
   slot.onchange = changeSlot;
   film.onchange = openFilm;
   el('close').onclick = () => { close(); file.focus(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) player.movie.pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) player.freeze(true); });
   addEventListener('pagehide', close);
   close();
 }

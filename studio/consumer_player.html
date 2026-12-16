@@ -65,6 +65,10 @@ dd{text-align:right;font-size:.92rem;font-weight:550;margin-left:auto}
 #midpoint img{width:64px;height:64px;border-radius:7px}
 #midpoint small{display:block;font-weight:500;color:#4e6368;font-variant-numeric:tabular-nums}
 #midpoint svg{margin-left:auto}
+#timing{font-size:.88rem;color:#435b60}
+#timing button{width:100%;margin-bottom:6px}
+#timing [data-state=incomplete]{color:#9c3217;font-weight:650}
+#timing [data-state=exact]{color:var(--teal)}
 summary{cursor:pointer;color:var(--teal);font-weight:650;min-height:44px;padding:8px 0}
 code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
 @media(min-width:736px){
@@ -138,6 +142,11 @@ code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
         <span>Go to poster frame<small id="posterTime"></small></span>
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 4l6 6-6 6"/></svg>
       </button>
+      <section id="timing" hidden aria-label="Frame timing">
+        <button id="checkFrames">Check every frame</button>
+        <p id="continuous" role="status"></p>
+        <p id="scan"></p>
+      </section>
       <section class="details">
         <h2>Review details</h2>
         <dl>
@@ -162,6 +171,7 @@ code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
 <script type="module">
 /* STUDIO_TRANSPORT */
 /* CONSUMER_MEDIA */
+/* CONSUMER_CLOCK */
 const plan = /* VERIFIED_PLAN */null;
 if (plan) start(plan);
 
@@ -171,7 +181,7 @@ function start({film, members, blocker}) {
   const {binding, presentation: view, bundle, request} = film;
   const input = byId('zip'), poster = byId('poster'), scrub = byId('scrub');
   const urls = [];
-  let selection, frameLabel;
+  let selection, frameLabel, observe;
   // The shared transport updates the slider immediately when a seek starts.
   // Wait for the displayed frame before reporting its timestamp.
   function showClock() {
@@ -185,7 +195,7 @@ function start({film, members, blocker}) {
   const player = recordingPlayer(() => {
     frameLabel = byId('frame').textContent;
     showClock();
-  }, error => fail(error.message));
+  }, error => fail(error.message), frame => observe?.(frame));
   player.movie.addEventListener('seeked', showClock);
   put('name', binding.displayName);
   put('setup', binding.equipment);
@@ -204,6 +214,7 @@ function start({film, members, blocker}) {
   }
   function clear() {
     selection?.abort();
+    observe = null;
     selection = null;
     byId('screen').hidden = true;
     byId('empty').hidden = false;
@@ -254,6 +265,7 @@ function start({film, members, blocker}) {
       if (poster.naturalWidth !== view.width || poster.naturalHeight !== view.height)
         throw Error('Unexpected poster dimensions.');
       clearTimeout(timer);
+      observe = filmClock(player, view, signal);
       await player.load(localURL(media.video), {fps:view.fps, parameters:request.parameters});
       if (signal.aborted) return;
       if (player.movie.videoWidth !== view.width || player.movie.videoHeight !== view.height)
@@ -261,6 +273,7 @@ function start({film, members, blocker}) {
       byId('screen').hidden = false;
       byId('empty').hidden = true;
       byId('midpoint').hidden = false;
+      byId('timing').hidden = false;
       put('close', 'Close');
       put('checks', members.map(member => member.path).join(' · '));
       state('verified', 'ZIP verified · ' + members.length + ' files matched');
@@ -282,7 +295,7 @@ function start({film, members, blocker}) {
     byId('screen').scrollIntoView({block:'nearest'});
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) player.movie.pause();
+    if (document.hidden) player.freeze(true);
   });
   addEventListener('pagehide', clear);
   clear();

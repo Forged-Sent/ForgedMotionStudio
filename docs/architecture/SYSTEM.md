@@ -360,6 +360,12 @@ the existing frame transport and hashes the local ZIP and every member before
 opening the recording. No Studio job, server, FNS checkout or WebGL is needed
 for playback. This private export has no production selection or release path.
 
+The [decoded frame verifier](../../studio/consumer_decode.py) checks a separate
+SHA-256 timeline for every registered MP4 at export and on explicit probe.
+The single-film and library pages share [independent continuous and paused
+checks](FNS-CONSUMER.md#three-timing-checks). Only actual presentation callbacks
+supply observations. Neither a frame count nor an archive digest qualifies playback.
+
 The [authoring inventory](../../studio/consumer_inventory.py) separates local
 source checks, sealed diagnostics and planned contact requirements. A
 [recipe catalog](../../studio/consumer_recipes.py) can bind several verified

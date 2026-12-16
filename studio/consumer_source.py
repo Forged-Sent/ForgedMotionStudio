@@ -8,6 +8,7 @@ import struct
 import subprocess
 
 from animation_recipe import ROOT
+from consumer_decode import decoded_timeline
 from exercise_variations import SQUAT, capability, check_local_sources, delivery, request_for, validate_request
 from squat_portable import (CONTROL_SHA, MAX_BYTES, MODEL, NOTICES, RECORDING_SCHEMA, REPORTS, digest, encoded, fields,
                             json_record, require, verify_archive)
@@ -77,7 +78,7 @@ def decode_rgb(data, container, index):
     return result.stdout
 
 
-def measure_film(view, video, poster):
+def measure_film(view, video, poster, *, audit=False):
     """Check the entire decoded clock, then compare the actual poster frame in RGB."""
     frames, fps, width, height = (view[k] for k in ('frames', 'fps', 'width', 'height'))
     index = view['poster_frame']
@@ -90,7 +91,8 @@ def measure_film(view, video, poster):
     error = sum((a - b) ** 2 for a, b in zip(actual, still))
     psnr = 10 * math.log10(255 ** 2 * len(actual) / error) if error else None
     require(psnr is None or psnr > 35, 'Poster differs from the selected camera frame')
-    return dict(**report, poster_frame=index, poster_pts=index * report['ticks_per_frame'],
+    return dict(**report, decoded=decoded_timeline(video, view, report, audit=audit),
+                poster_frame=index, poster_pts=index * report['ticks_per_frame'],
                 poster_identical=error == 0, poster_rgb_psnr_db=psnr,
                 decoded_frame_rgb_sha256=digest(actual), poster_rgb_sha256=digest(still))
 
@@ -294,7 +296,7 @@ def audit_run(run, receipt_sha256, arm_path, seconds):
         fields(view, camera=camera)
         replay = json_record(media)['recorded_body']['cameras'][camera]['encode_replay']
         sequence = capture_sequence(root / ('frames-' + camera), view, poster, replay['png_sequence_sha256'])
-        proof = measure_film(view, assets['preview.mp4'], poster)
+        proof = measure_film(view, assets['preview.mp4'], poster, audit=True)
         fingerprint = digest(encoded(source))
         cameras[camera] = dict(review_sha256=checksum, source_sha256=fingerprint,
                                registered=STUDIES[SQUAT].get(checksum) == fingerprint,

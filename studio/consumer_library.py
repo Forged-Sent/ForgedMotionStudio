@@ -146,7 +146,8 @@ def reopen(data, raw, expected):
 
 def player_html(index, plans):
     here = Path(__file__).parent
-    scripts = ['exercise_recording.js', 'consumer_media.js', 'consumer_lookup.js', 'consumer_library.js']
+    scripts = ['exercise_recording.js', 'consumer_media.js', 'consumer_clock.js',
+               'consumer_lookup.js', 'consumer_library.js']
     script = '\n'.join((here / name).read_text(encoding='utf-8') for name in scripts)
     template = (here / 'consumer_library.html').read_text(encoding='utf-8')
     context = {key: index[key] for key in ('lookup', 'setups', 'archive', 'candidates', 'profiles')}

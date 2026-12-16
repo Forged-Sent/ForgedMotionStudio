@@ -4,6 +4,79 @@
 
 Work stays on `codex/astra63-motion-continuation-20261214-235506` for draft PR #7, stacked on #6 and #5. The supervisor owns Git checkpoints. The [previous independent review](ASTRA63-MOTION-CONTINUATION-20261215.md#independent-final-review--15-december-2026-mst) still governs Pushup and Jumping Jacks. The delivery work leaves both motion and geometry unchanged.
 
+## Cycle 9 · Decoded frames and playback
+
+**Integrity PASS. Paused presentation PASS. Continuous playback PARTIAL. Release BLOCKED.** Started at `00aa92f5739f623f5dee4b76a972d963b63f3240`. The only film key is still **Goblet Squat + Bodyweight Only**. The four-second side view uses the counterbalance air squat, the original technical MPFB mesh and no apparel. The model has known hip and knee intersections. No change to movement, anatomy, contact thresholds, rig or source assets.
+
+### Open the current copy
+
+Verify the [catalog](../../../outputs/fns-consumer/20261216-c9/catalog.json) and [timing.html](../../../outputs/fns-consumer/20261216-c9/timing.html) with the command below. Open that HTML and choose the [6,217,849-byte ZIP](../../../outputs/fns-consumer/20261216-c9/48649900454d6e69bc13831f56d208d6c789887f5efdeb4ffa858fbd00d73ec2.zip) without extracting it. Use **Play** from frame 1, then **Check every frame**. The second check runs paused. [320 px](../../../work/fns-consumer-20261216-c9/stock2/checked-320.png) · [960 px](../../../work/fns-consumer-20261216-c9/stock2/checked-960.png) · [Current verification](../../../work/fns-consumer-20261216-c9/checked/reopen.json) · [Machine receipt](../../../work/fns-consumer-20261216-c9/result.json).
+
+The sibling `preview.html` and `checked.html` are superseded test pages. Reuse the original media and catalog with **timing.html**. Earlier pages and page digests in this handoff are historical. New packs name the current page `preview.html`. Use the [current mobile library page](../../../work/fns-consumer-20261216-c9/checked/mobile.html) with the [Cycle 8 video library](../../../outputs/fns-consumer/20261216-c8-mobile/033def70acd3184797c6408957c79831fc2010e401ea542a0e32d5cfd3fde6f6.zip) or [current three-model page](../../../work/fns-consumer-20261216-c9/checked/mixed.html) with the [three-model library](../../../outputs/fns-consumer/20261216-c8/4f616f8adc269d8b3fab4e2a58c18f75b52a0185f8de048b58aeadacd46cb5a7.zip). The [current player digests](../../../work/fns-consumer-20261216-c9/checked/players.json) supersede the Cycle 8 HTML pins. Choose Bodyweight Only, day 145, exercise 2 and a film.
+
+~~~powershell
+$d = 'outputs/fns-consumer/20261216-c9'
+$zip = "$d/48649900454d6e69bc13831f56d208d6c789887f5efdeb4ffa858fbd00d73ec2.zip"
+$index = 'deb1aa4f41967f9ae933dc9beda2c375996e39fa8d52d0352b1497ebce2e3a7c'
+$html = '8c77556f4504615d6ca3053c8a14e34b0bf2c76bd7fcc988746cb9b7b0665baa'
+$key = @('--movement-id','Goblet Squat','--equipment','Bodyweight Only')
+python -S studio/consumer_bundle.py verify $zip --catalog "$d/catalog.json" --catalog-sha256 $index @key --player "$d/timing.html" --probe
+python -S tests/test_consumer_bundle.py --real $d $index -v
+$proof = 'work/clock-' + [guid]::NewGuid().ToString('N')
+node studio/consumer_smoke.mjs $d $index $html $proof "$d/timing.html"
+& work/toolchain/blender-4.5.11-windows-x64/blender.exe -b --factory-startup --python-exit-code 1 -P tests/consumer_native.py -- $d $index "$proof/native.json"
+~~~
+
+Omit `--probe` for standard Python verification without FFmpeg. For the separate software control append `no-gpu` to the Node command and use another fresh evidence directory. Stock exits 1 on the callback failure here. To repack the model from the registered review, use the following commands in the same shell.
+
+~~~powershell
+$mov = 'C:/ws_c/ForgedAndSent/ForgedAndSentFitness-main/mobile/assets/content/movements.json'
+$b = 'outputs/squat-builds/c144fd8167214b13ec6319e0d15f6daf37b777a20a6de88a01efd94448be0675'
+$review = '7fab4865d03f6fae03ca8fb79b1d96e08e38f761680bbf2eefab1af34439e0e1'
+$out = 'outputs/fns-consumer/' + [guid]::NewGuid().ToString('N')
+python -S studio/consumer_bundle.py list --movements $mov
+python -S studio/consumer_bundle.py pack --movements $mov @key --review "$b/air-squat-side-7fab4865d03f6fae.zip" --review-sha256 $review --poster "$b/side-bottom.png" --include-model --out $out
+~~~
+
+### Evidence and refusals
+
+[All ten repacks](../../../work/fns-consumer-20261216-c9/checked/proof.json) reproduced the prior ZIPs and catalogs byte for byte. Five films cover two durations, two arm paths and two cameras for one variation. The registered projection binds the recipe, motion, source review, renderer, contacts, tool versions, attribution and five license files. Selected identities follow.
+
+| Four-second side | SHA-256 |
+| --- | --- |
+| Film | `60e50598f28e42ab6d061a8575e7a06705821ca129507cdf08a2207024f66e41` |
+| Source | `3900264556ce14edc9a1d1eb98af55f352f2909dbc406656c9bc5cd1910d77eb` |
+| Manifest | `30db2b4cea21465c6705cea0be202424e148d5ce29671b377bd211b958d65ed1` |
+| H.264 MP4 | `950174946b008e69bef9a50294fa1113e1ea32340c5b1ede2e6e9f9727789bb2` |
+| PNG | `370e2880c47c89b805dec40b6390e22fb5a63db880040fe580712bb105ea8086` |
+| GLB | `1b1e1b5cf489b2e9279b8405c09b5b02ec9e77c7cb2ab5ae5f17f39bc9fb49bf` |
+| Decoded timeline | `cd815abffed7838b800de847ad5d460c4cf4d6edd27d21eecaab045d265b3630` |
+
+The previous FFprobe check already measured every PTS and duration. The [new check](../../architecture/FNS-CONSUMER.md#three-timing-checks) also binds every decoded YUV420p frame to its integer timestamp. [Independent raw stream readback](../../../work/fns-consumer-20261216-c9/independent.json) split single-thread FFmpeg output into 393,216-byte frames and hashed each with Python. All 540 agreed with the FFmpeg framehash tables from the reopened media, including repeated poses. Both paths used FFmpeg `2025-10-01-git-1a02412170`. This checks two extraction methods in one decoder family. The selected 512 × 512 movie has 120 frames at 30 fps, PTS 0–60,928 with 512 ticks per frame at 1/15,360 s. Poster index 60 at 2 s measured 39.227824 dB. All five measured 38.985249–39.656718 dB against >35 dB.
+
+- All 21 contradictory local headers were already refused. [Before](../../../work/fns-consumer-20261216-c9/before-headers.json) there were 204 payload read attempts in those refusals. [After](../../../work/fns-consumer-20261216-c9/after-headers.json) there were zero. [Real](../../../work/fns-consumer-20261216-c9/real-side4.log) [archive](../../../work/fns-consumer-20261216-c9/real-low4.log) [suites](../../../work/fns-consumer-20261216-c9/real-side3.log) passed 23/23 each including 120 local and 30 central mutations per model. Retained CRC, canonical bytes and all source and approval checks.
+- [Isolated film CLI](../../../work/fns-consumer-20261216-c9/refused.json) with empty PATH accepted the verified page and rejected 45 cases, including modified or missing media, stale HTML, false licenses, grants, duplicate entries, traversal, unsupported settings and oversized input. [Library CLI](../../../work/fns-consumer-20261216-c9/offline.json) accepted eight, rejected 30 and returned two argument errors. The [library audit](../../../work/fns-consumer-20261216-c9/audit-workouts/audit.json) refused all 78 mutations. [Crosswalk](../../../work/fns-consumer-20261216-c9/crosswalk.json) and [plan coverage](../../../work/fns-consumer-20261216-c9/coverage.json) reproduced 218 IDs, 872 pairs, 11 candidates, ten blocked, 861 unmapped, zero confirmed. Bodyweight Only covers 8/1,723 active slots with the fourth day off and 20/2,139 with it on.
+- [Blender 4.5.11 LTS](../../../work/fns-consumer-20261216-c9/native-side4.json) `4db51e9d1e1e` on MPFB 2.0.16 with 163 joints, 17 watched heads and 70,325 vertices. The four-second control, [Low Arm](../../../work/fns-consumer-20261216-c9/native-low4.json) and [three-second](../../../work/fns-consumer-20261216-c9/native-side3.json) models retained 2.679600/2.181125/2.048137 µm maxima against strict <10 µm over 241/241/181 frames, half-frames and endpoints. Symmetric nearest surface only. [Khronos and contact replay](../../../work/fns-consumer-20261216-c9/geometry.json) matched the original sole and strict reports. Gap ≤0.019154 mm and travel ≤0.180472 mm against ≤1 mm, minimum floor −0.234198 mm against ≥−1 mm, seam zero against ≤0.1 mm. Validator 2.0.0-dev.3.10 returned zero errors and one skin-node warning each.
+
+### Playback evidence
+
+Chromium 145.0.7632.6 with Playwright 1.58.2 offline, 320 × 640 touch and 960 × 768 desktop. Each [measured sequence](../../../work/fns-consumer-20261216-c9/frames.json) includes individual seeks, a fresh paused sweep, and playback at 1×. Both seek series and 72 fractional observations had maximum error below 0.334 µs against <10 µs. RGBA matched the previous run within each mode. No cross-renderer or physical display parity claim.
+
+| Reader | Individual seeks | Paused sweep | Continuous callbacks after zero |
+| --- | ---: | ---: | ---: |
+| [Stock single](../../../work/fns-consumer-20261216-c9/stock2/journey.json) | 240/240 | 240/240 | **214/238 FAIL** |
+| [Stock three-model library](../../../work/fns-consumer-20261216-c9/library-stock4/journey.json) | 1,080/1,080 | 1,080/1,080 | **966/1,070 FAIL** |
+| [GPU disabled single](../../../work/fns-consumer-20261216-c9/single-control/journey.json) | 240/240 | 240/240 | 238/238 PASS |
+| [GPU disabled video library](../../../work/fns-consumer-20261216-c9/mobile-control/journey.json) | 1,080/1,080 | 1,080/1,080 | 1,070/1,070 PASS |
+
+The [three-second trace](../../../work/fns-consumer-20261216-c9/trace-evidence.json) recorded all 89 post-zero timestamps in the stock compositor and 81 callbacks. All eight omissions preceded replacements after 17.508–17.998 ms. One more short interval had no omission. Median scheduler dispatch was 17.575 ms vs nominal 16.667 ms. GPU disabled delivered 89/89. Removing Studio controls still gave 80/89. The browser reported zero dropped frames. The evidence isolates callback loss from the stored timeline without proving a driver cause. Cycle 8 stock library 960/1,070 and this cycle 966/1,070 both fail.
+
+A late final callback arrived 17 ms after `ended` in one of eight diagnostics. The player now waits up to 200 ms for it. A visibility pause once exposed frame index 8 under label index 7. Explicitly re-seeking the displayed frame passed [48/48 simulated pauses](../../../work/fns-consumer-20261216-c9/pause.json). Both readers clear partial checks on replacement. A 20 µs shift and a suppressed seek event failed the single-film check at both widths. Stop and close did not create a result. A [full-page screenshot](../../../work/fns-consumer-20261216-c9/layout.log) changed mobile zoom and displaced the controls. Capturing the live phone viewport preserved the unchanged fit check. [Phone](../../../work/fns-consumer-20261216-c9/library-stock4/film-2-320.png) · [Desktop](../../../work/fns-consumer-20261216-c9/library-stock4/film-2-960.png).
+
+[Python](../../../work/fns-consumer-20261216-c9/python.log) 868 → 874/874 in 799.926 s with pinned curl. [Node](../../../work/fns-consumer-20261216-c9/node.log) 63 → 70/70. [Isolated gate](../../../work/fns-consumer-20261216-c9/source.log) 79 Python and 39 Node. No skips. The [workflow](fms-source-checks.yml) is still inactive because the supervisor excludes `.github/workflows/`. Hosted and independent supervisor checks remain unverified. [Custody](../../../work/fns-consumer-20261216-c9/custody.log) matched six owner hashes, nine read-only app inputs and 6,441 earlier scoped hashes and modification times. No Git writes.
+
+**Next** compare actual presentation, callback gaps and refresh on a physical device. Preserve the strict gate. Movement, technique, safety, anatomy, appearance, owner artwork and redistribution remain unapproved. No Flutter integration or new variation.
+
 ## Cycle 8 · Offline plan library
 
 **Private library integrity PASS. Playback PARTIAL. Release BLOCKED.** Open the [mobile player](../../../outputs/fns-consumer/20261216-c8-mobile/preview.html) and choose the [unopened library ZIP](../../../outputs/fns-consumer/20261216-c8-mobile/033def70acd3184797c6408957c79831fc2010e401ea542a0e32d5cfd3fde6f6.zip). Choose **Bodyweight Only → Day 145 → 2 · Bodyweight Squat → Counterbalance · 4 s · side**. The recording opens paused. [320 px](../../../work/fns-consumer-20261216-c8/mobile01/film-1-320.png) · [960 px](../../../work/fns-consumer-20261216-c8/mobile01/film-1-960.png) · [Machine receipt](../../../work/fns-consumer-20261216-c8/result.json). These are local development artifacts. Do not put the plan lookup or media in Git or ship them in the app.

@@ -8,9 +8,10 @@ import {chromium} from 'playwright';
 import {beginCapture, finishCapture, trackResources} from './capture_evidence.mjs';
 import {watchFrames} from './exercise_playback_checks.mjs';
 import {checkCleared, checkRecovery} from './consumer_recovery.mjs';
-import {frameReader, checkPlayback} from './consumer_frames.mjs';
+import {frameReader, checkPlayback, checkPausedFrames} from './consumer_frames.mjs';
 
-const [source, expectedCatalog, expectedPlayer, directory, pagePath] = process.argv.slice(2);
+const [source, expectedCatalog, expectedPlayer, directory, pagePath, mode='stock'] = process.argv.slice(2);
+assert.ok(['stock','shell','no-gpu'].includes(mode), 'Expected stock, shell or no-gpu');
 if (!source || !directory || ![expectedCatalog,expectedPlayer].every(s => /^[a-f0-9]{64}$/.test(s)))
   throw Error('Supply the export folder, trusted catalog and player SHA-256s, fresh evidence directory and optional HTML path');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -28,7 +29,7 @@ const original = await readFile(zipPath);
 assert.equal(hash(original), bundle.sha256);
 const html = pagePath ? resolve(pagePath) : resolve(source, 'preview.html');
 assert.equal(hash(await readFile(html)), expectedPlayer, 'Unverified player code');
-const report = {status:'NOT VERIFIED', catalog_sha256:expectedCatalog, player_sha256:expectedPlayer,
+const report = {status:'NOT VERIFIED', mode, catalog_sha256:expectedCatalog, player_sha256:expectedPlayer,
   archive_sha256:bundle.sha256, film_id:film.film_id, binding, public_ready:false, errors:[], runs:[]};
 const out = await beginCapture(directory);
 let browser;
@@ -177,7 +178,15 @@ async function inspect(width) {
     assert.equal(rgba, result.rgba[index], 'Fractional seek presented different pixels');
     result.off_grid.push({index,fraction,time,rgba});
   }
-  await checkPlayback(page, view, seek, press, result);
+  try {
+    await checkPlayback(page, view, seek, press, result);
+  } catch (error) {
+    if (!(error instanceof assert.AssertionError)) throw error;
+    result.playFailure = error.message;
+    report.errors.push({width, message:error.message, actual:error.actual, expected:error.expected});
+  }
+  await checkPausedFrames(page, view, press, result);
+  await page.screenshot({path:join(out, 'checked-' + width + '.png'), fullPage:true});
   await press('#previous');
   await presented(view.frames-2);
   await press('#next');
@@ -212,7 +221,8 @@ async function inspect(width) {
 }
 
 try {
-  browser = await chromium.launch({channel:'chromium'});
+  browser = await chromium.launch(mode === 'shell' ? {} :
+    {channel:'chromium', args:mode === 'no-gpu' ? ['--disable-gpu'] : []});
   report.chromium = browser.version();
   for (const width of [320,960]) await inspect(width);
   assert.deepEqual(report.runs[0].media, report.runs[1].media);
@@ -220,6 +230,7 @@ try {
   assert.deepEqual(report.errors, []);
   report.status = 'PASS';
 } catch (error) {
+  if (error instanceof assert.AssertionError) report.status = 'FAIL';
   report.failure = error.stack || error.message;
   throw error;
 } finally {

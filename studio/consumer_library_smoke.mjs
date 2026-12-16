@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {beginCapture, finishCapture, trackResources} from './capture_evidence.mjs';
 import {watchFrames} from './exercise_playback_checks.mjs';
-import {frameReader, checkPlayback} from './consumer_frames.mjs';
+import {frameReader, checkPlayback, checkPausedFrames} from './consumer_frames.mjs';
 
 const [catalog, pin, html, playerPin, directory, mode='stock'] = process.argv.slice(2);
 if (!directory) throw Error('Supply library JSON, its SHA-256, player HTML, its SHA-256 and a new evidence directory.');
@@ -42,14 +42,16 @@ async function inspect(width) {
   page.setDefaultTimeout(10000);
   const press = selector => touch ? page.locator(selector).tap() : page.locator(selector).click();
   const choose = (id, value) => page.locator('#'+id).selectOption(String(value));
-  const screenshot = label => page.screenshot({path:join(out, label+'-'+width+'.png'),fullPage:true});
+  const screenshot = (label, fullPage=true) => page.screenshot({path:join(out, label+'-'+width+'.png'),fullPage});
   const dayButtons = () => page.locator('#days button').evaluateAll(bs => bs.map(b => Number(b.value)));
   const cleared = async () => {
     assert.ok(await page.evaluate(() => {
       const movie = document.querySelector('video');
       return movie.paused && !movie.hasAttribute('src') && !document.querySelector('#poster').hasAttribute('src') &&
         document.querySelector('#screen').hidden && !document.querySelector('#filmId').textContent &&
-        !live.ObjectURL && document.documentElement.scrollWidth <= innerWidth;
+        document.querySelector('#timing').hidden && !document.querySelector('#scan').textContent &&
+        !document.querySelector('#continuous').textContent && !live.ObjectURL &&
+        document.documentElement.scrollWidth <= innerWidth;
     }));
   };
   page.on('pageerror', error => report.errors.push(error.message));
@@ -168,7 +170,9 @@ async function inspect(width) {
     await press('#midpoint');
     await presented(view.poster_frame);
     if (!touch) await page.evaluate(() => scrollTo(0,0));
-    await screenshot('film-'+i);
+    // Full-page capture can temporarily zoom the emulated phone out and
+    // restore a different scroll position. Check the actual touch viewport.
+    await screenshot('film-'+i, !touch);
     result.layout = await page.evaluate(() => {
       const box = key => document.querySelector(key).getBoundingClientRect();
       return {scrollWidth:document.documentElement.scrollWidth, videoWidth:box('video').width,
@@ -195,9 +199,12 @@ async function inspect(width) {
       // Preserve a failed continuous gate, but collect the other clocks and
       // exercise replacement and cancellation before failing the journey.
       if (!(error instanceof assert.AssertionError)) throw error;
+      result.playFailure = error.message;
       report.errors.push({width, film:result.id, message:error.message,
         actual:error.actual, expected:error.expected});
     }
+    await checkPausedFrames(page, view, press, result);
+    if (i === 1) await screenshot('checked');
     await press('#previous');
     await presented(view.frames-2);
     await seek(0);
@@ -210,13 +217,15 @@ async function inspect(width) {
   await choose('equipment',setup);
   await choose('slot',2);
   await verified(films[0]);
+  await press('#checkFrames');
+  await page.waitForFunction(() => document.querySelector('#scan').dataset.state === 'running');
   await choose('day',152);
   await cleared();
   await choose('slot',2);
   await verified(films[0]);
   await choose('slot',1);
   await cleared();
-  row.controls.push('setup during play','same key on another day','switch slot');
+  row.controls.push('setup during play','day change during frame check','same key on another day','switch slot');
   await choose('slot',2);
   // Delay an actual digest, change the effective day, then finish the stale read.
   await page.evaluate(() => {

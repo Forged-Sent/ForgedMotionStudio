@@ -243,6 +243,29 @@ class ConsumerTests(unittest.TestCase):
             measured.assert_called_once_with(self.source['presentation'], self.assets['preview.mp4'],
                                              self.assets['poster.png'])
 
+    def test_conflicting_headers_never_reach_any_payload_read(self):
+        # Include the last member. An earlier valid GLB must never be read
+        # while the rest of the file's layout is still unchecked.
+        for member in self.plan['members']:
+            header = member['start'] - 30 - len(member['path'])
+            for field in (0, 4, 6, 8, 10, 12, 14, 18, 22, 26, 28, 30):
+                altered = bytearray(self.data)
+                altered[header + field] ^= 1
+                with self.subTest(path=member['path'], field=field), \
+                        patch.object(ZipFile, 'read', side_effect=AssertionError('Read before preflight')):
+                    self.reject(bytes(altered))
+
+    def test_inconsistent_central_offsets_and_special_files_never_read_payloads(self):
+        directory = struct.unpack_from('<I', self.data, len(self.data)-6)[0]
+        for name in sorted(self.files):
+            for field, value in [(38, 0o120777 << 16), (42, 1), (42, directory-1)]:
+                altered = bytearray(self.data)
+                struct.pack_into('<I', altered, directory + field, value)
+                with self.subTest(path=name, field=field), \
+                        patch.object(ZipFile, 'read', side_effect=AssertionError('Read before preflight')):
+                    self.reject(bytes(altered))
+            directory += 46 + len(name)
+
 
 class SourceCheckTests(unittest.TestCase):
     def test_fabricated_source_record_cannot_be_exported(self):
@@ -318,11 +341,13 @@ class SourceCheckTests(unittest.TestCase):
 
     def test_measurement_needs_the_selected_decoded_frame_and_actual_poster(self):
         view = dict(frames=120, fps=30, width=1, height=1, poster_frame=60, duration_s=4)
-        with patch.object(source, 'check_video', return_value=dict(ticks_per_frame=512)):
+        with patch.object(source, 'check_video', return_value=dict(ticks_per_frame=512)), \
+                patch.object(source, 'decoded_timeline', return_value={'registered': True}):
             for still in [b'abc', b'abd', b'zzZ', b'ab', b'']:
                 with self.subTest(still=still), patch.object(source, 'decode_rgb', side_effect=[b'abc', still]) as rgb:
                     if still in (b'abc', b'abd'):
                         result = source.measure_film(view, b'movie', b'png')
+                        self.assertTrue(result['decoded']['registered'])
                         self.assertEqual(result['poster_pts'], 30720)
                         self.assertEqual(result['poster_identical'], still == b'abc')
                     else:

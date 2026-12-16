@@ -18,6 +18,7 @@ BUNDLE = 'fms-consumer-bundle/1'
 CATALOG = 'fms-consumer-catalog/1'
 MAX_JSON = 64 * 1024
 MAX_FNS = 1024 * 1024
+REGULAR_FILE = 0o100644 << 16
 # These are the entire allowed path vocabulary, including case. Keep original
 # notice paths so the attribution's relative references still work.
 ROLES = {
@@ -37,7 +38,7 @@ def stored_zip(files):
         for name, data in sorted(files.items()):
             info = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             info.create_system = 3
-            info.external_attr = 0o100644 << 16
+            info.external_attr = REGULAR_FILE
             archive.writestr(info, data)
     return stream.getvalue()
 
@@ -80,6 +81,28 @@ def package(binding, source, assets, include_model):
     return data, encoded(catalog_for(manifest, data))
 
 
+def stored_spans(data, entries, directory):
+    """Preflight the entire fixed v1 layout before asking ZipFile to read even one payload."""
+    cursor = 0
+    spans = {}
+    for entry in sorted(entries, key=lambda item: item.filename):
+        name = entry.filename.encode('ascii')  # Already in the closed path vocabulary.
+        # Stored ZIP version 2.0, no flags, midnight on 1 January 1980 (DOS date 33).
+        # Compare both sizes and the CRC across the two headers. ZipFile.read
+        # uses central sizes and can otherwise ignore a contradictory local size.
+        header = struct.pack('<4s5H3I2H', b'PK\x03\x04', 20, 0, ZIP_STORED, 0, 33, entry.CRC,
+                             entry.file_size, entry.file_size, len(name), 0)
+        require(entry.header_offset == cursor and entry.create_system == 3
+                and entry.external_attr == REGULAR_FILE and data.startswith(header + name, cursor),
+                'Noncanonical stored member header')
+        start = cursor + len(header) + len(name)
+        cursor = start + entry.file_size
+        require(cursor <= directory, 'Stored member overlaps ZIP directory')
+        spans[entry.filename] = start
+    require(cursor == directory, 'Gap before ZIP directory')
+    return spans
+
+
 def read_members(data):
     """Bound the central directory before constructing ZipInfo objects. Never extract."""
     require(22 <= len(data) <= MAX_BYTES and data[-22:-18] == b'PK\x05\x06', 'Invalid size or ZIP footer')
@@ -101,11 +124,11 @@ def read_members(data):
                 and sum(e.file_size for e in entries) <= MAX_BYTES
                 and archive.getinfo('manifest.json').file_size <= MAX_JSON
                 and archive.getinfo('poster.png').file_size <= MAX_POSTER, 'Invalid stored payload')
+        spans = stored_spans(data, entries, offset)
         files = {e.filename: archive.read(e) for e in entries}
         # Canonical byte equality rules out differences between central and local
         # headers, special files, gaps, prefix data, and ambiguous member spans.
         require(stored_zip(files) == data, 'Noncanonical ZIP structure')
-        spans = {e.filename: e.header_offset + 30 + len(e.filename) for e in entries}
         for name, start in spans.items():
             require(data[start:start + len(files[name])] == files[name], 'Invalid stored member span')
         return files, spans
@@ -146,11 +169,13 @@ def player_html(plan):
     template = (here / 'consumer_player.html').read_text(encoding='utf-8')
     transport = (here / 'exercise_recording.js').read_text(encoding='utf-8')
     media = (here / 'consumer_media.js').read_text(encoding='utf-8')
+    clock = (here / 'consumer_clock.js').read_text(encoding='utf-8')
     # No HTML or JS from the opened file. Prevent a literal closing script tag
     # even if a future trusted label contains one.
     payload = encoded(plan).decode('ascii').replace('<', r'\u003c')
     return (template.replace('/* STUDIO_TRANSPORT */', transport)
-            .replace('/* CONSUMER_MEDIA */', media).replace('/* VERIFIED_PLAN */null', payload).encode())
+            .replace('/* CONSUMER_MEDIA */', media).replace('/* CONSUMER_CLOCK */', clock)
+            .replace('/* VERIFIED_PLAN */null', payload).encode())
 
 
 def verify_player(plan, html):
