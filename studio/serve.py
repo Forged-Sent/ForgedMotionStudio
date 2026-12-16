@@ -22,6 +22,7 @@ ANIMATION_BUILDS = '/api/animation-builds'
 ANIMATION_REVIEWS = '/api/animation-reviews'
 CURL_REVIEW = ANIMATION_REVIEWS + '/curl'
 EXERCISES = '/api/exercises'
+EXERCISE_RESEARCH = '/api/exercise-research'
 EXERCISE_REQUESTS = '/api/exercise-requests'
 EXERCISE_RUNS = '/api/exercise-runs'
 EXERCISE_REVIEWS = '/api/exercise-reviews'
@@ -276,7 +277,7 @@ class Studio(SimpleHTTPRequestHandler):
         return self.headers.get('Host') in {f'127.0.0.1:{port}', f'localhost:{port}'}
 
     def do_HEAD(self):
-        if self.path.startswith(EXERCISES):
+        if self.path.startswith((EXERCISES, EXERCISE_RESEARCH)):
             return self.do_GET()
         super().do_HEAD()
 
@@ -375,8 +376,16 @@ class Studio(SimpleHTTPRequestHandler):
             return self.send_error(403)
         path = urlsplit(self.path).path
         if self.server.review is None:
-            if path.startswith((EXERCISES, EXERCISE_RUNS)) and self.path != path:
+            if path.startswith((EXERCISES, EXERCISE_RUNS, EXERCISE_RESEARCH)) and self.path != path:
                 return self.json_response(400, {'error':'Exercise lookups do not accept extra parameters.'})
+            if path == EXERCISE_RESEARCH:
+                from exercise_research import research_index
+                from exercise_research_sources import with_sources
+                try:
+                    research = with_sources(research_index())
+                except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+                    return self.json_response(422, {'error':'Could not verify the local research index.'})
+                return self.json_response(200, research)
             if path == EXERCISES or path.startswith(EXERCISES + '/'):
                 from exercise_variations import catalog, capability, local_sources
                 if path == EXERCISES:

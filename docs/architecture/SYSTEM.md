@@ -335,6 +335,183 @@ The shared `fms-animation-recipe/1` contract binds local review inputs, contacts
 
 ### Exercise Studio on loopback
 
+The [research index](../../studio/exercise_research.py) joins the curated
+variation, family, equipment and reference records for `GET /api/exercise-research`.
+The [read-only source projection](../../studio/exercise_research_sources.py)
+joins variation-owned references to publishers by source ID and URL. The
+same checks apply to inventory, direct sampling and developer recipes. The
+catalog builder's ID and inspection rules, tracked cache metadata and reverse
+family and grip membership constrain the join. The browser checks separate
+digests for source records and the displayed rows and labels. The API omits
+media paths and remote links. A separate optional list resolves exact motion
+profiles against the local packs and rights notices. The
+[browser](../../studio/exercise_research.js) checks the combined source digest
+and matches the candidate's exact reference IDs and hashes to the variation.
+It rejects repeated assets, clip names or indices within a pack. A shared
+family alone cannot attach push-up evidence to a kneeling variation.
+The panel shows inspection depth, evidence gaps and pinned historical measurements.
+It reloads on open. A failed motion check leaves reference search available.
+Only the separately checked capabilities below authorize generation.
+
+[Add Exercise](../../studio/README.md#add-exercise) compiles a source-only
+`fms-add-exercise/1` recipe. The [checker](../../studio/add_exercise.py) requires
+both an independent diagnostic ZIP hash and an original Blender report hash.
+It invokes the existing replay and archive checks, matches the selected source
+and its rotation control to the pack, and reads measured gates from the
+hash-checked reports. Its `fms-exercise-assessment/1` record keeps technical
+integrity, blocked exercise status and pending human decisions separate.
+The browser never reads an arbitrary run or promotes a diagnostic.
+
+The [batch checker](../../studio/exercise_review_check.py) dispatches by exact
+variation to the timed squat, carry or curl reader. A clip requires a separately
+pinned assessment and full replay. The generic ZIP manifest alone cannot
+establish movement identity. The checker reports per-review integrity, source
+evidence and technical gates, counting distinct verified IDs separately.
+It has no registration, publication or human approval path.
+
+Direct source builds, inventory and Add Exercise use the same research
+validation, unique reverse lookup and pinned pack-index and asset records.
+The timed squat builder and receiver compare the same inherited provenance
+against the selected parent. The carry receiver verifies the motion, Walk
+reference, geometry and actual recordings for all four stride versions.
+The v1 control has four poses and the later controls have five. Only v3
+and v4 open in Exercise Studio. [Regression evidence](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-06)
+
+The [clip intake](../../studio/motion_clips.py) resolves named assets against
+the existing asset library, checks the local CC0 notice, pack, rig and selected
+channels. The decoder and the filename-based `pipeline/motion.from_m2m`
+consume the same verified bytes via a private snapshot. Intake checks the
+original root convention, heading, 16 directions and projected roll before
+restoring measured world pelvis travel. A bake replays the named clip and
+its contact samples against the pinned target bind and patch indices. The
+[MPFB adapter](../../studio/motion_clip_rig.py) starts at the frozen skin bind,
+aims all 16 segments and bakes local TRS via the existing pose and export code.
+The [decoded comparison](../../studio/motion_clip_geometry.py) measures separate
+support patches, shape and loop errors. The [diagnostic receiver](../../studio/motion_clip_review.py)
+binds schema, native and browser readbacks to a local recipe and ZIP. It always
+keeps the exercise blocked. [Developer workflow](../../studio/README.md#add-a-source-clip-for-internal-review)
+and [two-source results](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md).
+
+An optional [shoulder calibration](../../studio/motion_clip_shoulder.py) follows
+the wrist fit. It checks the complete control GLB before editing two skin
+accessors. The receiver reconstructs the expected field and replays the
+original solve when sealing or reopening. The [edge diagnostic](../../studio/motion_clip_strain.py)
+uses the original position accessor to recover historical edge IDs, then
+separates rotation blending from changes in weight across each edge. The
+existing geometry gate still measures edge lengths and triangle areas against
+the reconstructed bind. A further opt-in [surface fit](../../studio/motion_clip_surface.py)
+changes weights on the checked shoulder control. It uses Crawl for calibration
+and fails to transfer cleanly to Jog. The [stress controls](../../studio/motion_clip_holdout.py)
+remain outside exercise profiles and support policies. The direct solve also
+supports Walk, Sprint and Meditate for transfer tests.
+[Measured limits and commands](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md).
+
+The source-only path measures the original skin before loading MPFB. The
+isolated viewer can replay that exact action from the pinned pack, using a
+separate 66-joint consumer plan and the same time and camera selection. The
+163-joint export retains its own Blender and browser plan. Each plan includes
+both sides of observed takeoff and landing boundaries and independent
+quarter-key probes. The original whole-stance drift and adjacent-step limits
+still apply. A second, denser trace follows each measured support vertex
+from entry to exit of the floor band. Sparse snapshots can miss the entry
+of a point that slides later in the same stance.
+
+The separate [Blender source action comparison](../../studio/motion_clip_source_curve.py)
+captures stock playback first. It adapts scalar rotation curves, checks the
+imported keys after saving and reopening the scene, and compares both
+evaluations to the untouched source. On the pinned unmerged sources it checks
+vertex indices as well as bidirectional surface distances. The support clock
+includes the exact float32 accessor times, nominal frames and off-grid probes.
+The adapted scene is ineligible for the original-source assessment.
+
+[Dense readback](../../studio/motion_clip_dense.py) requires the GLB and
+source-curve report digests. The [Chromium runner](../../studio/motion_clip_dense.mjs)
+seeks the actual viewer at both widths and checks that all world-space vertex
+and sorted joint coordinates reproduce. The receiver compares these buffers
+directly with Blender and the CPU decoder, retaining separate stock, adapted
+and MPFB results. The diagnostic uses Three.js CPU skinning. Rendered checks,
+video and the existing source assessment keep their own gates.
+
+The optional [playback copy](../../studio/motion_clip_playback.py) starts
+from that same isolated source and its pinned full clock. It retains the
+binary prefix and all authored keys. Only LINEAR rotation intervals whose
+ideal normalized chord exceeds a local angular target get extra keys. Each
+added rotation follows the shorter arc at the stored float32 second. The
+copy has a separate viewer mode, no assessment entry point and a distinct
+receipt. Blender imports the same bytes at 24 and 192 fps before seeking
+identical seconds. Near-key queries expose native frame snapping that the
+support sweep misses. Skin and joint gates remain strictly below 10 µm.
+The [review scene](../../studio/motion_clip_scene.py) carries the faster
+timeline and must reproduce the entire measured position stream on reopen.
+The original Blender comparison remains binding for source qualification.
+
+The [floor audit](../../studio/motion_clip_contacts.py) also retains each
+patch's signed minimum at every slip sample on both rigs. The reader
+reconstructs the sample ranges from those minima. A jump needs bilateral
+support around both flights. A stationary support must stay in band at
+every tick. Neither an inactive patch nor an in-band vertex above a
+penetrated minimum can count as a pass. The full-body grid and additional
+probes independently test the remaining skin for incidental contact. A
+stationary contact needs a whole in-band triangle with positive projected
+area. These witnesses cannot establish pressure or load distribution.
+
+The supplemental [event probe](../../studio/motion_clip_events.py) brackets
+changes in the signed minimum of each patch, then decodes both rigs between
+neighboring crossings inside a tick. A single coarse tick can hide a unilateral
+phase. Tangencies and pairs of crossings within one interval can still go
+undetected. These observations never certify continuous support.
+
+The experimental [rolling refinement](../../studio/motion_clip_landing.py)
+requires an exact surface-fitted parent. It changes leg rotations and root
+translation on the existing clock, using a material point's displacement
+since contact entry and separate original left and right crossing times.
+The recipe replays the initial control before reconstructing the derivative.
+The [excursion check](../../studio/motion_clip_excursion.py) independently
+measures the largest separation between any two samples of one uninterrupted
+contact. A reversal can worsen that distance while entry drift improves.
+The first fit exhibits this regression and stays out of the default solve.
+[Landing evidence](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-4--two-flight-landing)
+
+After direct transfer, the checked profile selects a contact solver. The
+[stationary solve](../../studio/motion_clip_support.py) fixes four endpoints
+using bilateral reach and one root displacement. The [rolling solve](../../studio/motion_clip_flight.py)
+integrates stance about the moving sole, preserves knee bend, and fades
+corrections out by each flight apex. A measured landing between regular keys
+can add a vertical root correction without retiming the source. Both solvers
+use [distal cues](../../studio/motion_clip_distal.py) from the pinned rig
+alongside the canonical 16 directions. Finger rays apply only to unloaded
+hands. Reports retain the direct and solved direction errors separately.
+Sampled geometry cannot certify load distribution, anatomy or technique.
+Sealing and rechecking rebuild the source and target geometry, including
+all consumer input buffers, and compare the recording with a fresh encode.
+The main diagnostic archive includes both rigs' 320 px views. Its recipe
+binds a second stored ZIP containing the 960 px views and every recording
+input. Both keep the 32 MiB per-archive limit. The dedicated reader rebuilds
+the capture ZIP, compares the loose recipe and requires a trusted main ZIP
+digest. The generic recipe reader alone checks only the main envelope.
+
+The optional [wrist study](../../studio/motion_clip_wrist_fit.py) fits one
+four-influence weight field to the two pinned control GLBs. It welds split
+positions for calibration, holds neighboring vertices fixed and penalizes
+edge strain, projected face collapse and sharp bends. The normal retargeter
+still uses the original skin. Opting in reconstructs the complete control
+GLB before replacing only its weight accessor in a fresh buffer. A changed
+control, calibration, joint assignment or contact mask fails closed. The
+dedicated replay applies the sealed fit and checks the resulting bytes.
+Re-running the offline optimizer is a separate reproducibility check.
+The wrist boundary, whole hand and full-body checks cover different
+triangles. [Measured limitations](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-07)
+
+The separate [source Blender probe](../../studio/motion_clip_source_native.py)
+selects one original animation without changing its binary buffer. It
+compares that action and a rotation-subdivided control with the same
+source plan. Each gets its own verdict. Success of the control or MPFB
+export cannot override a failed original. Version 2 stores Blender's evaluated
+skin and joint heads for both actions. The receiver recomputes the errors
+from those coordinates and reproduces a separate component interpolation
+prediction from the original pack. Only the authored pose comparison sets
+the original verdict. [Measured differences](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-08)
+
 The [variation registry](../../studio/exercise_variations.py) supplies
 `GET /api/exercises` and `GET /api/exercises/{variation_id}`. Its revision digest
 binds the catalog and request versions, variation, action, exact equipment, settings,
@@ -573,3 +750,27 @@ its private contact sheets and comparison JSON record input/output hashes and
 camera/phase mismatches. Observations and proposed adjustments remain separate;
 there is no pose generation or animation write path. See the
 [workflow](../../reference-library/packets/README.md) and [review](../REFERENCE_INTEGRATION_REVIEW.md).
+
+## Diagnostic motion boundaries
+
+The optional [digit projection](../../studio/motion_clip_distal_fit.py) authenticates each complete, shaped control before removing remote shin or forearm weights from digit-majority vertices. It keeps the local proportions, welds, measured support sets and original wrist witnesses. A changed threshold membership remains visible in the receipt. Geometry reconstructs the expected skin independently from the parent fits. The optional stationary entry integrates a smooth speed ramp only in the source hold, re-solves reach from the earlier four-anchor control and recomputes the elbow driver. Replay derives both options from the receipt. Compare velocity on both sides of every transition key as well as across the wrap. [Measured limitations](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-11--digit-weights-and-pushup-entry)
+
+The [rolling toe derivative](../../studio/motion_clip_toe_roll.py) scales the rising stance cue from measured source and target lever arms. The [review reel](../../studio/motion_clip_reel.py) shows short support events omitted by normal playback. The [scene comparison](../../studio/motion_clip_scene.py) checks both the armature action and shape action after reopening. These are diagnostic options. Keep stock reader failures, brief contacts, whole-stance drift and entry slip separate.
+
+The shared motion review preserves its default solve. The optional [planted derivative](../../studio/motion_clip_planted.py) checks its exact four-contact parent, retains source times and inserts keys only in the initial hold and final interval. The stationary support solve is shared with the parent. Review replays the selected flags and records new measurements independently of source floor and stock Blender results. A closed position does not imply matched velocity or acceptable skin. The [forearm experiment](../../studio/motion_clip_forearm.py) consumes matched control and planted exports outside packaging.
+
+For two-flight motion, crossing transfer can run separately from the rejected horizontal fit. Keep per-foot order, whole stance, entry displacement and pairwise excursion distinct. [Cycle 5 evidence and limits](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-5--planted-repeat) include off-grid disagreements and independent wrist and elbow regressions. Both paths remain blocked for authoring.
+
+The [source screen](../../studio/motion_clip_screen.py) authenticates the inventory and samples the two original skins. It can rule out a contact pattern at a key, then checks every bake interval for remaining bilateral candidates. A null exclusion leaves an action for review. Penetration, anatomical interpretation, contact stability, exact reference and rights evidence remain separate. Screening cannot create a profile or dispatch a build.
+
+The [elbow experiment](../../studio/motion_clip_elbow.py) runs after the pinned contact controls. A scalar per welded point shifts weight between the two existing bones on each side of the joint. The objective includes edge length, area and orientation relative to a constant-weight tangent frame. Replay checks the exact parent and calibrated rows. A stress test compares the same transfer against the directly transported surface control. The separate [intersection audit](../../studio/motion_clip_intersections.py) checks incident triangles against the whole skin, retains disagreements between the two proper intersection tests and tracks newly intersecting pairs at each time. A clean sampled area result cannot establish clearance. [Cycle 6 rejection](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-6--third-source-screen-and-elbow-transfer)
+
+The [second elbow fit](../../studio/motion_clip_crease.py) also reaches points on either side of the fold that have only one hinge influence. It may fill a vacant skin slot with the missing same-side hinge bone. It preserves other influences, bind geometry and animation. Calibration penalizes abrupt changes of surface direction and brings the two sides apart in deep flexion. Sprint now contributes to calibration. Swim_Fwd is a held-out stress control. Both fit versions require their own exact receipts. Neither is a default.
+
+The [local feasibility check](../../studio/motion_clip_crease_limits.py) bounds each endpoint's static transfer using neighbor lengths that currently pass. It bounds the largest possible remaining edge length at each sampled pose over an enclosing rectangle. An upper bound below half length excludes that isolated repair with fixed neighbors. Other edges are undecided. This test cannot certify clearance, pose quality or a coordinated change to several vertices. [Cycle 7 evidence](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-7--elbow-clearance-across-motions)
+
+The experimental [pose corrective](../../studio/motion_clip_corrective.py) retains the second fit’s skin. It solves neighboring elbow displacements together in bind coordinates. Each arm has two sparse glTF targets for opposite bend directions. A single weight channel samples the signed relative bend at every original key. Bind weights are zero. [Playback](../../studio/motion_clip_shapes.py) interpolates those stored values and applies position deltas before skinning. Verification reconstructs the extension on a copy of the parent and checks the original controls and appended bytes. The contact audit excludes any overlap with affected points. The default export and the strict checks for ordinary clips remain in place.
+
+Fresh corrective exports also locate sign changes by bisecting the decoded hinge turn. The weight sampler alone gains a clock when a reversal needs extra keys. Nearly simultaneous left and right changes share a sample evaluated at its stored float32 second. Old shared-clock files retain their own reconstruction. Dense readback includes the new seconds, adjacent midpoints and nearby support ticks. Sealing still requires byte-for-byte replay of the current producer.
+
+The [separate driver audit](../../studio/motion_clip_driver.py) measures the skinned difference between the continuous pose function and the sampled weights. It can add keys where the bend changes sign in a research copy. This is a different question from agreement among readers of the same GLB. The copy cannot replace a sealed export. [Cycle 8 measurements and adoption blockers](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-8--pose-driven-elbow-correction)

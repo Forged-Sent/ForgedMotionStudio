@@ -16,8 +16,28 @@ The [Sol Max recovery](handoffs/SOL-MAX-HAND-SYSTEM-MORNING.md#independent-recov
 | FMS-11 | MPFB individual hand capabilities | **Held and sampled 3° swivel PASS. Native review scene passes material-normal parity.** | Natural open/close motion and one-hand equipment support pass technical and visual review | Inspect the elbow and axilla through the [reopened swivel scene](handoffs/ASTRA-KNEE-BISECTOR.md#native-arm-appearance). The ordinary GLB import retains its shading step. Human appearance and movement review are pending. |
 | FMS-12 | Reusable equipment grip | **Static target reach and six shaft patches PASS** for neutral and palm-forward holds on either side. Two off-grid bilateral carry holds and the 157-sample right curl retain all six patches. The isolated forearm roll, full exercise and loaded gait remain **BLOCKED**. | All six named patches, joint bounds, shape and clearance pass for neutral, supinated and pronated profiles on both hands through motion | Qualify proximal arm deformation and swept head clearance before extending the roll. Approach, release and wider independent digit angles need separate evidence. [Bilateral palm targets](handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-012.md) · [Held-out neutral grips](handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-010--bilateral-neutral-grip-holdouts) |
 | FMS-13 | Reusable MPFB pose-driven deformation | **PARTIAL.** The unloaded wrist and seated curl pass their sampled checks. The shoulder transport reduces lateral travel. The peak contour keeps curl generation blocked. Hip and knee deformation block loaded carry. | Regional strain, crossings and adjacent surfaces pass across held-out poses and full-cycle export while preserving contact and consumer parity | Measure the peak elbow contour and tool path against matched views of the exact variation. Preserve the seated grip and compare against the narrowed path. [Shoulder transport](handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-013.md) · [Carry hip and knee audit](handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#loaded-carry-and-curl-deformation) |
+| FMS-13 · Motion clips | Source playback and shared MPFB deformation | **PARTIAL.** The opt-in digit fit reduces toe drift and thumb strain. Pushup retains four patches. Stock Jump, whole-stance drift and upper-body strain still fail. Both exercises remain **BLOCKED**. | Original and derivative readbacks stay distinct. Preserve support, loop, shape, appearance and human gates. | Check the full Pushup entry acceleration and wrist crease. Resolve fractional landings and Jump shoulder and flank strain. [Cycle 11 evidence](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-11--digit-weights-and-pushup-entry) |
 
 ## Waiting for review or input
+
+**FMS-07 · [Motion source intake and two MPFB diagnostics](handoffs/ASTRA63-MOTION-SCALE-20261214.md) · PARTIAL.**
+Start with the [independent final review](handoffs/ASTRA63-MOTION-SCALE-20261214.md#independent-final-review).
+Both exercises remain **BLOCKED**. The isolated `thumb09` fit passes the
+sampled hand checks on the two clips used to fit it. Whole-body strain fails
+on both. Only the optional planted Pushup closes in position. The
+[source screen](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-6--third-source-screen-and-elbow-transfer)
+finds no third compatible clip in the two packs. The [dense comparison](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-3--source-playback)
+confirms the original jump Blender failure and the separate adapted action.
+The [two-flight fit](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-4--two-flight-landing)
+restores the source crossing order. Reject its horizontal correction for
+general use. The forefoot and distal big toe move apart while both touch.
+Measure a source-supported articulation change against the full contact
+excursion, whole stance, knee strain and frozen off-grid times.
+Check the push-up wrist crease,
+trunk and forefoot while keeping four supports. Test each profile on a
+held-out source before expanding it. Keep the fit separate from apparel and
+curl. The [research workflow](handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-05)
+still exposes historical measurements. Preserve the two Studio builders.
 
 **FMS-07 · [Clothed grayscale athlete](handoffs/ASTRA63-ATHLETE-APPAREL.md) · PARTIAL.**
 Choose **Preview athlete** under Air squat or open the

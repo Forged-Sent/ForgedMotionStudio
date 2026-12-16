@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import struct
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
-from squat_timing import ARM_PATHS, LOW_ARM, MODEL, build_id, recipe_arm_path, source_digest
+from squat_timing import ARM_PATHS, COUNTERBALANCE, LOW_ARM, MODEL, build_id, recipe_arm_path, source_digest
 
 
 MAX_BYTES = 32 * 1024 * 1024
@@ -35,6 +35,13 @@ COMPONENT_NOTICES = {
     'THREE-LICENSE.txt': '4c40a1ef62450b857c3b2aaf294936304cd552d965fbcd9d32d4c5bcf4ba4454',
 }
 NOTICES = {'ATTRIBUTION.md', *('licenses/' + name for name in COMPONENT_NOTICES)}
+# The inherited record is independent of delivery tools, rep duration and camera.
+# Include the actual upstream revision, license roles, reference limits and conflicts.
+INHERITED = {'upstream', 'character', 'motion', 'equipment', 'reference', 'public_ready'}
+PARENT_PROVENANCE = {
+    LOW_ARM: '510bcdab5205569ac36fcb10e50730008e1ac27433ebeb5e31ff3d2a5d8db571',
+    COUNTERBALANCE: '9d13696016092127829524e033e477dc7c92fdb21b7d6261953cbbacb7164b8a',
+}
 # Both receivers accept the four measured timed exports. The first
 # fingerprint covers evidence shared by both cameras and the earlier ZIPs.
 # The second also checks the per-frame recording report when present.
@@ -234,8 +241,16 @@ def check_squat_readback(reports, arm_path, seconds):
                 'Squat frame measurements differ from the reviewed recording')
 
 
+def check_parent_provenance(record, arm_path):
+    inherited = {key: record[key] for key in INHERITED}
+    require(source_digest(encoded(inherited)) == PARENT_PROVENANCE[arm_path],
+            'Parent component, motion or reference provenance differs from the reviewed fixture.')
+
+
 def verify(files):
     manifest = json_record(files['manifest.json'])
+    require(manifest.keys() == {'schema', 'model', 'recipe', 'motion', 'presentation', 'approval',
+                                'asset_id', 'identity', 'files'}, 'Unexpected squat manifest fields')
     recipe = json_record(files['recipe.json'])
     arm_path = recipe_arm_path(recipe)
     source = ARM_PATHS[arm_path]
@@ -373,7 +388,13 @@ def verify(files):
     fields(provenance['motion']['source'], kind='synthetic', reference_variation='air-squat')
     poses = json_record(files[motion])
     fields(provenance['motion'], **{key:poses[key] for key in ('source','license','limitations','technical_preview')})
+    check_parent_provenance(provenance, arm_path)
+    delivery = {'glb_sha256', 'build_id', 'parent_glb_sha256', 'parent_tools', 'inputs_description',
+                'input_sha256', 'tools'}
+    require(provenance.keys() == INHERITED | delivery | variant_fields.keys(), 'Unexpected squat provenance fields')
+    fields(provenance, inputs_description='Normalized parent poses plus a post-export timing recipe.')
     require(inputs.get('parent/' + MODEL) == source['parent'], 'Missing Blender parent input digest')
+    require(inputs.get('parent/' + motion) == hashes[motion], 'Changed normalized parent pose input')
     for name in ('recipe.json', motion):
         require(inputs.get(name) == hashes[name], 'Changed input: ' + name)
     require(source_digest(files['ATTRIBUTION.md']) == ATTRIBUTION[arm_path], 'Changed squat attribution')

@@ -3,7 +3,6 @@
 from base64 import b64encode
 from copy import deepcopy
 from io import BytesIO
-import json
 import re
 from zipfile import BadZipFile, ZipFile
 
@@ -47,6 +46,15 @@ EARLY_INPUTS = {
     ('fms-carry-stride/1', 2): 'fb90085dc82f827544729f7d410dbc0a001b9051e7c8bb5e785df77734d2d700',
     ('fms-carry-stride/2', 1.6): 'dba76b542537bc96c3cd8c260474e71cd6a834a5dcbee385243c0173a351f08f',
 }
+# The early recipes bind file roles and notices, but their generated motion,
+# geometry and recordings need independent identities just like the loaded studies.
+EARLY_STUDIES = {
+    ('fms-carry-stride/1', 1.6): ('dea98a00dabf51df9439162a8682c67097cb504aa6dd18fc597df00458654fca',
+                                 '433fe5c1fc728a847416ce956b1a6a66bfd88daa4cdebca0ac1392f74f7522ed'),
+    ('fms-carry-stride/1', 2): ('9d9aee2130a0d6bde01b4ca14a68013381cf79d47f821a2a3105b4857f871571',
+                               'b7e7f3d26011b7a677d65d7dd5c22c3cd9c040355d042362c97b25556e10ce72'),
+    ('fms-carry-stride/2', 1.6): ('60300a6a52f45a7dd80d9ab443db2c481962007df7582bb251e8be6478288e4c',),
+}
 LOADED_INPUTS = {
     1.6: '291e0d0eb5574526f9cae30e13c5cd95351456ada79ffacee5d7add0a9641a50',
     2: '3f6da09ee29a5763191387153e50d7902c8785b3e1f1610f7e7ead26ba6e9a13',
@@ -73,32 +81,38 @@ def check_recipe_inputs(recipe, profile):
             'Carry recipe paths, sources, rights or review limits differ from the reviewed stride')
 
 
-def carry_study(archive, recipe):
-    """Only historical v3 models need the run name removed for comparison."""
+def carry_study(archive, recipe, motion, geometry):
+    """Compare the exact tracks, consumer evidence, model, recordings and inputs."""
     source = recipe['motion']['source']
-    motion = json_record(archive.read(source['path']))
+    profile = motion['schema']
     outputs = recipe['outputs']
     model = archive.read(outputs['glb']['path'])
-    geometry = json_record(archive.read(recipe['equipment_contact']['evidence']['geometry']['path']))
     fields(motion, variation=VARIATION, source_clip='Walk', source_license='CC0-1.0',
+           source_asset=recipe['source_rights']['evidence']['walk_clip_pack'],
+           source_normalized=recipe['review']['evidence']['normalized_walk'],
            duration_s=recipe['motion']['duration_s'], public_ready=False)
     fields(recipe['rig'], id='mpfb-default-163')
     fields(recipe['motion'], kind='synthetic', derivation='retargeted CC0 Walk')
     fields(recipe['source_rights'], status='documented', motion_license='CC0-1.0 and MIT')
-    fields(recipe['review'], engineering='BLOCKED',
-           scope='One traveling stride with measured foot support and two mounted neutral grips.')
+    scope = ('One traveling stride. Gait, surface geometry, and wrist mounts are scoped engineering checks.'
+             if profile == 'fms-carry-stride/1' else
+             'One traveling stride with measured foot support and two mounted neutral grips.')
+    fields(recipe['review'], engineering='BLOCKED', scope=scope)
     fields(recipe['equipment_contact'], implements={'dumbbell': 2}, status='BLOCKED',
            coverage='sampled stride', surfaces=['left and right sole to floor',
            'each palm, thumb and four fingers to its shaft', 'both implements to the athlete skin'])
-    check_stride_readback(archive, recipe, geometry)
     needle = source['sha256'].encode()
     require(model.count(needle) == 1, 'Carry model does not bind its motion')
-    if motion['schema'] == 'fms-carry-stride/3':
-        # The v3 motion and model embedded the delivery directory. Its
-        # attachment path has already been checked against this same recipe.
-        motion['grip_transport']['path'] = 'grip-transport.json'
-        geometry['motion_sha256'] = None
-        geometry['cases']['carry']['glb_sha256'] = None
+    if profile in ('fms-carry-stride/1', 'fms-carry-stride/2', 'fms-carry-stride/3'):
+        # v1 embeds the normalized Walk's directory. v2 and v3 embed the grip
+        # directory. Validate each reference against the recipe before removing
+        # just its run prefix. Keep the hashes, including every tool revision.
+        key, name = (('source_normalized', 'source-walk.json') if profile == 'fms-carry-stride/1'
+                     else ('grip_transport', 'grip-transport.json'))
+        fields(motion[key], path=source['path'].removesuffix('motion.json') + name)
+        motion = {**motion, key: dict(motion[key], path=name)}
+        cases = geometry['cases']
+        geometry = dict(geometry, motion_sha256=None, cases=dict(cases, carry=dict(cases['carry'], glb_sha256=None)))
         model_id = digest(model.replace(needle, b'0'*64))
     else:
         # v4 is reproducible. Compare all three complete file digests, with
@@ -121,32 +135,21 @@ def archive_capture(archive, recipe):
     return dict(poster=browser['poster'], videos=browser['videos'])
 
 
-def check_stride_readback(archive, recipe, geometry):
-    """Replay the loaded builder's 9 + 5 consumer probes against the pinned geometry rows."""
-    evidence = recipe['review']['evidence']
-    plan = json_record(archive.read(evidence['camera_plan']['path']))
-    seconds = recipe['motion']['duration_s']
+def check_stride_readback(readback, geometry, profile):
+    """The first stride had a four-pose control. All later controls have five."""
     tools = {'Dumbbell.L': 'wrist.L', 'Dumbbell.R': 'wrist.R'}
-    fields(plan, schema='fms-animation-capture/1', equipment=tools, root='root',
-           capture_times=[i * seconds / 4 for i in range(4)])
-    for name in ('carry', 'control'):
-        report = json_record(archive.read(evidence[name + '.glb.gltf.json']['path']))
-        fields(report, status='PASS')
-        fields(report['issues'], numErrors=0)
-    for name in ('blender-parity.json', 'browser.json'):
-        report = json_record(archive.read(evidence[name]['path']))
-        if name == 'browser.json':
-            fields(report, errors=[])
-        for case, key, step in zip(report['cases'], ('carry', 'control'), (25, 50), strict=True):
-            poses = geometry['cases'][key]
-            fields(case, id=key, glb_sha256=poses['glb_sha256'])
-            require(len(poses['rows']) == 201, 'Incomplete carry pose sequence')
-            for sample, pose in zip(case['samples'], poses['rows'][::step], strict=True):
-                errors = [sample['skin_m'], sample['joint_m'], *sample['equipment'].values()]
-                require(type(sample['time']) in (int, float) and sample['time'] == pose['time_s'] and
-                        sample['equipment'].keys() == tools.keys() and
-                        all(type(v) in (int, float) and 0 <= v < 1e-5 for v in errors),
-                        'Carry consumer probe differs from the measured pose or exceeds tolerance')
+    control = (0, 50, 125, 200) if profile == 'fms-carry-stride/1' else range(0, 201, 50)
+    schedule = {'carry': range(0, 201, 25), 'control': control}
+    for case, key in zip(readback['cases'], schedule, strict=True):
+        poses = geometry['cases'][key]
+        fields(case, id=key, glb_sha256=poses['glb_sha256'])
+        require(len(poses['rows']) == 201, 'Incomplete carry pose sequence')
+        for sample, index in zip(case['samples'], schedule[key], strict=True):
+            errors = [sample['skin_m'], sample['joint_m'], *sample['equipment'].values()]
+            require(type(sample['time']) in (int, float) and sample['time'] == poses['rows'][index]['time_s'] and
+                    sample['equipment'].keys() == tools.keys() and
+                    all(type(v) in (int, float) and 0 <= v < 1e-5 for v in errors),
+                    'Carry consumer probe differs from the measured pose or exceeds tolerance')
 
 
 def grip_transport_checks(geometry, provenance, report):
@@ -191,30 +194,34 @@ def grip_transport_checks(geometry, provenance, report):
     return messages
 
 
-def verify_archived_checks(archive, recipe, plan, plan_ref):
+def verify_archived_checks(archive, recipe, plan, plan_ref, geometry, profile):
     if not SOURCE_RECORDS <= recipe['source_rights']['evidence'].keys():
         raise ValueError('The carry ZIP is missing required source and attribution records')
 
     evidence = recipe['review']['evidence']
 
     def report(name):
-        return json.loads(archive.read(evidence[name]['path']))
+        return json_record(archive.read(evidence[name]['path']))
 
     outputs = recipe['outputs']
     expected = {'carry': outputs['glb']['sha256'], 'control': evidence['gait_control']['sha256']}
-    if {row['id']: row['sha256'] for row in plan['cases']} != expected:
-        raise ValueError('The carry capture plan identifies different models')
+    fields(plan, schema='fms-animation-capture/1', root='root',
+           equipment={'Dumbbell.L': 'wrist.L', 'Dumbbell.R': 'wrist.R'},
+           capture_times=[i * recipe['motion']['duration_s'] / 4 for i in range(4)],
+           cases=[dict(id=k, glb=k + '.glb', sha256=v) for k, v in expected.items()])
     for case, model_hash in expected.items():
         gltf = report(case + '.glb.gltf.json')
-        if gltf['glb_sha256'] != model_hash or gltf['issues']['numErrors'] != 0:
-            raise ValueError('The carry ZIP has missing or failed glTF validation')
+        fields(gltf, status='PASS', glb_sha256=model_hash)
+        fields(gltf['issues'], numErrors=0)
 
     native, browser = report('blender-parity.json'), report('browser.json')
+    fields(browser, errors=[])
     for readback in (native, browser):
         models = {row['id']: row['glb_sha256'] for row in readback['cases']}
         if (models != expected or readback['status'] != 'PASS' or readback['plan_sha256'] != plan_ref['sha256']
                 or not re.fullmatch(r'[a-f0-9]{64}', readback['samples_sha256'])):
             raise ValueError('The carry ZIP has stale or failed consumer readback')
+        check_stride_readback(readback, geometry, profile)
     if (native['samples_sha256'] != browser['samples_sha256']
             or browser['videos']['side']['sha256'] != outputs['loop']['sha256']
             or browser['videos']['front']['sha256'] != outputs['front_loop']['sha256']):
@@ -230,9 +237,9 @@ def browser_review(data, expected=None, *, include_assets=True, loaded_only=Fals
             outputs = recipe['outputs']
             geometry_ref = recipe['equipment_contact']['evidence']['geometry']
             plan_ref = recipe['review']['evidence']['camera_plan']
-            geom = json.loads(archive.read(geometry_ref['path']))
-            plan = json.loads(archive.read(plan_ref['path']))
-            motion = json.loads(archive.read(recipe['motion']['source']['path']))
+            geom = json_record(archive.read(geometry_ref['path']))
+            plan = json_record(archive.read(plan_ref['path']))
+            motion = json_record(archive.read(recipe['motion']['source']['path']))
             profile = motion['schema']
             check_recipe_inputs(recipe, profile)
             if loaded_only and profile not in ('fms-carry-stride/3', 'fms-carry-stride/4'):
@@ -245,7 +252,7 @@ def browser_review(data, expected=None, *, include_assets=True, loaded_only=Fals
                     plan['playback'] != 'relative-repeat' or plan['travel_m'] != motion['travel_per_stride_m'][2] or
                     recipe['equipment_contact']['implements'] != {'dumbbell': 2} or report['samples'] != 201):
                 raise ValueError('The carry reports disagree with their recipe')
-            verify_archived_checks(archive, recipe, plan, plan_ref)
+            verify_archived_checks(archive, recipe, plan, plan_ref, geom, profile)
             checks = {key: report[key] for key in
                       ('gait_pass', 'lower_shape_pass', 'upper_shape_pass', 'mount_pass', 'contact_pass')}
             if any(type(flag) is not bool for flag in checks.values()):
@@ -260,7 +267,7 @@ def browser_review(data, expected=None, *, include_assets=True, loaded_only=Fals
                 local = dict(transport, path='grip-transport.json') if profile == 'fms-carry-stride/4' else transport
                 if geom['profile'] != profile or motion['grip_transport'] != local:
                     raise ValueError('The carry recipe has different grip transport evidence')
-                source = json.loads(archive.read(transport['path']))
+                source = json_record(archive.read(transport['path']))
                 expected_profile = 'fms-neutral-grip-transport/' + ('1' if profile == 'fms-carry-stride/2' else '2')
                 if (source['schema'] != expected_profile or
                         source['handhold_revision'] != motion['handhold_revision']):
@@ -268,6 +275,7 @@ def browser_review(data, expected=None, *, include_assets=True, loaded_only=Fals
                 grip_checks = grip_transport_checks(geom, source, report)
             elif motion['schema'] != 'fms-carry-stride/1' or 'grip_transport' in geom:
                 raise ValueError('Unknown carry motion or geometry profile')
+            study = carry_study(archive, recipe, motion, geom)
             if profile in ('fms-carry-stride/3', 'fms-carry-stride/4'):
                 studies = PREVIOUS_STUDIES
                 if profile == 'fms-carry-stride/4':
@@ -275,8 +283,11 @@ def browser_review(data, expected=None, *, include_assets=True, loaded_only=Fals
                     # geometry and media. Never normalize a changed source.
                     old = dict(path=ARCHIVER, sha256=PARENT_ARCHIVER_SHA) in motion['inputs']
                     studies = EARLIER_V4_STUDIES if old else CARRY_STUDIES
-                require(carry_study(archive, recipe) == studies[plan['duration_s']],
+                require(study == studies[plan['duration_s']],
                         'The loaded carry differs from the reviewed stride, equipment or capture')
+            else:
+                require(study in EARLY_STUDIES.get((profile, plan['duration_s']), ()),
+                        'The early carry differs from the reviewed stride, equipment or capture')
             names = dict(glb=outputs['glb'], side=outputs['loop'], front=outputs['front_loop'],
                          poster=outputs['poster'], geometry=geometry_ref)
             assets = {key: b64encode(archive.read(ref['path'])).decode('ascii')

@@ -20,9 +20,9 @@ from squat_contact import CONTROL, CONTROL_SHA, OUT as PARENT, ROOT, sha
 from squat_contact_build import BLENDER, dump, run, finish_media, verify_camera_videos
 from squat_contact_measure import compare
 from squat_encoded_captures import replay_encode
-from squat_portable import RECORDING_SCHEMA, load_review
+from squat_portable import RECORDING_SCHEMA, check_parent_provenance, load_review
 from squat_recorded_body import recorded_body
-from squat_review_archive import digest, encoded, package, payload_names, review_payload
+from squat_review_archive import digest, package, payload_names, review_payload
 from squat_timing import (ARM_PATHS, COUNTERBALANCE, DURATIONS, LOW_ARM, MODEL, PARENT_SHA,
                           build_id, recipe_arm_path, recipe_for, source_digest, write_timed)
 from validate_squat import aggregate
@@ -83,9 +83,7 @@ def inputs(parent_dir=None):
     if identity['model_sha256'] != PARENT_SHA or sha(CONTROL) != CONTROL_SHA:
         raise ValueError('Restore the reviewed contact and original MPFB exports.')
     parent = json.loads(files['provenance.json'])
-    inherited = {k:parent[k] for k in ('upstream','character','motion','equipment','reference','public_ready')}
-    if source_digest(encoded(inherited)) != '510bcdab5205569ac36fcb10e50730008e1ac27433ebeb5e31ff3d2a5d8db571':
-        raise ValueError('Parent component, motion or reference provenance differs from the reviewed fixture.')
+    check_parent_provenance(parent, LOW_ARM)
     for name, expected in {
         'squat-contact.json':ARM_PATHS[LOW_ARM]['motion_digest'],
         'ATTRIBUTION.md':'4f02ed3b6139b91f9f2e93575081fdf68327c6db7cab84dde3ce2ca8d69fb909',
@@ -109,6 +107,7 @@ def counterbalance_inputs(folder, contact_files):
     parent = json.loads(files['provenance.json'])
     motion = json.loads(files[source['motion']])
     contact = json.loads(contact_files['provenance.json'])
+    check_parent_provenance(parent, COUNTERBALANCE)
     if (identity['model_sha256'] != source['parent'] or parent['parent_sha256'] != PARENT_SHA
             or source_digest(files[source['motion']]) != source['motion_digest']
             or any(parent[key] != contact[key] for key in ('character', 'upstream', 'equipment', 'reference', 'public_ready'))
