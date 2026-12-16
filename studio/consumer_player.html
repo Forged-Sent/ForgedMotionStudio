@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; media-src blob:">
+<title>Offline film review | Forged Motion Studio</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{font:16px/1.5 system-ui,sans-serif;color:#142c32;background:#f3f6f5;--line:#d2dfdd;--mint:#83e9c2;--teal:#086659}
+body,h1,h2,p,dl,dd,figure{margin:0}
+header{background:#142c32;color:white}
+nav,main{width:min(920px,92%);margin:auto}
+nav,.heading,.actions,.controls,dl div{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+nav{font-weight:650;letter-spacing:-.025em;padding:1rem 0}
+.brand{display:flex;align-items:center;gap:.7rem}
+.brand i{display:block;width:22px;height:22px;transform:skew(-17deg);background:linear-gradient(var(--mint) 25%,transparent 25% 37%,var(--mint) 37% 62%,transparent 62% 74%,var(--mint) 74%);clip-path:polygon(0 0,100% 0,100% 26%,77% 26%,77% 63%,35% 63%,35% 100%,0 100%)}
+.tag,dt,.eyebrow{font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:.73rem}
+.tag{color:var(--mint)}
+main{padding:clamp(18px,4vw,36px) 0}
+.heading,.actions,.controls{flex-wrap:wrap}
+.heading{margin-bottom:20px}
+.eyebrow,dt{color:#51696d}
+h1,h2{line-height:1.18;letter-spacing:-.045em}
+h1{font-size:clamp(1.6rem,5vw,2.45rem);margin-top:4px}
+h2{font-size:1.22rem}
+.badge{font-size:.83rem;font-weight:650;color:#754309;background:#ffebc6;padding:6px 11px;border-radius:6px}
+.layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(275px,1fr);gap:clamp(18px,3.5vw,34px);align-items:start}
+figure{border-radius:14px;overflow:hidden;background:#10141b;color:white}
+video{display:block;width:100%;aspect-ratio:1}
+#empty{padding:10% 8%;display:grid;align-content:center;min-height:320px;gap:12px;color:#c8d4d8}
+#empty h2{color:white;font-size:1.6rem}
+#empty svg{color:var(--mint);margin-bottom:12px}
+#empty code{color:var(--mint);font-size:.88rem}
+figcaption{padding:12px 16px 16px;background:#1a252d}
+button,label{font:inherit;font-weight:650;border:0;border-radius:7px;padding:10px 14px;text-align:center;cursor:pointer;min-height:44px}
+label{position:relative;display:inline-flex;align-items:center;justify-content:center;background:#126b5c;color:white}
+label input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+label:focus-within,button:focus-visible,input:focus-visible{outline:3px solid #579fed;outline-offset:3px}
+button{background:#e0ebe8;color:#1c4340}
+button:disabled{opacity:.45;cursor:default}
+.controls{gap:8px}
+.controls button{background:#30414a;color:white;min-width:46px}
+#play{background:var(--mint);color:#102823;flex:1}
+#frame{font-variant-numeric:tabular-nums;font-size:.88rem;color:#d3e3e4}
+#scrub{width:100%;margin:0 0 6px;accent-color:var(--mint);height:32px;cursor:pointer}
+aside{display:grid;gap:18px}
+.details{padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:white}
+dl{margin-top:10px}
+dl div{padding:9px 0;border-bottom:1px solid var(--line)}
+dd{text-align:right;font-size:.92rem;font-weight:550}
+#warning{margin:16px 0 6px;font-weight:700;color:#854510}
+#blocker,.notes,#status,summary{font-size:.9rem}
+.notes{color:#4e6368;margin-top:6px}
+.actions{justify-content:flex-start;margin-bottom:10px}
+#status{font-weight:600;color:var(--teal)}
+#status[data-state=error]{color:#9c3217}
+summary{cursor:pointer;color:var(--teal);font-weight:650}
+code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
+@media(min-width:736px) and (max-height:790px){
+  main{padding:15px 0}
+  .heading{margin-bottom:14px}
+}
+@media(max-width:735px){
+  .layout{grid-template-columns:minmax(0,1fr);gap:14px}
+  nav{font-size:.9rem;padding:12px 0}
+  .tag{font-size:.65rem}
+  .heading{margin-bottom:14px}
+  #empty{min-height:230px;padding:22px}
+  #empty svg{display:none}
+  aside{gap:14px}
+  .details{padding:16px}
+  #frame{display:block;width:100%;text-align:center}
+  .controls{gap:6px}
+  figcaption{padding:6px 12px 12px}
+  .actions label{flex:1}
+}
+</style>
+</head>
+<body>
+<header><nav><span class="brand"><i aria-hidden="true"></i>Forged Motion Studio</span><span class="tag">Offline</span></nav></header>
+<main>
+  <div class="heading">
+    <div><p class="eyebrow" id="setup">Private film review</p><h1 id="name">Open a private film</h1></div>
+    <span class="badge">Private technical preview</span>
+  </div>
+  <div class="layout">
+    <figure>
+      <div id="empty">
+        <svg width="52" height="52" viewBox="0 0 48 48" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="4" y="8" width="40" height="32" rx="5"/><path d="M20 17l11 7-11 7z"/></svg>
+        <h2>Open the matching ZIP</h2>
+        <p>Choose the ZIP saved with this page. The film stays on this device.</p>
+        <code id="hint"></code>
+      </div>
+      <div id="screen" hidden>
+        <video muted playsinline aria-label="Technical exercise recording"></video>
+        <figcaption>
+          <input type="range" id="scrub" aria-label="Recording frame" min="0" step="1" value="0">
+          <div class="controls">
+            <button id="previous" aria-label="Previous frame">−1</button>
+            <button id="play">Play</button>
+            <button id="next" aria-label="Next frame">+1</button>
+            <output id="frame" for="scrub"></output>
+          </div>
+        </figcaption>
+      </div>
+    </figure>
+    <aside>
+      <div>
+        <div class="actions">
+          <label><span id="choose">Choose ZIP</span><input id="zip" type="file" accept=".zip,application/zip" disabled></label>
+          <button id="close" hidden>Close</button>
+        </div>
+        <p id="status" role="status">Export a verified bundle to use this page.</p>
+      </div>
+      <section class="details">
+        <h2>Review details</h2>
+        <dl>
+          <div><dt>Movement ID</dt><dd id="movement"></dd></div>
+          <div><dt>Mapping</dt><dd>Candidate</dd></div>
+          <div><dt>Studio</dt><dd id="variation"></dd></div>
+          <div><dt>Camera</dt><dd id="camera"></dd></div>
+          <div><dt>Recording</dt><dd id="clock"></dd></div>
+        </dl>
+        <p id="warning">Private use only</p>
+        <p id="blocker"></p>
+        <p class="notes">Technique, safety, appearance and redistribution still require review. This synthetic model is for engineering review only.</p>
+      </section>
+      <details><summary>File checks</summary>
+        <p class="notes">Expected ZIP SHA-256</p><code id="digest"></code>
+        <p class="notes" id="checks"></p>
+      </details>
+    </aside>
+  </div>
+</main>
+<script type="module">
+/* STUDIO_TRANSPORT */
+/* CONSUMER_MEDIA */
+const plan = /* VERIFIED_PLAN */null;
+if (plan) start(plan);
+
+function start({film, members, blocker}) {
+  const byId = id => document.getElementById(id);
+  const put = (id, value) => { byId(id).textContent = value; };
+  const {binding, presentation: view, bundle, request} = film;
+  const input = byId('zip');
+  const urls = [];
+  let revision = 0;
+  const player = recordingPlayer(() => {}, error => fail(error.message));
+  put('name', binding.displayName);
+  put('setup', binding.equipment);
+  put('movement', binding.movementId);
+  put('variation', binding.variation_id);
+  put('camera', view.camera === 'front' ? 'Front' : 'Side');
+  put('clock', view.duration_s + ' s · ' + view.fps + ' fps · ' + view.frames + ' frames');
+  put('blocker', blocker);
+  put('hint', bundle.sha256.slice(0, 16) + '… .zip');
+  put('digest', bundle.sha256);
+  function state(value, message) {
+    byId('status').dataset.state = value;
+    put('status', message);
+  }
+  function clear() {
+    revision++;
+    byId('screen').hidden = true;
+    byId('empty').hidden = false;
+    byId('close').hidden = true;
+    player.clear();
+    for (const url of urls.splice(0)) URL.revokeObjectURL(url);
+    input.value = '';
+    put('checks', '');
+    put('choose', 'Choose ZIP');
+    state('idle', 'Waiting for the matching ZIP.');
+  }
+  function fail(message) {
+    clear();
+    state('error', 'Not verified. ' + message);
+  }
+  function localURL(blob) {
+    const url = URL.createObjectURL(blob);
+    urls.push(url);
+    return url;
+  }
+  async function open(file) {
+    clear();
+    if (!file) return;
+    const current = revision;
+    state('checking', 'Checking the ZIP and each file…');
+    try {
+      const media = await checkedFilm(file, plan, binding.movementId, binding.equipment);
+      if (current !== revision) return;
+      const poster = new Image();
+      poster.src = localURL(media.poster);
+      await poster.decode();
+      if (current !== revision) return;
+      if (poster.naturalWidth !== view.width || poster.naturalHeight !== view.height)
+        throw Error('Unexpected poster dimensions.');
+      player.movie.poster = poster.src;
+      await player.load(localURL(media.video), {fps:view.fps, parameters:request.parameters});
+      if (current !== revision) return;
+      if (player.movie.videoWidth !== view.width || player.movie.videoHeight !== view.height)
+        throw Error('Unexpected video dimensions.');
+      byId('screen').hidden = false;
+      byId('empty').hidden = true;
+      byId('close').hidden = false;
+      put('choose', 'Change ZIP');
+      put('checks', members.map(member => member.path).join(' · '));
+      state('verified', 'ZIP verified · ' + members.length + ' files matched');
+    } catch (error) {
+      if (current === revision) fail(error.message);
+    }
+  }
+  input.onchange = () => open(input.files[0]);
+  input.disabled = false;
+  byId('close').onclick = clear;
+  addEventListener('pagehide', clear);
+  clear();
+}
+</script>
+</body>
+</html>

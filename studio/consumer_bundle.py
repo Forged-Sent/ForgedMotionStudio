@@ -1,0 +1,259 @@
+"""Build and reopen a private FMS video bundle for an exact FNS workout key."""
+
+import argparse
+from io import BytesIO
+from pathlib import Path
+import struct
+import subprocess
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
+
+from animation_recipe import ROOT
+from consumer_source import validate_source, verified_inputs
+from fns_crosswalk import MOVEMENTS_SHA256, crosswalk, select_preview
+from squat_portable import MAX_BYTES, NOTICES, digest, encoded, json_record, require
+
+
+BUNDLE = 'fms-consumer-bundle/1'
+CATALOG = 'fms-consumer-catalog/1'
+MAX_JSON = 64 * 1024
+MAX_POSTER = 2 * 1024 * 1024
+MAX_FNS = 1024 * 1024
+# These are the entire allowed path vocabulary, including case. Keep original
+# notice paths so the attribution's relative references still work.
+ROLES = {
+    'preview.mp4': ('video', 'video/mp4'),
+    'poster.png': ('poster', 'image/png'),
+    'model.glb': ('model', 'model/gltf-binary'),
+    **{name: ('attribution' if name == 'ATTRIBUTION.md' else 'license',
+              'text/markdown' if name.endswith('.md') else 'text/plain') for name in sorted(NOTICES)},
+}
+LAYOUTS = (set(ROLES), set(ROLES) - {'model.glb'})
+
+
+def read_limited(path, maximum):
+    with path.open('rb') as stream:
+        data = stream.read(maximum + 1)
+    require(0 < len(data) <= maximum, 'Empty or oversized input')
+    return data
+
+
+def stored_zip(files):
+    """Same deterministic stored layout as Studio, without importing Blender's scientific stack."""
+    stream = BytesIO()
+    with ZipFile(stream, 'w', allowZip64=False) as archive:
+        for name, data in sorted(files.items()):
+            info = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, data)
+    return stream.getvalue()
+
+
+def file_record(path, role, mime, data):
+    return dict(path=path, role=role, mime=mime, bytes=len(data), sha256=digest(data))
+
+
+def manifest_for(binding, source, assets):
+    """Reconstruct the whole manifest on both paths. Never inherit an input readiness flag."""
+    require(binding == select_preview(binding['movementId'], binding['equipment']), 'Wrong FNS mapping')
+    validate_source(source, binding['variation_id'])
+    require(set(assets) in LAYOUTS, 'Missing or unexpected consumer asset')
+    records = []
+    for path, (role, mime) in ROLES.items():
+        if path in assets:
+            record = file_record(path, role, mime, assets[path])
+            require(record['bytes'] > 0 and record['sha256'] == source['files_sha256'][path],
+                    'Content differs from verified source for ' + path)
+            records.append(record)
+    source_hash = digest(encoded(source))
+    film_id = digest(encoded([MOVEMENTS_SHA256, binding, source_hash]))
+    return dict(schema=BUNDLE, film_id=film_id, source_sha256=source_hash, source=source,
+                movements_sha256=MOVEMENTS_SHA256, binding=binding, status='TECHNICAL_PREVIEW',
+                development_only=True, public_ready=False, files=records,
+                review=dict(movement_approved=False, appearance_approved=False, anatomy_approved=False,
+                            safety_approved=False, redistribution_approved=False, artwork_approved=False,
+                            **source['approval']))
+
+
+def catalog_for(manifest, data):
+    bundle = file_record(digest(data) + '.zip', 'bundle', 'application/zip', data)
+    film = dict(film_id=manifest['film_id'], binding=manifest['binding'], status=manifest['status'],
+                request=manifest['source']['request'], presentation=manifest['source']['presentation'],
+                manifest_sha256=digest(encoded(manifest)), bundle=bundle, public_ready=False)
+    return dict(schema=CATALOG, movements_sha256=MOVEMENTS_SHA256, films=[film],
+                development_only=True, public_ready=False)
+
+
+def package(binding, source, assets, include_model):
+    payload = {k: v for k, v in assets.items() if include_model or k != 'model.glb'}
+    require(('model.glb' in payload) == include_model, 'Requested model is missing')
+    manifest = manifest_for(binding, source, payload)
+    data = stored_zip({**payload, 'manifest.json': encoded(manifest)})
+    require(len(data) <= MAX_BYTES, 'Oversized consumer bundle')
+    return data, encoded(catalog_for(manifest, data))
+
+
+def read_members(data):
+    """Bound the central directory before constructing ZipInfo objects. Never extract."""
+    require(22 <= len(data) <= MAX_BYTES and data[-22:-18] == b'PK\x05\x06', 'Invalid size or ZIP footer')
+    disk, start, count, total, size, offset, comment = struct.unpack_from('<4H2IH', data, len(data) - 18)
+    require(disk == start == comment == 0 and count == total <= len(ROLES) + 1 and size <= 4096
+            and offset + size == len(data) - 22, 'Unsupported ZIP directory or duplicate members')
+    with ZipFile(BytesIO(data)) as archive:
+        entries = archive.infolist()
+        names = {e.filename for e in entries}
+        require(len(names) == len(entries) == count, 'Duplicate ZIP members')
+        require('manifest.json' in names and names - {'manifest.json'} in LAYOUTS,
+                'Missing or unexpected ZIP path')
+        require(all(e.orig_filename == e.filename and e.compress_type == ZIP_STORED
+                    and e.compress_size == e.file_size > 0 and not e.flag_bits
+                    and not e.extra and not e.comment for e in entries)
+                and sum(e.file_size for e in entries) <= MAX_BYTES
+                and archive.getinfo('manifest.json').file_size <= MAX_JSON
+                and archive.getinfo('poster.png').file_size <= MAX_POSTER, 'Invalid stored payload')
+        files = {e.filename: archive.read(e) for e in entries}
+        # Canonical byte equality rules out differences between central and local
+        # headers, special files, gaps, prefix data, and ambiguous member spans.
+        require(stored_zip(files) == data, 'Noncanonical ZIP structure')
+        spans = {e.filename: e.header_offset + 30 + len(e.filename) for e in entries}
+        for name, start in spans.items():
+            require(data[start:start + len(files[name])] == files[name], 'Invalid stored member span')
+        return files, spans
+
+
+def reopen(data, catalog, expected_catalog_sha256, movement_id, equipment):
+    """Reopen offline using the trusted catalog digest and the caller's actual workout key."""
+    require(0 < len(catalog) <= MAX_JSON and digest(catalog) == expected_catalog_sha256,
+            'Consumer catalog fingerprint differs')
+    require(0 < len(data) <= MAX_BYTES, 'Empty or oversized consumer bundle')
+    binding = select_preview(movement_id, equipment)
+    try:
+        index = json_record(catalog)
+        film, = index['films']
+        require(index['schema'] == CATALOG and film['binding'] == binding, 'Wrong catalog or workout key')
+        require(film['bundle']['sha256'] == digest(data), 'Bundle differs from trusted catalog')
+        assets, spans = read_members(data)
+        raw = assets.pop('manifest.json')
+        stored = json_record(raw)
+        require(stored['schema'] == BUNDLE, 'Unsupported consumer bundle schema')
+        manifest = manifest_for(binding, stored['source'], assets)
+        require(encoded(manifest) == raw, 'Consumer manifest differs from verified inputs')
+        require(encoded(catalog_for(manifest, data)) == catalog, 'Catalog differs from verified bundle')
+        # The offline page receives trusted byte ranges, never a ZIP-selected script,
+        # URL, file path or verdict. A separate browser digest covers the entire ZIP.
+        records = [file_record('manifest.json', 'manifest', 'application/json', raw), *manifest['files']]
+        plan = dict(film=film, blocker=manifest['source']['blocker'], review=manifest['review'],
+                    members=[dict(start=spans[r['path']], **r) for r in records])
+        return manifest, plan
+    except (BadZipFile, KeyError, TypeError, IndexError, AttributeError, OverflowError, struct.error,
+            RecursionError, NotImplementedError) as error:
+        raise ValueError('Invalid consumer catalog or archive') from error
+
+
+def player_html(plan):
+    """Inline the same frame transport used by Exercise Studio for a file://-only page."""
+    here = Path(__file__).parent
+    template = (here / 'consumer_player.html').read_text(encoding='utf-8')
+    transport = (here / 'exercise_recording.js').read_text(encoding='utf-8')
+    media = (here / 'consumer_media.js').read_text(encoding='utf-8')
+    # No HTML or JS from the opened file. Prevent a literal closing script tag
+    # even if a future trusted label contains one.
+    payload = encoded(plan).decode('ascii').replace('<', r'\u003c')
+    return (template.replace('/* STUDIO_TRANSPORT */', transport)
+            .replace('/* CONSUMER_MEDIA */', media).replace('/* VERIFIED_PLAN */null', payload).encode())
+
+
+def verify_player(plan, html):
+    require(player_html(plan) == html, 'Player differs from trusted Studio code and verified film')
+    return digest(html)
+
+
+def destination(path):
+    target = path.resolve()
+    require(any(target.is_relative_to(ROOT / folder) for folder in ('work', 'outputs')),
+            'Choose a fresh destination inside work/ or outputs/')
+    return target
+
+
+def export(args):
+    report = crosswalk(read_limited(args.movements, MAX_FNS))
+    binding = select_preview(args.movement_id, args.equipment)
+    require(binding in report['pairs'], 'Missing candidate in FNS source')
+    source, assets = verified_inputs(binding['variation_id'], read_limited(args.review, MAX_BYTES),
+                                     args.review_sha256, read_limited(args.poster, MAX_POSTER))
+    data, catalog = package(binding, source, assets, args.include_model)
+    expected = digest(catalog)
+    manifest, plan = reopen(data, catalog, expected, args.movement_id, args.equipment)
+    out = destination(args.out)
+    bundle_name = plan['film']['bundle']['path']
+    outputs = {bundle_name: data, 'catalog.json': catalog, 'preview.html': player_html(plan)}
+    out.mkdir(parents=True, exist_ok=False)
+    for name, content in outputs.items():
+        with (out / name).open('xb') as stream:
+            stream.write(content)
+        require((out / name).read_bytes() == content, 'Export readback differs')
+    return dict(integrity='PASS', catalog_sha256=expected, player_sha256=digest(outputs['preview.html']),
+                film=plan['film'], review=manifest['review'], public_ready=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    listing = commands.add_parser('list', help='Audit the read-only FNS catalog')
+    pack = commands.add_parser('pack', help='Export a verified Studio camera and its matching still')
+    verify = commands.add_parser('verify', help='Reopen without access to Studio builds or FNS')
+    for sub in (listing, pack):
+        sub.add_argument('--movements', type=Path, required=True)
+        sub.add_argument('--out', type=Path, required=sub is pack)
+    for sub in (pack, verify):
+        sub.add_argument('--movement-id', required=True)
+        sub.add_argument('--equipment', required=True)
+    pack.add_argument('--review', type=Path, required=True)
+    pack.add_argument('--review-sha256', required=True)
+    pack.add_argument('--poster', type=Path, required=True)
+    pack.add_argument('--include-model', action='store_true')
+    verify.add_argument('zip', type=Path)
+    verify.add_argument('--catalog', type=Path, required=True)
+    verify.add_argument('--catalog-sha256', required=True)
+    page = verify.add_mutually_exclusive_group()
+    page.add_argument('--player', type=Path, help='Check the page against this reader before opening it')
+    page.add_argument('--write-player', type=Path, help='Create a fresh offline page from this reader')
+    args = parser.parse_args()
+    try:
+        if args.command == 'list':
+            result = crosswalk(read_limited(args.movements, MAX_FNS))
+            if args.out:
+                raw = encoded(result)
+                with destination(args.out).open('xb') as stream:
+                    stream.write(raw)
+                result = dict(result['summary'], crosswalk_sha256=digest(raw))
+        elif args.command == 'pack':
+            result = export(args)
+        else:
+            manifest, plan = reopen(read_limited(args.zip, MAX_BYTES), read_limited(args.catalog, MAX_JSON),
+                                    args.catalog_sha256, args.movement_id, args.equipment)
+            player = args.player
+            if args.write_player:
+                player = destination(args.write_player)
+                require(player.suffix == '.html', 'Choose a new HTML file')
+                with player.open('xb') as stream:
+                    stream.write(player_html(plan))
+            result = dict(integrity='PASS', film=plan['film'], review=manifest['review'], public_ready=False,
+                          player_sha256=verify_player(plan, read_limited(player, MAX_JSON)) if player else None)
+        print(encoded(result).decode('ascii'))
+    except (ValueError, OSError, TypeError, KeyError, IndexError, OverflowError, AttributeError,
+            RecursionError, RuntimeError, struct.error, subprocess.SubprocessError, BadZipFile) as error:
+        if isinstance(error, FileExistsError):
+            reason = 'Destination already exists. Choose a new path.'
+        elif isinstance(error, OSError):
+            reason = 'Cannot access the selected file, destination or local tool.'
+        elif isinstance(error, ValueError):
+            reason = str(error)
+        else:
+            reason = 'Invalid input or incomplete media verification.'
+        print(encoded(dict(integrity='NOT VERIFIED', public_ready=False, error=reason)).decode('ascii'))
+        raise SystemExit(1)
+
+
+if __name__ == '__main__':
+    main()

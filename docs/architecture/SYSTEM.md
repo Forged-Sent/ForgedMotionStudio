@@ -333,6 +333,19 @@ alongside the successful contact groups. The earlier carry ZIP remains readable.
 
 The shared `fms-animation-recipe/1` contract binds local review inputs, contacts, outputs and approvals to file hashes after generation. The timed squat recipe is an executable timing input for a pinned parent. Carry and curl diagnostics consume prior sealed receipts as parent checks. [Recipe verifier](../../studio/animation_recipe.py) · [Squat timing](../../studio/squat_timing.py) · [Production milestones](../plans/ROADMAP.md#mpfb-production-milestones)
 
+### Offline exercise films
+
+The [private consumer contract](FNS-CONSUMER.md) joins a read-only FNS
+`movementId` and equipment setup to an explicit Studio variation. The
+[crosswalk](../../studio/fns_crosswalk.py) requires the exact source revision
+and preserves unmapped slots. The [source adapter](../../studio/consumer_source.py)
+checks the timed camera review, matching poster, contact and rights evidence.
+The [bundle reader](../../studio/consumer_bundle.py) reconstructs the catalog
+and manifest before issuing a self-contained playback page. The page uses
+the existing frame transport and hashes the local ZIP and every member before
+opening the recording. No Studio job, server, FNS checkout or WebGL is needed
+for playback. This private export has no production selection or release path.
+
 ### Exercise Studio on loopback
 
 The [research index](../../studio/exercise_research.py) joins the curated
@@ -730,7 +743,10 @@ flowchart LR
 
 **Exercise family** = squat; **variation** = bodyweight/goblet/dual-dumbbell technique; **workout** = a schedule or set/rep composition referencing variation IDs, not a new animation. Camera/muscle colors are presentation presets, not new techniques.
 
-Future bundles should carry stable variation and model IDs, real animation duration/clip policy, muscles available on the selected character, equipment, preview URLs/relative paths, hashes, attribution, provenance, QA and human approval state. This contract is a proposal, not an existing API.
+The private film format covers variation and model identity, timing, equipment,
+file hashes, provenance, QA and outstanding approvals. A production release
+format, signed distribution, character muscle selection and Flutter playback
+remain proposed.
 
 ## Change rules
 

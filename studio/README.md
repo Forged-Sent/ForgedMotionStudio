@@ -33,6 +33,11 @@ Start `python studio/serve.py --port 8765`, then open
 follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
 Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
 
+For private offline review, use [the consumer export commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md)
+to list exact FNS equipment mappings or package a verified Counterbalance camera
+ZIP with its matching still. The [development contract](../docs/architecture/FNS-CONSUMER.md)
+keeps movement, appearance, safety and redistribution approvals separate.
+
 Choose **Browse exercise research**. Search by name, alias, variation ID, publisher,
 reference ID, asset or contact profile. Combine the family and equipment filters
 with **Evidence → CC0 candidates** to see only explicit motion matches. For example,

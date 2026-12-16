@@ -1,0 +1,242 @@
+"""Consumer integrity controls. Run with --real EXPORT CATALOG_SHA to repeat on private bytes."""
+
+from copy import deepcopy
+from io import BytesIO
+from pathlib import Path
+import struct
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+import warnings
+from zipfile import ZIP_DEFLATED, ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
+import consumer_bundle as bundle
+import consumer_source as source
+from exercise_variations import SQUAT, VARIATIONS, capability, request_for
+from fns_crosswalk import BODYWEIGHT, FULL, select_preview
+from squat_portable import digest, encoded, json_record
+
+
+KEY = ('Goblet Squat', BODYWEIGHT)
+REAL = None
+
+
+def fixture():
+    """Tiny stand-ins isolate the container. These bytes cannot pass the actual source check."""
+    assets = {name: ('test-' + name).encode() for name in bundle.ROLES}
+    row = capability(SQUAT)
+    record = dict(request=request_for(SQUAT, dict(arm_path='counterbalance', duration_s=4)),
+                  rig=row['rig'], source_revision_sha256=row['source_revision_sha256'],
+                  motion=dict(sha256='0' * 64), evidence=dict(contact='PASS', gltf_errors=0),
+                  rights=dict(reference=dict(rights_review='unreviewed', included_media=False),
+                              notices_sha256={'ATTRIBUTION.md': digest(assets['ATTRIBUTION.md'])}),
+                  presentation=dict(camera='front', fps=30, duration_s=4, frames=120),
+                  approval=dict(technical='PASS', movement='unapproved', anatomy='unapproved',
+                                redistribution='unreviewed', public_ready=False),
+                  blocker=row['blocker'], files_sha256={k: digest(v) for k, v in assets.items()})
+    return record, assets
+
+
+class ConsumerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.binding = select_preview(*KEY)
+        if REAL:
+            directory, expected = REAL
+            cls.catalog = (directory / 'catalog.json').read_bytes()
+            if digest(cls.catalog) != expected:
+                raise ValueError('Wrong real catalog')
+            cls.data = next(directory.glob('*.zip')).read_bytes()
+        else:
+            record, assets = fixture()
+            # Only this test class recognizes the synthetic source fingerprint.
+            pins = patch.dict(source.STUDIES, {SQUAT: {digest(encoded(record))}})
+            pins.start()
+            cls.addClassCleanup(pins.stop)
+            cls.data, cls.catalog = bundle.package(cls.binding, record, assets, True)
+        cls.manifest, cls.plan = bundle.reopen(cls.data, cls.catalog, digest(cls.catalog), *KEY)
+        cls.source = cls.manifest['source']
+        cls.files, _ = bundle.read_members(cls.data)
+        cls.assets = {name: value for name, value in cls.files.items() if name != 'manifest.json'}
+        if 'model.glb' not in cls.assets:
+            raise ValueError('Use an export with a model for the full tamper controls')
+
+    def reject(self, data, catalog=None):
+        # Reissue the envelope hashes, so failures exercise the inner checks too.
+        if catalog is None:
+            catalog = encoded(bundle.catalog_for(self.manifest, data))
+        with self.assertRaises(ValueError):
+            bundle.reopen(data, catalog, digest(catalog), *KEY)
+
+    def test_offline_roundtrip_and_reproducible_media_only_variant(self):
+        self.assertEqual(bundle.package(self.binding, self.source, self.assets, True), (self.data, self.catalog))
+        self.assertEqual(self.manifest['schema'], 'fms-consumer-bundle/1')
+        self.assertEqual(self.manifest['status'], 'TECHNICAL_PREVIEW')
+        self.assertIs(self.manifest['public_ready'], False)
+        self.assertEqual(self.manifest['binding'], self.binding)
+        self.assertEqual(self.manifest['files'][0]['mime'], 'video/mp4')
+        self.assertEqual(self.plan['film']['bundle']['path'], digest(self.data) + '.zip')
+        self.assertEqual(len(self.plan['members']), len(self.files))
+        for member in self.plan['members']:
+            start = member['start']
+            content = self.data[start:start + member['bytes']]
+            self.assertEqual(content, self.files[member['path']])
+            self.assertEqual(digest(content), member['sha256'])
+        alt, index = bundle.package(self.binding, self.source, self.assets, False)
+        manifest, plan = bundle.reopen(alt, index, digest(index), *KEY)
+        self.assertEqual(manifest['film_id'], self.manifest['film_id'])
+        self.assertNotIn('model', {m['role'] for m in plan['members']})
+        self.assertNotEqual(self.catalog, index)
+        self.reject(alt, self.catalog)
+        self.reject(self.data, index)
+        for text in [self.catalog, self.files['manifest.json'], bundle.player_html(self.plan)]:
+            self.assertNotRegex(text.lower(), rb'localhost|127\.0\.0\.1|\b[a-z]:[/\\]|file:///|password=|token=')
+
+    def test_missing_and_tampered_binary_and_notice_members(self):
+        for name in self.assets:
+            with self.subTest(missing=name):
+                self.reject(bundle.stored_zip({k: v for k, v in self.files.items() if k != name}))
+            with self.subTest(changed=name):
+                changed = self.files[name]
+                modified = bytes([changed[0] ^ 1]) + changed[1:]
+                self.reject(bundle.stored_zip({**self.files, name: modified}))
+        self.reject(bundle.stored_zip(self.assets))
+
+    def test_invalid_paths_duplicate_files_compression_and_header_mismatch(self):
+        for path in ['../preview.mp4', 'media/../preview.mp4', '/preview.mp4', 'C:/preview.mp4',
+                     'media\\preview.mp4', 'https://localhost/preview.mp4', 'PREVIEW.MP4']:
+            bad = dict(self.files)
+            bad[path] = bad.pop('preview.mp4')
+            with self.subTest(path=path):
+                self.reject(bundle.stored_zip(bad))
+        for duplicate in (True, False):
+            stream = BytesIO()
+            with ZipFile(stream, 'w', compression=0 if duplicate else ZIP_DEFLATED) as archive:
+                for key, data in self.files.items():
+                    archive.writestr(key, data)
+                if duplicate:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter('ignore', UserWarning)
+                        archive.writestr('manifest.json', self.files['manifest.json'])
+            self.reject(stream.getvalue())
+        self.reject(self.data.replace(b'preview.mp4', b'changed.mp4', 1))
+        self.reject(self.data + b'extra')
+        self.reject(self.data[:-1])
+        self.reject(b'prefix' + self.data)
+
+    def test_rewritten_manifest_cannot_relabel_provenance_licensing_or_review(self):
+        for path, value in [
+            (('schema',), 'fms-consumer-bundle/2'), (('public_ready',), True), (('ready',), True),
+            (('development_only',), False), (('status',), 'APPROVED'), (('review', 'movement_approved'), True),
+            (('review', 'redistribution_approved'), True), (('review', 'appearance_approved'), 1),
+            (('review', 'artwork_approved'), True), (('review', 'anatomy_approved'), True),
+            (('review', 'safety_approved'), True), (('binding', 'mapping'), 'confirmed'),
+            (('binding', 'movementId'), 'Tempo Squat'), (('binding', 'equipment'), FULL),
+            (('movements_sha256',), '1' * 64), (('source', 'motion', 'sha256'), '2' * 64),
+            (('source', 'rights', 'notices_sha256', 'ATTRIBUTION.md'), '3' * 64),
+            (('source', 'evidence', 'contact'), 'BLOCKED'), (('source', 'approval', 'public_ready'), True),
+            (('source', 'request', 'parameters', 'duration_s'), 3), (('source', 'presentation', 'fps'), 25),
+            (('source', 'presentation', 'camera'), 'side'), (('source', 'request', 'equipment'), {'barbell': 1}),
+            (('files', 0, 'mime'), 'text/html'), (('files', 0, 'path'), '../preview.mp4'),
+            (('files', 0, 'bytes'), 1), (('film_id',), '4' * 64)]:
+            bad = deepcopy(self.manifest)
+            parent = bad
+            for key in path[:-1]:
+                parent = parent[key]
+            parent[path[-1]] = value
+            bad['source_sha256'] = digest(encoded(bad['source']))
+            with self.subTest(path=path):
+                data = bundle.stored_zip({**self.files, 'manifest.json': encoded(bad)})
+                self.reject(data, encoded(bundle.catalog_for(bad, data)))
+
+    def test_even_rehashed_media_must_match_independent_source(self):
+        for name in ('preview.mp4', 'model.glb', 'poster.png', 'licenses/MPFB-LICENSE.md'):
+            bad = deepcopy(self.manifest)
+            content = b'substitute'
+            bad['source']['files_sha256'][name] = digest(content)
+            bad['source_sha256'] = digest(encoded(bad['source']))
+            member, = [item for item in bad['files'] if item['path'] == name]
+            member.update(bytes=len(content), sha256=digest(content))
+            with self.subTest(name=name):
+                data = bundle.stored_zip({**self.files, name: content, 'manifest.json': encoded(bad)})
+                self.reject(data, encoded(bundle.catalog_for(bad, data)))
+
+    def test_canonical_json_and_catalog_revision_are_required(self):
+        for raw in [self.files['manifest.json'] + b'\n', b'{"status":"APPROVED",' + self.files['manifest.json'][1:],
+                    b'{"invalid":NaN}', b'{}']:
+            self.reject(bundle.stored_zip({**self.files, 'manifest.json': raw}))
+        with self.assertRaisesRegex(ValueError, 'catalog fingerprint'):
+            bundle.reopen(self.data, self.catalog, '9' * 64, *KEY)
+        for key, value in [('schema', 'future'), ('public_ready', True), ('movements_sha256', 'f' * 64),
+                           ('development_only', False), ('films', []), ('approved', True)]:
+            self.reject(self.data, encoded({**json_record(self.catalog), key:value}))
+        index = json_record(self.catalog)
+        index['films'][0]['bundle']['path'] = 'G:/private.zip'
+        self.reject(self.data, encoded(index))
+
+    def test_wrong_workout_keys(self):
+        for pair in [('Goblet Squat', FULL), ('Goblet Squat', 'Bodyweight'), ('Bodyweight Squat', BODYWEIGHT),
+                     ('Push-Up', BODYWEIGHT), ('Farmer Carry', 'Dumbbells Only'), ('UNKNOWN', BODYWEIGHT)]:
+            with self.subTest(pair=pair), self.assertRaises(ValueError):
+                bundle.reopen(self.data, self.catalog, digest(self.catalog), *pair)
+
+    def test_current_studio_veto_supersedes_an_old_preview(self):
+        for update in [dict(status='Engineering BLOCKED'), dict(action='planned'), dict(rig='other'),
+                       dict(blocker='New blocker'), dict(source_revision_sha256='0' * 64)]:
+            with self.subTest(update=update), patch.dict(VARIATIONS[SQUAT], update), self.assertRaises(ValueError):
+                bundle.reopen(self.data, self.catalog, digest(self.catalog), *KEY)
+
+    def test_rebuilt_page_must_match_the_trusted_player_and_film(self):
+        html = bundle.player_html(self.plan)
+        self.assertEqual(bundle.verify_player(self.plan, html), digest(html))
+        for bad in [html.replace(b'Private technical preview', b'Approved'),
+                    html.replace(b'candidate', b'confirmed'), html + b'<script></script>']:
+            with self.assertRaisesRegex(ValueError, 'Player differs'):
+                bundle.verify_player(self.plan, bad)
+
+    def test_oversize_stops_before_opening_a_zip(self):
+        with patch.object(bundle, 'ZipFile', side_effect=AssertionError('Unexpected ZIP read')):
+            with self.assertRaisesRegex(ValueError, 'oversized'):
+                bundle.reopen(bytes(bundle.MAX_BYTES + 1), self.catalog, digest(self.catalog), *KEY)
+            with self.assertRaisesRegex(ValueError, 'catalog fingerprint'):
+                bundle.reopen(self.data, bytes(bundle.MAX_JSON + 1), '0' * 64, *KEY)
+            altered = bytearray(self.data)
+            struct.pack_into('<I', altered, len(altered) - 12, 5000)
+            self.reject(bytes(altered))
+
+
+class SourceCheckTests(unittest.TestCase):
+    def test_fabricated_source_record_cannot_be_exported(self):
+        with self.assertRaisesRegex(ValueError, 'Unregistered source'):
+            bundle.package(select_preview(*KEY), *fixture(), True)
+        with self.assertRaisesRegex(ValueError, 'SHA-256'):
+            source.verified_inputs(SQUAT, b'data', '0' * 64, b'png')
+        with self.assertRaisesRegex(ValueError, 'No verified'):
+            source.verified_inputs('push-up', b'data', digest(b'data'), b'png')
+
+    def test_presentation_time_is_measured_on_every_decoded_frame(self):
+        for fps in (25, 30):
+            stream = dict(codec_name='h264', codec_type='video', pix_fmt='yuv420p', width=512, height=512,
+                          r_frame_rate=f'{fps}/1', avg_frame_rate=f'{fps}/1', nb_frames=str(fps),
+                          time_base=f'1/{fps*2}', duration_ts=fps*2)
+            probe = dict(streams=[stream], frames=[dict(pts=i*2, duration=2) for i in range(fps)])
+            with patch.object(source.subprocess, 'run', return_value=SimpleNamespace(stdout=encoded(probe), stderr=b'')):
+                source.check_video(b'movie', fps, fps, 512, 512)
+            for item, key, value in [(stream, 'codec_name', 'vp9'), (stream, 'duration_ts', 1),
+                                     (stream, 'width', 480), (probe['frames'][7], 'pts', 15),
+                                     (probe['frames'][-1], 'duration', 1)]:
+                original = item[key]
+                item[key] = value
+                with patch.object(source.subprocess, 'run', return_value=SimpleNamespace(stdout=encoded(probe), stderr=b'')):
+                    with self.assertRaises(ValueError):
+                        source.check_video(b'movie', fps, fps, 512, 512)
+                item[key] = original
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['--real']:
+        REAL = (Path(sys.argv[2]), sys.argv[3])
+        del sys.argv[1:4]
+    unittest.main()
