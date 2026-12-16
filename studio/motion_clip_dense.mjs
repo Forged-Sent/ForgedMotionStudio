@@ -20,6 +20,19 @@ const job = JSON.parse(raw);
 if (![run, variation, job.review].every(s => /^[a-z0-9][a-z0-9_-]*$/.test(s)) ||
     job.variation !== variation || !/^[a-f0-9]{64}$/.test(job.sha256)) throw Error('Wrong diagnostic identity');
 
+// Flank derivatives have no source assessment. The ordinary diagnostic
+// still requires both lanes, including when a source receipt is missing.
+const study = job.schema === 'fms-flank-parity/1';
+if (study) {
+  const data = await readFile(join(dirname(dirname(folder)), job.review, variation, 'study.json'));
+  const record = JSON.parse(data);
+  if ('source' in job || 'playback' in job || hash(data) !== job.study_sha256 ||
+      record.schema !== 'fms-flank-study/1' || record.variation !== variation ||
+      record.glb_sha256 !== job.sha256 || record.engineering !== 'BLOCKED' ||
+      record.public_ready !== false || record.movement_approved !== false ||
+      record.eligible_for_assessment !== false) throw Error('Wrong flank study');
+}
+
 const capture = join(folder, 'capture');
 await mkdir(capture);
 process.chdir(capture);
@@ -42,7 +55,9 @@ try {
   const report = {chromium:browser.version(), inputs_sha256:hash(raw), screenshots:[], errors:[]};
   const page = await browser.newPage({deviceScaleFactor:1});
   page.on('pageerror', error => report.errors.push(error.message));
-  for (const lane of job.playback ? ['playback'] : ['source', 'mpfb']) {
+  if (study) report.study_sha256 = job.study_sha256;
+  const lanes = study ? ['mpfb'] : job.playback ? ['playback'] : ['source', 'mpfb'];
+  for (const lane of lanes) {
     const plan = job[lane], source = lane === 'source';
     const query = new URLSearchParams({run:job.review, variation, sha256:job.sha256, capture:1, source:Number(source)});
     if (lane === 'playback') query.set('playback', '1');

@@ -94,6 +94,9 @@ def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, 
         raise ValueError('Surface control requires the pinned shoulder fit')
     shoulder = checked_shoulder(shoulder_path) if shoulder_path is not None else None
     surface = checked_surface(surface_path) if surface_path is not None else None
+    if elbow_path is not None:
+        from motion_clip_elbow import apply_elbow, checked_elbow
+        elbow = checked_elbow(elbow_path, corrective=toe_roll or distal_fit)
     request, dense, height, rows, times, holdouts, evidence = measure_source(folder, normalized=normalized)
     profile = checked_profile(request)
     document, binary = bind_body()
@@ -140,9 +143,7 @@ def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, 
             document, binary = refine(folder, document, binary, rig, profile, rows, solve,
                                       crossings_only=crossings_only)
     if elbow_path is not None:
-        from motion_clip_elbow import apply_elbow, checked_elbow
         document['asset']['extras']['diagnostic']['retarget_sha256'] = sha256(encoded(retarget) + b'\n').hexdigest()
-        elbow = checked_elbow(elbow_path)
         solve['elbow_fit'] = apply_elbow(document, binary, elbow, folder)
         write(folder / 'elbow-fit.json', elbow)
         if toe_roll:

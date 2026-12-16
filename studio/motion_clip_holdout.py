@@ -35,6 +35,7 @@ CONTROLS_ONLY = {
     'walk': (BASIC, 80, 'Walk'),
     'swim': (BASIC, 67, 'Swim_Fwd'),
     'idle': (BASIC, 68, 'Swim_Idle'),
+    'victory': (ADDON, 65, 'Victory'),
 }
 
 # Unregistered action from the checked pack inventory. Never synthesize an
@@ -44,6 +45,8 @@ PACK_ONLY = {
              '7798528001f3e87dbc4f246aacf4d56907e39a36dde3e505ac3806224d340900'),
     'idle': ('d660070fddeaa9182de4198062c15a42beca239e6fe8ad599ae8766e60921e87',
              'bf64bfb1528a1499ba1bf8ae99fe7f669d0ba3c0d0b5e7980f935a34fb8d7213'),
+    'victory': ('1e32347f4c6fabc4bf4e2dd7fb231b0b080fd697695794bc3b34d84631f81ca8',
+                '6d45211a3e3fc107f00b7ccec011ded555f41035ee4d1357bf96862da64c19fc'),
 }
 
 

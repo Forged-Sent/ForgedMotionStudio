@@ -557,7 +557,7 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
         controls = {'rolling-sole': crossings_only, 'stationary-palm-toe': planted_fit}
         require(surface_fit is not None and all(controls.get(PROFILES[k].constraint) for k in inputs),
                 'Elbow fit requires the pinned surface and contact controls')
-        checked_elbow(directory(elbow_fit) / 'elbow-fit.json')
+        checked_elbow(directory(elbow_fit) / 'elbow-fit.json', corrective=toe_roll or distal_fit)
     if planted_fit:
         require(surface_fit is not None and any(PROFILES[k].constraint == 'stationary-palm-toe' for k in inputs),
                 'No fitted stationary control in this batch')

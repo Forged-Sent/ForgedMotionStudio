@@ -212,10 +212,12 @@ def calibrate(run, parent):
     elbow_skin(skin, checked_elbow(path))
 
 
-def checked_elbow(path):
+def checked_elbow(path, *, corrective=False):
     with path.open('rb') as stream:
         raw = stream.read(2**19)
-    require(len(raw) < 2**19 and sha256(raw).hexdigest() in REGISTERED, 'Unregistered elbow fit')
+    pin = sha256(raw).hexdigest()
+    require(len(raw) < 2**19 and pin in REGISTERED, 'Unregistered elbow fit')
+    require(not corrective or pin == CORRECTIVE_SHA, 'Expected frozen elbow shapes')
     return json_record(raw)
 
 
