@@ -329,6 +329,20 @@ The archive carries the attachment provenance and the complete-grip failure
 alongside the successful contact groups. The earlier carry ZIP remains readable.
 [Loaded carry review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
 
+The [bilateral transport study](../../studio/carry_grip_stride.py) is a separate,
+blocked derivative of the pinned Walk stride and its shorter control. It reuses
+the two registered neutral hands, the reviewed four-row cross-hand repair and
+the original wrist parents. Only the eight existing root, torso and leg nodes
+may animate. Reopening reconstructs the document and payload before
+[contact sampling](../../studio/carry_grip_contacts.py). Each side has two
+independent references. The registered hand must keep the same finite wall
+faces and analytic patches. The [qualification](../../studio/carry_grip_audit.py)
+also replays the earlier four-patch attachment against its own original face
+IDs. A pass on one reference cannot override loss on the other. Off-grid probes
+supplement the original stance intervals. Neither derivative writes an
+exercise recipe or enters Studio's worker or the consumer catalog.
+[Measured transfer failure](../knowledge/handoffs/ASTRA63-CARRY-GRIP-20261216.md)
+
 ### Authoring inputs and review receipts
 
 The shared `fms-animation-recipe/1` contract binds local review inputs, contacts, outputs and approvals to file hashes after generation. The timed squat recipe is an executable timing input for a pinned parent. Carry and curl diagnostics consume prior sealed receipts as parent checks. [Recipe verifier](../../studio/animation_recipe.py) · [Squat timing](../../studio/squat_timing.py) · [Production milestones](../plans/ROADMAP.md#mpfb-production-milestones)
@@ -682,9 +696,9 @@ record and the nearest recorded frame. Curl generation stays blocked by the arm
 gate in the build API.
 [Loopback server](../../studio/serve.py) · [Verified read-only and file-picker replay](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-EVENING.md#cycle-009--read-only-studio-curl-review)
 
-Six shaft patches remain seated through the sampled full-range right curl. The
-registered hand also passes at two isolated right neutral carry stations. The
-traveling carry still uses four patches per wrist. The unloaded distal wrist uses
+Six shaft patches remain seated through the sampled full-range right curl.
+Studio's traveling carry still uses four patches per wrist. The separate
+six-patch stride loses earlier contact faces. The unloaded distal wrist uses
 localized weight transfer. The loaded curl adds an elbow surface that preserves
 the wrist and shoulder while clearing sampled edge compression and proper
 crossings. The fold relaxation passes the finer sampled elbow checks. The
