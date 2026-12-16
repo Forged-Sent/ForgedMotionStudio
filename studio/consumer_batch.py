@@ -280,11 +280,15 @@ def verify_directory(root, expected, probe, selection):
 
 
 def export(args):
+    path, pin = args.recipes
+    return export_book(args, read_limited(Path(path), recipes.MAX_CATALOG), pin)
+
+
+def export_book(args, raw, pin):
+    """Run the same preflight, staged export and measured reopen for an in-memory selection."""
     target = bundle.destination(args.out)
     require(not target.exists(), 'Choose a fresh batch directory')
     lookup = library.project(read_limited(args.movements, bundle.MAX_FNS), read_limited(args.workouts, bundle.MAX_FNS))
-    path, pin = args.recipes
-    raw = read_limited(Path(path), recipes.MAX_CATALOG)
     book = recipes.read_catalog(raw, pin)
     rows = book['recipes']
     paths, models = preflight(rows, args)

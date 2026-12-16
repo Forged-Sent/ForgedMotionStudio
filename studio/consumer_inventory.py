@@ -7,7 +7,7 @@ from consumer_recipes import MAX_FILMS, export_policy, human_gates, read_catalog
 from consumer_source import STUDIES
 from curl_review import NOTICES as CURL_NOTICES, RIG_SHA256
 from exercise_review_check import check_zip
-from exercise_variations import (CARRY, CURL, HIGH_BAR, SQUAT, UNAVAILABLE, capability,
+from exercise_variations import (CARRY, CURL, HIGH_BAR, SQUAT, UNAVAILABLE, SourceProblem, capability,
                                  check_local_sources, local_sources)
 from fns_crosswalk import MOVEMENTS_SHA256, SETUPS
 from squat_portable import COMPONENT_NOTICES, digest, encoded, fields, require
@@ -161,6 +161,8 @@ def inventory_for(report, reviews=()):
                 require(STUDIES.get(variation), 'Missing registered review')
                 row.update(private_export='REQUIRES_REGISTERED_REVIEW',
                            registered_reviews=dict(STUDIES[variation]))
+        except SourceProblem as error:
+            row.update(scope='NOT VERIFIED', input_problem=error.group, problem='Local inputs could not be verified')
         except (*UNAVAILABLE, AssertionError):
             # A failed local install must not turn into an implicit no-load
             # variation or hide the other entries. Never echo private paths.

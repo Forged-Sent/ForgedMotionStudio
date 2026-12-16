@@ -92,6 +92,23 @@ can still play when the original build inputs are unavailable. **Local match
 NOT VERIFIED** keeps rebuild disabled. A private preview grants no movement,
 appearance or distribution approval.
 
+### Browse the authoring catalog
+
+Use [the catalog commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-18--exercise-catalog-and-batch-selection)
+to build or verify a private, searchable snapshot. Open its `index.html` locally.
+**Variations** finds a reference, a diagnostic or a checked setting. To try a
+setting, save its JSON, then open **Save or load build settings** in Exercise
+Studio with a supported builder selected. Studio checks the file and installed
+inputs. Loading it never starts a job.
+
+For a recording, use **Workout lookup**. Choose the exact movement ID and
+equipment setup. Select the cameras and any GLBs, review the list and choose
+**Save selection**. Use the selection and its displayed SHA-256 with
+`consumer_authoring.py export`. Keep the original catalog digest and supply
+the same recipe book, reviewed run IDs and diagnostic inputs. A changed
+installation needs a fresh catalog and selection. Unmapped rows and blocked
+profiles have no selectable media. See the [contract](../docs/architecture/FNS-CONSUMER.md#browse-variations-and-choose-a-private-batch).
+
 For private offline review, use [the consumer export commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md)
 to list exact FNS equipment mappings, audit a completed squat run or package a
 registered Counterbalance or Low Arm camera ZIP with its matching still.

@@ -402,6 +402,13 @@ rechecks every catalog entry. The [plan coverage check](FNS-CONSUMER.md#authorin
 counts planned slots separately for each setup. Only the existing Studio
 capabilities control Generate.
 
+The [authoring catalog](FNS-CONSUMER.md#browse-variations-and-choose-a-private-batch)
+joins the union of reference IDs and registered profiles. The offline page offers
+checked Studio settings separately from exact workout film choices. Export
+reconstructs the snapshot against the original inputs, verifies the selected
+movement, setup, variation, film and model flag, then uses the ordinary batch
+writer and receiver. A sealed diagnostic contributes evidence only.
+
 The [optional film library](../../studio/consumer_studio.py) serves those
 registered recipes on the authoring server. [Studio](../../studio/exercise_films.js)
 checks the selected camera ZIP separately from export inputs. A saved place
