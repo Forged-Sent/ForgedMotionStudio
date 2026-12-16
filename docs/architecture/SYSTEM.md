@@ -343,6 +343,25 @@ supplement the original stance intervals. Neither derivative writes an
 exercise recipe or enters Studio's worker or the consumer catalog.
 [Measured transfer failure](../knowledge/handoffs/ASTRA63-CARRY-GRIP-20261216.md)
 
+The private [carry skin study](../../studio/carry_leg_study.py) authenticates
+those two grip exports. It fits one [bounded weight exchange](../../studio/carry_leg.py)
+to alternate keys of the longer stride and applies the same field to the shorter
+stride. This solver can transport bind tangents to orient the area penalty
+where spatially varying skin weights have already inverted the posed face.
+Existing flank fits keep their original reference. Only a new weight accessor
+and diagnostic metadata change. The original slots, welds, sole witnesses,
+hand shapes, joints, implements and motion remain fixed.
+
+The [audit](../../studio/carry_leg_audit.py) checks the original and revised
+regional masks, every incident edge and face, crossings, ground support,
+consumer evidence and both grip references. Optional reuse of a pinned hand
+inspection requires unchanged arm and hand positions, transforms and finite
+pad scores, plus conservative separation of all moving triangles from both
+implements before and after. It rejects any remaining incident crossing.
+Neither path can clear the earlier face loss. The field is specific to these
+two private derivatives. [Whole-body and transfer failures](../knowledge/handoffs/ASTRA63-CARRY-LEGS-20261216.md)
+exclude it from the base MPFB skin and Studio.
+
 ### Authoring inputs and review receipts
 
 The shared `fms-animation-recipe/1` contract binds local review inputs, contacts, outputs and approvals to file hashes after generation. The timed squat recipe is an executable timing input for a pinned parent. Carry and curl diagnostics consume prior sealed receipts as parent checks. [Recipe verifier](../../studio/animation_recipe.py) · [Squat timing](../../studio/squat_timing.py) · [Production milestones](../plans/ROADMAP.md#mpfb-production-milestones)

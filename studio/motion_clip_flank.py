@@ -172,7 +172,20 @@ def solve(skin, side, operators, weights):
     return solve_patch(side, prepared, *transport(skin, prepared[0], operators), weights)
 
 
-def solve_patch(label, prepared, center, linear, weights, *, bounds=None):
+def transported_normals(basis, points, faces, bind_linear):
+    """Transport each bind tangent pair with one blend shared by its three corners.
+
+    Varying skin weights can invert a triangle before optimization. Its posed
+    normal would then reward keeping the inversion. Remove the spatial
+    gradient only for this reference, never from the surface being graded.
+    """
+    require(bind_linear.shape[1:] == (len(points), 3, 3), 'Invalid bind transport')
+    tangents = basis @ points[faces]
+    moved = np.einsum('tfij,fkj->tfki', bind_linear[:, faces].mean(axis=2), tangents)
+    return unit(np.cross(moved[:, :, 0], moved[:, :, 1]))
+
+
+def solve_patch(label, prepared, center, linear, weights, *, bounds=None, bind_linear=None):
     """Fit a shared affine perturbation of posed points across the calibration poses."""
     rows, free, points, faces, edges, lengths = prepared
     width = linear.shape[-1]
@@ -182,7 +195,11 @@ def solve_patch(label, prepared, center, linear, weights, *, bounds=None):
     u, v = edges.T
     smooth = laplacian(len(rows), edges, lengths)[free][:, free]
     basis = tangent_map(points, faces)
-    reference = unit(np.cross(*(basis @ center[:, faces]).transpose(2, 0, 1, 3)))
+    if bind_linear is None:
+        reference = unit(np.cross(*(basis @ center[:, faces]).transpose(2, 0, 1, 3)))
+    else:
+        require(bounds is not None and len(bind_linear) == len(center), 'Missing weight transport')
+        reference = transported_normals(basis, points, faces, bind_linear)
     links = adjacent(faces)
     first, second = links.T
     prior = dot(reference[:, first], reference[:, second])
@@ -195,6 +212,10 @@ def solve_patch(label, prepared, center, linear, weights, *, bounds=None):
     schedule = (5e-5, 5e-6, 6e-7, 5e-8, 2e-5, 2e-5) if raised else (5e-5, 1e-6, 2e-7)
     if bounds is not None:
         schedule = (5e-5, 3e-6, 3e-7, 5e-8)
+        if bind_linear is not None:
+            # Refine against the recovered orientation, using the same
+            # anchored final passes as the two-mode surface fit.
+            schedule += (2e-5, 2e-5)
     for stage, stiffness in enumerate((*schedule, None)):
         offsets = (weights @ z).transpose(1, 0, 2)
         delta = np.einsum('tnij,tnj->tni', linear, offsets)
