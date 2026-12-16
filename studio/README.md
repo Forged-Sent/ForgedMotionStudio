@@ -134,6 +134,11 @@ Squat** and a recording. The fourth day is optional. Turning it off hides the
 corresponding workouts. A changed setup or slot clears the current film.
 These private files include plan data and unapproved technical recordings.
 
+For ordinary MP4s, posters and notices, [install a verified batch](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-15--installed-workout-files).
+Keep the cache digest separately. Select a recording using the original
+equipment and zero-based exercise position. The [offline reader](../docs/architecture/FNS-CONSUMER.md#installed-workout-files)
+keeps unavailable exercises text-only.
+
 Choose **Browse exercise research**. Search by name, alias, variation ID, publisher,
 reference ID, asset or contact profile. Combine the family and equipment filters
 with **Evidence → CC0 candidates** to see only explicit motion matches. For example,

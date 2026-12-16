@@ -41,14 +41,19 @@ def active(day, fourth_day):
     return day['sessionType'] != 'Rest' and (day['templateDay'] != 6 or fourth_day)
 
 
-def select(index, day, slot, fourth_day, movement_id, equipment, film_id):
-    """Select only from a reopened library. Positions are one-based plan positions, never calendar dates."""
+def planned_slot(index, day, slot, fourth_day, movement_id):
+    """Positions are one-based plan positions after the app resolves the date."""
     days = index['lookup']['days']
     require(type(day) is int and 1 <= day <= len(days) and type(fourth_day) is bool, 'Invalid day or fourth day')
     entry = days[day - 1]
     require(active(entry, fourth_day), 'Rest day or fourth day switched off')
     require(type(slot) is int and 1 <= slot <= len(entry['exercises'])
             and entry['exercises'][slot - 1] == movement_id, 'Movement does not match the planned slot')
+
+
+def select(index, day, slot, fourth_day, movement_id, equipment, film_id):
+    """Select only from a reopened library."""
+    planned_slot(index, day, slot, fourth_day, movement_id)
     binding = select_preview(movement_id, equipment)
     matches = [f for f in index['films'] if f['binding'] == binding and f['film_id'] == film_id]
     require(len(matches) == 1, 'No exact film for this slot and equipment')
@@ -201,10 +206,14 @@ def build(args):
 def selection_for(args, index, expected):
     """Resolve a single exact workout after checking its complete library."""
     require(args.fourth_day in ('on', 'off'), 'Choose whether to include the fourth day')
-    fourth = args.fourth_day == 'on'
-    film = select(index, args.day, args.slot, fourth, args.movement_id, args.equipment, args.film_id)
+    return selected_film(index, expected, args.day, args.slot, args.fourth_day == 'on',
+                         args.movement_id, args.equipment, args.film_id)
+
+
+def selected_film(index, expected, day, slot, fourth, movement, equipment, film_id):
+    film = select(index, day, slot, fourth, movement, equipment, film_id)
     selection = dict(schema='fms-consumer-selection/1', library_sha256=expected,
-                     program='Forged', day=args.day, slot=args.slot, fourth_day=fourth,
+                     program='Forged', day=day, slot=slot, fourth_day=fourth,
                      binding=film['binding'], film_id=film['film_id'],
                      development_only=True, public_ready=False)
     return dict(film=film, selection=selection)

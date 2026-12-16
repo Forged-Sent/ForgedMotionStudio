@@ -24,7 +24,7 @@ from squat_portable import MAX_BYTES, digest, encoded, json_record
 from squat_timing import build_id, recipe_for
 
 
-class BatchTests(unittest.TestCase):
+class BatchFixture(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.enterContext(patch.object(bundle, 'ROOT', self.root))
@@ -85,6 +85,8 @@ class BatchTests(unittest.TestCase):
         media = bundle.package(self.binding, self.rows[0]['source'], self.assets, False)[0]
         return len(bundle.stored_zip({digest(media) + '.zip': media}))
 
+
+class BatchTests(BatchFixture):
     def test_identical_export_from_reversed_explicit_paths_and_installed_reviews(self):
         self.args.model = [self.ids[1]]
         result = batch.export(self.args)

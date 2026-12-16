@@ -428,6 +428,14 @@ model bytes stay outside the page. A reviewer can save actual callback times
 locally, including incomplete runs. The reader never accepts these reports as
 evidence of eligibility.
 
+The [installed workout files](FNS-CONSUMER.md#installed-workout-files) expose
+plain MP4, poster and notice bytes to an offline reader. A pinned batch is
+checked in full before publishing the video-only snapshot. Python and
+JavaScript resolve the same original plan row and equipment, require an
+explicit film ID and return checked bytes. Preserve text and logging if
+the row, trusted pin or playback is unavailable. Production delivery and
+human approvals remain outside this development path.
+
 ### Exercise Studio on loopback
 
 The [research index](../../studio/exercise_research.py) joins the curated
