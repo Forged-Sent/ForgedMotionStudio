@@ -15,13 +15,14 @@ def main():
              'camera_override_is_a_side', 'props_are_buildable', 'equipment_agrees_with_prop')
     subprocess.run([
         sys.executable, '-S', '-X', 'utf8', '-m', 'unittest', '-v',
-        'tests.test_consumer_bundle', 'tests.test_consumer_recipes', 'tests.test_fns_crosswalk',
+        'tests.test_consumer_bundle', 'tests.test_consumer_recipes', 'tests.test_consumer_studio',
+        'tests.test_fns_crosswalk',
         'tests.test_animation_recipe',
         *('tests.test_specs.TestSpecs.test_' + name for name in specs),
     ], cwd=ROOT, check=True)
     subprocess.run([
         'node', '--experimental-default-type=module', '--test', 'tests/consumer_media.test.mjs',
-        'tests/exercise_downloads.test.mjs', 'tests/exercise_recording.test.mjs',
+        'tests/exercise_downloads.test.mjs', 'tests/exercise_films.test.mjs', 'tests/exercise_recording.test.mjs',
         'tests/exercise_runs.test.mjs', 'tests/exercise_sources.test.mjs',
     ], cwd=ROOT, check=True)
 

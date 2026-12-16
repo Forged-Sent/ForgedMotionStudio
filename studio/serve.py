@@ -26,6 +26,7 @@ EXERCISE_RESEARCH = '/api/exercise-research'
 EXERCISE_REQUESTS = '/api/exercise-requests'
 EXERCISE_RUNS = '/api/exercise-runs'
 EXERCISE_REVIEWS = '/api/exercise-reviews'
+EXERCISE_FILMS = '/api/exercise-films'
 INPUT_PIN = 'X-Exercise-Inputs-SHA256'
 TIMED_ZIP = re.compile(r'outputs/squat-builds/([0-9a-f]{64})/air-squat-(front|side)-([0-9a-f]{16})\.zip')
 ROOT = Path(__file__).resolve().parents[1]
@@ -277,17 +278,19 @@ class Studio(SimpleHTTPRequestHandler):
         return self.headers.get('Host') in {f'127.0.0.1:{port}', f'localhost:{port}'}
 
     def do_HEAD(self):
-        if self.path.startswith((EXERCISES, EXERCISE_RESEARCH)):
+        if self.path.startswith((EXERCISES, EXERCISE_RESEARCH, EXERCISE_FILMS)):
             return self.do_GET()
         super().do_HEAD()
 
     def do_POST(self):
         if self.server.review is not None or self.path not in (
                 API, OPEN_REVIEW, DUMBBELL, ANIMATION_BUILDS, ANIMATION_REVIEWS, CURL_REVIEW,
-                EXERCISE_REQUESTS, EXERCISE_RUNS, EXERCISE_REVIEWS):
+                EXERCISE_REQUESTS, EXERCISE_RUNS, EXERCISE_REVIEWS, EXERCISE_FILMS):
             return self.json_response(404, {'error':'Unknown local Studio route.'})
         if not self.local_host() or self.headers.get('Origin') != 'http://' + self.headers['Host']:
             return self.json_response(403, {'error':'Open this action from the local Studio.'})
+        if self.path == EXERCISE_FILMS:
+            return self.exercise_films()
         if self.path == OPEN_REVIEW:
             return self.open_review()
         if self.path in (ANIMATION_REVIEWS, CURL_REVIEW, EXERCISE_REVIEWS):
@@ -329,6 +332,42 @@ class Studio(SimpleHTTPRequestHandler):
         except (ValueError, UnicodeError, RecursionError) as error:
             return self.json_response(400, {'error':str(error)})
         self.json_response(202, job)
+
+    def exercise_films(self):
+        from consumer_studio import FilmProblem
+        from squat_portable import digest, json_record
+
+        library = getattr(self.server, 'films', None)
+        try:
+            if library is None:
+                raise FilmProblem('setup')
+            if self.command != 'POST':
+                return self.json_response(200, library.listing())
+            if (self.headers.get_content_type() != 'application/json' or
+                    len(self.headers.get_all('Content-Length', [])) != 1 or 'Transfer-Encoding' in self.headers
+                    or INPUT_PIN in self.headers):
+                raise FilmProblem('selection')
+            length = int(self.headers['Content-Length'])
+            if not 0 < length <= 2048:
+                raise FilmProblem('selection')
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise FilmProblem('selection')
+            data, headers = library.deliver(json_record(raw))
+        except FilmProblem as error:
+            return self.json_response(422, dict(problem=str(error), integrity='NOT VERIFIED', public_ready=False))
+        except (ValueError, RecursionError, OverflowError):
+            return self.json_response(400, dict(problem='selection', integrity='NOT VERIFIED', public_ready=False))
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/zip')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Film-Request', digest(raw))
+        self.send_header('X-Film-SHA256', digest(data))
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.copyfile(BytesIO(data), self.wfile)
 
     def open_animation_review(self):
         from animation_recipe_archive import MAX_BYTES
@@ -376,8 +415,10 @@ class Studio(SimpleHTTPRequestHandler):
             return self.send_error(403)
         path = urlsplit(self.path).path
         if self.server.review is None:
-            if path.startswith((EXERCISES, EXERCISE_RUNS, EXERCISE_RESEARCH)) and self.path != path:
+            if path.startswith((EXERCISES, EXERCISE_RUNS, EXERCISE_RESEARCH, EXERCISE_FILMS)) and self.path != path:
                 return self.json_response(400, {'error':'Exercise lookups do not accept extra parameters.'})
+            if path == EXERCISE_FILMS:
+                return self.exercise_films()
             if path == EXERCISE_RESEARCH:
                 from exercise_research import research_index
                 from exercise_research_sources import with_sources
@@ -525,13 +566,25 @@ class Studio(SimpleHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--port', type=int, help='Authoring defaults to 8000. Each ZIP review gets a free local port.')
     packages = parser.add_mutually_exclusive_group()
     packages.add_argument('--review-zip', type=Path, help='Open one downloaded timed squat ZIP for read-only review.')
     packages.add_argument('--curl-review-zip', type=Path, help='Open one sealed curl ZIP for read-only review. Requires --sha256.')
     parser.add_argument('--sha256', help='Match a ZIP fingerprint received separately.')
+    parser.add_argument('--film-library', nargs=3, action='append', metavar=('MOVEMENTS', 'RECIPES', 'SHA256'),
+                        help='Enable private films with a read-only movement file and pinned recipe catalog.')
+    parser.add_argument('--film-run', action='append', default=[], help='Also look in this Studio squat run ID.')
     args = parser.parse_args()
+    films = None
+    if args.film_library or args.film_run:
+        if len(args.film_library or []) != 1 or args.review_zip or args.curl_review_zip:
+            parser.error('Use one --film-library in authoring mode only.')
+        from consumer_studio import FilmLibrary
+        try:
+            films = FilmLibrary(*args.film_library[0], runs=args.film_run)
+        except ValueError as error:
+            parser.error(str(error))
     review = None
     route = ''
     if args.review_zip:
@@ -559,6 +612,7 @@ def main():
     port = args.port if args.port is not None else (0 if review is not None else 8000)
     with ThreadingHTTPServer(('127.0.0.1', port), partial(Studio, directory=ROOT)) as server:
         server.review = review
+        server.films = films
         server.equipment_lock = Lock()
         server.builds = Builds() if review is None else None
         print(f'Forged Motion Studio http://127.0.0.1:{server.server_port}/{route}', flush=True)

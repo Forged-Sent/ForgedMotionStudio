@@ -354,6 +354,14 @@ rechecks every catalog entry. The [plan coverage check](FNS-CONSUMER.md#authorin
 counts planned slots separately for each setup. Only the existing Studio
 capabilities control Generate.
 
+The [optional film library](../../studio/consumer_studio.py) serves those
+registered recipes on the authoring server. [Studio](../../studio/exercise_films.js)
+opens each recording through the existing ZIP receiver. The CLI and Studio
+share the same export, readback and exact film checks. The browser offers
+one [offline download](FNS-CONSUMER.md#studio-download-and-recovery) containing
+the unchanged player, catalog and media ZIP. Missing evidence stops export
+while the open recording remains available.
+
 ### Exercise Studio on loopback
 
 The [research index](../../studio/exercise_research.py) joins the curated

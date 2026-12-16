@@ -33,6 +33,35 @@ Start `python studio/serve.py --port 8765`, then open
 follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
 Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
 
+**Save a private offline preview**
+
+For the five saved air-squat films, start Studio with the
+[private library command](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#connect-the-private-library).
+Ordinary Generate and review ZIPs still work without a library.
+
+1. Select **Air squat** and expand **Open a film for offline preview**.
+   Pick an arm path, time and camera, then **Open film**. This opens a saved
+   recording without running the builder. Check the camera and play the motion.
+   The candidate is **Bodyweight Squat** for **Goblet Squat** with **Bodyweight Only**.
+2. Choose **Offline preview options**. Leave **Include the 3D model (GLB)**
+   unchecked for a smaller download. Choose **Prepare preview**, then
+   **Download preview**. A ZIP opened from your computer offers **Check and prepare**
+   and requires the exact registered camera review.
+3. Choose the saved ZIP under **Check a saved copy before unzipping**.
+   Studio checks it locally. If it differs, leave it closed and download again.
+   Unzip a matching download **once**. Open `preview.html` and select the ZIP
+   beside it. Keep `catalog.json` with both files. All three work offline.
+4. If the library is unavailable, reconnect it and use **Refresh list**.
+   For a missing or changed file, restore the original review or camera still
+   and choose **Try again**. A build poster can show a different angle. A fresh
+   build has its own identity even if the recording looks identical. Use
+   **Find a saved film** to choose a registered recording instead.
+
+The ordinary **Download review ZIP** is for returning to Studio. Its recording
+can still play when the original build inputs are unavailable. **Local match
+NOT VERIFIED** keeps rebuild disabled. A private preview grants no movement,
+appearance or distribution approval.
+
 For private offline review, use [the consumer export commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md)
 to list exact FNS equipment mappings, audit a completed squat run or package a
 registered Counterbalance or Low Arm camera ZIP with its matching still.
@@ -155,7 +184,7 @@ public use await review.
    The MP4 link follows the recording camera. Hand close-ups affect only the 3D view.
    On a receiver without WebGL or the local Three.js module the verified recording
    and downloads remain available. Capturing new media requires Chromium and WebGL.
-3. Choose **Download verified ZIP**. Each squat ZIP contains the selected recording.
+3. Choose **Download review ZIP**. Each squat ZIP contains the selected recording.
    Switch cameras and save again to keep both. The carry ZIP includes both recordings
    and the poster. The squat poster is a separate build download.
 4. Choose **Save ZIP checksum** to save the matching `.sha256` file separately.

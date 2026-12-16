@@ -4,6 +4,87 @@
 
 Work stays on `codex/astra63-motion-continuation-20261214-235506` for draft PR #7, stacked on #6 and #5. The supervisor owns Git checkpoints. The [previous independent review](ASTRA63-MOTION-CONTINUATION-20261215.md#independent-final-review--15-december-2026-mst) still governs Pushup and Jumping Jacks. The delivery work leaves both motion and geometry unchanged.
 
+## Cycle 5 · Studio export and recovery
+
+**Private offline export PASS. Studio repeatability PARTIAL. Release BLOCKED.** Started at `ed6a9ebdd30f95fdfd1d5884fd1c823632db2191`. The [four-second Side download](../../../work/fns-consumer-20261216-c5/films-02/private-air-squat-counterbalance-4s-side-model-4a654603508e.zip) includes the model. The [three-second Front download](../../../work/fns-consumer-20261216-c5/films-02/private-air-squat-counterbalance-3s-front-video-011b046e4ea2.zip) is 254,508 bytes without it. Unzip once, open `preview.html` and select its sibling ZIP. Keep the catalog alongside both. These are local development files. No app installation or network is required for playback.
+
+### Connect the private library
+
+Use PowerShell from the repository root. The [library](../../architecture/FNS-CONSUMER.md#studio-download-and-recovery) needs the existing [pinned catalog](../../../work/fns-consumer-20261216-c4/final/recipes.json), original camera ZIPs and corresponding camera stills. The additional run supplies Low Arm Side. Leave the server running while using Studio.
+
+~~~powershell
+$mov = 'C:/ws_c/ForgedAndSent/ForgedAndSentFitness-main/mobile/assets/content/movements.json'
+$book = 'work/fns-consumer-20261216-c4/final/recipes.json'
+$pin = 'e6239356a356328842f8ba5134f6c4005a62474c09a446b738493b912eb1c05e'
+$run = '2fcf343e137548dba44e0bb698df0253'
+python studio/serve.py --port 8765 --film-library $mov $book $pin --film-run $run
+~~~
+
+Open [Air squat](http://127.0.0.1:8765/studio/exercise_studio.html#air-squat). Choose **Open a film for offline preview** → **Counterbalance · 4 s · Side** → **Open film**. Under **Offline preview options**, include the GLB and choose **Prepare preview** → **Download preview**. Use **Check a saved copy before unzipping** on that download. For an external copy, independently verify the accompanying catalog, ZIP and page before opening the HTML. See the [author steps](../../../studio/README.md#exercise-studio).
+
+| Four-second Side file | Bytes where relevant | SHA-256 |
+| --- | ---: | --- |
+| Download | 6,246,930 | `4a654603508ea15a7012ba9e61aa615d3bf2ebb176b65450713fc674c6a6f877` |
+| [Inner media ZIP](../../../outputs/fns-consumer/20261216-c5/side4/48649900454d6e69bc13831f56d208d6c789887f5efdeb4ffa858fbd00d73ec2.zip) | 6,217,849 | `48649900454d6e69bc13831f56d208d6c789887f5efdeb4ffa858fbd00d73ec2` |
+| [Catalog](../../../outputs/fns-consumer/20261216-c5/side4/catalog.json) | | `deb1aa4f41967f9ae933dc9beda2c375996e39fa8d52d0352b1497ebce2e3a7c` |
+| [Offline player](../../../outputs/fns-consumer/20261216-c5/side4/preview.html) | | `61b43deaf4793784b4a49190e380655909ec3c7a393cb66e99d75349ef095242` |
+
+To repeat, set `$book` and `$pin` as above in a second shell. Use an unused evidence directory. The final argument to the Studio check compares against the first saved downloads and avoids another copy.
+
+~~~powershell
+$dir = 'work/fns-studio-repeat-' + [guid]::NewGuid().ToString('N')
+New-Item -ItemType Directory -Path $dir
+node studio/exercise_films_smoke.mjs http://127.0.0.1:8765 "$dir/studio" $book $pin work/fns-consumer-20261216-c5/films-02
+$dest = 'outputs/fns-consumer/20261216-c5/side4'
+$film = '60e50598f28e42ab6d061a8575e7a06705821ca129507cdf08a2207024f66e41'
+$catalog = 'deb1aa4f41967f9ae933dc9beda2c375996e39fa8d52d0352b1497ebce2e3a7c'
+$page = '61b43deaf4793784b4a49190e380655909ec3c7a393cb66e99d75349ef095242'
+$zip = "$dest/48649900454d6e69bc13831f56d208d6c789887f5efdeb4ffa858fbd00d73ec2.zip"
+python -S studio/consumer_bundle.py verify $zip --catalog "$dest/catalog.json" --catalog-sha256 $catalog --movement-id 'Goblet Squat' --equipment 'Bodyweight Only' --selection $book $pin $film --probe --player "$dest/preview.html"
+node studio/consumer_smoke.mjs $dest $catalog $page "$dir/offline"
+& work/toolchain/blender-4.5.11-windows-x64/blender.exe -b --factory-startup --python-exit-code 1 -P tests/consumer_native.py -- $dest $catalog "$dir/native.json"
+~~~
+
+### What changed for the author
+
+| Check | Before | Result | Evidence |
+| --- | --- | --- | --- |
+| Pick a film | [No export controls, HTTP 404](../../../work/fns-consumer-20261216-c5/baseline/journey.json) | Five explicit recordings, one exact candidate key. No default or new generation. | [320](../../../work/fns-consumer-20261216-c5/final-studio/library-320.png) · [960](../../../work/fns-consumer-20261216-c5/final-studio/library-960.png) |
+| See frame zero | [Carry opened on a different camera](../../../work/fns-consumer-20261216-c5/surface-before/farmers-carry-two-dumbbells-320-initial.png) at both widths despite identical decoded frames | Removed the build poster from the video. Opening and returning to zero matched for carry and squat at both widths. | [Before](../../../work/fns-consumer-20261216-c5/surface-before/journey.json) · [After](../../../work/fns-consumer-20261216-c5/surface-after/journey.json) · [Side image](../../../work/fns-consumer-20261216-c5/surface-after/farmers-carry-two-dumbbells-320-initial.png) |
+| Recover a selection | [0/6 choices retained](../../../work/fns-consumer-20261216-c5/errors-before/journey.json) after temporary list failures | All 6 restored only after full identity matched. All 22 source failures returned 422. All 12 prepare retries kept Low Arm Side, model and frame 37. Eight unregistered camera attempts stayed blocked. | [Recovery](../../../work/fns-consumer-20261216-c5/errors-after/journey.json) · [Changed still](../../../work/fns-consumer-20261216-c5/errors-after/poster-changed-320.png) · [Unregistered](../../../work/fns-consumer-20261216-c5/errors-after/unregistered-960.png) |
+| Verify the download | CLI delivery only | Two sizes for every film. The saved-copy check refused 20 changed HTML files and accepted 20 intact copies locally. | [320](../../../work/fns-consumer-20261216-c5/final-studio/delivery-320.png) · [960](../../../work/fns-consumer-20261216-c5/final-studio/delivery-960.png) |
+
+The [five camera stills](../../../work/fns-consumer-20261216-c5/inputs-baseline.json) all differ from the general build poster. Four Counterbalance reviews record 59 inputs against 60 local inputs with ten changed entries. Their registered snapshots pass private export, but **Local match NOT VERIFIED** still blocks rebuilding them. The Low Arm review matches 54/54. Restoring the exact camera still or review enables retry. Cancellation, a changed transfer, a stale reply or a camera switch clears the old download.
+
+### Reproduction and limits
+
+The [first exports](../../../work/fns-consumer-20261216-c5/films-02/journey.json) and [final Studio run](../../../work/fns-consumer-20261216-c5/final-studio/journey.json) on separate servers produced byte-identical downloads across 320 × 640 touch and 960 × 768 desktop. Each run downloaded 20 files and repeated preparation for every selection. The final run released all 108 object URLs. [Ten distinct packages](../../../work/fns-consumer-20261216-c5/deliveries.json) reopened with the prior CLI catalog, player and media identities. [Five extracted deliveries](../../../work/fns-consumer-20261216-c5/command-check.json) passed both isolated Python verification with empty PATH and full media probe. A fresh Front 3 s video-only CLI pack matched all three extracted files.
+
+Chromium 145.0.7632.6 passed 1,080 individual frame seeks, 30 off-grid seeks and 1,070 continuous callbacks after zero. The maximum PTS error was below 0.334 µs against 10 µs. RGBA matched across widths. H.264 video is 512 × 512 at 30 fps with 512 ticks per frame at 1/15,360 s. Poster frames 45 and 60 measured 38.985249–39.656718 dB against >35 dB, with exact PNG identities checked separately. The five offline runs released 270/270 recovery URLs. [Mobile](../../../work/fns-consumer-20261216-c5/play-side4/opened-320.png) · [Desktop](../../../work/fns-consumer-20261216-c5/play-side4/review-960.png) · [Side 4 s](../../../work/fns-consumer-20261216-c5/play-side4/journey.json) · [Front 4 s](../../../work/fns-consumer-20261216-c5/play-front4-video/journey.json) · [Low Arm](../../../work/fns-consumer-20261216-c5/play-low4/journey.json) · [Side 3 s](../../../work/fns-consumer-20261216-c5/play-side3/journey.json) · [Front 3 s](../../../work/fns-consumer-20261216-c5/play-front3-video/journey.json). Physical phones remain unverified.
+
+Two actual Generate runs used MPFB 2.0.16 and the unchanged 163-joint rig. Each submitted once, checked both cameras, refused a bad checksum, reopened the review and returned to the completed run. Both new camera pairs were refused for export. [Comparison with four originals](../../../work/fns-consumer-20261216-c5/fresh-confirmed.json) showed 9/9 identical payloads per camera. Low Arm differed in validator time and the dependent manifest. Counterbalance also differed in provenance input digests. The registered packaging step is repeatable. A newly built review requires separate registration.
+
+| Workflow | Run | Live inputs | Strict samples | Eight-pose Blender maximum |
+| --- | --- | ---: | ---: | ---: |
+| [320 Low Arm 4 s](../../../work/fns-consumer-20261216-c5/mobile-generate/journey.json) | [ad2ddce68d3d40649568269f4cf1a8be](../../../work/fns-consumer-20261216-c5/mobile-audit.json) | 54 | 121 | 2.010277 µm |
+| [960 Counterbalance 3 s](../../../work/fns-consumer-20261216-c5/generate/journey.json) | [45bdd3feb44748a2a94adb46a640f9ee](../../../work/fns-consumer-20261216-c5/fresh-audit.json) | 60 | 91 | 1.969661 µm |
+
+Blender 4.5.11 LTS `4db51e9d1e1e` read the exported models at every frame, half-frame and endpoint. The symmetric nearest-vertex and 17-head maximum over 70,325 vertices was [2.679600 µm over 241 samples](../../../work/fns-consumer-20261216-c5/native-side4.json), [2.181125 µm over 241](../../../work/fns-consumer-20261216-c5/native-low4.json) and [2.048137 µm over 181](../../../work/fns-consumer-20261216-c5/native-side3.json), all below 10 µm. No indexed parity claim. Khronos 2.0.0-dev.3.10 on those three models and both fresh builds returned zero errors and one `NODE_SKINNED_MESH_NON_ROOT` warning each.
+
+The [60 Hz replay](../../../work/fns-consumer-20261216-c5/geometry.json) matched archived sole and strict motion reports exactly. Gap ≤0.019154 mm and travel ≤0.180472 mm against 1 mm, minimum floor height −0.234198 mm against ≥−1 mm, seam zero against ≤0.1 mm. Reversal must remain below 0.05 m/s and peak knee at most 1.3× control. These are timing and arm-path controls for one exercise. Diagnostic carry was a separate playback control. No retarget or anatomy correction was made.
+
+### Remaining blockers and regression
+
+**Strict WebGL first draw FAIL.** The [unchanged D3D11 check](../../../work/fns-consumer-20261216-c5/context/journey.json) exited 1. The first captured 960 px squat seek changed blue 198 → 197 at framebuffer (68, 20). All 18 interruption cycles matched recording, joints, resource counts and settled draws. The [opening revision's HTML, CSS and JS](../../../work/fns-consumer-20261216-c5/context-head-solo/journey.json) on the same local server also failed. Squat paused and seek showed 197 → 198 at that pixel. Curl seek changed 81 → 80 at (192, 89). Counts from two runs cannot establish improvement. The first [opening UI control](../../../work/fns-consumer-20261216-c5/context-head/journey.json) timed out opening curl. A separate [SwiftShader control](../../../work/fns-consumer-20261216-c5/context-software/journey.json) matched 16 captured first frames and timed out during 320 px curl playback recovery. Root cause remains open. Keep the exact comparison.
+
+Earlier test harness errors are retained. The [first cancellation test](../../../work/fns-consumer-20261216-c5/films-01.log) tried to fulfill an already cancelled route. The final test holds a real response during hashing. The [first replay](../../../work/fns-consumer-20261216-c5/geometry.log) handed a NumPy scalar to a JSON type check. The [corrected replay](../../../work/fns-consumer-20261216-c5/replay.py) uses the receiver's JSON round trip and requires identical archived reports. Use the severity-1 warning in `fresh-confirmed.json`. The earlier `fresh-proof.json` recorded the first informational message as a warning.
+
+The [full Python suite](../../../work/fns-consumer-20261216-c5/python-suite.log) passed 836/836 in 486.970 s with the pinned curl fixture. [Node](../../../work/fns-consumer-20261216-c5/node-suite.log) passed 59/59. Neither skipped tests. [Isolated source checks](../../../work/fns-consumer-20261216-c5/isolated-gate.log) passed 62 Python and 28 Node. Three model ZIP suites passed 21/21 each. [Alternating Studio reviews](../../../work/fns-consumer-20261216-c5/paired-final/journey.json) passed four cycles per width including recording-only fallback. [Research](../../../work/fns-consumer-20261216-c5/research/journey.json) kept the original two generators. Hosted CI remains blocked by the supervisor's workflow path policy. The separate supervisor regression is unverified.
+
+[Crosswalk](../../../work/fns-consumer-20261216-c5/crosswalk.json) and [plan coverage](../../../work/fns-consumer-20261216-c5/coverage.json) matched Cycle 4 exactly. One of 872 pairs from 218 IDs offers five films. Ten other candidates are blocked and 861 pairs unmapped. Only 20 of 2,191 slots over 365 days have a film with Bodyweight Only. Zero confirmed or releasable. Squat hip and knee intersections remain. Human movement, technique, safety, anatomy, appearance, artwork and redistribution decisions are pending. Carry, curl, high bar, Jumping Jacks and Pushup remain blocked for consumer export. No Flutter change.
+
+Next, use the [independent motion review](ASTRA63-MOTION-CONTINUATION-20261215.md) to locate the remaining Jump strain failures with Pushup and a distinct compatible CC0 control. Keep contact and loop limits unchanged. A second export family still needs its own verified adapter, rights and contacts.
+
 ## Cycle 4 · Recipe catalog
 
 **Private selection PASS. Multi-exercise readiness PARTIAL. Release BLOCKED.** Started at `7aca0d0aef6cf8544e6a4861ffa6b5120542153d`. Open the [three-second front page](../../../outputs/fns-consumer/20261216-c4/front3/preview.html) with its [6,197,250-byte ZIP](../../../outputs/fns-consumer/20261216-c4/front3/b9af0e192040a75e2990503137f1f0cc68ac7a7e531dbbf35155fe4a3d9189e1.zip). The four-second [mobile page](#cycle-3--current-player) remains the smaller example. Both require the local private files.

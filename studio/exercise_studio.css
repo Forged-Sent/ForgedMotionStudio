@@ -132,6 +132,23 @@ button:hover,summary:hover {color:var(--green);border-color:var(--green)}
 #recovery p {margin-top:8px}
 #local-inputs:has(#source-state[data-state=unavailable]) {margin-top:4px}
 #generate:disabled {background:var(--muted);color:white;opacity:.85;cursor:default}
+:is(#film-library,#film-export) {font-size:.93rem;overflow-wrap:anywhere}
+:is(#film-library,#film-export) p {color:var(--muted);margin:10px 0}
+:is(#film-library,#film-export) .film-key {border-left:3px solid var(--green);background:var(--soft);color:var(--ink);padding:9px 12px}
+.film-key span {display:inline-block}
+#film-jump {font-size:.86rem;margin-top:4px}
+#film-copy {display:block;width:100%;min-height:44px;padding:7px 0;font-size:.88rem}
+#film-copy::file-selector-button {cursor:pointer;padding:6px 9px;color:var(--ink);background:white;border:1px solid var(--line);border-radius:6px}
+#film-choice {display:block;width:100%;margin:6px 0;font:inherit;color:var(--ink);background:white;border:1px solid var(--line);border-radius:7px;padding:9px 5px;min-height:44px}
+.film-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.film-actions :is(button,a) {min-height:44px;font-size:.89rem;padding:8px 12px}
+#film-export label {display:flex;gap:9px;align-items:center;cursor:pointer;min-height:44px}
+#film-model {margin:0;width:20px;height:20px}
+:is(#film-library,#film-export) [role=status] {color:var(--green)}
+:is(#film-library,#film-export) [role=status][data-failed=true] {color:#9a3124}
+#film-ready details {margin-top:10px;padding-top:10px}
+#film-hashes {font-size:.83rem}
+#film-hashes code {display:block;user-select:all}
 .primary {background:var(--green);color:white;border-color:transparent}
 .primary:hover {background:#084e45;color:white}
 .primary span {font-size:1.2em;line-height:1}

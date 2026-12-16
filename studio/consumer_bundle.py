@@ -186,6 +186,19 @@ def match_selection(selected, manifest):
                 'Verified film differs from the selected recipe')
 
 
+def delivery_files(binding, source, assets, include_model, selected):
+    """One in-memory delivery for the CLI and Studio. Reopen before exposing any file."""
+    data, catalog = package(binding, source, assets, include_model)
+    expected = digest(catalog)
+    manifest, plan = reopen(data, catalog, expected, binding['movementId'], binding['equipment'])
+    match_selection(selected, manifest)
+    bundle_name = plan['film']['bundle']['path']
+    outputs = {bundle_name: data, 'catalog.json': catalog, 'preview.html': player_html(plan)}
+    receipt = dict(integrity='PASS', catalog_sha256=expected, player_sha256=digest(outputs['preview.html']),
+                   film=plan['film'], review=manifest['review'], public_ready=False)
+    return outputs, receipt
+
+
 def export(args):
     report = crosswalk(read_limited(args.movements, MAX_FNS))
     binding = select_preview(args.movement_id, args.equipment)
@@ -194,20 +207,14 @@ def export(args):
     expected_review = selected['source']['review_sha256'] if selected else args.review_sha256
     source, assets, proof = verified_inputs(binding['variation_id'], read_limited(args.review, MAX_BYTES),
                                             expected_review, read_limited(args.poster, MAX_POSTER))
-    data, catalog = package(binding, source, assets, args.include_model)
-    expected = digest(catalog)
-    manifest, plan = reopen(data, catalog, expected, args.movement_id, args.equipment)
-    match_selection(selected, manifest)
+    outputs, receipt = delivery_files(binding, source, assets, args.include_model, selected)
     out = destination(args.out)
-    bundle_name = plan['film']['bundle']['path']
-    outputs = {bundle_name: data, 'catalog.json': catalog, 'preview.html': player_html(plan)}
     out.mkdir(parents=True, exist_ok=False)
     for name, content in outputs.items():
         with (out / name).open('xb') as stream:
             stream.write(content)
         require((out / name).read_bytes() == content, 'Export readback differs')
-    return dict(integrity='PASS', probe=proof, catalog_sha256=expected, player_sha256=digest(outputs['preview.html']),
-                film=plan['film'], review=manifest['review'], public_ready=False)
+    return dict(**receipt, probe=proof)
 
 
 def write_report(path, report):

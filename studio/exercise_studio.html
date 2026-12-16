@@ -64,6 +64,18 @@
           <button id="generate" class="primary" aria-describedby="source-state" disabled>Generate review <span aria-hidden="true">→</span></button>
           <button id="resume" type="button" hidden>Return to last run</button>
         </form>
+        <details id="film-library" hidden>
+          <summary>Open a film for offline preview</summary>
+          <p>Choose a saved recording to review and export. Opening it loads its settings without generating a new build.</p>
+          <p class="film-key"><strong>Bodyweight Squat</strong> · <span>Bodyweight Only</span><br>Candidate for Goblet Squat in this setup only</p>
+          <label for="film-choice">Arm path, time and camera</label>
+          <select id="film-choice" disabled></select>
+          <div class="film-actions">
+            <button id="film-open" type="button" disabled>Open film</button>
+            <button id="film-refresh" type="button">Refresh list</button>
+          </div>
+          <p id="film-status" role="status"></p>
+        </details>
         <details id="settings" hidden>
           <summary>Save or load build settings</summary>
           <p>Save this exercise and its settings for another build. Loading a file lets you check the choices before generating.</p>
@@ -152,9 +164,10 @@
     <div class="heading">
       <h2 id="review-title" tabindex="-1">Review</h2>
       <div class="package">
-        <a id="archive" class="primary" download>Download verified ZIP <span aria-hidden="true">↓</span></a>
+        <a id="archive" class="primary" download>Download review ZIP <span aria-hidden="true">↓</span></a>
         <small id="contents"></small>
         <a id="checksum" download>Save ZIP checksum</a>
+        <button id="film-jump" type="button" aria-controls="film-export" hidden>Offline preview options</button>
       </div>
     </div>
     <p id="verdict"></p>
@@ -200,9 +213,29 @@
       <button type="button" id="athlete-compare" aria-controls="athlete" hidden>Preview athlete at this frame</button>
     </div>
     <div id="links">
-      <a id="glb" download>3D model</a><a id="video" download>MP4</a><a id="poster" download>Poster</a>
+      <a id="glb" download>3D model</a><a id="video" download>MP4</a><a id="poster" download>Build poster</a>
       <a id="recipe" download>Recipe</a><a id="evidence" download>Measurements</a><a id="provenance" download>Source record</a>
     </div>
+    <details id="film-export" hidden>
+      <summary>Save an offline preview</summary>
+      <p class="film-key"><strong>Bodyweight Squat</strong> · <span>Bodyweight Only</span><br><span id="film-label"></span></p>
+      <p>Private review only. The candidate workout ID is Goblet Squat. Movement, appearance and distribution await review.</p>
+      <label><input id="film-model" type="checkbox"> Include the 3D model (GLB)</label>
+      <div class="film-actions">
+        <button id="film-pack" type="button">Prepare preview</button>
+        <button id="film-cancel" type="button" hidden>Cancel</button>
+        <a id="film-save" class="primary" download hidden>Download preview</a>
+      </div>
+      <p id="film-result" role="status"></p>
+      <button id="film-browse" type="button" hidden>Find a saved film</button>
+      <div id="film-ready" hidden>
+        <p>Unzip the download once. Open <strong>preview.html</strong> and choose the ZIP beside it. Keep <strong>catalog.json</strong> with both files.</p>
+        <label for="film-copy">Check a saved copy before unzipping</label>
+        <input id="film-copy" type="file" accept=".zip,application/zip">
+        <p id="film-copy-status" role="status"></p>
+        <details><summary>File checksums</summary><div id="film-hashes"></div></details>
+      </div>
+    </details>
     <div id="repeat" hidden>
       <button type="button" id="rebuild" aria-describedby="repeat-scope">Rebuild and compare</button>
       <small id="repeat-scope"></small>
