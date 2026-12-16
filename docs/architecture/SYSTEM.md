@@ -477,6 +477,14 @@ releases the recording when hidden and requires a new presented frame on
 return. Static copies have no remote withdrawal mechanism. This path does
 not create a workout in the app or change either Studio builder.
 
+The [local workout host](FNS-CONSUMER.md#persistent-local-withdrawal) keeps
+one independent cache decision outside the media. It checks the host record
+and marker on every launch, reopens the installation on each film request and
+serves the session through a loopback page without embedded recordings.
+Withdrawal replaces the active value. Reusing that host folder then returns
+text only, including after a restart. Restoring old trusted storage or
+opening a separate copy remains outside this control.
+
 ### Exercise Studio on loopback
 
 The optional [workout export page](../../studio/exercise_export.html) restores

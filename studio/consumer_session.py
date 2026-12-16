@@ -104,7 +104,7 @@ def resume(raw, expected, current):
         return saved, None, 'NOT_VERIFIED'
 
 
-def page(saved, media, reason):
+def page(saved, media, reason, *, host=None):
     """Render the host's workout text independently. Never ship bytes on a refused resume."""
     require((media is None and reason in REASONS) or (media is not None and reason is None),
             'Inconsistent media decision')
@@ -117,8 +117,17 @@ def page(saved, media, reason):
                  'consumer_preview.js', 'consumer_session.js')
         modules = '\n'.join((here / name).read_text(encoding='utf-8') for name in names)
         context = dict(plan=plan, cache_sha256=saved['cache_sha256'], session_sha256=digest(encoded(saved)))
-        modules += '\nstartSession(' + encoded(context).decode('ascii').replace('<', r'\u003c') + ');'
-        archive = '<script type="application/octet-stream" id="archive">' + b64encode(data).decode('ascii') + '</script>'
+        if host is None:
+            start = 'startSession'
+            archive = ('<script type="application/octet-stream" id="archive">' +
+                       b64encode(data).decode('ascii') + '</script>')
+        else:
+            # Only the local host may request a fresh decision. Never embed
+            # media or a persistent grant in its page, even on first load.
+            start = 'startHostedSession'
+            modules += '\n' + (here / 'consumer_host.js').read_text(encoding='utf-8')
+            context['visit'] = host
+        modules += '\n' + start + '(' + encoded(context).decode('ascii').replace('<', r'\u003c') + ');'
     row = saved['row']
     html = template.substitute(
         name=escape(saved['displayName']), day=row['day'], slot=row['position'] + 1,
@@ -126,6 +135,8 @@ def page(saved, media, reason):
         badge='Private technical preview' if media else 'Private · Text only',
         movement=escape(row['movementId']), fourth='on' if row['fourthDay'] else 'off',
         message=REASONS.get(reason, 'Checking the recording…'), script=modules, archive=archive)
+    if media and host is not None:
+        html = html.replace("default-src 'none';", "default-src 'none'; connect-src 'self';", 1)
     sealed = bundle.seal_player(html)
     require(len(sealed) <= library.MAX_PLAYER, 'Oversized session page')
     return sealed

@@ -136,6 +136,32 @@ On hide, close or failure the reader detaches the video and poster, revokes thei
 
 The [browser proof](../../tests/consumer_session_browser.mjs) compares the native planes to an independent decoded timeline and tests navigation. The [recovery proof](../../tests/consumer_session_recovery.mjs) reopens every frame and injects failures separately. Preserve playback, decoder drop counters and per-frame comparison results as distinct measurements.
 
+## Persistent local withdrawal
+
+Use [the local host](../../studio/consumer_host.py) when a recording has to stay closed across restarts. The [Day 145 example](../knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-22--persistent-workout-withdrawal) shows how. This host serves one exercise on IPv4 loopback. Neither the authoring server nor the app is needed at playback time.
+
+### Creating one review
+
+`prepare` takes a verified installation, its independent digest, an exact `fms-fns-row/1`, a full film ID and the original plan. It uses the session writer and reopens the selection before publishing a **new** folder under `work/` or `outputs/`. Keep the returned `host_sha256` separately. No later command creates or repairs a grant.
+
+| Local file | Meaning |
+| --- | --- |
+| `host.json` | Canonical `fms-consumer-host/1`, bounded to 4,608 bytes. Contains the session and its digest, the separately supplied cache digest, the marker digest, `development_only` set to true and `public_ready` set to false. No paths, media, draft or positive review decisions. |
+| `access` | A random 16-byte value specific to this review. Withdrawal replaces it with the nine ASCII bytes `withdrawn`. Only the original pinned value enables verification. |
+
+Each review has a different host pin even with identical inputs. The media, catalog and session formats remain deterministic. Keep the host folder private and separate from the portable files.
+
+### Reopening and withdrawing
+
+- `serve` and `status` take the folder, the retained host pin and the installed cache location. Both check the original record and marker, repeat the complete session and cache checks, then recheck the marker. A bad host record cannot supply trusted text. An unavailable marker, changed cache or withdrawn review leaves a verified row text-only. A text-only `status` exits 1.
+- The HTML contains **no recording bytes**. [The browser](../../studio/consumer_host.js) requests the ZIP on each open and resume. The host rechecks the installation and serializes final delivery with local withdrawal. The player checks the same bounded base64, ZIP, nine members and review flags as the standalone page. It confirms current access again before attaching media. A fresh presented frame must complete resume.
+- The server accepts its fixed local address and port, serves no directories and disables response caching. The three empty POST requests require the matching origin and a per-process visit value. The page polls the marker after each 500 ms delay. Other tabs and processes observe a withdrawal on their next check. The check timeout is 2.5 s. Scheduling and suspension can delay observation. Hiding the page already detaches media.
+- **Withdraw preview** closes the local player immediately. The browser reports a saved withdrawal only after confirmation. On an uncertain result use `status` or retry the idempotent `withdraw` command with the original host pin. The command works without the cache. It stages a terminal value beside the host folder, replaces the active marker and reads the decision back. No prior marker is retained by this operation. A successful `withdraw` exits 0 with `TEXT_ONLY`.
+
+This proof assumes a trusted local operator and filesystem. It covers normal process restarts. It cannot recall delivered bytes or independent reviews, resist restoring a prior backup of the active state, or guarantee survival of a power loss. The app would need its own trusted policy store and a way to reject stale policy revisions. All release gates remain closed.
+
+The [manual Chromium check](../../tests/consumer_host_browser.mjs) creates disposable reviews and tests host loss, a permitted cold start, frame timing, a second process, reload and a withdrawn cold start at both widths. Animation callbacks help diagnose timing. Missing video callbacks still fail the continuous check.
+
 ## Offline plan library
 
 The [library CLI](../../studio/consumer_library.py) takes a complete registered recipe catalog, its independent digest, the two pinned FNS content files and one **inner** consumer ZIP per film. See the [worked example](../knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-8--offline-plan-library). Do not supply a Studio download wrapper. Choose either the model or video-only ZIP for each film. A missing, repeated, unregistered or extra film fails the entire batch. Build rechecks the individual reader's evidence, including every notice and review flag, then probes the video clock and poster of each film before writing.

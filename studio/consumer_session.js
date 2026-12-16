@@ -59,7 +59,7 @@ function startSession({plan, cache_sha256, session_sha256}) {
 }
 
 // Inlined with the shared reader, recording transport and clock by consumer_session.py.
-function mountSession(plan, identity, current) {
+function mountSession(plan, identity, current, source) {
   const el = id => document.getElementById(id);
   const put = (id, text) => { el(id).textContent = text; };
   const {film, members, workout} = plan;
@@ -103,7 +103,7 @@ function mountSession(plan, identity, current) {
       el('access').hidden = true;
       put('badge', 'Private · Text only');
       el('archive')?.remove();
-      status('withdrawn', 'Preview access was withdrawn.');
+      status(...(source?.ended ?? ['withdrawn', 'Preview access was withdrawn.']));
     } else if (reason === 'error') {
       status('error', 'Film unavailable. Check the original session.');
     } else {
@@ -149,11 +149,15 @@ function mountSession(plan, identity, current) {
     status('checking', 'Verifying the film…');
     try {
       if (!player.movie.requestVideoFrameCallback) throw Error('Cannot confirm saved frame.');
-      const archive = previewArchive(plan, el('archive').textContent);
+      const text = source ? await source.read(signal) : el('archive').textContent;
+      signal.throwIfAborted();
+      const archive = previewArchive(plan, text);
       const {movementId, equipment} = workout.binding;
       const media = await checkedFilm(archive, plan, movementId, equipment, signal);
       signal.throwIfAborted();
       const notices = await previewNotices(archive, members);
+      signal.throwIfAborted();
+      if (source) await source.confirm(signal);
       signal.throwIfAborted();
       poster.src = localURL(media.poster);
       await poster.decode();

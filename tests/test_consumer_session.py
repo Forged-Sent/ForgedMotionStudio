@@ -19,7 +19,7 @@ from fns_crosswalk import BODYWEIGHT, DUMBBELLS
 from squat_portable import digest, encoded, json_record
 
 
-class SessionTests(BatchFixture):
+class SessionFixture(BatchFixture):
     def setUp(self):
         super().setUp()
         lookup = library.project.return_value
@@ -39,6 +39,8 @@ class SessionTests(BatchFixture):
         self.raw = session.begin(self.reader, self.row, self.ids[0], self.workouts)
         self.sha = digest(self.raw)
 
+
+class SessionTests(SessionFixture):
     def test_roundtrip_keeps_only_one_original_plan_line_one_camera_and_no_model(self):
         saved, media, reason = session.resume(self.raw, self.sha, self.current)
         self.assertIsNone(reason)

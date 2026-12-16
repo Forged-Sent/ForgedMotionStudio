@@ -176,6 +176,16 @@ The set log is a local draft. It survives these actions and clears on reload.
 If access has changed, reopen through the host with current trust. An old
 HTML file cannot learn that a library was withdrawn.
 
+To keep a preview withdrawn after a restart, use the
+[local workout host](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-22--persistent-workout-withdrawal).
+Prepare a private review once and keep the host fingerprint separately.
+Use `serve` with the same folder and fingerprint when returning.
+**Close** keeps the preview available. **Preview access → Withdraw preview**
+ends access for that review across launches. The prescription stays visible.
+Separate copies and restored backups are outside this control. The
+[host contract](../docs/architecture/FNS-CONSUMER.md#persistent-local-withdrawal)
+explains how to check the decision without opening the film.
+
 **Review several films by plan day**
 
 To export a whole catalog directly from registered camera reviews, follow
