@@ -1,10 +1,12 @@
 """Consumer integrity controls. Run with --real EXPORT CATALOG_SHA to repeat on private bytes."""
 
+from contextlib import redirect_stdout
 from copy import deepcopy
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 import struct
 import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -197,6 +199,148 @@ class ConsumerTests(unittest.TestCase):
                      ('Push-Up', BODYWEIGHT), ('Farmer Carry', 'Dumbbells Only'), ('UNKNOWN', BODYWEIGHT)]:
             with self.subTest(pair=pair), self.assertRaises(ValueError):
                 bundle.reopen(self.data, self.catalog, digest(self.catalog), *pair)
+
+    def inspection_proof(self):
+        if REAL:
+            return bundle.probe_members(self.data, self.plan)
+        video = digest(self.assets['preview.mp4'])
+        table = dict(schema='fms-decoded-timeline/1', video_sha256=video, time_base='1/15360',
+                     width=512, height=512, pixel_format='yuv420p',
+                     frames=[[i*512, 512, digest(str(i).encode())] for i in range(120)])
+        pin = digest(encoded(table))
+        self.enterContext(patch.dict(decode.TIMELINES, {video: pin}))
+        return dict(decoded=dict(registered=True, sha256=pin, timeline=table))
+
+    def inspection_folder(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(bundle, 'ROOT', root))
+        path = root / 'work'
+        path.mkdir()
+        return path
+
+    def test_inspection_is_separate_and_bound_to_the_complete_reopened_zip(self):
+        plain = bundle.player_html(self.plan)
+        proof = self.inspection_proof()
+        decoded = proof['decoded']
+        page = bundle.player_html(self.plan, inspection=decoded)
+        self.assertEqual(bundle.player_html(self.plan), plain)
+        self.assertNotIn(b'function inspectionClock', plain)
+        self.assertNotIn(b'function readPlanes', plain)
+        self.assertNotIn(b'unsafe-inline', page)
+        self.assertNotIn(b'/* CLOCK_FACTORY */', page)
+        self.assertIn(encoded(decoded['timeline']), page)
+        self.assertIn(self.plan['film']['bundle']['sha256'].encode(), page)
+        self.assertNotRegex(page.lower(), rb'localhost|127\.0\.0\.1|\b[a-z]:[/\\]|file:///|password=|token=')
+        self.assertLessEqual(len(page), bundle.MAX_INSPECTION)
+        with self.assertRaises(ValueError):
+            bundle.verify_player(self.plan, page)
+        with self.assertRaises(ValueError):
+            bundle.player_html(self.plan, preview=({}, self.data), inspection=decoded)
+        data, catalog = bundle.package(self.binding, self.source, self.assets, False)
+        _, other = bundle.reopen(data, catalog, digest(catalog), *KEY)
+        self.assertNotEqual(bundle.player_html(other, inspection=decoded), page)
+        self.assertNotIn('timeline', self.plan)
+
+    def test_inspection_rejects_rehashed_clock_pixels_wrong_movie_and_unregistered_proofs(self):
+        proof = self.inspection_proof()
+        decoded = proof['decoded']
+        table = decoded['timeline']
+        for change in ['movie', 'time', 'duration', 'pixels', 'missing', 'extra', 'order', 'ready']:
+            altered = deepcopy(table)
+            rows = altered['frames']
+            if change == 'movie':
+                altered['video_sha256'] = '0'*64
+            elif change == 'time':
+                rows[7][0] += 1
+            elif change == 'duration':
+                rows[7][1] -= 1
+            elif change == 'pixels':
+                rows[7][2] = '1'*64
+            elif change == 'missing':
+                rows.pop()
+            elif change == 'extra':
+                rows.append(rows[-1])
+            elif change == 'order':
+                rows.reverse()
+            else:
+                altered['public_ready'] = True
+            for pin in (decoded['sha256'], digest(encoded(altered))):
+                with self.subTest(change=change, pin=pin), self.assertRaises(ValueError):
+                    bundle.player_html(self.plan, inspection=dict(decoded, timeline=altered, sha256=pin))
+        for flag in (False, 1, 'true', None):
+            with self.assertRaises(ValueError):
+                bundle.player_html(self.plan, inspection=dict(decoded, registered=flag))
+        with patch.dict(decode.TIMELINES, {}, clear=True), self.assertRaises(ValueError):
+            bundle.player_html(self.plan, inspection=decoded)
+
+    def test_inspection_never_accepts_ordinary_or_resealed_edited_pages(self):
+        folder = self.inspection_folder()
+        page = folder / 'check.html'
+        proof = self.inspection_proof()
+        pin = bundle.inspect_player(self.plan, proof, page, write=True)
+        self.assertEqual(pin, bundle.inspect_player(self.plan, proof, page))
+        original = page.read_bytes()
+        self.assertEqual(digest(original), pin)
+        with self.assertRaises(FileExistsError):
+            bundle.inspect_player(self.plan, proof, page, write=True)
+        with self.assertRaises(ValueError):
+            bundle.inspect_player(self.plan, proof, folder / 'check.zip', write=True)
+        read = Path.read_text
+
+        def changed_reader(path, *args, **kwargs):
+            text = read(path, *args, **kwargs)
+            if path.name == 'consumer_inspection.mjs':
+                return text.replace("return 'Decoded pixels differ'", 'return null')
+            return text
+
+        with patch.object(Path, 'read_text', changed_reader):
+            resealed = bundle.player_html(self.plan, inspection=proof['decoded'])
+        self.assertNotEqual(resealed.split(b'<title>')[0], original.split(b'<title>')[0])
+        for wrong in (bundle.player_html(self.plan), original + b' ', resealed,
+                      original.replace(b'public_ready":false', b'public_ready":true'),
+                      b'x' * (bundle.MAX_INSPECTION + 1)):
+            page.write_bytes(wrong)
+            with self.assertRaises(ValueError):
+                bundle.inspect_player(self.plan, proof, page)
+        page.write_bytes(bundle.player_html(self.plan))
+        for missing in (None, {}, {'decoded': None}, {'decoded': False}):
+            with self.assertRaises(ValueError):
+                bundle.inspect_player(self.plan, missing, page)
+
+    def test_inspection_command_only_decodes_the_reopened_registered_slices(self):
+        folder = self.inspection_folder()
+        archive, catalog, page = folder/'film.zip', folder/'catalog.json', folder/'check.html'
+        archive.write_bytes(self.data)
+        catalog.write_bytes(self.catalog)
+        args = ['consumer_bundle.py', 'verify', str(archive), '--catalog', str(catalog),
+                '--catalog-sha256', digest(self.catalog), '--movement-id', KEY[0], '--equipment', KEY[1]]
+        proof = self.inspection_proof()
+        for option in ('--write-inspection', '--inspection'):
+            output = StringIO()
+            with patch.object(sys, 'argv', [*args, option, str(page)]), redirect_stdout(output), \
+                    patch.object(bundle, 'measure_film', return_value=proof) as probe:
+                bundle.main()
+            probe.assert_called_once_with(self.plan['film']['presentation'], self.assets['preview.mp4'],
+                                          self.assets['poster.png'])
+            receipt = json_record(output.getvalue().encode())
+            self.assertEqual(receipt['inspection_sha256'], digest(page.read_bytes()))
+            self.assertIsNone(receipt['player_sha256'])
+            self.assertFalse(receipt['public_ready'])
+        target = folder/'rejected.html'
+        for fault in ('probe', 'source', 'zip', 'equipment', 'duplicate'):
+            cmd = [*args, '--write-inspection', str(target)]
+            if fault == 'equipment':
+                cmd[cmd.index(KEY[1])] = FULL
+            if fault == 'duplicate':
+                cmd.extend(['--write-inspection', str(page)])
+            archive.write_bytes(self.data + b' ' if fault == 'zip' else self.data)
+            reject = ValueError('failed probe') if fault == 'probe' else AssertionError
+            with self.subTest(fault=fault), patch.object(sys, 'argv', cmd), redirect_stdout(StringIO()), \
+                    patch.dict(source.STUDIES, {}, clear=fault == 'source'), \
+                    patch.object(bundle, 'measure_film', side_effect=reject), self.assertRaises(SystemExit) as exit:
+                bundle.main()
+            self.assertEqual(exit.exception.code, 1)
+            self.assertFalse(target.exists())
 
     def test_current_studio_veto_supersedes_an_old_preview(self):
         for update in [dict(status='Engineering BLOCKED'), dict(action='planned'), dict(rig='other'),

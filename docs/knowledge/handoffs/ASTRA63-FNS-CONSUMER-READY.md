@@ -1,8 +1,97 @@
 # FNS offline film handoff · 16 December 2026
 
-**Private export and local withdrawal PASS. Continuous playback PARTIAL. Release BLOCKED.** [Open the local review](#open-the-private-day-145-review), [prepare a private workout in Studio](../../../studio/README.md#export-workout-previews) or [open the offline player](../../../outputs/fns-consumer/20261216-c18/batch/part-001/preview.html). Only **Goblet Squat + Bodyweight Only**, displayed as **Bodyweight Squat**, has films. No confirmed mappings, human approvals or Flutter integration.
+**Private ZIP, local withdrawal and paused pixel comparison PASS. Device qualification PARTIAL. Release BLOCKED.** [Inspect a film](#cycle-23--decoded-frames-on-the-playback-device), [open the local review](#open-the-private-day-145-review) or [prepare a private workout in Studio](../../../studio/README.md#export-workout-previews). Only **Goblet Squat + Bodyweight Only**, displayed as **Bodyweight Squat**, has films. No confirmed mappings, human approvals or Flutter integration.
 
 Work stays on `codex/astra63-motion-continuation-20261214-235506` for draft PR #7, stacked on #6 and #5. The supervisor owns Git checkpoints. The [independent review](ASTRA63-MOTION-CONTINUATION-20261215.md#independent-final-review--15-december-2026-mst), [Cycle 13 leg study](ASTRA63-MPFB-LEGS-20261216.md) and [Cycle 14 carry study](ASTRA63-CARRY-LEGS-20261216.md) document the separate motion restrictions. This delivery reuses the original registered recordings and geometry.
+
+## Cycle 23 · Decoded frames on the playback device
+
+Start at `0f4f37b2cd305aff3f5b9006ab0c317095bbd09d`. [Inspection contract](../../architecture/FNS-CONSUMER.md#inspect-decoded-frames-on-the-playback-device) · [Machine receipt](../../../work/fns-20261216-c23/result.json) · [Source and file identities](../../../work/fns-20261216-c23/inspect-03/side4.manifest.json) · [Full decode](../../../work/fns-20261216-c23/verified.json)
+
+### Check the four-second side film
+
+Verify the [companion page](../../../outputs/fns-consumer/20261216-c23/inspect.html) before opening it. Select the [original media ZIP](../../../outputs/fns-consumer/20261216-c16/48649900454d6e69bc13831f56d208d6c789887f5efdeb4ffa858fbd00d73ec2.zip) in that page. Press **Play** at frame 1. After playback, **Check every frame** tests paused timestamps and **Compare decoded frames** tests native images and both clocks. **Save inspection report** preserves the continuous run and the latest pixel comparison. Keep the JSON private. It cannot authorize playback, movement coaching or distribution.
+
+Run from the Studio root. Both inspection commands reprobe the film with local FFprobe and FFmpeg. The browser needs only the checked HTML and ZIP. Use a new filename with `--write-inspection` to regenerate the companion. Ordinary `verify` without either option or `--probe` still needs no media tools.
+
+```powershell
+$base = 'outputs/fns-consumer/20261216-c16'
+$media = "$base/48649900454d6e69bc13831f56d208d6c789887f5efdeb4ffa858fbd00d73ec2.zip"
+$catalog = 'deb1aa4f41967f9ae933dc9beda2c375996e39fa8d52d0352b1497ebce2e3a7c'
+$page = 'outputs/fns-consumer/20261216-c23/inspect.html'
+$pagePin = '390c7575c613a29b1dc42bb4e6aa2c6fea27dec1f94ef9016fc8dfa253af19fa'
+$verify = @('verify',$media,'--catalog',"$base/catalog.json",'--catalog-sha256',$catalog,'--movement-id','Goblet Squat','--equipment','Bodyweight Only')
+$report = python -S studio/consumer_bundle.py @verify --inspection $page | ConvertFrom-Json
+if ($LASTEXITCODE -or $report.inspection_sha256 -ne $pagePin) { throw 'Inspection failed' }
+$trial = 'work/fns-20261216-c23/repeat-' + [guid]::NewGuid().ToString('N')
+New-Item -ItemType Directory -Path $trial -ErrorAction Stop | Out-Null
+python -S studio/consumer_bundle.py @verify --write-inspection "$trial/inspect.html"
+$receipt = 'work/fns-20261216-c23/sealed/side4-model.json'
+$timeline = 'cd815abffed7838b800de847ad5d460c4cf4d6edd27d21eecaab045d265b3630'
+node tests/consumer_inspection_browser.mjs $page $pagePin $media $receipt $timeline "$trial/stock" stock faults
+node tests/consumer_inspection_browser.mjs $page $pagePin $media $receipt $timeline "$trial/no-gpu" no-gpu faults
+```
+
+The 63,655-byte companion stores a registration-bound table and code. The unchanged 6,217,849-byte `fms-consumer-bundle/1` has ten members. Its `fms-consumer-catalog/1` uses the external catalog pin above. The [original outer download and rebuild commands](#verify-the-unopened-copy) still work. Every one of the [ten regenerated downloads](../../../work/fns-20261216-c23/sealed/deliveries.json) matched the earlier hash, including its ordinary player. Both camera views of 3 s and 4 s Counterbalance and the 4 s Low Arm side view are five films of **one** private variation.
+
+| Four-second Counterbalance side | SHA-256 |
+| --- | --- |
+| Original Studio review | `7fab4865d03f6fae03ca8fb79b1d96e08e38f761680bbf2eefab1af34439e0e1` |
+| Source projection | `3900264556ce14edc9a1d1eb98af55f352f2909dbc406656c9bc5cd1910d77eb` |
+| Normalized motion | `9a765bff2ceccef48b7f616ba58b560fa27f11c09482f4f42f2b09a444ec9ca7` |
+| Rights record | `1fff35c267f032542763d8e0029b388bb22711dc753eeaf698830cb703d0fb4e` |
+| Manifest | `30db2b4cea21465c6705cea0be202424e148d5ce29671b377bd211b958d65ed1` |
+| MP4 | `950174946b008e69bef9a50294fa1113e1ea32340c5b1ede2e6e9f9727789bb2` |
+| PNG | `370e2880c47c89b805dec40b6390e22fb5a63db880040fe580712bb105ea8086` |
+| GLB | `1b1e1b5cf489b2e9279b8405c09b5b02ec9e77c7cb2ab5ae5f17f39bc9fb49bf` |
+
+The [receipt](../../../work/fns-20261216-c23/sealed/side4-model.json) binds the five component notices and attribution, including MIT motion, MPFB CC0 assets and separate GPL code terms. The source projection records the builder, viewer, capture and parent revisions. No reference images or artwork grants travel with this proof. The film and model are synthetic technical fixtures. The source notes explicitly retain the arm-path conflict and missing human signoff.
+
+### What the device can establish
+
+| 320 × 640 | 960 × 768 |
+| --- | --- |
+| [Poster frame](../../../work/fns-20261216-c23/f03-side4-stock/poster-320.png) · [Completed checks](../../../work/fns-20261216-c23/f03-side4-stock/checked-320.png) · [Injected mismatch](../../../work/fns-20261216-c23/f03-side4-stock/mismatch-320.png) | [Poster frame](../../../work/fns-20261216-c23/f03-side4-stock/poster-960.png) · [Completed checks](../../../work/fns-20261216-c23/f03-side4-stock/checked-960.png) · [Injected mismatch](../../../work/fns-20261216-c23/f03-side4-stock/mismatch-960.png) |
+
+In the [before control](../../../work/fns-20261216-c23/before-clock.json), a test changed one luma byte copied from the native frame at 2,000,000 µs. Both screens correctly reported 120/120 timestamps. Neither measured the image. In the [new run](../../../work/fns-20261216-c23/f03-side4-stock/journey.json), the same controlled change stopped the comparison at frame 61. A [second control](../../../work/fns-20261216-c23/f03-side4-stock/boundary-320.json) kept frame zero's bytes and moved its decoder clock to exactly 10 µs. It failed at frame 1. The presentation time remained zero. These are injected observations outside the ZIP. No media was altered.
+
+The [independent raw decode](../../../work/fns-20261216-c23/independent.json) matched all 540 YUV420p hashes. The five H.264 films are 512 × 512, play once at 30 fps and advance 512 ticks of 1/15,360 s. For the selected film, PTS runs from 0 to 60,928 and ends at 61,440 ticks. The poster is numbered capture 0060 at 30,720 ticks. It measured 39.227824 dB against the decoded frame. **Both neighbors also exceeded 35 dB** at 38.083066 dB each. All ten neighboring stills across five films failed exact capture identity. [Numbered sequences and projection](../../../work/fns-20261216-c23/projection.json) · [35 refused capture cases](../../../work/fns-20261216-c23/projection-negative.json)
+
+The [ZIP controls](../../../work/fns-20261216-c23/negative.json) rejected 116 cases before the decoder, including changed, missing and rehashed media, notices, motion, review flags, wrong equipment, unknown schemas, duplicate or redirected names and oversized input. Another 416 local and central header mutations failed before payload reads. Three interrupted writes left no partial delivery. [The companion tests](../../../tests/test_consumer_bundle.py) additionally cover repinned clocks, swapped pixels, missing proof and altered code under a recomputed page policy.
+
+### Playback and regression results
+
+Chromium 145.0.7632.6 with Playwright 1.58.2, offline at 320 × 640 touch and 960 × 768 desktop. [Final observations](../../../work/fns-20261216-c23/f03-summary.json) · [Earlier comparison](../../../work/fns-20261216-c23/f02-summary.json) · [Four-second mobile report](../../../work/fns-20261216-c23/f03-side4-stock/checked-320.json) · [Three-second front control](../../../work/fns-20261216-c23/f03-front3-stock/checked-320.json)
+
+| Final comparison | Plays | Advancing callbacks | Paused native images | Fractional seeks | Submission gaps / reported drops |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Five model ZIPs, stock NV12 | 10 | 1,070/1,070 | 1,080/1,080 | 30/30 | 0 / 0 |
+| Five model ZIPs, GPU disabled I420 | 10 | 1,070/1,070 | 1,080/1,080 | 30/30 | 0 / 0 |
+| Video-only side 4 s, stock NV12 | 2 | 238/238 | 240/240 | 6/6 | 0 / 0 |
+
+The separate timing sweep also matched 2,400/2,400 paused callbacks. Maximum time error across paused and fractional observations was below 0.334 µs against the exclusive 10 µs bound. The independent observer matched every native sweep submission. All 198 temporary URLs were released. The 48 browser controls include the two changed samples, stop and close during delayed copies, a changed ZIP and unavailable native API. In [eight additional plays](../../../work/fns-20261216-c23/quality/checks.json) all callbacks were present. An injected drop returned FAIL at both widths. A disappearing drop and missing counters each returned NOT VERIFIED. Restoring normal counters returned PASS. Device reports are unsigned and carry no approval.
+
+**Earlier timing failures remain open.** Cycle 22 stock observed 968/1,070 advancing callbacks at 56.390–56.734 Hz animation callbacks. An [initial Cycle 23 trial](../../../work/fns-20261216-c23/trial.log) showed 110/120 timestamps, ten submission gaps and zero drops. The five films with models ran at 59.997–60.001 Hz across ten final stock trials. The [unchanged player](../../../work/fns-20261216-c23/v1-side4-stock/journey.json) also passed this time. The companion records the difference. The physical cause and device display timing remain unknown.
+
+The first Blender process loaded the older Python template code before the HTML change and rejected the next download. [Fresh processes](../../../work/fns-20261216-c23/rig-fresh.log) checked the remaining models and all ten download hashes. The packaging harness initially lacked a local copy of the comparison receipt. A fresh `receive --probe` matched the earlier receipt before the [complete rerun](../../../work/fns-20261216-c23/pack.log). The first browser harness tried to fetch a blob under the page's restrictive policy. The final check uses the real download control and keeps that policy unchanged.
+
+Using the [pinned curl settings](#regression-and-release), Python 3.13.7 passed [1,006 tests in 719.998 s](../../../work/fns-20261216-c23/python.log) and [1,006 in 714.347 s on the final code](../../../work/fns-20261216-c23/python-final.log). Node 22.19.0 passed [124 tests](../../../work/fns-20261216-c23/node-source-checked.log). The [isolated source check](../../../work/fns-20261216-c23/source-source-checked.log) passed 173 Python and 93 Node with 741 source files and no installed site packages or media. Zero skips. Each of the [five real deliveries](../../../work/fns-20261216-c23/final-real.log) passed 28 inner and ten outer tests. The [source gate](../../../tests/source_gate.py) now runs the inspection regressions. The [workflow proposal](fms-source-checks.yml) remains inactive because the supervisor excludes workflow paths. The earlier supervisor [access failure](../../../work/overnight/goal-directed-motion/runs/20261216-005041/cycle-0021-regression.json) is separate. Hosted CI and supervisor verification for this checkpoint are NOT VERIFIED.
+
+### Model, catalog and release limits
+
+The original MPFB 2.0.16 rig retains 70,325 indexed vertices, 105,776 triangles and 163 joints. Blender 4.5.11 LTS `4db51e9d1e1e` replayed film ticks, half ticks, 91 distinct packed times and 36 irregular times per model. Exact shared times count once. [Recomputed contact and joint reports](../../../work/fns-20261216-c23/geometry.log) matched the registered evidence. Each Khronos 2.0.0-dev.3.10 validation returned zero errors and one `NODE_SKINNED_MESH_NON_ROOT` warning.
+
+| Model | Samples | Peak vs <10 µm | Irregular peak |
+| --- | ---: | ---: | ---: |
+| [Counterbalance 4 s](../../../work/fns-20261216-c23/native-side4.json) | 365 | 2.679600 µm | 1.963165 µm |
+| [Low Arm 4 s](../../../work/fns-20261216-c23/native-low4.json) | 365 | 2.200366 µm | 2.116755 µm |
+| [Counterbalance 3 s](../../../work/fns-20261216-c23/native-side3.json) | 301 | 2.115313 µm | 2.115313 µm |
+
+Sole gap ≤0.019154 mm and travel ≤0.180472 mm against 1 mm, floor ≥−0.234198 mm against −1 mm, skin seam zero against 0.1 mm. Foot-joint drift ≤0.235112 mm against 20 mm, root closure zero against 5 mm and joint seam ≤0.000002958° against 2°. Full-film projected silhouette mismatches for the selected camera measured 112,015 pixels at authored time versus 190,489 and 190,509 at adjacent phases. All five camera recordings reproduced from the original PNGs. The hip and knee surfaces still intersect at depth.
+
+[List and coverage commands](#verify-the-unopened-copy) · [218 IDs and 872 pairs](../../../work/fns-20261216-c23/crosswalk.json) · [365 days and 2,191 positions](../../../work/fns-20261216-c23/coverage.json) · [Python and JavaScript agreement](../../../work/fns-20261216-c23/parity.log). There are 11 candidate pairs, ten blocked and one eligible for private inspection, 861 unmapped pairs, zero confirmed and zero approved. Across 17,528 contexts the exact setup admits eight positions with the fourth day off and 20 with it on. The two implementations agreed on 140 film choices and 1,260 payloads. No loaded, tempo or pause substitute.
+
+**Next** run the 3 s front and 4 s side inspections on a physical phone with independently observed display timing. Compare those observations with submission times, animation intervals and drop counters. Recheck current policy before use. Saved active backups and standalone copies remain outside reliable withdrawal. The permanent exercise blockers, human technique, safety, anatomy, appearance, artwork and redistribution reviews stay open. No Flutter change or product release.
 
 ## Cycle 22 · Persistent workout withdrawal
 

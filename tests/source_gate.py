@@ -26,6 +26,7 @@ def main():
     subprocess.run([
         'node', '--experimental-default-type=module', '--test', 'tests/consumer_media.test.mjs',
         'tests/consumer_clock.test.mjs', 'tests/consumer_preview.test.mjs', 'tests/consumer_planes.test.mjs',
+        'tests/consumer_inspection.test.mjs',
         'tests/consumer_lookup.test.mjs', 'tests/consumer_cache.test.mjs', 'tests/consumer_session.test.mjs',
         'tests/consumer_host.test.mjs',
         'tests/consumer_authoring.test.mjs', 'tests/exercise_export.test.mjs',

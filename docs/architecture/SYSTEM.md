@@ -410,6 +410,12 @@ The single-film and library pages share [independent continuous and paused
 checks](FNS-CONSUMER.md#three-timing-checks). Only actual presentation callbacks
 supply observations. Neither a frame count nor an archive digest qualifies playback.
 
+An optional [inspection page](FNS-CONSUMER.md#inspect-decoded-frames-on-the-playback-device)
+combines the existing ZIP reader with the native plane comparison. It uses a
+freshly probed timeline and the same verified archive. Paused pixels, timestamps,
+continuous submissions and decoder drops remain separate observations. The
+local diagnostic download has no authority over selection or release.
+
 The [authoring inventory](../../studio/consumer_inventory.py) separates local
 source checks, sealed diagnostics and planned contact requirements. A
 [recipe catalog](../../studio/consumer_recipes.py) can bind several verified

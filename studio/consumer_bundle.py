@@ -21,6 +21,7 @@ from squat_portable import MAX_BYTES, NOTICES, digest, encoded, json_record, req
 BUNDLE = 'fms-consumer-bundle/1'
 CATALOG = 'fms-consumer-catalog/1'
 MAX_JSON = 64 * 1024
+MAX_INSPECTION = 80 * 1024  # Local companion with frame hashes, never a ZIP member.
 MAX_FNS = 1024 * 1024
 MAX_DOWNLOAD = 33 * 1024 * 1024  # Same whole-download limit as exercise_films.js.
 REGULAR_FILE = 0o100644 << 16
@@ -182,14 +183,27 @@ def reopen(data, catalog, expected_catalog_sha256, movement_id, equipment):
         raise ValueError('Invalid consumer catalog or archive') from error
 
 
-def player_html(plan, *, preview=None):
+def player_html(plan, *, preview=None, inspection=None):
     """Inline the same frame transport used by Exercise Studio for a file://-only page."""
     here = Path(__file__).parent
     template = (here / 'consumer_player.html').read_text(encoding='utf-8')
     transport = (here / 'exercise_recording.js').read_text(encoding='utf-8')
     media = (here / 'consumer_media.js').read_text(encoding='utf-8')
     clock = (here / 'consumer_clock.js').read_text(encoding='utf-8')
-    module = archive = ''
+    module = archive = controls = ''
+    factory = 'filmClock'
+    if inspection is not None:
+        require(preview is None, 'Inspection requires the original ZIP')
+        video, = [m['sha256'] for m in plan['members'] if m['role'] == 'video']
+        pin = registered_timeline(video)
+        table = inspection['timeline']
+        require(inspection['registered'] is True and table['video_sha256'] == video
+                and digest(encoded(table)) == inspection['sha256'] == pin, 'Wrong inspection timeline')
+        plan = dict(plan, timeline=table, timeline_sha256=pin)
+        controls = (here / 'consumer_inspection.html').read_text(encoding='utf-8')
+        module = '\n'.join((here / name).read_text(encoding='utf-8')
+                           for name in ('consumer_pixels.mjs', 'consumer_inspection.mjs'))
+        factory = 'inspectionClock'
     if preview is not None:
         selection, data = preview
         require(digest(data) == plan['film']['bundle']['sha256'], 'Preview archive differs')
@@ -199,7 +213,9 @@ def player_html(plan, *, preview=None):
     # No HTML or JS from the opened file. Prevent a literal closing script tag
     # even if a future trusted label contains one.
     payload = encoded(plan).decode('ascii').replace('<', r'\u003c')
-    html = (template.replace('/* STUDIO_TRANSPORT */', transport)
+    html = (template.replace('/* CLOCK_FACTORY */', factory)
+            .replace('<!-- INSPECTION_CONTROLS -->', controls)
+            .replace('/* STUDIO_TRANSPORT */', transport)
             .replace('/* CONSUMER_MEDIA */', media).replace('/* CONSUMER_CLOCK */', clock)
             .replace('/* PREVIEW_READER */', module).replace('<!-- PREVIEW_ARCHIVE -->', archive)
             .replace('/* VERIFIED_PLAN */null', payload))
@@ -221,6 +237,21 @@ def seal_player(html):
 def verify_player(plan, html):
     require(player_html(plan) == html, 'Player differs from trusted Studio code and verified film')
     return digest(html)
+
+
+def inspect_player(plan, proof, path, *, write=False):
+    """Only a fresh probe of the verified ZIP can supply the companion's expected pixels."""
+    require(isinstance(proof, dict) and isinstance(proof.get('decoded'), dict),
+            'Missing decoded frame evidence')
+    page = player_html(plan, inspection=proof['decoded'])
+    require(len(page) <= MAX_INSPECTION, 'Inspection page too large')
+    if write:
+        path = destination(path)
+        require(path.suffix == '.html', 'Choose a new HTML file')
+        with path.open('xb') as stream:
+            stream.write(page)
+    require(read_limited(path, MAX_INSPECTION) == page, 'Inspection page differs from verified film and probe')
+    return digest(page)
 
 
 def probe_members(data, plan):
@@ -394,6 +425,10 @@ def main():
     page = verify.add_mutually_exclusive_group()
     page.add_argument('--player', action=SingleValue, type=Path, help='Check the page against this reader before opening it')
     page.add_argument('--write-player', action=SingleValue, type=Path, help='Create a fresh offline page from this reader')
+    page.add_argument('--inspection', action=SingleValue, type=Path,
+                      help='Reprobe the ZIP and verify a separate offline frame inspection page')
+    page.add_argument('--write-inspection', action=SingleValue, type=Path,
+                      help='Reprobe the ZIP and create a new offline frame inspection page')
     try:
         args = parser.parse_args()
         if args.command in ('list', 'inventory', 'coverage', 'recipes'):
@@ -436,7 +471,8 @@ def main():
             manifest, plan = reopen(data, read_limited(args.catalog, MAX_JSON),
                                     args.catalog_sha256, args.movement_id, args.equipment)
             match_selection(selected, manifest)
-            proof = probe_members(data, plan) if args.probe else None
+            inspection = args.inspection or args.write_inspection
+            proof = probe_members(data, plan) if args.probe or inspection else None
             player = args.player
             if args.write_player:
                 player = destination(args.write_player)
@@ -445,6 +481,9 @@ def main():
                     stream.write(player_html(plan))
             result = dict(integrity='PASS', probe=proof, film=plan['film'], review=manifest['review'], public_ready=False,
                           player_sha256=verify_player(plan, read_limited(player, MAX_JSON)) if player else None)
+            if inspection:
+                result['inspection_sha256'] = inspect_player(plan, proof, inspection,
+                                                             write=args.write_inspection is not None)
         if args.command in ('pack', 'verify', 'receive') and args.selection:
             # Receipts identify the chosen catalog. The film and ZIP remain
             # portable across catalogs containing the same verified recipe.

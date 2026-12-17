@@ -165,6 +165,14 @@ Neither the offline player nor ordinary verification needs Blender.
 The [development contract](../docs/architecture/FNS-CONSUMER.md) keeps movement,
 appearance, safety and redistribution approvals separate.
 
+To check the actual decoded image on the playback device, use
+[`verify --write-inspection`](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-23--decoded-frames-on-the-playback-device).
+Check a received companion with `verify --inspection` before opening it. Both
+commands use FFprobe and FFmpeg. The resulting page works offline with the
+same media ZIP. **Compare decoded frames** checks each paused image and
+timestamp. **Save inspection report** keeps that result separate from
+continuous playback, missed submissions and reported drops.
+
 For a workout that has already started, use the
 [saved session commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-17--resuming-a-private-workout).
 Keep the session fingerprint at creation and supply the current library

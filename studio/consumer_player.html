@@ -171,7 +171,7 @@ code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
         <button id="checkFrames">Check every frame</button>
         <p id="continuous" role="status"></p>
         <p id="scan"></p>
-        <a id="saveTiming" download="playback-timing.json" hidden>Save playback timing</a>
+        <!-- INSPECTION_CONTROLS --><a id="saveTiming" download="playback-timing.json" hidden>Save playback timing</a>
       </section>
       <section class="details">
         <h2>Review details</h2>
@@ -333,7 +333,7 @@ function start({film, members, blocker, workout}) {
       if (poster.naturalWidth !== view.width || poster.naturalHeight !== view.height)
         throw Error('Unexpected poster dimensions.');
       clearTimeout(timer);
-      observe = filmClock(player, view, signal, workout ? timingDownload(plan) : undefined);
+      observe = /* CLOCK_FACTORY */(player, view, signal, workout ? timingDownload(plan) : undefined);
       await player.load(localURL(media.video), {fps:view.fps, parameters:request.parameters});
       if (signal.aborted) return;
       if (player.movie.videoWidth !== view.width || player.movie.videoHeight !== view.height)
