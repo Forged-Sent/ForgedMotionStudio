@@ -19,7 +19,7 @@ def main():
         'tests.test_fns_crosswalk', 'tests.test_consumer_library', 'tests.test_consumer_decode',
         'tests.test_consumer_batch', 'tests.test_consumer_cache', 'tests.test_consumer_download',
         'tests.test_consumer_session', 'tests.test_consumer_host', 'tests.test_consumer_day',
-        'tests.test_consumer_authoring', 'tests.test_consumer_studio_batch',
+        'tests.test_consumer_authoring', 'tests.test_consumer_studio_batch', 'tests.test_consumer_builds',
         'tests.test_animation_recipe',
         *('tests.test_specs.TestSpecs.test_' + name for name in specs),
     ], cwd=ROOT, check=True)
@@ -29,7 +29,7 @@ def main():
         'tests/consumer_inspection.test.mjs',
         'tests/consumer_lookup.test.mjs', 'tests/consumer_cache.test.mjs', 'tests/consumer_session.test.mjs',
         'tests/consumer_host.test.mjs',
-        'tests/consumer_authoring.test.mjs', 'tests/exercise_export.test.mjs',
+        'tests/consumer_authoring.test.mjs', 'tests/consumer_builds.test.mjs', 'tests/exercise_export.test.mjs',
         'tests/exercise_downloads.test.mjs', 'tests/exercise_films.test.mjs',
         'tests/exercise_recording.test.mjs',
         'tests/exercise_runs.test.mjs', 'tests/exercise_sources.test.mjs',
