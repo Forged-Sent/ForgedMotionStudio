@@ -223,6 +223,16 @@ class OfflineCache:
         # Callers may edit a returned record. Keep the checked plan private.
         return dict(deepcopy(match), integrity='PASS', cache_sha256=self._pin)
 
+    def day_rows(self, row):
+        """Text bindings only, ordered by the active day containing this exact row."""
+        self.resolve(row)
+        lookup = self._cache['lookup']
+        result = []
+        for movement in lookup['days'][row['day'] - 1]['exercises']:
+            name, mode = lookup['movements'][movement][row['equipment']]
+            result.append(dict(movementId=movement, displayName=name, weightMode=mode))
+        return result
+
     def open_film(self, row, film_id):
         require(film_id is not None, 'Choose a full film ID')
         match = self.resolve(row, film_id)

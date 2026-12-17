@@ -9,6 +9,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from consumer_bundle import MAX_FNS
 from consumer_cache import FILES, MAX_INDEX, OfflineCache
+import consumer_day
+import consumer_session
 from consumer_inventory import WORKOUTS_SHA256
 from consumer_source import read_limited
 from fns_crosswalk import MOVEMENTS_SHA256
@@ -73,6 +75,7 @@ def audit(root, pin, content):
                                  separators=(',', ':'), allow_nan=False).encode('utf-8') + b'\n')
 
     by_setup = {setup: [0, 0] for setup in SETUPS}
+    projections = Counter()
     for day, entry in enumerate(days, 1):
         expected = [row[0] for row in entry['exercises']]
         require(entry['day'] == day and lookup['days'][day - 1] == dict(
@@ -87,6 +90,7 @@ def audit(root, pin, content):
                                    movements_sha256=digest_m, workouts_sha256=digest_w)
                     if entry['sessionType'] == 'Rest' or entry['templateDay'] == 6 and not fourth:
                         refuse(reader.resolve, request)
+                        refuse(reader.day_rows, request)
                         refuse(reader.open_film, request, ids[0])
                         observe(dict(decision='INACTIVE', row=request))
                         negative['inactive'] += 1
@@ -109,8 +113,19 @@ def audit(root, pin, content):
                     by_setup[setup][int(fourth)] += 1
                     require(result['decision'] == 'CHOOSE_FILM' and
                             [choice['film_id'] for choice in result['choices']] == ids, 'Film choices changed')
+                    expected_day = dict(week=entry['week'], minutes=entry['minutes'], sessionType=entry['sessionType'],
+                                        exercises=[dict(movementId=mid, displayName=movements[mid]['byEquipment'][setup],
+                                                        weightMode=movements[mid]['weightByEquipment'][setup],
+                                                        prescription=text) for mid, text in entry['exercises']])
                     for fid in ids:
                         match, files = reader.open_film(request, fid)
+                        raw = consumer_session.begin(reader, request, fid, workout_bytes)
+                        saved = consumer_session.saved_row(raw, digest(raw))
+                        projected = consumer_day.project(reader, saved, workout_bytes)
+                        require(consumer_day.checked(projected, saved, reader) == expected_day,
+                                'Day context differs from original ordered app rows')
+                        projections['selections'] += 1
+                        projections['prescriptions'] += len(projected['exercises'])
                         observe(match)
                         selection = match['selection']
                         require(files.keys() == FILES and selection['slot'] == position + 1 and
@@ -131,7 +146,7 @@ def audit(root, pin, content):
             'Measured plan coverage changed')
     return dict(status='PASS', cache_sha256=pin, movements_sha256=digest_m, workouts_sha256=digest_w,
                 pairs=sum(weights.values()), display_names=len(names), weights=weights, counts=counts,
-                rejected=negative, with_films_off_on=by_setup, public_ready=False,
+                rejected=negative, with_films_off_on=by_setup, day_context=projections, public_ready=False,
                 responses_sha256=stream.hexdigest())
 
 

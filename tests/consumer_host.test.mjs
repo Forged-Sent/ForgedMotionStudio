@@ -5,14 +5,67 @@ import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {sessionAccess} from '../studio/consumer_session.js';
+import {watchDrops} from '../studio/consumer_day.js';
 
 const script = await readFile(new URL('../studio/consumer_host.js',import.meta.url),'utf8');
 const identity = {session_sha256:'a'.repeat(64),cache_sha256:'b'.repeat(64)};
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-async function visit(reply) {
+function counters() {
+  const movie = new EventTarget(), play = new EventTarget(), reports = [];
+  movie.paused = true;
+  movie.ended = false;
+  const sample = (totalVideoFrames, droppedVideoFrames) => {
+    movie.getVideoPlaybackQuality = () => ({totalVideoFrames,droppedVideoFrames});
+  };
+  sample(100,4);
+  const reset = watchDrops(movie,play,value => reports.push(value));
+  play.dispatchEvent(new Event('click'));
+  movie.paused = false;
+  const send = name => movie.dispatchEvent(new Event(name));
+  send('play');
+  return {movie,send,sample,reset,result:() => reports.at(-1)};
+}
+
+test('day viewer reports the play delta separately and paused scans cannot erase a drop', () => {
+  for (const drops of [0,1,3]) {
+    const c = counters();
+    c.sample(125,4+drops);
+    c.send('timeupdate');
+    c.movie.ended = c.movie.paused = true;
+    c.send('ended');
+    assert.equal(c.result(),drops);
+    c.sample(150,4+drops+2);
+    c.send('seeking');
+    c.send('timeupdate');
+    assert.equal(c.result(),drops);
+    c.reset();
+    assert.equal(c.result(),undefined);
+  }
+});
+
+test('unavailable, stalled or reset counters never supply a clean drop count', () => {
+  for (const fault of ['missing','throws','stalled','drop-reset','total-reset','impossible']) {
+    const c = counters();
+    if (fault === 'missing') delete c.movie.getVideoPlaybackQuality;
+    if (fault === 'throws') c.movie.getVideoPlaybackQuality = () => { throw Error(); };
+    if (fault === 'drop-reset') c.sample(120,5);
+    if (fault === 'total-reset') c.sample(200,4);
+    if (fault === 'impossible') c.sample(110,111);
+    c.send('timeupdate');
+    if (fault !== 'stalled') c.sample(140,4);
+    c.send('ended');
+    assert.equal(c.result(),null,fault);
+  }
+});
+
+async function visit(reply, day = false) {
   const button = {}, panel = {hidden:true,querySelector:() => ({})};
-  const state = {button, requests:[], messages:[]};
+  const state = {button, requests:[], messages:[], changes:[]};
+  const surface = {
+    bind(open, close) { state.open = open; state.close = close; },
+    end(message) { state.changes.push(message?.[0] ?? 'withdrawn'); }
+  };
   const context = {
     AbortController, AbortSignal, addEventListener() {},
     document:{getElementById:id => id === 'withdraw' ? button : panel},
@@ -34,11 +87,51 @@ async function visit(reply) {
     }
   };
   runInNewContext(script,context);
-  context.startHostedSession({...identity,visit:'this-process',plan:{film:{bundle:{bytes:3}}}});
+  context.startHostedSession({...identity,visit:'this-process',plan:{film:{bundle:{bytes:3}}}},
+    day ? surface : undefined);
   await flush();
   assert.equal(panel.hidden,false);
   return state;
 }
+
+test('a day can lose access before the first tap without mounting a film', async () => {
+  for (const status of [410, 409]) {
+    let current = 204;
+    const v = await visit(() => ({status:current}), true);
+    assert.equal(v.access,undefined);
+    current = status;
+    await v.tick();
+    v.open();
+    assert.equal(v.access,undefined);
+    assert.deepEqual(v.changes,[status === 410 ? 'withdrawn' : 'error']);
+    assert.deepEqual(v.requests.map(([path]) => path),['/current','/current']);
+  }
+});
+
+test('withdrawing from the list never asks for the recording, even if the write fails', async () => {
+  for (const status of [204,409]) {
+    const v = await visit(path => ({status:path === '/withdraw' ? status : 204}), true);
+    await v.button.onclick();
+    v.open();
+    assert.equal(v.access,undefined);
+    assert.deepEqual(v.changes,['checking',status === 204 ? 'withdrawn' : 'error']);
+    assert.deepEqual(v.requests.map(([path]) => path),['/current','/withdraw']);
+  }
+});
+
+test('leaving a day film aborts the pending response without cancelling future policy checks', async () => {
+  let deliver;
+  const v = await visit(path => path === '/film'
+    ? new Promise(resolve => { deliver = resolve; }) : {status:204}, true);
+  v.open();
+  const pending = v.source.read(v.signal);
+  v.close();
+  deliver({status:200,headers:new Headers({'Content-Length':'4'}),text:() => 'YWJj'});
+  await assert.rejects(pending);
+  assert.equal(v.signal.aborted,true);
+  await v.tick();
+  assert.deepEqual(v.requests.map(([path]) => path),['/current','/film','/current']);
+});
 
 test('host uses same-origin empty POSTs and requires a fresh decision before each open', async () => {
   const v = await visit(path => path === '/film'

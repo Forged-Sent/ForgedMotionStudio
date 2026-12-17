@@ -165,6 +165,17 @@ Neither the offline player nor ordinary verification needs Blender.
 The [development contract](../docs/architecture/FNS-CONSUMER.md) keeps movement,
 appearance, safety and redistribution approvals separate.
 
+To [open the day 145 workout](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-24--preview-from-a-workout-day),
+start the private host and open its loopback address. Each exercise has its own
+**Set note**. Only **Bodyweight Squat** has a **Preview film** button. The
+recording opens paused after you choose it. **Back to workout** or Escape
+releases it. Open it again to check the same frame. Hiding the tab also
+returns to the list. Reloading clears all set notes. **Preview access** can
+withdraw the film without opening it. The workout stays readable.
+**Frame timing** separates timestamp counts from browser-reported drops.
+A positive drop count also appears above the set log. A complete sequence
+of timestamps can still have a reported drop.
+
 To check the actual decoded image on the playback device, use
 [`verify --write-inspection`](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-23--decoded-frames-on-the-playback-device).
 Check a received companion with `verify --inspection` before opening it. Both

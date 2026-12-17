@@ -14,6 +14,7 @@ from zipfile import BadZipFile
 
 import consumer_bundle as bundle
 import consumer_cache as cache
+import consumer_day
 import consumer_library as library
 from consumer_source import read_limited
 from fns_crosswalk import SETUPS
@@ -78,7 +79,7 @@ def saved_row(raw, expected):
     return saved
 
 
-def resume(raw, expected, current):
+def resume(raw, expected, current, day=None):
     """The host supplies the current trusted (folder, pin) or None. Never infer it from the session."""
     saved = saved_row(raw, expected)
     if current is None:
@@ -90,6 +91,8 @@ def resume(raw, expected, current):
         # Always reopen. A cached handle predating a withdrawal or interrupted
         # replacement is not evidence that the installed library is still valid.
         reader = cache.OfflineCache(Path(folder), pin)
+        if day is not None:
+            consumer_day.checked(day, saved, reader)
         row = saved['row']
         match, files = reader.open_film(row, saved['film_id'])
         require(encoded(record(match, saved['prescription'])) == raw, 'Saved selection differs')
@@ -104,10 +107,11 @@ def resume(raw, expected, current):
         return saved, None, 'NOT_VERIFIED'
 
 
-def page(saved, media, reason, *, host=None):
+def page(saved, media, reason, *, host=None, day=None):
     """Render the host's workout text independently. Never ship bytes on a refused resume."""
     require((media is None and reason in REASONS) or (media is not None and reason is None),
             'Inconsistent media decision')
+    require(day is None or host is not None, 'A day requires the local host')
     here = Path(__file__).parent
     template = Template((here / 'consumer_session.html').read_text(encoding='utf-8'))
     modules = archive = ''
@@ -127,14 +131,24 @@ def page(saved, media, reason, *, host=None):
             start = 'startHostedSession'
             modules += '\n' + (here / 'consumer_host.js').read_text(encoding='utf-8')
             context['visit'] = host
+            if day is not None:
+                start = 'startWorkoutDay'
+                modules += '\n' + (here / 'consumer_day.js').read_text(encoding='utf-8')
         modules += '\n' + start + '(' + encoded(context).decode('ascii').replace('<', r'\u003c') + ');'
     row = saved['row']
-    html = template.substitute(
+    values = dict(
         name=escape(saved['displayName']), day=row['day'], slot=row['position'] + 1,
         equipment=escape(row['equipment']), prescription=escape(saved['prescription']),
         badge='Private technical preview' if media else 'Private · Text only',
         movement=escape(row['movementId']), fourth='on' if row['fourthDay'] else 'off',
-        message=REASONS.get(reason, 'Checking the recording…'), script=modules, archive=archive)
+        message=REASONS.get(reason, 'Checking the recording…'))
+    panel = Template((here / 'consumer_session_panel.html').read_text(encoding='utf-8').rstrip()).substitute(values)
+    extra_style = ''
+    if day is not None:
+        panel, extra_style = consumer_day.layout(day, saved, panel, REASONS.get(reason))
+    location = 'Forged plan' if day is not None else f"Day {row['day']} · #{row['position']+1}"
+    html = template.substitute(values, script=modules, archive=archive, panel=panel,
+                               extra_style=extra_style, location=location)
     if media and host is not None:
         html = html.replace("default-src 'none';", "default-src 'none'; connect-src 'self';", 1)
     sealed = bundle.seal_player(html)

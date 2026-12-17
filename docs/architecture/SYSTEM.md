@@ -491,6 +491,12 @@ Withdrawal replaces the active value. Reusing that host folder then returns
 text only, including after a restart. Restoring old trusted storage or
 opening a separate copy remains outside this control.
 
+The optional [workout day view](FNS-CONSUMER.md#workout-day-view) adds the
+ordered exercise prescriptions to a separately pinned host record. It keeps
+one film decision. The browser opens the recording on request and keeps
+each draft with its original position through close or withdrawal.
+The offline session writer and day dialog share the [same controls](../../studio/consumer_session_panel.html).
+
 ### Exercise Studio on loopback
 
 The optional [workout export page](../../studio/exercise_export.html) restores

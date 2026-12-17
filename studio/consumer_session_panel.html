@@ -1,0 +1,61 @@
+<main>
+  <div class="heading">
+    <div class="row"><span class="tag">$equipment</span><span class="badge" id="badge">$badge</span></div>
+    <h1>$name</h1>
+    <p id="prescription">$prescription</p>
+  </div>
+  <div class="layout">
+    <figure id="screen" hidden>
+      <video muted playsinline aria-label="Private exercise recording"></video>
+      <figcaption>
+        <input id="scrub" type="range" value="0" min="0" step="1" aria-label="Recording frame">
+        <div class="controls">
+          <button id="previous" aria-label="Previous frame">−1</button>
+          <button id="play">Play</button>
+          <button id="next" aria-label="Next frame">+1</button>
+          <output id="frame" for="scrub" aria-live="off"></output>
+        </div>
+      </figcaption>
+    </figure>
+    <aside>
+      <div class="actions">
+        <p role="status" id="status" aria-atomic="true">$message</p>
+        <button id="resume" hidden>Resume preview</button>
+        <button id="close" hidden>Close</button>
+      </div>
+      <section id="note">
+        <div class="row"><label for="draft">Set log</label><small>Local draft</small></div>
+        <textarea id="draft" rows="2" maxlength="500" autocomplete="off" spellcheck="false" placeholder="Enter reps or a note"></textarea>
+        <p>Stays here when the film closes. Reloading clears this draft.</p>
+      </section>
+      <p id="review">Movement and anatomy are unapproved. Technique, safety, appearance, artwork and redistribution still require review.</p>
+      <button id="midpoint" hidden>
+        <img id="poster" alt="">
+        <span>Go to poster frame<small id="posterTime"></small></span>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg>
+      </button>
+      <details id="timing" hidden>
+        <summary>Frame timing</summary>
+        <button id="checkFrames">Check every frame</button>
+        <p id="continuous" role="status"></p>
+        <p id="scan"></p>
+      </details>
+      <details>
+        <summary>Workout details</summary>
+        <dl>
+          <div><dt>Plan</dt><dd>Forged · Day $day · Exercise $slot</dd></div>
+          <div><dt>Fourth day</dt><dd>$fourth</dd></div>
+          <div><dt>Movement ID</dt><dd>$movement</dd></div>
+          <div><dt>Mapping</dt><dd>Candidate</dd></div>
+        </dl>
+        <div id="checks" hidden></div>
+      </details>
+      <details id="credits" hidden><summary>Attribution and licenses</summary><div id="notices"></div></details>
+      <details id="access" hidden>
+        <summary>Preview access</summary>
+        <p>End access to this recording for this visit. The workout and your draft stay open.</p>
+        <button id="withdraw">Withdraw preview</button>
+      </details>
+    </aside>
+  </div>
+</main>

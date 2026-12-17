@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import consumer_bundle as bundle
 import consumer_cache as cache
+import consumer_day as day
 import consumer_session as session
 from consumer_batch import regular_file
 from consumer_source import read_limited
@@ -24,7 +25,7 @@ WITHDRAWN = 'withdrawn'
 MARKER = 'access'
 
 
-def prepare(folder, pin, row, film_id, workouts, out):
+def prepare(folder, pin, row, film_id, workouts, out, *, include_day=False):
     """Only an explicit new installation can create an active marker."""
     root = bundle.destination(out)
     require(root == out.absolute() and not root.exists() and not root.is_relative_to(folder.resolve()),
@@ -37,8 +38,11 @@ def prepare(folder, pin, row, film_id, workouts, out):
     reader = cache.OfflineCache(folder, pin)
     raw = session.begin(reader, row, film_id, workouts)
     marker = uuid4().bytes
-    record = encoded(dict(schema=SCHEMA, cache_sha256=pin, session=json_record(raw), session_sha256=digest(raw),
-                          marker_sha256=digest(marker), **session.PRIVATE))
+    data = dict(schema=SCHEMA, cache_sha256=pin, session=json_record(raw), session_sha256=digest(raw),
+                marker_sha256=digest(marker), **session.PRIVATE)
+    if include_day:
+        data.update(schema=day.SCHEMA, day=day.project(reader, data['session'], workouts))
+    record = encoded(data)
     key = digest(record)
     root.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root.parent) as scratch:
@@ -64,6 +68,7 @@ class Host:
         self.raw = encoded(data['session'])
         self.session_pin = data['session_sha256']
         self.saved = session.saved_row(self.raw, self.session_pin)
+        self.day = day.checked(data['day'], self.saved) if data['schema'] == day.SCHEMA else None
         self.cache_pin = data['cache_sha256']
         require(self.cache_pin == self.saved['cache_sha256'], 'Wrong installation for session')
         self.marker_pin = data['marker_sha256']
@@ -72,13 +77,16 @@ class Host:
         self.lock = Lock()
 
     def record(self):
-        raw = read_limited(regular_file(self.root / 'host.json'), MAX_RECORD)
+        raw = read_limited(regular_file(self.root / 'host.json'), MAX_RECORD + day.MAX_DAY)
         require(digest(raw) == self.key, 'Host record differs')
         data = json_record(raw)
-        fields(data, schema=SCHEMA, **session.PRIVATE)
-        require(data.keys() == {'schema', 'marker_sha256', 'session', 'session_sha256',
-                                'cache_sha256', *session.PRIVATE}
-                and encoded(data) == raw, 'Unexpected host fields')
+        fields(data, **session.PRIVATE)
+        keys = {'schema', 'marker_sha256', 'session', 'session_sha256', 'cache_sha256', *session.PRIVATE}
+        if data['schema'] == day.SCHEMA:
+            keys.add('day')
+        else:
+            require(data['schema'] == SCHEMA and len(raw) <= MAX_RECORD, 'Unexpected host schema or size')
+        require(data.keys() == keys and encoded(data) == raw, 'Unexpected host fields')
         return data
 
     def state(self):
@@ -109,7 +117,7 @@ class Host:
         try:
             if self.state() == WITHDRAWN:
                 return self.saved, None, 'WITHDRAWN'
-            result = session.resume(self.raw, self.session_pin, (folder, self.cache_pin))
+            result = session.resume(self.raw, self.session_pin, (folder, self.cache_pin), self.day)
             # A withdrawal during cache reconstruction must win.
             if self.state() == WITHDRAWN:
                 return self.saved, None, 'WITHDRAWN'
@@ -122,6 +130,9 @@ class Host:
         result = dict(host_sha256=self.key, session_sha256=self.session_pin, cache_sha256=self.cache_pin,
                       row=dict(saved['row']), film_id=saved['film_id'], reason=reason,
                       decision='TECHNICAL_PREVIEW' if media else 'TEXT_ONLY', **session.PRIVATE)
+        if self.day:
+            result.update(schema=day.SCHEMA, day_sha256=digest(encoded(self.day)),
+                          exercises=len(self.day['exercises']))
         if media:
             plan, _ = media
             result.update(selection=plan['workout'], review=plan['review'], technique_review='pending',
@@ -161,7 +172,7 @@ class Workout(BaseHTTPRequestHandler):
         if not self.local() or self.path != '/':
             return self.reply(404)
         saved, media, reason = self.server.host.resume(self.server.folder)
-        html = session.page(saved, media, reason, host=self.server.visit)
+        html = session.page(saved, media, reason, host=self.server.visit, day=self.server.host.day)
         self.reply(200, html, 'text/html')
 
     def do_POST(self):
@@ -204,7 +215,7 @@ def run(args):
     if args.command == 'prepare':
         row = json_record(read_limited(args.row, cache.MAX_ROW))
         return prepare(args.folder, args.cache_sha256, row, args.film_id,
-                       read_limited(args.workouts, bundle.MAX_FNS), args.out)
+                       read_limited(args.workouts, bundle.MAX_FNS), args.out, include_day=args.include_day)
     host = Host(args.folder, args.host_sha256)
     if args.command == 'withdraw':
         return host.withdraw()
@@ -224,6 +235,9 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     for name in ('prepare', 'serve', 'status', 'withdraw'):
         cmd = commands.add_parser(name, allow_abbrev=False)
+        if name == 'prepare':
+            cmd.add_argument('--include-day', action='store_true',
+                             help='Show the other prescribed exercises as text. Open this one film on request.')
         cmd.add_argument('folder', type=Path, help='Installed cache' if name == 'prepare' else 'Host folder')
         options = ['cache-sha256', 'row', 'film-id', 'workouts', 'out'] if name == 'prepare' else ['host-sha256']
         if name in ('serve', 'status'):

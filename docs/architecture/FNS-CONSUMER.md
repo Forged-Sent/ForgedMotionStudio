@@ -151,6 +151,38 @@ Use [the local host](../../studio/consumer_host.py) when a recording has to stay
 
 Each review has a different host pin even with identical inputs. The media, catalog and session formats remain deterministic. Keep the host folder private and separate from the portable files.
 
+### Workout day view
+
+Pass `--include-day` to `prepare` to keep the [exercise list around one film](../knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-24--preview-from-a-workout-day).
+Keep this review under `work/`, outside the ordinary Studio server's static file roots.
+
+The [day projection](../../studio/consumer_day.py) reads one resolved program day.
+The cache supplies the original movement IDs, equipment names and weight modes in order.
+The pinned workout file supplies prescriptions, week, session type and minutes.
+Warmups, other days, account details, dates and saved notes stay out of the record.
+`fms-consumer-day-host/1` extends the host record with one `day` object capped at
+16 KiB of canonical JSON. The whole record is capped at 20,992 bytes. The separate
+host fingerprint covers the text, including prescriptions. The marker and
+`fms-consumer-session/1` still refer to one position and one exact film.
+On every media request the [cache reader](../../studio/consumer_cache.py)
+rechecks the ordered text bindings as well as the selected film.
+
+The [list](../../studio/consumer_day.js) monitors withdrawal before the first tap.
+Only the session's zero-based position gets a launcher, even with duplicate
+movement IDs or display names. Opening the dialog requests that recording
+and moves the selected note field into the player. Back, Escape, a direct
+dialog close or hiding the page releases media and returns the same field
+to its row. No note is sent to the host. Reload clears the drafts. A failed
+or withdrawn cold start with a trusted day leaves an editable text list
+with no player. An untrusted host record cannot provide fallback text.
+
+The day view also reads the browser drop counter at Play, during playback
+and at the end. A positive difference appears above the set log. Missing,
+decreasing or stalled counters leave the count unavailable. Paused checks
+cannot clear a reported drop. This display describes the most recent play
+and grants no timing approval. The [inspection page](#inspect-decoded-frames-on-the-playback-device)
+records per-submission evidence for diagnosis.
+
 ### Reopening and withdrawing
 
 - `serve` and `status` take the folder, the retained host pin and the installed cache location. Both check the original record and marker, repeat the complete session and cache checks, then recheck the marker. A bad host record cannot supply trusted text. An unavailable marker, changed cache or withdrawn review leaves a verified row text-only. A text-only `status` exits 1.

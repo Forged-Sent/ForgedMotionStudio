@@ -1,11 +1,11 @@
 // Inlined only by the loopback host. No browser storage or reusable grant.
 // Each replay checks the installed copy. A stale page cannot address a new visit.
-function startHostedSession({plan, cache_sha256, session_sha256, visit}) {
+function startHostedSession({plan, cache_sha256, session_sha256, visit}, surface) {
   const authority = new AbortController();
   const identity = {session_sha256, cache_sha256};
   const el = id => document.getElementById(id);
   const unavailable = ['error', 'Cannot verify preview access. Reopen this workout from the local host.'];
-  let timer;
+  let timer, access;
 
   function post(path, signal, timeout = 2500) {
     const signals = [AbortSignal.timeout(timeout)];
@@ -18,7 +18,8 @@ function startHostedSession({plan, cache_sha256, session_sha256, visit}) {
     clearTimeout(timer);
     source.ended = message;
     authority.abort();
-    access.withdraw(); // Includes tabs that were hidden at first load.
+    access?.withdraw(); // Includes tabs that were hidden at first load.
+    surface?.end(message);
   }
   async function confirm(signal) {
     const response = await post('/current', signal);
@@ -48,7 +49,15 @@ function startHostedSession({plan, cache_sha256, session_sha256, visit}) {
       return response.text();
     }
   };
-  const access = mountSession(plan, identity, () => ({...identity, signal:authority.signal}), source);
+  function open() {
+    if (authority.signal.aborted || (surface && document.hidden)) return;
+    if (access) el('resume').click();
+    else access = mountSession(plan, identity, () => ({...identity, signal:authority.signal}), source);
+  }
+  // A day may be withdrawn before the first request. Keep monitoring it
+  // without constructing a transport, a media URL or a second grant.
+  if (surface) surface.bind(open, () => access?.close());
+  else open();
   el('access').hidden = false;
   el('access').querySelector('p').textContent =
     'End preview access for this workout on this host, including after a restart. Your draft stays open. Separate copies are unaffected.';
@@ -61,7 +70,8 @@ function startHostedSession({plan, cache_sha256, session_sha256, visit}) {
     } catch {
       source.ended = ['error', 'Preview closed. Withdrawal was not confirmed. Check the local host before reopening.'];
     }
-    access.close();
+    access?.close();
+    surface?.end(source.ended);
   };
   addEventListener('pagehide', () => clearTimeout(timer));
   addEventListener('pageshow', event => { if (event.persisted) monitor(); });
