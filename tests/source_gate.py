@@ -20,7 +20,7 @@ def main():
         'tests.test_consumer_batch', 'tests.test_consumer_cache', 'tests.test_consumer_download',
         'tests.test_consumer_session', 'tests.test_consumer_host', 'tests.test_consumer_day',
         'tests.test_consumer_authoring', 'tests.test_consumer_studio_batch', 'tests.test_consumer_builds',
-        'tests.test_animation_recipe',
+        'tests.test_animation_recipe', 'tests.test_add_exercise_batch',
         *('tests.test_specs.TestSpecs.test_' + name for name in specs),
     ], cwd=ROOT, check=True)
     subprocess.run([

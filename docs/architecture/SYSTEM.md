@@ -545,6 +545,10 @@ It has no registration, publication or human approval path.
 
 Direct source builds, inventory and Add Exercise use the same research
 validation, unique reverse lookup and pinned pack-index and asset records.
+The [Add Exercise batch](../../studio/README.md#add-exercise) checks each
+exact profile and reports preparation or reuse with its recipe SHA-256.
+A rerun compares the saved bytes with a freshly compiled recipe. A changed
+receipt remains intact and that row fails independently.
 The timed squat builder and receiver compare the same inherited provenance
 against the selected parent. The carry receiver verifies the motion, Walk
 reference, geometry and actual recordings for all four stride versions.

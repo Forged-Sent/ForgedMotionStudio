@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import sys
 
+from add_exercise_batch import prepare_batch
 from animation_recipe import ROOT, fingerprint, verify_file
 from animation_recipe_archive import digest
 from exercise_research import research_snapshot
@@ -70,8 +71,8 @@ def folder(run, key):
 
 
 def prepare(run, key):
-    record = recipe(key)
     out = folder(run, key)
+    record = recipe(key)
     out.mkdir(parents=True)
     write(out / 'add-exercise.json', record)
     return out / 'add-exercise.json'
@@ -257,19 +258,39 @@ def check(run, key, review, archive_hash, native, native_hash):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument('command', choices=('prepare', 'check'))
+    parser.add_argument('command', choices=('prepare', 'prepare-batch', 'check'))
     parser.add_argument('run')
     parser.add_argument('variation', choices=PROFILES)
     parser.add_argument('--review')
     parser.add_argument('--sha256', help='independently recorded diagnostic ZIP SHA-256')
     parser.add_argument('--native')
     parser.add_argument('--native-sha256', help='independently recorded original source-native.json SHA-256')
+    parser.add_argument('additional_variations', nargs='*', metavar='EXACT_VARIATION')
     args = parser.parse_args()
     inputs = (args.review, args.sha256, args.native, args.native_sha256)
+    if args.command == 'prepare-batch':
+        if any(value is not None for value in inputs):
+            parser.error('prepare-batch accepts only a run and exact variation IDs')
+        try:
+            directory(args.run)
+            report = prepare_batch(args.run, [args.variation, *args.additional_variations],
+                                   profiles=PROFILES, folder=folder, recipe=recipe,
+                                   progress=lambda line: print(line, file=sys.stderr, flush=True))
+        except ValueError as error:
+            parser.error(str(error))
+        print(encoded(report).decode())
+        return 0 if report['status'] == 'PASS' else 1
+    if args.additional_variations:
+        parser.error('prepare and check accept exactly one variation ID')
     if args.command == 'prepare':
         if any(value is not None for value in inputs):
             parser.error('prepare accepts only a new run and exact variation ID')
-        path = prepare(args.run, args.variation)
+        try:
+            path = prepare(args.run, args.variation)
+        except FileExistsError:
+            print('Recipe destination already exists. Use a fresh run ID or prepare-batch to verify reuse.',
+                  file=sys.stderr)
+            return 1
         print(path, fingerprint(path)['sha256'], 'source checked, diagnostic only')
         return 0
     if not all(inputs) or not all(re.fullmatch('[a-f0-9]{64}', h) for h in inputs[1::2]):

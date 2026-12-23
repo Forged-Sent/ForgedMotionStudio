@@ -584,6 +584,15 @@ python studio/motion_clip_source_native.py native-01 push-up
 python studio/motion_clip_review.py generate review-01 push-up
 ~~~
 
+To prepare several registered diagnostic profiles together, run
+`python studio/add_exercise.py prepare-batch candidate-batch-01 push-up jumping-jack`.
+Use exact variation IDs. The command reports progress on stderr and writes a
+JSON manifest to stdout with one result per selection. Rerunning the same
+command rechecks the current source, rights and normalization before reusing a
+byte-identical receipt. If a receipt differs, use a fresh run ID and retain the
+earlier receipt. Exit 0 means all recipes were prepared or reused. Exit 1 means
+one or more rows failed. Invalid selections exit 2 before preparation.
+
 1. Read the packet and inspect available views before changing motion or contact.
    For a new compatible input, register one exact motion asset and one
    [profile](motion_clips.py) with its variation ID, contact policy and tests.

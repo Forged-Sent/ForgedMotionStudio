@@ -190,3 +190,19 @@ python -B "$c/media.py"
 The eight new output directories total 162,490,741 bytes including the rejected trial. Local `c03` contains 432,131 bytes. At 05:12 MST C had 37,492,690,944 bytes free. All six protected files matched their opening hashes. No external archive access, maintenance folder access, ACL changes, Flutter edits or Git writes.
 
 **Next stage.** Resolve the carry tool identity regression separately, preserving the trusted input set. For movement, constrain wrist creases on the unchanged support faces and obtain matched wrist and trunk views before judging the pose. Screen a new licensed two-flight take for a natural reset before another Jump fit. Retain the full stance, stock key retention and posterior knee transfer checks from Cycle 001.
+
+## Cycle 004 · Add Exercise batch preparation
+
+Local source `effe56bae1f76264c4b0b6377334fee19833c7af` on `codex/astra63-motion-continuation-20261214-235506` matched the head of [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7), which was open, draft and unmerged at inspection. Cycle 004 left edits unstaged for the guarded runner.
+
+The [internal command](../../../studio/README.md#add-exercise) prepares exact registered diagnostic profiles and reports a JSON row per variation. It records the recipe and normalized SHA-256 values for prepared or reused rows. It rechecks current rights, source and normalization on every rerun. It preserves stale receipts and allows independent rows to complete. It has no effect on shipping or review eligibility.
+
+### Verification
+
+- `python -S tests/source_gate.py` passed 197 Python and 102 Node tests. `python -S -m unittest -v tests.test_add_exercise_batch` passed four controls. `python -B -m unittest -v tests.test_add_exercise` passed 14 existing intake tests.
+- `python -B studio/add_exercise.py prepare-batch d23-authoring-proof-04 push-up jumping-jack` exited 0 twice. The first run prepared both recipes and the second reused both with identical hashes. Pushup receipt SHA-256 was `b8bc3dedb2fcdad2f697de7846e6a46519f140c6a4bb0f61f4a43eb82e00135b`. Jumping Jacks receipt SHA-256 was `91ce9002f0ba465351edd43f12c32d8d37994f2e1ee099befa9ad196701189e7`. The two receipts total 4,603 bytes. An earlier smoke run produced the same bytes. Invalid run and duplicate-ID controls exited 2.
+- Two targeted carry controls reproduced existing failures. The loose delivery rejects `studio/animation_recipe.py` against the saved fingerprint. Readiness is unavailable. Rebuild and qualify the carry receipt against the current tool version.
+- `python -m unittest discover -s tests -v` ran 1,051 tests in 714.612 seconds. The same carry checks account for the one failure and one error. There were 12 skipped checks. The new batch tests passed.
+- This cycle produced source receipts. Refer to [Cycle 003](#cycle-003--contact-and-timing--partial) for geometry, Blender, GLB, Chromium and recordings. Side and front Pushup and rear Jumping Jacks views are available under `outputs/motion-clips/d23-views-04/`. Human movement, artwork, safety and public-use review remain pending for both diagnostic profiles. Storage remained above 24 GiB on C:.
+
+The highest-impact movement work remains the Pushup wrist line and toe loading under the four existing contact patches. Jumping Jacks needs a compatible licensed source with a natural reset before another target fit.
