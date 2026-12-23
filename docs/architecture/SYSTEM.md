@@ -1006,6 +1006,24 @@ with its own wrist weights. Recheck the welded crease and adjacent
 triangles, the existing palm and toe patches, and the rendered hands at
 both widths. The study has no Generate route or contact qualification.
 
+The [landing study](../../studio/motion_clip_touchdown.py) reads each foot
+independently from the original CC0 skin. It transfers heel and forefoot
+height differences to the pinned wrist study, then refines pitch against
+the first contacting region after float32 packing. Root translation and
+existing ankle weights follow the change on the original key times. The
+audit reopens the GLB, compares the independently bisected clearance
+brackets and records the original penetration, complete sole faces,
+rolling contact, whole-stance drift and loop gap separately. A matching
+crossing establishes neither pressure distribution nor a usable loop.
+
+The [indexed reader](../../studio/motion_clip_sampled.py) applies the
+original shape sampler before skinning selected material rows. The
+stationary wrist audit uses it to check both palms and both toes against
+the original planted vertex IDs, complete projected faces and initial
+horizontal anchors. A replacement vertex invalidates the patch even if
+the number of vertices stays constant. Both studies remain private and
+single-play. See the [contact results](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261223.md#cycle-009--landing-order-and-planted-support).
+
 The optional [digit projection](../../studio/motion_clip_distal_fit.py) authenticates each complete, shaped control before removing remote shin or forearm weights from digit-majority vertices. It keeps the local proportions, welds, measured support sets and original wrist witnesses. A changed threshold membership remains visible in the receipt. Geometry reconstructs the expected skin independently from the parent fits. The optional stationary entry integrates a smooth speed ramp only in the source hold, re-solves reach from the earlier four-anchor control and recomputes the elbow driver. Replay derives both options from the receipt. Compare velocity on both sides of every transition key as well as across the wrap. [Measured limitations](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-11--digit-weights-and-pushup-entry)
 
 The [rolling toe derivative](../../studio/motion_clip_toe_roll.py) scales the rising stance cue from measured source and target lever arms. The [review reel](../../studio/motion_clip_reel.py) shows short support events omitted by normal playback. The [scene comparison](../../studio/motion_clip_scene.py) checks both the armature action and shape action after reopening. These are diagnostic options. Keep stock reader failures, brief contacts, whole-stance drift and entry slip separate.

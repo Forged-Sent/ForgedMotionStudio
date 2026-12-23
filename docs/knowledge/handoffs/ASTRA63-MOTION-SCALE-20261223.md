@@ -619,3 +619,141 @@ Add Exercise now refuses a missing contact policy or surface list before source 
 The next shared motion milestone is strict stock Blender fidelity at the recorded quaternion and scalar witnesses. Jump still needs a licensed naturally closing take and strict stance and landing verification. Pushup remains single-play pending matched wrist and trunk evidence with all four support patches. Movement, anatomy, artwork, safety and public-use review remain pending. [Live ledger](../../../work/overnight/motion-scale-20261223/LIVE-LEDGER.md).
 
 Full Python discovery with the pinned curl archive ran 1,075 tests in 525.033 s. Exit 1, one failure and one error, both the carry controls described in Cycle 007. Zero skips. The five follow-up logs total 291,428 bytes. At 07:25 MST, C had 45,459,202,048 bytes free and all six protected hashes matched. [Full discovery log](../../../work/overnight/motion-scale-20261223/sol-discovery.log).
+
+## Cycle 009 · Landing order and planted support
+
+**PARTIAL · December 23, 2026, Phoenix.** On `codex/astra63-motion-continuation-20261214-235506`, HEAD and open draft [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7) were both at `205305a78fffb30b181cb374266d919ccfc2aa1c` during these checks. This cycle is unstaged. The guarded runner owns any later commit and push. No new Generate action, consumer delivery, loop, movement approval or publication.
+
+### Which foot region contacts the floor
+
+[Jumping Jacks](../../../studio/motion_clip_touchdown.py) now has a private single-play study built from the shaped `d23-wrist-07` GLB. The narrow landing used to arrive on the heel and the final landing on the forefoot. Both feet now follow the measured regional minima of the original take. The first takeoff uses the toe region, the narrow landing the forefoot, the second takeoff the heel and the final landing the heel. These are geometric regions. The evidence cannot establish pressure or technique.
+
+The input pins are the [Cycle 001 inputs](#inputs), Mesh2Motion add-on 40 and 50 and base 80 for the held-out Walk. [The input log](../../../work/overnight/motion-scale-20261223/c09/inputs.log) records CC0 source, notice, action, normalization and MPFB hashes. Both exact reference packets were retrieved again. The Jump packet calls for a narrow reset and lacks a local video. This take starts wide and overhead. The six cached Pushup frames are oblique and lack a matched wrist close-up.
+
+The solver fits scaled heel–forefoot heights and compensates for complete triangle support, then refines pitch against the per-side crossing after float32 packing. The largest left/right foot rotations were 0.9702° and 1.2069°, below the 2° cap. Shared root displacement reached 2.349 mm. Only two foot rotations, root translation and the ten existing ankle shape columns changed. Both endpoint surfaces, 242 body keys, 1,093 shape times, 163 joints, bind, skin weights and topology were retained. [Rebuild](../../../work/overnight/motion-scale-20261223/c09/replay.log) reproduced the GLB, study and source. Diagnostic GLB SHA-256 `f8f5030c536e83e97dc3a86d9ce60291fc7c4fdfa5c9dbca89941665a7d82d38`. Study SHA-256 `6303091eee1c7a66b08751a98d01a76c976b2f39cb2df718e47ae47a06315166`.
+
+| Test | Shaped parent | Reopened study |
+| --- | --- | --- |
+| Wrong clearance states in the 14 frozen interior probes | 8 | 0 |
+| Wrong signed states in those probes | 10 | 2, source left sole below the floor band |
+| Middle landing excursion L/R, mm | 0.004773 / 0.004737 | 0.024021 / 0.022023 |
+| Last landing excursion L/R, mm | 0.057721 / 0.058302 | 0.248437 / 0.194075 |
+| Peak rolling material drift L/R, mm | 0.734017 / 0.733236 | 0.734017 / 0.733236 |
+| Whole-stance drift L/R, mm | 6.790 / 6.769 | 6.790 / 6.769, **FAIL** |
+| Full-surface wrap error, mm | 58.528817 | 58.528817, **FAIL** |
+| Whole-body strain failures | 0 of 539 | 0 of 539 |
+
+[Reopened contact receipt](../../../outputs/motion-clips/d23-contact-audit-09/jumping-jack/contacts.json) · [Parent probes](../../../work/overnight/motion-scale-20261223/c09/d23-wrist-07-fresh.json) · [Study probes](../../../work/overnight/motion-scale-20261223/c09/d23-contact-09-fresh.json) · [Independent contact](../../../work/overnight/motion-scale-20261223/c09/jumping-jack-fixed.json)
+
+Across 3,841 ticks at 3,072 Hz, bilateral flight spans 786–2287 and 2308–3812. Both soles have complete supporting triangles at 0–784, 2299–2305 and 3814–3840. The eight clearance brackets agree after sixteen bisections per tick. Fresh intervals show 0/6 clearance differences. At ticks 531 and 3823 the source left sole crosses below −1 mm while MPFB stays in band. The source right sole reaches −7.634 mm elsewhere. Preserve those signed differences. This method bounds sign changes and cannot exclude every tangency within a tick.
+
+The 1 mm whole-stance gate still fails at samples 73–98 at 384 Hz on **both** feet. At tick 784 the original low witnesses 52445 and 32393 have risen about 74.862 mm. A common translation cannot bring both the heel and toe within tolerance on this roll. The left/right lower bounds are 2.765/2.755 mm. Keep the separate rolling result and the conservative rejection. [Regional probes and bounds](../../../work/overnight/motion-scale-20261223/c09/quick.log)
+
+[Whole-body replay](../../../work/overnight/motion-scale-20261223/c09/whole.json) covered the original 498 poses, eight crossings, fourteen frozen probes and nineteen seeded holdouts. The 178,215 eligible edge ratios stayed within 0.521870–1.964697× and no indexed face met the collapse criterion. [Intersection replay](../../../work/overnight/motion-scale-20261223/c09/cross.json) found zero confirmed intersections on the 18,912 incident foot and ankle faces at 100 selected times. This limited check leaves earlier posterior knee findings open.
+
+### Why both takes stay single-play
+
+The old `rev15-registry` was refused because its `studio/motion_clips.py` hash is stale. Rebuilt the [inventory](../../../outputs/motion-clips/d23-registry-09/inventory.json) without overriding the check. Of 162 named clips, 161 normalize and base 78 still has a duplicate channel target. The [fresh screen](../../../outputs/motion-clips/d23-screen-09/screen.json) differs from `d23-screen-04` only by inventory hash. Only add-on 40 and 50 survive the respective exclusion screens. Neither permits direct repeat. Screen SHA-256 `33a5d6be7c2d2ab01670a4b6d177af7705ff395560cc605a21814b43e88a0357`.
+
+Across [22,008 original grid cuts](../../../work/overnight/motion-scale-20261223/c09/cuts.json) retaining both flights, the smallest maximum indexed gap is 55.977774 mm at the uncut endpoints. The limit is less than 0.010 mm. There is no evidence here for stitching the start to the end or substituting an unrelated action.
+
+### Pushup after wrist shaping
+
+The [wrist audit](../../../studio/motion_clip_wrist.py) now reads the original planted material IDs through the [shape-aware sampler](../../../studio/motion_clip_sampled.py). At every tick the audit checks membership, nonzero projected faces, minimum height and horizontal drift from entry. The authenticated `d23-path-04` parent and `d23-wrist-07` joint tracks are identical. No additional wrist rotation or trunk adjustment was justified by the available views.
+
+| Original support | Vertices | Complete faces | Minimum summed projection, mm² | Maximum gap / drift, mm |
+| --- | ---: | ---: | ---: | ---: |
+| Left palm | 32 | 14 | 112.064 | 0.101312 / 0.007713 |
+| Right palm | 30 | 14 | 112.063 | 0.100993 / 0.007703 |
+| Left toes | 40 | 26 | 75.902 | 0.099942 / 0.000609 |
+| Right toes | 40 | 26 | 75.902 | 0.099937 / 0.000617 |
+
+All 9,473 samples at 6,144 Hz preserved the four original patches against the 0.102 mm gap and 0.080 mm drift controls. The [independent decoder](../../../work/overnight/motion-scale-20261223/c09/supports.json) also matched the pre-shaping supporting positions exactly. [Wrist and support receipt](../../../outputs/motion-clips/d23-contact-audit-09/push-up/audit.json) shows no new local strain events over 1,058 probes. The earlier wrist field reduced the peak adjacent face angle from 128.881° to 43.139°. The visible inner wrist crease still warrants review.
+
+[Posture replay](../../../work/overnight/motion-scale-20261223/c09/posture.json) measured 593 times. During the first 1/24 s the source is still and the shaped skin moves at most 0.000078 mm. Peak elbow angle error was 0.000605° and hip height relative to the shoulder–ankle line differed by at most 0.000050 mm. Wrist bend and hand direction still differ by 6.491° and 7.941°. Source and MPFB seam errors remain 21.026440 and 19.792173 mm. Joint agreement and a small toe footprint cannot establish realistic loading, entry or trunk anatomy.
+
+### Runtime evidence
+
+glTF Validator 2.0.0-dev.3.10 returned zero errors and one `NODE_SKINNED_MESH_NON_ROOT` warning. Blender 4.5.11 LTS build `4db51e9d1e1e` ran three separate paths against the indexed reader at 24 fps. Each indexed skin and joint maximum must be below 10 µm.
+
+| Take | Stock misses / samples | Peak stock skin, µm | Direct / timeline misses |
+| --- | ---: | ---: | ---: |
+| Jump CC0 | 114 / 185 | 949.687 | 0 / 0 |
+| Pushup CC0 | 0 / 227 | 7.921 | 0 / 0 |
+| Walk CC0 | 42 / 245 | 20.806 | 0 / 0 |
+| [Jump study](../../../outputs/motion-clips/d23-native-09/jumping-jack/sampled.json) | 420 / 2,253 | 40.980 | 0 / 0 |
+
+Jump study direct and timeline maxima were 3.218 µm skin and 2.831 µm joint. [Twenty-five additional shaped probes per take](../../../work/overnight/motion-scale-20261223/c09/shape-recheck.json) passed both adapters. The stock Pushup importer lost ten scalar keys, even though those 25 sampled poses were within tolerance. Stock playback remains blocked.
+
+[Chromium 145.0.7632.6 and Three r170](../../../outputs/motion-clips/d23-contact-web-09/jumping-jack/comparison.json) read 19 times for both Jump skins at 320 and 960, including near-key probes and all eight crossings. Both widths returned identical position hashes. Peak source/MPFB errors were 0.476/0.478 µm. Rechecked the saved Pushup and Walk browser measurements at both widths. Fresh captures include 48 Jump and 60 Pushup views plus 48 two-lane comparison views.
+
+- Jump [front](../../../outputs/motion-clips/d23-contact-views-09/jumping-jack/mpfb-front-air-320.png) · [side](../../../outputs/motion-clips/d23-contact-views-09/jumping-jack/mpfb-side-narrow-320.png) · [rear](../../../outputs/motion-clips/d23-contact-views-09/jumping-jack/mpfb-rear-return-320.png) · [narrow contact](../../../outputs/motion-clips/d23-contact-views-09/jumping-jack/mpfb-right-foot-narrow-960.png) · [source](../../../outputs/motion-clips/d23-contact-views-09/jumping-jack/source-side-narrow-320.png)
+- Pushup [front](../../../outputs/motion-clips/d23-contact-views-09/push-up/mpfb-front-bottom-320.png) · [side](../../../outputs/motion-clips/d23-contact-views-09/push-up/mpfb-side-entry-320.png) · [rear](../../../outputs/motion-clips/d23-contact-views-09/push-up/mpfb-rear-bottom-320.png) · [wrist](../../../outputs/motion-clips/d23-contact-views-09/push-up/mpfb-left-leftfold-960.png) · [source](../../../outputs/motion-clips/d23-contact-views-09/push-up/source-side-entry-320.png)
+
+### Cycle 009 commands and status
+
+Commands below identify the recorded runs. Writers require fresh destination IDs. Keep the recorded inputs and substitute fresh output names throughout a rerun. The inventory, screen, export, contact, wrist and Blender diagnostics returned **2**. The glTF and Chromium checks passed. The first attempt to screen `rev15-registry` failed closed on the stale tool pin. No existing receipt was changed.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS='1'
+$env:OMP_NUM_THREADS='1'
+$env:PYTHONUTF8='1'
+$env:PYTHONDONTWRITEBYTECODE='1'
+$c='work/overnight/motion-scale-20261223/c09'
+$pin='f8f5030c536e83e97dc3a86d9ce60291fc7c4fdfa5c9dbca89941665a7d82d38'
+python -B reference-library/tools/lookup.py --variation jumping-jack
+python -B reference-library/tools/lookup.py --variation push-up
+python -B studio/motion_clips.py d23-registry-09
+python -B studio/motion_clip_screen.py d23-screen-09 --inventory d23-registry-09 --inventory-sha256 e770bdb6e1db5ea6406ef000bd1f48515f3b0f6e0a76e1ac6b07a3b535d2f3e2
+python -B studio/motion_clip_touchdown.py d23-contact-09 --parent d23-wrist-07 --reference c11-direct-01
+node studio/validate_gltf.mjs outputs/motion-clips/d23-contact-09/jumping-jack/diagnostic.glb
+python -B studio/motion_clip_touchdown.py d23-contact-audit-09 --audit d23-contact-09
+python -B studio/motion_clip_wrist.py audit d23-contact-audit-09 push-up --study d23-wrist-07 --parent d23-path-04
+python -B studio/motion_clip_sampled.py d23-native-09 jumping-jack --review d23-contact-09 --sha256 $pin --timeline
+foreach ($key in 'jumping-jack','push-up','walk-control') {
+    python -B studio/motion_clip_sampled.py d23-native-source-09 $key --timeline
+}
+foreach ($key in 'push-up','walk-control') {
+    python -B studio/motion_clip_wrist.py browser d23-wrist-web-07 $key --study d23-wrist-07 --verify-only
+}
+```
+
+[Local comparison scripts](../../../work/overnight/motion-scale-20261223/c09) and generated data stay ignored. The first `d23-touchdown-09` export and the final `d23-contact-09` export have identical GLB bytes. The quick comparison used the first export. The other comparisons used the final one. The old screen and current screen have identical clip observations.
+
+```powershell
+$env:PYTHONPATH='studio;pipeline'
+python -B "$c/inputs.py"
+python -B "$c/regions.py"
+python -B "$c/quick.py" d23-touchdown-09 $pin
+python -B "$c/independent.py" whole
+python -B "$c/independent.py" cross
+python -B "$c/contacts.py"
+python -B "$c/fresh.py" d23-contact-09
+python -B "$c/fresh.py" d23-wrist-07
+python -B "$c/cuts.py"
+python -B "$c/posture.py"
+python -B "$c/replay.py"
+python -B "$c/web.py"
+node "$c/views.mjs"
+& 'work/toolchain/blender-4.5.11-windows-x64/blender.exe' -b --factory-startup --disable-autoexec -t 3 --python-exit-code 1 -P (Resolve-Path "$c/recheck.py").Path
+python -B work/overnight/motion-scale-20261223/c05/contracts.py
+```
+
+The Python 3.13.7 and Node v22.19.0 test runs used the pinned local curl review. The source-only and test commands ran without the helper-specific `PYTHONPATH`.
+
+```powershell
+$env:FMS_CURL_REVIEW_ZIP=(Resolve-Path 'outputs/hand-capabilities/curl-path-evening-013-review/review.zip').Path
+$env:FMS_CURL_REVIEW_SHA256='5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf'
+python -S tests/source_gate.py
+node --test 'tests/*.test.mjs'
+python -m unittest discover -s tests -v
+python -B -m unittest -v tests.test_motion_clip_touchdown tests.test_motion_clip_wrist tests.test_motion_clip_sampler tests.test_motion_clip_planted tests.test_motion_clip_events tests.test_motion_clip_excursion tests.test_motion_clip_landing tests.test_motion_clip_toe_roll tests.test_motion_clip_gait tests.test_motion_clips tests.test_motion_source_parity tests.test_exercise_research tests.test_fns_crosswalk tests.test_consumer_authoring tests.test_exercise_variations.VariationContractTests.test_prepared_carry_and_squat_archives_match_browser_byte_spans
+python -B -m unittest -v tests.test_motion_clip_touchdown tests.test_motion_clip_wrist
+```
+
+- **PASS** for the [source gate](../../../work/overnight/motion-scale-20261223/c09/source-gate.log) with 197 Python and 102 Node tests, [full Node](../../../work/overnight/motion-scale-20261223/c09/node.log) with 133, [targeted Python](../../../work/overnight/motion-scale-20261223/c09/targeted.log) with 154 and [final focused replay](../../../work/overnight/motion-scale-20261223/c09/final-focused.log) with 23. Counts overlap. The final run includes the crossing rejection fixture and both pinned integration tests added after discovery collected its tests.
+- **PARTIAL** for [Python discovery](../../../work/overnight/motion-scale-20261223/c09/discovery.log). It ran 1,085 tests in 626.169 seconds, zero skips, one error in `test_current_carry_needs_the_loose_exports_but_portable_review_does_not` and one failure in `test_changed_carry_tool_cannot_reissue_its_own_input_hash`. Both were present before this cycle. [Saved package checks](../../../work/overnight/motion-scale-20261223/c09/contracts.log) reopened the carry ZIP. The live builder remains unavailable because the saved `studio/animation_recipe.py` pin begins `ec5b6ada` and current bytes begin `da93069e`. The existing 54 and 60 squat inputs, both saved browser byte-span contracts, research counts of 139 variations across 91 families and FNS crosswalk checks passed.
+- **NOT VERIFIED** for new MP4, poster or ZIP delivery of either study. No such package was created. Neither study is eligible for the consumer workflow. No Flutter or Firebase changes. No new assessment or public-use claim.
+- **Storage** across nine `outputs/motion-clips/d23-*-09` runs was 68,099,816 bytes in 189 files. The local `c09` helpers and logs totaled 818,377 bytes in 68 files. C had 45,369,176,064 bytes free at 08:03 MST. The six protected file hashes matched. Historical outputs and external archival work remained untouched.
+
+**Next development stage.** Prioritize a licensed take with a natural narrow reset and repeat the per-side brackets and whole-stance test before spending time on a full export. On the present take, isolate the heel and toe witnesses at tick 784 before changing the ankle solve. Obtain matched side and palm views for Pushup alongside the four original patches. Preserve the stock Blender, knee, carry and human movement, anatomy, artwork, safety and public-use gates. [Live ledger](../../../work/overnight/motion-scale-20261223/LIVE-LEDGER.md)

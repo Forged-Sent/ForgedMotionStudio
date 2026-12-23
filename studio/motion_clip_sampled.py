@@ -66,22 +66,24 @@ def factory_import(path, plan):
     return scene, rig, mesh, clip, sampler
 
 
-def indexed_reference(clip, names, morph):
-    """Decode glTF in skin index order, independently of both native consumers."""
+def surface_reader(clip, morph, rows=None):
+    """Decode the same morph-before-skin surface for full poses or selected material rows."""
     from hand_capabilities_validate import body, posed_vertices
     from heatsy_gltf import accessor
 
     g, b = clip.gltf, clip.blob
     skin = body(g, b)
+    if rows is not None:
+        skin = dict(skin, attributes={k: v[rows] for k, v in skin['attributes'].items()})
     if morph is not None:
         keys, values, _ = morph
         targets = g['meshes'][0]['primitives'][0]['targets']
-        delta = np.array([accessor(g, b, s['POSITION']) for s in targets])
+        select = slice(None) if rows is None else rows
+        delta = np.array([accessor(g, b, s['POSITION'])[select] for s in targets])
         active = delta.any(axis=(0, 2))
         delta = delta[:, active].astype(float)
 
-    def reference(t):
-        world = clip.world(t)
+    def surface(t, world=None):
         data = skin
         if morph is not None:
             coeff = np.array([np.interp(t, keys, v) for v in values.T])
@@ -89,7 +91,18 @@ def indexed_reference(clip, names, morph):
             pos = attrs['POSITION'].astype(float)
             pos[active] += np.einsum('i,inj->nj', coeff, delta)
             data = dict(skin, attributes=dict(attrs, POSITION=pos))
-        xyz = posed_vertices(data, world).astype('<f4')
+        return posed_vertices(data, clip.world(t) if world is None else world)
+
+    return surface
+
+
+def indexed_reference(clip, names, morph):
+    """Decode glTF in skin index order, independently of both native consumers."""
+    surface = surface_reader(clip, morph)
+
+    def reference(t):
+        world = clip.world(t)
+        xyz = surface(t, world).astype('<f4')
         return np.vstack((xyz, [np.asarray(world[clip.by_name[k]])[:3, 3] for k in names]))
 
     return reference
@@ -230,6 +243,17 @@ def check_study(record, meta, key, digest):
     if key == CONTROL:
         return check_control(record, meta, digest)
 
+    if 'touchdown' in meta or record.get('schema') == 'fms-touchdown-study/1':
+        from motion_clip_touchdown import EXPORT_SHA, KEY, STUDY_SHA
+        from motion_clip_wrist import EXPORTS, FIT_SHA as WRIST_SHA
+        from motion_clips import encoded
+        require(key == KEY and digest == EXPORT_SHA and
+                sha256(encoded(record) + b'\n').hexdigest() == STUDY_SHA, 'Expected pinned touchdown study')
+        fields(meta, variation=key, generation_state='research-only', touchdown=True,
+               parent_sha256=EXPORTS[key], wrist_fit_sha256=WRIST_SHA, contacts='unqualified',
+               playback='single-play', **UNAPPROVED)
+        return
+
     if 'wrist_fit_sha256' in meta or record.get('schema') == 'fms-wrist-study/1':
         from motion_clip_wrist import EXPORTS, NAMES, identity
         require(key in EXPORTS and digest == EXPORTS[key], 'Expected pinned wrist study')
@@ -301,9 +325,13 @@ def run(run_id, key, review=None, expected=None, timeline=False):
         meta = model[0]['asset']['extras']['diagnostic']
         record = read(folder / 'study.json')
         check_study(record, meta, key, expected)
-        if record['schema'] == 'fms-wrist-study/1':
+        if record['schema'] in ('fms-wrist-study/1', 'fms-touchdown-study/1'):
             fields(record['source'], **rights, index=receipt['index'],
                    animation_sha256=receipt['animation_sha256'])
+        if record['schema'] == 'fms-touchdown-study/1':
+            evidence.update({name: sha(folder / name) for name in ('motion.json', 'source.json')})
+            require(evidence['motion.json'] == motion_sha and
+                    evidence['source.json'] == meta['source_receipt_sha256'], 'Changed touchdown inputs')
         if key == CONTROL:
             fields(record, source=receipt)
             evidence.update({name: sha(folder / name) for name in ('motion.json', 'source.json', 'bake.json')})
@@ -325,6 +353,9 @@ def run(run_id, key, review=None, expected=None, timeline=False):
         # Include all exact scalar knots and both quarters of every body
         # interval, in addition to the crowded and near-key comparisons.
         times = sorted(set(times).union(morph[0], probes(clip, None)))
+    if review is not None and record['schema'] == 'fms-touchdown-study/1':
+        times = sorted(set(times) | {foot['time_s'] for event in record['events']
+                                    for foot in event['feet'].values()})
     job = dict(schema='fms-sampled-blender/1', variation=key, review=review, glb_sha256=expected,
                animation_sha256=receipt['animation_sha256'], motion_sha256=motion_sha,
                fps=24, tolerance_m=LIMIT, rights=rights, receipts=evidence,

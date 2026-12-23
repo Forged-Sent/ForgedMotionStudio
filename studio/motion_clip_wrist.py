@@ -280,6 +280,75 @@ def browser(run, key, study, verify_only=False):
     require(result['failures'] == 0, 'Browser wrist parity failed')
 
 
+def planted_patches(areas, triangles, fixed, samples):
+    """Trace the original material faces after all wrist morphs and skinning.
+
+    Each sample contains the concatenated patches in areas order. A moving
+    crease outside the planted rows must never replace a supporting vertex.
+    """
+    from carry_geometry import FLOOR_BAND_M
+    from motion_clip_contacts import footprint
+    from motion_clips import CONTACTS
+
+    require(set(areas) == set(fixed) == set(CONTACTS['palm-toe-support']),
+            'Expected the original two palms and two toes')
+    offsets, stats = {}, {}
+    start = 0
+    for name, ids in areas.items():
+        faces = triangles[np.isin(triangles, fixed[name]).all(axis=1)]
+        require(len(faces) and (np.diff(ids) > 0).all() and np.isin(fixed[name], ids).all(),
+                'Missing original material faces')
+        end = start + len(ids)
+        offsets[name] = slice(start, end), np.searchsorted(ids, faces)
+        stats[name] = dict(rows=len(fixed[name]), faces=len(faces),
+                           faces_sha256=sha256(encoded(faces.tolist())).hexdigest(),
+                           max_gap_m=0., max_drift_m=0., min_projected_m2=float('inf'))
+        start = end
+    count = 0
+    anchors = {}
+    for tick, xyz in enumerate(samples):
+        require(xyz.shape == (start, 3) and np.isfinite(xyz).all(), 'Invalid planted skin')
+        count += 1
+        for name, (section, faces) in offsets.items():
+            local = xyz[section]
+            active = abs(local[:, 1]) <= FLOOR_BAND_M
+            require(np.array_equal(areas[name][active], fixed[name]),
+                    f'Changed original support vertices on {name} at tick {tick}')
+            xz = local[active][:, [0, 2]]
+            if tick == 0:
+                anchors[name] = xz.copy()
+            row = stats[name]
+            shape = footprint(local, faces)
+            require(shape['triangles'] == row['faces'], f'Lost projected face on {name} at tick {tick}')
+            row['min_projected_m2'] = min(row['min_projected_m2'], shape['projected_m2'])
+            row['max_gap_m'] = max(row['max_gap_m'], float(abs(local[:, 1].min())))
+            row['max_drift_m'] = max(row['max_drift_m'], float(norm(xz - anchors[name]).max()))
+    require(count >= 2, 'Incomplete planted motion')
+    # Preserve the tighter four-patch regression limits as well as the floor band.
+    require(all(r['max_gap_m'] <= .000102 and r['max_drift_m'] <= .000080 for r in stats.values()),
+            'Planted material moved beyond the four-support control')
+    return dict(samples=count, patches=stats)
+
+
+def planted_audit(clip, skin, parent_run, key):
+    from motion_clip_build import SUBDIVISIONS
+    from motion_clip_geometry import SLIP_SUBSTEPS, patches
+    from motion_clip_review import read
+    from motion_clip_sampled import surface_reader
+
+    meta = clip.gltf['asset']['extras']['diagnostic']
+    path = directory(parent_run) / key / 'retarget.json'
+    require(sha(path) == meta['prior_retarget_sha256'], 'Changed stationary control')
+    fit = read(path)['solve']['planted_fit']
+    fields(fit, source_path=True, playback='single-play', transitions=[], movement_approved=False)
+    areas = patches(skin, 'palm-toe-support', False)
+    surface = surface_reader(clip, morph_track(clip), np.concatenate(list(areas.values())))
+    rate = 2 * FPS * SUBDIVISIONS * SLIP_SUBSTEPS
+    samples = (surface(tick / rate) for tick in range(round(clip.duration * rate) + 1))
+    return dict(rate_hz=rate, retarget_sha256=meta['prior_retarget_sha256'],
+                **planted_patches(areas, skin['tri'], fit['support_vertices'], samples))
+
+
 def audit(run, key, parent_run, study):
     """Read back the sparse correction, including the fixed one-ring boundary."""
     from motion_clip_crease import adjacent
@@ -337,6 +406,8 @@ def audit(run, key, parent_run, study):
     result = dict(schema='fms-wrist-audit/1', glb_sha256=EXPORTS[key], samples=len(times),
                   incident_faces=len(faces), adjacent_pairs=len(pairs), new_strain_events=added,
                   peak_driver_error_m=peak_error, **stats, **identity(key))
+    if g['asset']['extras']['diagnostic'].get('constraint') == 'stationary-palm-toe':
+        result['stationary_support'] = planted_audit(after, skin, parent_run, key)
     folder.mkdir(parents=True)
     write(folder / 'audit.json', result)
     print(key, result, flush=True)
