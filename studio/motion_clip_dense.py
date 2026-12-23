@@ -175,6 +175,13 @@ def check_browser(browser, job, digest, *, lanes=('source', 'mpfb')):
     from squat_portable import fields, require
 
     fields(browser, inputs_sha256=digest, errors=[])
+    if job.get('schema') == 'fms-wrist-parity/1':
+        from motion_clip_wrist import EXPORTS, FIT_SHA, PARENTS
+        key = job['variation']
+        require(key in EXPORTS and lanes == ('mpfb',) and 'source' not in job and 'playback' not in job,
+                'Unexpected wrist comparison')
+        fields(job, sha256=EXPORTS[key], parent_sha256=PARENTS[key], wrist_fit_sha256=FIT_SHA)
+        fields(browser, study_sha256=job['study_sha256'])
     expected = {}
     for lane in lanes:
         info, section = browser[lane], job[lane]
@@ -188,6 +195,8 @@ def check_browser(browser, job, digest, *, lanes=('source', 'mpfb')):
             for phase, time in job['views'].items():
                 views = ('front', 'side', 'rear', 'right') if job.get('schema') == 'fms-knee-parity/1' else (
                     'front', 'side', 'right')
+                if job.get('schema') == 'fms-wrist-parity/1':
+                    views = ('front', 'side', 'rear', 'left', 'right')
                 for view in views:
                     expected[f'capture/{lane}-{view}-{phase}-{width}.png'] = time
     shots = browser['screenshots']

@@ -1,6 +1,6 @@
 """Sample an imported Blender rig directly on its original glTF clocks.
 
-For isolated background imports only. Capture stock playback first. This
+For isolated Blender imports only. Capture stock playback first. This
 adapter never writes a key, changes FPS, or supplies world-space targets.
 The caller evaluates the native armature modifier after each seek.
 """
@@ -141,3 +141,81 @@ class ImportedSampler:
             weights = values[i] if not u else (1. - u) * values[i] + u * values[i + 1]
             for shape, value in zip(self.shapes, weights, strict=True):
                 shape.value = value
+
+
+class Timeline:
+    """Drive an isolated Blender timeline from its actual 24 fps scene clock.
+
+    The imported actions are preserved for the stock comparison. While
+    attached, only the local channels from the glTF sampler drive the rig.
+    No baked vertex cache, retiming, persistent handler or scene script.
+    """
+
+    def __init__(self, scene, sampler, rig, shapes):
+        self.scene = scene
+        self.sampler = sampler
+        self.owners = [obj.animation_data for obj in (rig, shapes) if obj is not None]
+        self.saved = []
+        self.updates = 0
+        self.seconds = None
+        self.failure = None
+
+    def update(self, scene, graph=None):
+        if scene != self.scene:
+            return
+        try:
+            if (scene.render.fps, scene.render.fps_base) != (24, 1.):
+                raise ValueError('Changed native playback clock')
+            # Reading the two parts separately avoids losing subframe
+            # precision when the integral frame number is large.
+            t = (scene.frame_current + scene.frame_subframe) / 24.
+            if not math.isfinite(t):
+                raise ValueError('Invalid Blender time')
+            # glTF holds the first/last value outside the sampler interval.
+            self.sampler.seek(min(max(t, 0.), self.sampler.duration))
+            self.seconds = t
+            self.updates += 1
+        except Exception as exc:
+            # Blender can log callback errors without failing frame_set.
+            # Keep the first failure sticky for the consuming job.
+            if self.failure is None:
+                self.failure = exc
+            raise
+
+    def attach(self):
+        """Keep the callback alive for the current file only."""
+        import bpy
+
+        if self.saved or self.failure is not None:
+            raise ValueError('Timeline is already attached or failed')
+        self.saved = [(data.action, data.action_slot, data.use_nla) for data in self.owners]
+        try:
+            for data in self.owners:
+                data.use_nla = False
+                data.action = None
+            self.update(self.scene)
+            bpy.app.handlers.frame_change_pre.append(self.update)
+        except Exception:
+            self.restore()
+            raise
+        return self
+
+    def __enter__(self):
+        return self.attach()
+
+    def restore(self):
+        for data, (action, slot, nla) in zip(self.owners, self.saved, strict=True):
+            data.action = action
+            data.action_slot = slot
+            data.use_nla = nla
+        self.saved = []
+
+    def __exit__(self, exc_type, exc, tb):
+        import bpy
+
+        try:
+            bpy.app.handlers.frame_change_pre.remove(self.update)
+        finally:
+            self.restore()
+        if exc is None and self.failure is not None:
+            raise RuntimeError('Native playback callback failed') from self.failure

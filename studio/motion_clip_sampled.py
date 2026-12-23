@@ -1,8 +1,11 @@
-"""Compare stock and directly sampled Blender poses at 24 fps.
+"""Compare stock, directly sampled and timeline-driven Blender poses at 24 fps.
 
 Run on a registered original action or a pinned private MPFB study. Report
 full indexed maxima without persisting dense surfaces. Exit 2 is diagnostic.
-Neither comparison can replace the stock import or qualify a motion.
+Use --timeline for an additional reverse-order frame_change_pre replay.
+In a fresh factory Blender, pass -- <folder> <sampled.json SHA> --preview
+to play the checked timeline in memory. Saving a .blend does not install it.
+Neither adapter can replace the stock import or qualify a motion.
 """
 
 import argparse
@@ -40,17 +43,14 @@ def probes(clip, morph):
     return sorted(t for t in times if 0 <= t <= clip.duration)
 
 
-def measure(path, plan):
-    """Factory import once. Evaluate the stock action before overriding any local values."""
+def factory_import(path, plan):
+    """Load the same native armature for measurement and local preview."""
     import bpy
-    from carry_native import positions
-    from hand_capabilities_validate import Clip, body, posed_vertices
-    from heatsy_gltf import load, accessor
-    from motion_clip_dense import error, summary
+    from hand_capabilities_validate import Clip
+    from heatsy_gltf import load
     from motion_clip_sampler import ImportedSampler
 
-    g, b = load(path)
-    clip, skin = Clip(g, b), body(g, b)
+    clip = Clip(*load(path))
     names, n = plan['joints'], plan['vertices']
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -60,11 +60,21 @@ def measure(path, plan):
     rig, = [o for o in scene.objects if o.type == 'ARMATURE']
     mesh, = [o for o in scene.objects if o.type == 'MESH']
     if (sorted(rig.pose.bones.keys()) != names or mesh.find_armature() != rig or
-            len(mesh.data.vertices) != n or g['animations'][0]['name'] != plan['clip']):
+            len(mesh.data.vertices) != n or clip.gltf['animations'][0]['name'] != plan['clip']):
         raise ValueError('Wrong imported armature or geometry')
     sampler = ImportedSampler(clip, rig, mesh.data.shape_keys, scene.render.fps)
-    if sampler.morph is not None:
-        keys, values, _ = sampler.morph
+    return scene, rig, mesh, clip, sampler
+
+
+def indexed_reference(clip, names, morph):
+    """Decode glTF in skin index order, independently of both native consumers."""
+    from hand_capabilities_validate import body, posed_vertices
+    from heatsy_gltf import accessor
+
+    g, b = clip.gltf, clip.blob
+    skin = body(g, b)
+    if morph is not None:
+        keys, values, _ = morph
         targets = g['meshes'][0]['primitives'][0]['targets']
         delta = np.array([accessor(g, b, s['POSITION']) for s in targets])
         active = delta.any(axis=(0, 2))
@@ -73,7 +83,7 @@ def measure(path, plan):
     def reference(t):
         world = clip.world(t)
         data = skin
-        if sampler.morph is not None:
+        if morph is not None:
             coeff = np.array([np.interp(t, keys, v) for v in values.T])
             attrs = skin['attributes']
             pos = attrs['POSITION'].astype(float)
@@ -82,6 +92,20 @@ def measure(path, plan):
         xyz = posed_vertices(data, world).astype('<f4')
         return np.vstack((xyz, [np.asarray(world[clip.by_name[k]])[:3, 3] for k in names]))
 
+    return reference
+
+
+def measure(path, plan, *, timeline=False):
+    """Evaluate the stock action before overriding any local values."""
+    import bpy
+    from carry_native import positions
+    from motion_clip_dense import error, summary
+    from motion_clip_sampler import Timeline
+
+    scene, rig, mesh, clip, sampler = factory_import(path, plan)
+    names, n = plan['joints'], plan['vertices']
+    reference = indexed_reference(clip, names, sampler.morph)
+
     def native():
         graph = bpy.context.evaluated_depsgraph_get()
         xyz = positions(mesh.evaluated_get(graph))
@@ -89,41 +113,109 @@ def measure(path, plan):
         heads = np.array([arm.matrix_world @ arm.pose.bones[k].head for k in names])
         return np.vstack((xyz, heads[:, (0, 2, 1)] * [1., 1., -1.])).astype('<f4')
 
-    results = {}
-    for label in ('stock', 'sampled'):
-        if label == 'sampled':
-            # Isolated, unsaved import. Prevent a second animation evaluation
-            # from overwriting pose channels during graph updates.
-            for owner in (rig, mesh.data.shape_keys):
-                if owner is not None:
-                    owner.animation_data.use_nla = False
-                    owner.animation_data.action = None
+    def capture(label, driver=None):
         rows, digest = [], sha256()
-        for t in plan['times']:
+        times = plan['times']
+        for t in (reversed(times) if driver else times):
             frame = t * 24
+            if driver:
+                prior = driver.updates
             scene.frame_set(math.floor(frame), subframe=frame - math.floor(frame))
+            if driver and (driver.updates != prior + 1 or driver.failure is not None):
+                raise ValueError('Missing or failed Blender timeline update')
             if label == 'sampled':
                 sampler.seek(t)
             actual = native()
             digest.update(np.ascontiguousarray(actual))
-            rows.append(error(actual, reference(t), n, names, t))
-        results[label] = dict(**summary(rows), evaluated_sha256=digest.hexdigest())
+            row = error(actual, reference(t), n, names, t)
+            if driver:
+                row['scene_time'] = driver.seconds
+            rows.append(row)
+        if driver:
+            rows.reverse()
+        return dict(**summary(rows), evaluated_sha256=digest.hexdigest())
+
+    results = dict(stock=capture('stock'))
+    if timeline:
+        with Timeline(scene, sampler, rig, mesh.data.shape_keys) as driver:
+            results['timeline'] = capture('timeline', driver)
+    # Isolated, unsaved import. Prevent a second animation evaluation
+    # from overwriting pose channels during graph updates.
+    for owner in (rig, mesh.data.shape_keys):
+        if owner is not None:
+            owner.animation_data.use_nla = False
+            owner.animation_data.action = None
+    results['sampled'] = capture('sampled')
     return dict(blender=bpy.app.version_string, build=bpy.app.build_hash.decode(),
                 lost_shape_keys=sampler.lost_shape_keys, **results)
 
 
-def blender(dest, digest):
+def review_input(dest, digest):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from hand_grip_motion_native import checked
+    root = Path(__file__).resolve().parents[1] / 'outputs/motion-clips'
+    if dest.resolve().parent.parent != root:
+        raise ValueError('Unexpected Blender review directory')
     raw = (dest / 'sample-input.json').read_bytes()
     if sha256(raw).hexdigest() != digest:
         raise ValueError('Changed sample plan')
     job = json.loads(raw)
     folder = dest if job['review'] is None else dest.parent.parent / job['review'] / dest.name
+    if folder.resolve().parent.parent != root or job['variation'] != dest.name:
+        raise ValueError('Unexpected Blender input directory')
     filename = 'original.glb' if job['review'] is None else 'diagnostic.glb'
     checked(folder, filename, job['glb_sha256'])
-    result = measure(folder / filename, job['plan'])
-    checked(folder, filename, job['glb_sha256'])
+    return job, folder / filename
+
+
+def preview(dest, digest):
+    """Open only a previously measured pair of file and Blender build."""
+    import bpy
+
+    raw = (dest / 'sampled.json').read_bytes()
+    if sha256(raw).hexdigest() != digest:
+        raise ValueError('Changed Blender preview receipt')
+    proof = json.loads(raw)
+    job, path = review_input(dest, proof['inputs_sha256'])
+    from motion_clip_sampler import Timeline
+
+    if ('--factory-startup' not in sys.argv[:sys.argv.index('--')] or bpy.data.filepath or
+            any(proof.get(k) != v for k, v in job.items()) or job.get('timeline_replay') is not True
+            or proof['build'] != bpy.app.build_hash.decode() or proof['timeline']['status'] != 'PASS'
+            or job['engineering'] != 'BLOCKED' or job['movement_approved'] is not False
+            or job['public_ready'] is not False or job['eligible_for_assessment'] is not False):
+        raise ValueError('Expected a measured, blocked timeline in a fresh factory process')
+    scene, rig, mesh, clip, sampler = factory_import(path, job['plan'])
+    scene.frame_start, scene.frame_end = 0, round(24 * clip.duration)
+    scene.name = 'Unapproved timeline - ' + job['variation']
+    scene['glb_sha256'] = job['glb_sha256']
+    scene['movement_approved'] = scene['public_ready'] = False
+    driver = Timeline(scene, sampler, rig, mesh.data.shape_keys).attach()
+    scene.frame_set(0)
+    if driver.failure or driver.seconds != 0.:
+        raise ValueError('Timeline did not start')
+    from mathutils import Vector
+    from carry_native import positions
+    points = positions(mesh.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    lo, hi = points.min(axis=0), points.max(axis=0)
+    x, y, z = (lo + hi) / 2
+    eye = Vector((-1., 0., -.1) if hi[2] - lo[2] > hi[1] - lo[1] else (0., 1., -.1))
+    for area in (bpy.context.screen.areas if bpy.context.screen else ()):
+        if area.type == 'VIEW_3D':
+            space = area.spaces.active
+            space.overlay.show_overlays = False
+            view = space.region_3d
+            view.view_perspective = 'ORTHO'
+            view.view_location = (x, -z, y)
+            view.view_distance = max(hi - lo) * 1.6
+            view.view_rotation = eye.to_track_quat('-Z', 'Y')
+    print(scene.name, 'stock misses', proof['stock']['failures'], 'lost keys', proof['lost_shape_keys'])
+
+
+def blender(dest, digest):
+    job, path = review_input(dest, digest)
+    result = measure(path, job['plan'], timeline=job.get('timeline_replay', False))
+    review_input(dest, digest)
     with (dest / 'sampled.json').open('x', encoding='utf-8') as stream:
         json.dump(dict(inputs_sha256=digest, **job, **result), stream, allow_nan=False)
 
@@ -137,6 +229,14 @@ def check_study(record, meta, key, digest):
 
     if key == CONTROL:
         return check_control(record, meta, digest)
+
+    if 'wrist_fit_sha256' in meta or record.get('schema') == 'fms-wrist-study/1':
+        from motion_clip_wrist import EXPORTS, NAMES, identity
+        require(key in EXPORTS and digest == EXPORTS[key], 'Expected pinned wrist study')
+        fields(meta, generation_state='research-only', **identity(key))
+        fields(record, schema='fms-wrist-study/1', glb_sha256=digest, rig_joints=163,
+               targets=NAMES, **identity(key))
+        return
 
     knee = 'knee_fit_sha256' in meta
     schema = 'fms-knee-study/1' if knee else 'fms-ankle-study/1'
@@ -152,7 +252,7 @@ def check_study(record, meta, key, digest):
     fields(record, schema=schema, rig_joints=163, ankle_rows=0, glb_sha256=digest, **common)
 
 
-def run(run_id, key, review=None, expected=None):
+def run(run_id, key, review=None, expected=None, timeline=False):
     from hand_capabilities_validate import Clip, body, sha, POSITION_TOLERANCE_M
     from heatsy_gltf import save
     from motion_clip_dense import plan, summary
@@ -201,6 +301,9 @@ def run(run_id, key, review=None, expected=None):
         meta = model[0]['asset']['extras']['diagnostic']
         record = read(folder / 'study.json')
         check_study(record, meta, key, expected)
+        if record['schema'] == 'fms-wrist-study/1':
+            fields(record['source'], **rights, index=receipt['index'],
+                   animation_sha256=receipt['animation_sha256'])
         if key == CONTROL:
             fields(record, source=receipt)
             evidence.update({name: sha(folder / name) for name in ('motion.json', 'source.json', 'bake.json')})
@@ -216,11 +319,18 @@ def run(run_id, key, review=None, expected=None):
         dest.mkdir(parents=True)
         count = 163
     clip = Clip(*model)
-    times = probes(clip, morph_track(clip))
+    morph = morph_track(clip)
+    times = probes(clip, morph)
+    if timeline and morph is not None:
+        # Include all exact scalar knots and both quarters of every body
+        # interval, in addition to the crowded and near-key comparisons.
+        times = sorted(set(times).union(morph[0], probes(clip, None)))
     job = dict(schema='fms-sampled-blender/1', variation=key, review=review, glb_sha256=expected,
                animation_sha256=receipt['animation_sha256'], motion_sha256=motion_sha,
                fps=24, tolerance_m=LIMIT, rights=rights, receipts=evidence,
                plan=plan(model, times, count), **UNAPPROVED)
+    if timeline:
+        job.update(timeline_replay=True)
     inputs = dest / 'sample-input.json'
     write(inputs, job)
     digest = sha(inputs)
@@ -231,10 +341,13 @@ def run(run_id, key, review=None, expected=None):
     fields(result, inputs_sha256=digest, **job)
     require(sha(inputs) == digest and sha(path) == expected, 'Changed comparison inputs')
     require(all(sha(path.parent / name) == pin for name, pin in evidence.items()), 'Changed study evidence')
-    for label in ('stock', 'sampled'):
+    for label in (('stock', 'sampled', 'timeline') if timeline else ('stock', 'sampled')):
         rows = result[label]['samples']
         require([r['time'] for r in rows] == times, 'Changed sample times')
         for row in rows:
+            if label == 'timeline':
+                require(math.isfinite(row['scene_time']) and
+                        abs(row['time'] - row['scene_time']) < 1e-7, 'Changed Blender scene time')
             errors = row['skin_m'], row['joint_m']
             require(all(math.isfinite(v) and v >= 0 for v in errors), 'Invalid position error')
             fields(row, passed=max(errors) < LIMIT)
@@ -246,12 +359,17 @@ def run(run_id, key, review=None, expected=None):
 
 if __name__ == '__main__':
     if '--' in sys.argv and 'bpy' in sys.modules:
-        folder, pin = sys.argv[sys.argv.index('--') + 1:]
-        blender(Path(folder), pin)
+        args = sys.argv[sys.argv.index('--') + 1:]
+        if len(args) == 3 and args[2] == '--preview':
+            preview(Path(args[0]), args[1])
+        else:
+            folder, pin = args
+            blender(Path(folder), pin)
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('run_id')
         parser.add_argument('key')
         parser.add_argument('--review')
         parser.add_argument('--sha256', dest='expected')
+        parser.add_argument('--timeline', action='store_true')
         sys.exit(run(**vars(parser.parse_args())))

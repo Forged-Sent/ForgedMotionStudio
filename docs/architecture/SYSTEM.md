@@ -986,6 +986,23 @@ Body-key probes cap the near-key offset at one eighth of each accessor
 interval. Closely packed timestamps therefore receive samples on the
 intended side of both keys without changing the authored clock or error limit.
 
+With `--timeline`, the comparison also drives a factory Blender scene in
+reverse seek order through `frame_change_pre`. It reads the integer frame
+and subframe separately at 24 fps, interpolates the imported local rotation
+keys on the quaternion arc and reads the original scalar sampler. The
+armature modifier evaluates the resulting skin. Detaching restores the
+stock actions, slots and NLA flags. A pinned passing timeline receipt can
+reopen that unapproved preview in a fresh process. The handler is transient.
+The stock import and any missing keys remain separate release checks.
+
+The [wrist study](../../studio/motion_clip_wrist.py) measures the hand turn
+relative to the forearm in the inverse-bind palm frame. Three sparse
+position and normal targets per side separate extension, flexion and
+off-axis contraction. Jump and Pushup supply the fit. Walk tests transfer
+with its own wrist weights. Recheck the welded crease and adjacent
+triangles, the existing palm and toe patches, and the rendered hands at
+both widths. The study has no Generate route or contact qualification.
+
 The optional [digit projection](../../studio/motion_clip_distal_fit.py) authenticates each complete, shaped control before removing remote shin or forearm weights from digit-majority vertices. It keeps the local proportions, welds, measured support sets and original wrist witnesses. A changed threshold membership remains visible in the receipt. Geometry reconstructs the expected skin independently from the parent fits. The optional stationary entry integrates a smooth speed ramp only in the source hold, re-solves reach from the earlier four-anchor control and recomputes the elbow driver. Replay derives both options from the receipt. Compare velocity on both sides of every transition key as well as across the wrap. [Measured limitations](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-11--digit-weights-and-pushup-entry)
 
 The [rolling toe derivative](../../studio/motion_clip_toe_roll.py) scales the rising stance cue from measured source and target lever arms. The [review reel](../../studio/motion_clip_reel.py) shows short support events omitted by normal playback. The [scene comparison](../../studio/motion_clip_scene.py) checks both the armature action and shape action after reopening. These are diagnostic options. Keep stock reader failures, brief contacts, whole-stance drift and entry slip separate.

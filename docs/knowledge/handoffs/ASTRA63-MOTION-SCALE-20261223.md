@@ -427,3 +427,181 @@ name on replay. Original and MPFB native position records are under
 The local `c06-*.log` files preserve command outcomes.
 
 At 06:29:22 MST the three fresh output directories retained 25080142 bytes. Cycle logs and local helpers total 318215 bytes. C: had 45463322624 bytes free. All six protected hashes matched, and the Git index was clean. The cycle launched no Git writes or release actions.
+
+## Cycle 007 · Shared wrist correction and Blender timeline · PARTIAL
+
+Local HEAD, origin tracking ref and open, unmerged [draft PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+were `820a2933f1a7e5ce32c5f9e5abffe32bbcee94a2` on
+`codex/astra63-motion-continuation-20261214-235506`. The following work is
+unstaged for the guarded runner. All three takes remain **BLOCKED**.
+
+### What changed on the mesh
+
+The original CC0 pack, notice and MPFB 2.0.16 bind pins in [Inputs](#inputs)
+apply here. This cycle uses add-on indices 40 and 50 and base index 80.
+Reconstructing the rest surface from the inverse binds gave maximum
+discrepancies of 1.041 µm on MPFB, 0.597 µm on the add-on and 0.545 µm on
+the base. Static wrist weight transfer shortened some edges to 0.405×.
+The [shared correction](../../../studio/motion_clip_wrist.py) instead
+uses the relative hand and lower-arm rotation, resolved along the
+inverse-bind palm axes. The fit uses 31 Jump and 38 Pushup poses. Walk's
+own wrist weights were held out. No action name, timestamp or camera
+enters the driver.
+
+The frozen field SHA-256 is `53f5e21f3e03ea2709da414e9ac6405b96b5beddb916a6f7618ada055f5e073b`.
+The exact parent and output pins live in `PARENTS`, `EXPORTS` and each
+`d23-wrist-07/<key>/study.json` under `outputs/motion-clips/`.
+All three GLB documents and binary buffers reproduced exactly. Each preserved
+its parent buffers, 163-joint animation, bind, skin weights, triangles,
+original corrective values and clock. Six sparse position and normal fields
+affect 1,478 indexed wrist rows, including coincident seam copies.
+
+| Take and parent | Wrist samples | Worst adjacent face angle | Whole-body failed poses, before and after | Max displacement |
+| --- | ---: | ---: | ---: | ---: |
+| Jumping Jacks · `f20-20261216` | 2,571 | 46.173° → 44.223° | 0/498 | 0.576 mm |
+| Pushup · `d23-path-04` | 1,058 | 128.881° → 43.139° | 0/602 | 3.191 mm |
+| Walk · `c9-transfer-01` | 1,134 | 30.204° → 29.928° | 641/641 | 0.251 mm |
+
+The Jump parent already cleared the old strain grid. The new result is
+local to the wrists. Among 3,463 adjoining triangle pairs, Pushup observations
+over 90° fell from 11,745 to zero. No local strain or collapse was introduced.
+Exported wrist displacement differed from continuous evaluation by at most
+0.200 µm. An independent decoder checked 178,215 edges and 105,776 faces
+at 517/622/661 poses including extra times. Changed joint heads and movement
+outside the patch both measured zero. At 71/86/92 poses the wrist faces
+introduced no proper crossings against the rest of the body. Other body
+regions still fail on Walk.
+
+### Native playback and cause
+
+[The comparison](../../../studio/motion_clip_sampled.py) retains stock
+results before running the [timeline adapter](../../../studio/motion_clip_sampler.py).
+Blender 4.5.11 LTS build `4db51e9d1e1e` evaluated every indexed vertex and
+joint head. The same strict limit of **less than 10 µm** applies to each.
+Tests include actual accessor seconds, fractional intervals, probes
+0.000099 frame from keys where space permits, crowded shape knots and
+reverse seeks. Direct sampling and timeline playback each missed **0/6,612**.
+
+| GLB | Stock misses | Peak stock skin µm | Peak timeline skin / joint µm |
+| --- | ---: | ---: | ---: |
+| Jump original | 114/185 | 949.687 | 1.454 / 1.135 |
+| Pushup original | 0/227 | 7.921 | 1.693 / 1.903 |
+| Walk original | 42/245 | 20.806 | 1.236 / 1.050 |
+| Jump MPFB | 420/2,245 | 40.980 | 3.218 / 2.831 |
+| Pushup MPFB | 0/1,786 | 6.696 | 3.623 / 3.244 |
+| Walk MPFB | 112/1,924 | 12.621 | 1.737 / 1.389 |
+
+At the worst Jump times, replaying the stock local values reproduced the
+stock skin exactly. Substituting only the quaternion arc reduced the original
+error to 1.088 µm at 2971/3072 s and MPFB to 7.656 µm at 0.9583291884651184 s.
+Changing only the scalar values left both peaks unchanged. For Pushup,
+the stock importer omitted 1.2657254934310913 s on **each** of the four
+existing and six new shape channels. In the preview the maximum scalar
+error at checked seeks was 2.942 × 10⁻⁸. This separate key-loss defect still
+blocks stock acceptance even when position errors pass.
+
+The adapter works in a fresh Blender process and leaves the stock import
+gate intact. The final decoder was checked again at 98 probes on all six
+files. Each preview rejected a wrong receipt digest and responded to
+frame changes. Another 16 probes per unchanged MPFB parent also passed
+through the adapter. Preview tests were headless. A saved .blend cannot
+restore the in-memory handler on its own.
+
+### Contact, images and release boundary
+
+- Pushup kept 14 palm faces and 26 toe faces per side over 9,473 samples at 6,144 Hz. Peak material drift was 0.00771336 mm and maximum patch gap was 0.10131232 mm. The wrist still shows a crease. Toe loading, trunk anatomy and the 19.792 mm seam need review. Keep the take single-play.
+- Jump retained two flights on the 3,072 Hz contact grid. The full stance check at 384 Hz still failed 26 times per side. Slip reached 6.790/6.769 mm. The 58.529 mm wrap gap remains. No retiming, endpoint blending or foot threshold change was applied.
+- Chromium 145.0.7632.6, Three r170 and Playwright 1.58.2 matched indexed samples across 320/960 at 14/15/14 times per width. Original and MPFB peak errors were at most 0.665 and 0.499 µm respectively. The original runs used the isolated source actions in a local WebGL harness. MPFB used the Studio viewer. The six GLBs passed glTF Validator 2.0.0-dev.3.10 with zero errors and one inherited `NODE_SKINNED_MESH_NON_ROOT` warning each.
+- Start with `d23-wrist-web-07/push-up/capture/mpfb-left-fold-960.png` against `d23-c06-views-01/push-up/mpfb-left-leftfold-960.png` at 179/192 s. Inspect `mpfb-side-start-320.png` and `mpfb-rear-extreme-320.png` in the new Pushup folder. Jump comparison views are `d23-wrist-web-07/jumping-jack/capture/mpfb-front-start-320.png` and `mpfb-rear-fold-320.png`. Original views are under `d23-original-web-07/<key>/`. The inspected six-frame Pushup reference lacks a matched wrist close-up. Jump had no locally inspected reference footage and the wide overhead endpoints conflict with a narrow reset.
+- No new Generate entry, MP4, poster, consumer ZIP or Flutter work. The two existing Generate entries, saved carry and squat review checks and 139 researched variations across 91 families remain separate. Human movement, anatomy, artwork, safety and public-use decisions are pending.
+
+### Commands and receipts
+
+Python 3.13.7, NumPy 2.3.5, SciPy 1.17.0 and Node 22.19.0. Run names
+below identify the recorded evidence. Use fresh names for any new writes.
+The wrist and timeline commands return diagnostic **2** with receipts.
+Use `browser --verify-only` for a read-only recheck of existing captures.
+
+```powershell
+$c = 'work/overnight/motion-scale-20261223/c07'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+$env:PYTHONUTF8 = '1'
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:FMS_CURL_REVIEW_ZIP = (Resolve-Path 'outputs/hand-capabilities/curl-path-evening-013-review/review.zip').Path
+$env:FMS_CURL_REVIEW_SHA256 = '5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf'
+python -S tests/source_gate.py
+node --check studio/motion_clip_dense.mjs
+node --test 'tests/*.test.mjs'
+python -m unittest discover -s tests -v
+python -B -m unittest -v tests.test_motion_clip_wrist tests.test_motion_clip_sampler tests.test_motion_clip_playback tests.test_motion_clip_gait tests.test_motion_clip_planted tests.test_motion_clip_wrist_fit tests.test_exercise_research tests.test_fns_crosswalk tests.test_consumer_authoring tests.test_exercise_variations.VariationContractTests.test_prepared_carry_and_squat_archives_match_browser_byte_spans tests.test_motion_clip_crease tests.test_motion_clip_flank tests.test_motion_clip_corrective tests.test_motion_clip_ankle tests.test_motion_clip_leg tests.test_motion_clip_intersections tests.test_motion_clip_surface tests.test_motion_clip_knee tests.test_motion_clip_landing tests.test_motion_clip_forearm tests.test_motion_clip_distal_fit tests.test_motion_clip_events
+
+$env:PYTHONPATH = 'studio;pipeline'
+$parents = @{'jumping-jack'='f20-20261216'; 'push-up'='d23-path-04'; 'walk-control'='c9-transfer-01'}
+$exports = @{
+    'jumping-jack'='7657623e1ad0888fd0c42aef8d6386043ee392c8556163b2329c7cc1df7ab808'
+    'push-up'='73fe4f8aab700213f811168ad3e7d2a59e5d27d87370bfea24f113384a9de4de'
+    'walk-control'='58d6953fc7edcae64a9ad48490b7ff67c807c29a023f4171a57fc89469cc26a5'
+}
+python -B studio/motion_clip_wrist.py calibrate d23-wrist-fit-07 --jump f20-20261216 --push d23-path-04
+foreach ($key in @('push-up','jumping-jack','walk-control')) {
+    $pin = $exports[$key]
+    python -B studio/motion_clip_wrist.py export d23-wrist-07 $key --parent $parents[$key] --field d23-wrist-fit-07
+    node studio/validate_gltf.mjs "outputs/motion-clips/d23-wrist-07/$key/diagnostic.glb"
+    python -B studio/motion_clip_wrist.py audit d23-wrist-audit-07 $key --parent $parents[$key] --study d23-wrist-07
+    python -B studio/motion_clip_sampled.py d23-timeline-source-07 $key --timeline
+    node studio/validate_gltf.mjs "outputs/motion-clips/d23-timeline-source-07/$key/original.glb"
+    python -B studio/motion_clip_sampled.py d23-timeline-mpfb-07 $key --review d23-wrist-07 --sha256 $pin --timeline
+    python -B "$c/whole.py" $key
+    python -B "$c/cross2.py" $key
+}
+python -B "$c/contacts.py"
+python -B "$c/web.py" d23-wrist-web-07 push-up jumping-jack walk-control
+node "$c/source-web.mjs"
+python -B "$c/check-source.py"
+foreach ($key in $parents.Keys) {
+    python -B studio/motion_clip_wrist.py browser d23-wrist-web-07 $key --study d23-wrist-07 --verify-only
+}
+python -B studio/motion_clip_wrist.py browser d23-wrist-cli-07 push-up --study d23-wrist-07
+python -B "$c/repro.py"
+node "$c/validate-all.mjs"
+python -B "$c/../c05/contracts.py"
+$blender = 'work/toolchain/blender-4.5.11-windows-x64/blender.exe'
+foreach ($script in @('recheck','verify-native','causes')) {
+    & $blender -b --factory-startup --disable-autoexec -t 3 --python-exit-code 1 -P "$c/$script.py" --
+}
+$folder = (Resolve-Path 'outputs/motion-clips/d23-timeline-mpfb-07/push-up').Path
+$pin = (Get-FileHash -Algorithm SHA256 -LiteralPath "$folder/sampled.json").Hash.ToLowerInvariant()
+& $blender -b --factory-startup --disable-autoexec -t 3 --python-exit-code 1 -P studio/motion_clip_sampled.py -- $folder $pin --preview
+```
+
+The scripts under `$c` are local measurement aids. The repository browser
+command can create new captures without those aids. Its Pushup rerun
+matched the earlier input, position file and 960-pixel left wrist PNG
+byte for byte. The earlier primary browser capture used an independent decoder.
+The original GLBs exceeded the standard validator's 1,000-message cap.
+The local validation rerun retained counts for every message with no
+truncation on any of the six files. See `c07/validate-all.log`.
+
+**PASS** for the source gate (197 Python and 102 Node), Node suite (133),
+focused tests (178), saved archives and the two squat input sets. **PARTIAL**
+for earlier discovery during development (1,068 tests, one error, one
+failure, no skips). Both failures were in `VariationContractTests`.
+`test_current_carry_needs_the_loose_exports_but_portable_review_does_not`
+encountered the existing `studio/animation_recipe.py` fingerprint mismatch.
+`test_changed_carry_tool_cannot_reissue_its_own_input_hash` expected a
+checked builder where live validation returned unavailable. The stored
+fingerprint starts with `ec5b6ada`, the current file with `da93069e`.
+No reissue or change to that control.
+
+The eight fresh output directories total 119,393,571 bytes. At 07:10:52
+MST, local `c07` scripts and receipts totaled 3,961,675 bytes and C had
+45,451,571,200 bytes free. All six protected hashes matched. The Git
+index was empty. No archival drive access or publication.
+
+**Next stage.** Keep native stock and adapted results separate. Test a
+stock importer correction against the same rotation times and missing
+scalar knot. Before expanding the catalog, obtain a licensed Jump take
+with a repeatable stance and matching endpoints. Repeat the complete slip,
+knee and seam checks. Compare the remaining Pushup wrist contour and
+trunk with matched views while keeping all four support patches fixed.

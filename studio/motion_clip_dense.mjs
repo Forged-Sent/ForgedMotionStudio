@@ -23,15 +23,21 @@ if (![run, variation, job.review].every(s => /^[a-z0-9][a-z0-9_-]*$/.test(s)) ||
 // Flank derivatives have no source assessment. The ordinary diagnostic
 // still requires both lanes, including when a source receipt is missing.
 const knee = job.schema === 'fms-knee-parity/1';
+const wrist = job.schema === 'fms-wrist-parity/1';
 const ankle = knee || job.schema === 'fms-ankle-parity/1';
 const leg = ankle || job.schema === 'fms-leg-parity/1';
-const study = leg || job.schema === 'fms-flank-parity/1';
+const study = wrist || leg || job.schema === 'fms-flank-parity/1';
 if (study) {
   const data = await readFile(join(dirname(dirname(folder)), job.review, variation, 'study.json'));
   const record = JSON.parse(data);
   const schema = job.schema.replace('-parity/', '-study/');
   if ('source' in job || 'playback' in job || hash(data) !== job.study_sha256 ||
       record.schema !== schema || record.variation !== variation ||
+      (wrist && (!['jumping-jack', 'push-up', 'walk-control'].includes(variation) ||
+        record.wrist_fit_sha256 !== '53f5e21f3e03ea2709da414e9ac6405b96b5beddb916a6f7618ada055f5e073b' ||
+        record.wrist_fit_sha256 !== job.wrist_fit_sha256 || record.contacts !== 'unqualified' ||
+        record.rig_joints !== 163 || record.held_out !== (variation === 'walk-control') ||
+        !/^[a-f0-9]{64}$/.test(record.parent_sha256) || record.parent_sha256 !== job.parent_sha256)) ||
       (knee && (record.knee_mode !== 'directional' ||
         record.knee_fit_sha256 !== '68fcd09918cc0f93474c05b1691ab0d04f9cb6374e679fc79177a896c6a63f16' ||
         record.knee_fit_sha256 !== job.knee_fit_sha256)) ||
@@ -42,7 +48,8 @@ if (study) {
         !/^[a-f0-9]{64}$/.test(record.leg_fit_sha256) || record.leg_fit_sha256 !== job.leg_fit_sha256)) ||
       record.glb_sha256 !== job.sha256 || record.engineering !== 'BLOCKED' ||
       record.public_ready !== false || record.movement_approved !== false ||
-      record.eligible_for_assessment !== false) throw Error(leg ? 'Wrong leg study' : 'Wrong flank study');
+      record.eligible_for_assessment !== false) throw Error(wrist ? 'Wrong wrist study' :
+        leg ? 'Wrong leg study' : 'Wrong flank study');
 }
 
 const capture = join(folder, 'capture');
@@ -121,7 +128,9 @@ try {
       measurements.push({width, count:plan.times.length, sha256:digest.digest('hex')});
       for (const [phase, time] of Object.entries(job.views)) {
         if (!/^[a-z]+$/.test(phase) || !plan.times.includes(time)) throw Error('Invalid comparison phase');
-        for (const view of (knee ? ['front','side','rear','right'] : ['front','side','right'])) {
+        const views = wrist ? ['front','side','rear','left','right'] :
+          knee ? ['front','side','rear','right'] : ['front','side','right'];
+        for (const view of views) {
           const url = await page.evaluate(({time, view}) => window.motionClip.frame(time, view), {time, view});
           const png = Buffer.from(url.split(',')[1], 'base64');
           const name = [lane, view, phase, width].join('-') + '.png';
