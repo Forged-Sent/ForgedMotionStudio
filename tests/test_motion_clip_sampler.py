@@ -58,6 +58,18 @@ class SamplerTests(unittest.TestCase):
         times = probes(clip, ([0., a, b, 1.], None, None))
         self.assertTrue({a, b, a + .25*(b-a), a + .75*(b-a), .5 - .000099/24, .5 + .000099/24} <= set(times))
 
+    def test_import_must_preserve_each_key_when_two_share_a_rounded_frame(self):
+        clock = [0., 23., 23. + .00005, 24.]
+        def curve(times):
+            return SimpleNamespace(mute=False, modifiers=[], keyframe_points=[
+                SimpleNamespace(co=SimpleNamespace(x=t, y=i), interpolation='LINEAR')
+                for i, t in enumerate(times)
+            ])
+
+        np.testing.assert_array_equal(converted_keys([curve(clock)], clock, 'LINEAR'), [[0], [1], [2], [3]])
+        with self.assertRaisesRegex(ValueError, 'Missing or changed imported bone keys'):
+            converted_keys([curve([0., 23., 24.])], clock, 'LINEAR')
+
     def test_missing_retimed_or_changed_bone_keys_rejected(self):
         def key(t):
             return SimpleNamespace(co=SimpleNamespace(x=t, y=1.), interpolation='LINEAR')

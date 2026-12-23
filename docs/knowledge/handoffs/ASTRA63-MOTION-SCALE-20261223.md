@@ -103,3 +103,12 @@ foreach ($key in 'takeoff-control','jumping-jack') {
 
 
 At 04:27 MST the cycle-specific `outputs/motion-clips/d23-*` directories held 233,926,743 bytes and `c01` held 14,415,846 bytes. C had 37,019,897,856 bytes free. All six protected SHA-256 values matched the opening inventory. The final independent readback `python -B work/overnight/motion-scale-20261223/c01/final/check-final2.py` verified all nine comparisons, including parent tracks, skin weights and browser receipts. No archive reads, ACL changes or writes to FNS.
+
+## Cycle 002 · Recipe preflight and regression
+
+At 04:34 MST, local HEAD and the open draft [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7) were at `d9d6e24f0c0b6b2c8da5c5c233b38d5a1510eaac`. The cycle edits are unstaged. The guarded runner owns any checkpoint.
+
+- Recipe validation now lists the unsatisfied prerequisites for an engineering pass and identifies the field and relative path of missing evidence. The source-only fixtures cover missing motion, contact, and rights files. The imported bone sampler test rejects two distinct keys collapsed onto a single rounded frame. The existing knee tests cover oblique weight-gradient collapse and the held-out bind.
+- **PASS** `python -S tests/source_gate.py` ran 193 Python and 102 Node tests. **PASS** `python -m unittest -v tests.test_animation_recipe_archive tests.test_motion_clip_sampler tests.test_motion_clip_knee tests.test_add_exercise` ran 32 tests, including the Jumping Jacks and Pushup pinned intake, contact identities, and MPFB bind checks. **PASS** `python -S -m unittest -v tests.test_animation_recipe` ran five tests. Receipts are `c02-0.log` and `c02-1.log` under the local cycle directory.
+- **NOT VERIFIED on Cycle 002** full discovery, native Blender, glTF validation, Chromium, and new media. The Cycle 001 proofs above remain the latest movement evidence. The next gate is posterior thigh and calf separation at takeoff .375 s and landing .229167 s, followed by full holdout probes and a stock interpolation readback. Human movement, artwork, and safety approval remain pending.
+- Cycle 002 generated zero media bytes. Its two test logs total 64,098 bytes. C had 37,010,841,600 bytes free and all six protected hashes matched the runner snapshot. No archive access.

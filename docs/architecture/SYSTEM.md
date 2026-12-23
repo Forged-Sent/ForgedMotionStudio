@@ -319,6 +319,8 @@ The [athlete appearance benchmark](../../studio/athlete_appearance.js) loads pin
 
 The [animation authoring page](../../studio/animation_authoring.html) uses the local Studio build worker and the existing animation recipe ZIP verifier for a traveling carry diagnostic. The [walking adapter](../../studio/locomotion.py) reads normalized Mesh2Motion leg directions and the same clip’s ankle trajectory, solves alternating heel-to-toe support on the MPFB sole, and writes standard local TRS tracks. The GLB records forward translation over one stride. Its start and end poses match after applying the stride’s translation. The [carry builder](../../studio/athlete_carry.py) binds the two dumbbell instances, sampled geometry, native and browser readbacks, two recordings and a poster to the recipe. The browser scrubs each recording at its presentation timestamps and verifies the portable archive before playing it. [Observed gates and reproduction](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-005.md)
 
+The [animation recipe verifier](../../studio/animation_recipe.py) lists unsatisfied prerequisites when a recipe claims an engineering pass. Missing local evidence reports its recipe field and repository-relative path. A blocked draft may leave its rig and motion unset while its declared evidence still requires valid file bindings.
+
 The authoring worker now [loads the pinned planted stride](../../studio/athlete_carry_loaded.py)
 and transports two independently calibrated neutral grips by their named wrist
 attachments. The builder changes cadence by replacing the key times and keeps
