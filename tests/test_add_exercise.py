@@ -74,6 +74,17 @@ class RecipePreflightTests(unittest.TestCase):
             self.assertIn('push-up: recipe preparation failed: Missing required surfaces', stderr.getvalue())
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
+    def test_check_reports_rejected_evidence_without_reporting_integrity_pass(self):
+        args = ['add_exercise.py', 'check', 'new', 'push-up', '--review', 'review',
+                '--sha256', 'a' * 64, '--native', 'native', '--native-sha256', 'b' * 64]
+        for error in (ValueError('Review ZIP fingerprint differs'), PermissionError('Evidence unavailable')):
+            with self.subTest(error=error), patch.object(sys, 'argv', args), \
+                    patch.object(intake, 'assess', side_effect=error), \
+                    redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+                self.assertEqual(intake.main(), 1)
+                self.assertEqual(stdout.getvalue(), '')
+                self.assertIn(f'push-up: evidence check failed: {error}', stderr.getvalue())
+
 
 class ExerciseIntakeTests(unittest.TestCase):
     def test_rigid_seam_bound_distinguishes_translation_rotation_and_pose(self):

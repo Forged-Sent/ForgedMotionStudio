@@ -309,7 +309,11 @@ def main():
     inputs = (args.review, args.sha256, args.native, args.native_sha256)
     if not all(inputs) or not all(re.fullmatch('[a-f0-9]{64}', h) for h in inputs[1::2]):
         parser.error('check requires both runs and both independent SHA-256 values')
-    path = check(args.run, args.variation, *inputs)
+    try:
+        path = check(args.run, args.variation, *inputs)
+    except (OSError, ImportError, ValueError) as error:
+        print(f'{args.variation}: evidence check failed: {error}', file=sys.stderr)
+        return 1
     print(path, fingerprint(path)['sha256'], 'integrity PASS, exercise BLOCKED')
     return 2
 

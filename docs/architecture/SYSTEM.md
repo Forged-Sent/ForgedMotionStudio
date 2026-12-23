@@ -556,6 +556,9 @@ to stderr, and failed rows in the JSON manifest identify the source or
 receipt phase.
 A rerun compares the saved bytes with a freshly compiled recipe. A changed
 receipt remains intact and that row fails independently.
+The evidence check returns exit 1 on rejected or unavailable evidence and
+reports the affected variation. Exit 2 from a completed check indicates
+verified diagnostic integrity with exercise eligibility blocked.
 The timed squat builder and receiver compare the same inherited provenance
 against the selected parent. The carry receiver verifies the motion, Walk
 reference, geometry and actual recordings for all four stride versions.

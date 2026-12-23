@@ -822,3 +822,90 @@ existing `test_changed_carry_tool_cannot_reissue_its_own_input_hash` failure
 reports unavailable builder where the fixture expected checked input. The
 CLI logs and readbacks total 453,806 bytes, and C had 45,103,951,872 bytes free
 at 08:25 MST. [Full discovery log](../../../work/overnight/motion-scale-20261223/authoring-discovery-final.log)
+
+## Independent checkpoint review
+
+**PARTIAL.** Local source HEAD and [draft PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7) matched at
+`83fe8dfc2b0780d92ef5222aca4c526610da5be2` on
+`codex/astra63-motion-continuation-20261214-235506`. The GitHub connector
+reported open and unmerged. The working-tree follow-up is unstaged for the
+guarded runner.
+
+The checkpoint adds choice discovery, batch progress and exact receipt reuse.
+The follow-up makes `add_exercise.py check` return exit 1 and identify the
+variation when an evidence pin is rejected or a file is unavailable. Both
+cases previously escaped as exceptions. A completed integrity check keeps
+its diagnostic exit 2 and blocked exercise status.
+
+### Movement status
+
+| Movement | Engineering evidence and disposition |
+| --- | --- |
+| Jumping Jacks | **PARTIAL, eligibility BLOCKED.** The current touchdown diagnostic has 0/539 failed strain poses including the strict 498. Clearance disagreements dropped from 8 to 0 on the 14 frozen probes. Two signed source-floor disagreements remain, along with 26 failed stance samples per side, 6.790/6.769 mm slip and a 58.529 mm seam. Stock Blender missed 420/2,253 MPFB samples. Direct and timeline adapters each missed zero. |
+| Pushup | **PARTIAL, eligibility BLOCKED.** The shaped single-play derivative has 0/602 failed strain poses. All four support patches held in 9,473 samples at 6,144 Hz with up to 0.007713 mm drift and 0.101312 mm gap. The wrist still shows a sharp transition in close-up. Hand direction, trunk/entry, toe loading and the 19.792 mm repeat seam remain open. Stock Blender lost ten scalar keys on the shaped take despite passing the position probes. |
+| Walk holdout | **BLOCKED.** 641/641 whole-body strain samples failed. Stock MPFB Blender missed 112/1,924; adapted playback passed. Use the holdout to detect regressions only. |
+| Jog holdout | **BLOCKED.** The saved gait diagnostic reports 487/487 failed strain poses, 105.604 mm material slip, 15.458 mm penetration, an extra brush and a 5.304 mm seam. Pinned historical package readback passed. Matching technique/reference and fresh stock playback are NOT VERIFIED. |
+| Air squat | **PASS for saved technical delivery checks.** Reopened the saved byte spans. Hip/knee anatomy at depth and human movement review remain BLOCKED. |
+| Two-dumbbell carry | **PARTIAL.** Saved byte spans pass. Live delivery is BLOCKED by the stale `studio/animation_recipe.py` fingerprint and unavailable builder state. Grip, gait and hip/knee remain open. |
+| Standing single-arm curl | **PARTIAL.** Pinned archive tests passed in the prior replay. Elbow contour remains BLOCKED. Fresh source and visual evidence are NOT VERIFIED. |
+| High-bar back squat | **NOT VERIFIED.** Planned catalog row. |
+
+The Studio catalog still exposes two Generate rows, air squat for technical
+preview and two-dumbbell carry for engineering diagnostics. The saved FNS
+crosswalk and consumer authoring contracts passed the focused suite.
+
+Fresh read-only Khronos validation found zero errors and one warning each
+on the saved Jump touchdown, shaped Pushup, shaped Walk and Jog GLBs. The
+Jump GLB and both contact receipt hashes match Cycle 009. Reviewed the Jump
+[side airborne](../../../outputs/motion-clips/d23-contact-views-09/jumping-jack/mpfb-side-air-320.png),
+[front narrow](../../../outputs/motion-clips/d23-contact-views-09/jumping-jack/mpfb-front-narrow-320.png)
+and [rear return](../../../outputs/motion-clips/d23-contact-views-09/jumping-jack/mpfb-rear-return-320.png)
+views and the [Pushup wrist close-up](../../../outputs/motion-clips/d23-contact-views-09/push-up/mpfb-left-leftfold-320.png).
+The Blender and Chromium 320/960 figures above derive from the saved
+[Cycle 009 receipts and commands](#cycle-009-commands-and-status). Fresh
+Blender and Chromium capture and updated MP4, poster and ZIP delivery for
+the contact derivatives are **NOT VERIFIED** in this follow-up.
+
+The source rerun checked CC0-1.0 Mesh2Motion add-on actions 40 and 50 using
+pack SHA-256 `a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95`
+and notice SHA-256 `52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f`.
+The base pack hash matches the earlier Walk and Jog receipts. Retain the
+CC BY-SA 4.0 notices and provenance on Heatsy-derived anatomy. Reference
+imagery and private diagnostics carry no new redistribution clearance.
+
+### Follow-up reproduction and next stage
+
+```powershell
+python -B studio/add_exercise.py prepare-batch d23-authoring-proof-04 push-up jumping-jack
+python -B studio/add_exercise.py check d23-authoring-proof-04 push-up --review d23-path-04 --sha256 ('a'*64) --native d23-native-source-09 --native-sha256 ('b'*64)
+python -B studio/add_exercise.py check d23-authoring-proof-04 push-up --review d23-c06-push-01 --sha256 ('a'*64) --native d23-native-source-09 --native-sha256 ('b'*64)
+python -B -m unittest -v tests.test_add_exercise tests.test_add_exercise_batch tests.test_motion_clip_touchdown tests.test_motion_clip_wrist tests.test_motion_clip_sampler tests.test_motion_source_parity tests.test_exercise_research tests.test_fns_crosswalk tests.test_consumer_authoring tests.test_exercise_variations.VariationContractTests.test_prepared_carry_and_squat_archives_match_browser_byte_spans
+python -S tests/source_gate.py
+node --test 'tests/*.test.mjs'
+```
+
+The batch exited 0 and reused both receipts byte-for-byte. Both negative
+commands exited 1, on a wrong archive pin and an absent review archive.
+The focused Python suite passed 90, the source gate passed 197 Python and 102 Node checks, and
+standalone Node passed 133. The [browser readback](../../../work/overnight/motion-scale-20261223/bounded-browser-readback.log)
+reran the Cycle 009 verify-only commands and reopened the saved Pushup and
+Walk 320/960 samples successfully.
+
+**PARTIAL** for `python -m unittest discover -s tests -v` with the pinned
+curl ZIP and SHA from Cycle 010. Discovery ran 1,090 tests in 682.158 s,
+with one failure, one error and zero skips. Both known live carry cases
+reproduced the stale tool fingerprint and unavailable builder result.
+The saved archive contract passed. [Discovery log](../../../work/overnight/motion-scale-20261223/bounded-discovery.log)
+
+Next, qualify a single-play Pushup as the first reusable unloaded
+palm/toe-support profile. Acquire matched lateral wrist, trunk and toe
+views. Hold the four existing contact faces fixed while changing one
+bounded wrist/toe-loading parameter at a time. Rerun dense patch drift,
+gap, strain and intersection checks and require unchanged four-contact
+support on off-grid samples. In parallel, address stock scalar retention
+at 1.2657254934310913 s and test the Jump quaternion witness and Walk holdout
+at the unchanged 10 µm limit. Keep repeat disabled until the seam passes.
+Screen for a licensed naturally resetting Jump take before another full
+bake. Require human movement, anatomy, artwork and safety review before
+promotion or public use. Live carry needs a complete rebuilt and independently
+checked receipt before delivery can reopen.
