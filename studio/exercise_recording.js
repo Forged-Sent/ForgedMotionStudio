@@ -42,7 +42,7 @@ export function reviewLink(fragment, variations) {
 
 // One video owns the frame clock for both the recording and the GLB.
 // The interactive camera and its renderer survive recording changes.
-export function recordingPlayer(drawPose, onError) {
+export function recordingPlayer(drawPose, onError, onPresented) {
   const movie = document.querySelector('video');
   const scrub = document.getElementById('scrub');
   const previous = document.getElementById('previous');
@@ -60,11 +60,11 @@ export function recordingPlayer(drawPose, onError) {
     drawPose(time);
   }
 
-  function inspect(index) {
+  function inspect(index, refresh = false) {
     movie.pause();
     // Re-seeking the already decoded final frame of a looping MP4 can wrap
     // Chromium to zero, even while paused. Keep a matching seek or frame.
-    if (clockFrame() === index && (pending === index || presentedFrame() === index)) return display(index);
+    if (!refresh && clockFrame() === index && (pending === index || presentedFrame() === index)) return display(index);
     pending = index;
     // Seek just inside the frame. Exact boundaries can round down in a decoder.
     movie.currentTime = index / fps + .0001;
@@ -90,13 +90,15 @@ export function recordingPlayer(drawPose, onError) {
     return Math.min(last, Math.floor(movie.currentTime * fps + 1e-6));
   }
 
-  function presented(_, {mediaTime}) {
+  function presented(_, frame) {
+    const {mediaTime} = frame;
     const index = Math.round(mediaTime * fps);
     // Old frames can still reach the compositor after a rapid sequence of seeks.
     if (index >= 0 && index <= last && (pending == null || pending === index)) {
       pending = null;
       observed = index;
       display(index);
+      onPresented?.(frame);
     }
     callback = movie.requestVideoFrameCallback(presented);
   }
@@ -172,10 +174,12 @@ export function recordingPlayer(drawPose, onError) {
     if (movie.seeking || pending != null || movie.readyState < 2 || movie.error) return null;
     return observed;
   }
-  function freeze() {
+  function freeze(refresh = false) {
     const index = Number(scrub.value);
-    if (!movie.paused) inspect(index);
+    // During a visibility pause the decoder can already expose the next
+    // image before its callback. Re-seek the displayed index on request.
+    if (!movie.paused) inspect(index, refresh);
     return index / fps;
   }
-  return {load, switchTo, clear, movie, presentedFrame, freeze};
+  return {load, switchTo, clear, movie, presentedFrame, inspect, freeze};
 }

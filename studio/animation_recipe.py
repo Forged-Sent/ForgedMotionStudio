@@ -38,24 +38,24 @@ def verify_file(expected, root):
         raise ValueError(f'File fingerprint mismatch: {relative}')
 
 
-def recipe_references(recipe, variation_id):
+def _recipe_bindings(recipe, variation_id):
     """Validate review scope and collect the exact files it binds."""
     if not ID.fullmatch(variation_id) or recipe['schema'] != SCHEMA or recipe['variation_id'] != variation_id:
         raise ValueError('Recipe variation or schema mismatch')
     rig, motion = recipe['rig'], recipe['motion']
     contact, rights, review = (recipe[key] for key in ('equipment_contact', 'source_rights', 'review'))
     outputs = recipe['outputs']
-    references = []
+    references = {}
     if rig is not None:
         if not ID.fullmatch(rig['id']):
             raise ValueError('Invalid rig ID')
-        references.append(rig['source'])
+        references['rig.source'] = rig.get('source')
     if motion is not None:
         seconds = motion['duration_s']
         if (motion['kind'] not in ('synthetic', 'captured') or type(seconds) not in (int, float) or
                 not math.isfinite(seconds) or seconds <= 0):
             raise ValueError('Invalid motion kind or duration')
-        references.append(motion['source'])
+        references['motion.source'] = motion.get('source')
     if any(not ID.fullmatch(name) or type(count) is not int or count < 1
            for name, count in contact['implements'].items()):
         raise ValueError('Invalid equipment identity or count')
@@ -74,25 +74,45 @@ def recipe_references(recipe, variation_id):
     if (review['engineering'] not in VERDICTS or not review['scope'] or review['movement'] != 'pending' or
             review['appearance'] != 'pending' or review['public_ready'] is not False):
         raise ValueError('Local engineering recipes require pending human review')
-    if review['engineering'] == 'PASS' and (
-            rig is None or motion is None or rights['status'] != 'documented' or contact['status'] != 'PASS' or
-            'glb' not in outputs or not review['evidence']):
-        raise ValueError('Engineering PASS requires rig, motion, rights, full-cycle contact, output and review evidence')
-    for files in (contact['evidence'], rights['evidence'], outputs, review['evidence']):
-        references.extend(files.values())
+    if review['engineering'] == 'PASS':
+        missing = [label for label, present in (
+            ('rig source', rig is not None),
+            ('motion source', motion is not None),
+            ('documented source rights', rights['status'] == 'documented'),
+            ('full-cycle contact evidence', contact['status'] == 'PASS'),
+            ('GLB output', 'glb' in outputs),
+            ('engineering review evidence', review['evidence']),
+        ) if not present]
+        if missing:
+            raise ValueError('Engineering PASS requires ' + ', '.join(missing))
+    for section, files in (
+        ('equipment_contact.evidence', contact['evidence']), ('source_rights.evidence', rights['evidence']),
+        ('outputs', outputs), ('review.evidence', review['evidence']),
+    ):
+        references.update((f'{section}.{key}', value) for key, value in files.items())
     paths = {}
-    for expected in references:
-        name = reference_path(expected).as_posix()
-        if name in paths and paths[name] != expected:
+    for field, expected in references.items():
+        try:
+            name = reference_path(expected).as_posix()
+        except ValueError as error:
+            raise ValueError(f'{field}: {error}') from error
+        if name in paths and paths[name][1] != expected:
             raise ValueError(f'Conflicting file fingerprints: {name}')
-        paths[name] = expected
+        paths.setdefault(name, (field, expected))
     return paths
+
+
+def recipe_references(recipe, variation_id):
+    return {path: expected for path, (_, expected) in _recipe_bindings(recipe, variation_id).items()}
 
 
 def verify_recipe(recipe, variation_id, root=ROOT):
     """Check a local review manifest against its intended variation and file bytes."""
-    for expected in recipe_references(recipe, variation_id).values():
-        verify_file(expected, root)
+    for field, expected in _recipe_bindings(recipe, variation_id).values():
+        try:
+            verify_file(expected, root)
+        except FileNotFoundError as error:
+            raise ValueError(f'{field}: Missing file: {expected["path"]}') from error
 
 
 def athlete_benchmark(browser_path, native_path, gltf_path):

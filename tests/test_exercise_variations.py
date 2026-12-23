@@ -628,6 +628,64 @@ class VariationContractTests(unittest.TestCase):
         with patch.object(Path, 'read_bytes', side_effect=AssertionError('Portable ZIP used a local file')):
             self.assertEqual(open_package(data, expected, CARRY)['archive_sha256'], expected)
 
+    def test_early_carry_studies_bind_the_walk_and_measured_stride(self):
+        # Reissue consistent manifests and ZIP fingerprints in memory. The original
+        # four-probe v1 control and five-probe v2 control must both remain readable.
+        root = ROOT/'outputs/animation-recipes'
+        for run in ('carry-cycle005-review', 'carry-b54d8776cd97462a', 'carry-cycle010-mounted'):
+            path = root/run/'review.zip'
+            if not path.exists():
+                self.skipTest('Prepared early carry studies unavailable')
+            with ZipFile(path) as bundle:
+                original = {k: bundle.read(k) for k in bundle.namelist() if k != 'manifest.json'}
+            for fault in ('genuine', 'clip', 'license', 'approval', 'walk', 'control', 'poster', 'pose', 'gate'):
+                with self.subTest(run=run, fault=fault):
+                    files = original.copy()
+                    recipe = json.loads(files['recipe.json'])
+                    evidence = recipe['review']['evidence']
+                    source = recipe['motion']['source']
+                    report = recipe['equipment_contact']['evidence']['geometry']
+
+                    def replace(ref, value):
+                        files[ref['path']] = encoded(value)
+                        ref['sha256'] = digest(files[ref['path']])
+
+                    if fault in ('clip', 'license', 'approval', 'pose'):
+                        motion = json.loads(files[source['path']])
+                        if fault == 'pose':
+                            motion['tracks'][0]['values'][0][0] += .01
+                        else:
+                            motion.update({'clip': dict(source_clip='Jog'), 'license': dict(source_license='private'),
+                                           'approval': dict(public_ready=True)}[fault])
+                        replace(source, motion)
+                        geometry = json.loads(files[report['path']])
+                        replace(report, dict(geometry, motion_sha256=source['sha256']))
+                    elif fault == 'walk':
+                        ref = evidence['normalized_walk']
+                        replace(ref, dict(json.loads(files[ref['path']]), license='private'))
+                    elif fault == 'control':
+                        ref = evidence['blender-parity.json']
+                        native = json.loads(files[ref['path']])
+                        native['cases'][1]['samples'].pop()
+                        replace(ref, native)
+                    elif fault == 'poster':
+                        replace(recipe['outputs']['poster'], {'unrelated': True})
+                    elif fault == 'gate':
+                        geometry = json.loads(files[report['path']])
+                        geometry['cases']['carry']['lower_shape_pass'] = True
+                        replace(report, geometry)
+                    files['recipe.json'] = encoded(recipe)
+                    files['manifest.json'] = encoded(manifest(files, recipe))
+                    data = archive_bytes(files)
+                    if fault == 'genuine':
+                        self.assertEqual(carry_receiver(data, digest(data), include_assets=False)['engineering'],
+                                         'BLOCKED')
+                        with self.assertRaisesRegex(ValueError, 'loaded carry'):
+                            open_package(data, digest(data), CARRY)
+                    else:
+                        with self.assertRaises(ValueError):
+                            carry_receiver(data, digest(data), include_assets=False)
+
     def test_carry_front_must_be_the_original_recording_at_its_declared_path(self):
         path = ROOT/'outputs/animation-recipes/carry-152d6bfba8bc4124/review.zip'
         if not path.is_file():
@@ -746,7 +804,8 @@ class VariationContractTests(unittest.TestCase):
             self.skipTest('Prepared timed squat unavailable')
         with ZipFile(path) as bundle:
             original = {name: bundle.read(name) for name in bundle.namelist()}
-        for field in ('equipment', 'asset_license', 'notice'):
+        for field in ('equipment', 'asset_license', 'notice', 'upstream', 'license_files', 'reference',
+                      'motion', 'parent_pose', 'release', 'manifest'):
             with self.subTest(field=field):
                 files = original.copy()
                 provenance = json.loads(files['provenance.json'])
@@ -754,19 +813,34 @@ class VariationContractTests(unittest.TestCase):
                     provenance['equipment'] = {'dumbbell': 2}
                 elif field == 'asset_license':
                     provenance['character'][field] = 'unreviewed'
-                else:
+                elif field == 'notice':
                     name = 'licenses/MPFB-ASSETS-CC0.md'
                     files[name] = b'Other notice'
                     provenance['input_sha256']['parent/' + name] = digest(files[name])
+                elif field == 'upstream':
+                    provenance['upstream']['commit'] = '0' * 40
+                elif field == 'license_files':
+                    provenance['character']['license_files'] = ['licenses/OPENGYM-MIT.txt']
+                elif field == 'reference':
+                    provenance['reference']['limits'] = 'Approved for public use'
+                elif field == 'motion':
+                    provenance['motion']['redistribution'] = 'approved'
+                elif field == 'parent_pose':
+                    provenance['input_sha256']['parent/' + json.loads(files['manifest.json'])['motion']] = '0' * 64
+                elif field == 'release':
+                    provenance['redistribution'] = 'approved'
                 files['provenance.json'] = json.dumps(provenance).encode()
                 record = json.loads(files['manifest.json'])
+                if field == 'manifest':
+                    record['public_ready'] = True
                 for name in record['files']:
                     record['files'][name] = dict(sha256=digest(files[name]), bytes=len(files[name]))
                 files['manifest.json'] = json.dumps(record).encode()
                 data = archive_bytes(files)
-                with self.assertRaisesRegex(ValueError, 'equipment|asset_license|component notice'):
+                reason = 'equipment|asset_license|component notice|provenance|parent pose|manifest'
+                with self.assertRaisesRegex(ValueError, reason):
                     open_package(data, digest(data), SQUAT)
-                with self.assertRaisesRegex(ValueError, 'equipment|asset_license|component notice'):
+                with self.assertRaisesRegex(ValueError, reason):
                     timed_review(data, digest(data))
 
     def test_reissued_squat_cannot_substitute_a_same_duration_arm_path_or_rewrite_readback(self):

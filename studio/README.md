@@ -33,6 +33,212 @@ Start `python studio/serve.py --port 8765`, then open
 follow **Exercise Studio** from the [library](http://127.0.0.1:8765/studio/).
 Each selection is one exercise variation. Sets, reps and rest are outside this workflow.
 
+**Open one private workout offline**
+
+Use [the verified Day 145 example](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-10--one-offline-workout).
+For an exact slot in a trusted plan library, add `--write-preview NEW.html`
+to `consumer_library.py select`. Verify it with the same selection and
+`--preview NEW.html` before opening. The single file includes one video,
+poster and notices. It opens paused without the plan library, ZIP picker,
+Blender, network or app checkout.
+
+Press **Play** for one run. Press it again at the end to replay from a fresh
+first frame. **Save playback timing** keeps a local diagnostic for that run.
+**Check every frame** performs a separate paused check. Missing callbacks
+remain visible even if all paused seeks succeed. This technical film is
+unapproved and private.
+
+**Save a private offline preview from Studio**
+
+For the five saved air-squat films, start Studio with the
+[private library command](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#connect-the-private-library).
+Ordinary Generate and review ZIPs still work without a library.
+
+1. Select **Air squat** and expand **Open a film for offline preview**.
+   Pick an arm path, time and camera. Studio checks the files for that recording.
+   Choose **Open film** to watch it without running the builder.
+   The candidate is **Bodyweight Squat** for **Goblet Squat** with **Bodyweight Only**.
+2. Choose **Offline preview options**. Leave **Include the 3D model (GLB)**
+   unchecked for a smaller download. Choose **Prepare preview**, then
+   **Download preview**. A ZIP opened from your computer offers **Check and prepare**
+   and requires the exact registered camera review.
+3. Choose the saved ZIP under **Check a saved copy before unzipping**.
+   Studio checks it locally. If it differs, leave it closed and download again.
+   Unzip a matching download **once**. Open `preview.html` and select the ZIP
+   beside it. Keep `catalog.json` with both files. All three work offline.
+4. To return later, pause the video and choose **Save my place** under
+   **Offline preview options**. Keep the small `place-…json` file and the
+   original recording. If a download is prepared, the place also records its
+   checksum. You can save your place while export is blocked.
+5. After reopening Studio, go back to the film list and choose **Load a saved
+   place**. Check the camera, frame and model option, then choose **Open saved
+   frame**. The recording opens paused. Choose **Prepare preview** to repeat
+   the checks. A different download for the same option is withheld. To inspect
+   a new version separately, choose **Clear saved place** and reopen the film.
+   This leaves the file on your computer intact.
+
+**When a film is unavailable**
+
+| What happened | What to do |
+| --- | --- |
+| Library disconnected | Reconnect the original library and choose **Refresh list**. An ordinary review ZIP can still open with its own trusted checksum under **Reopen a review ZIP**. |
+| Camera ZIP missing or changed | Use **Watch a saved review ZIP instead** with your earlier Studio review ZIP. A matching copy restores the saved frame for review. To export, restore the originals on the Studio computer. Expand **Which files do I need?** for their names and checksums. |
+| Camera still missing or changed | You can watch the recording. Restore its original camera picture beside the ZIP. The build poster can show a different angle. |
+| Export interrupted | Keep the film open. Choose **Try again** after correcting the problem. The frame and model option stay in place. |
+| Recording unregistered | A fresh build has a new identity even if its video looks identical. Use **Find a saved film** to choose a registered recording. |
+
+The ordinary **Download review ZIP** is for returning to Studio. Its recording
+can still play when the original build inputs are unavailable. **Local match
+NOT VERIFIED** keeps rebuild disabled. A private preview grants no movement,
+appearance or distribution approval.
+
+### Browse the authoring catalog
+
+Use [the catalog commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-18--exercise-catalog-and-batch-selection)
+to build or verify a private, searchable snapshot. Open its `index.html` locally.
+**Variations** finds a reference, a diagnostic or a checked setting. To try a
+setting, save its JSON, then open **Save or load build settings** in Exercise
+Studio with a supported builder selected. Studio checks the file and installed
+inputs. Loading it never starts a job.
+
+For a recording, use **Workout lookup**. Choose the exact movement ID and
+equipment setup. Select the cameras and any GLBs, review the list and choose
+**Save selection**. Keep the displayed SHA-256 separately. Use the
+[Studio export page](#export-workout-previews) or `consumer_authoring.py export`.
+Keep the original catalog digest and supply
+the same recipe book, reviewed run IDs and diagnostic inputs. A changed
+installation needs a fresh catalog and selection. Unmapped rows and blocked
+profiles have no selectable media. See the [contract](../docs/architecture/FNS-CONSUMER.md#browse-variations-and-choose-a-private-batch).
+
+### Export workout previews
+
+Have the Studio operator [connect the catalog and reviewed films](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-19--studio-workout-exports).
+Open **Export workout previews** from Exercise Studio. This page prepares
+private recordings for review. It never starts a build.
+
+1. Choose recordings and tick **+ 3D** only for the models you want. Or use
+   **Load a saved selection** with its JSON and the checksum you kept separately.
+   **Save selection** lets you return after a reload. Build settings belong in
+   Exercise Studio and open a different kind of file.
+2. Review the list, then choose **Prepare ZIP**. If an original is missing,
+   reconnect the named build and choose **Try again**. Your choices stay on
+   the page. A new render cannot stand in for a missing original.
+3. Choose a film under **Watch before downloading**. Use the poster button,
+   single-frame controls or **Check every frame**. The player opens paused.
+   These are technical recordings with visible joint defects.
+4. **Download ZIP** and keep its SHA-256. Use **Check an unopened copy**
+   before extracting it. If it differs, leave it closed. **Prepare again**
+   checks for an exact repeat in the same visit. Changing a choice removes
+   the old download and preview.
+5. Unzip the checked download once. In `part-001`, open `preview.html` and
+   select the ZIP beside it. For the checked example, choose **Bodyweight Only**,
+   **Day 145**, **2 · Bodyweight Squat**, then a camera. Keep the files private.
+
+### Other private review tools
+
+For private offline review, use [the consumer export commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md)
+to list exact FNS equipment mappings, audit a completed squat run or package a
+registered Counterbalance or Low Arm camera ZIP with its matching still.
+`inventory` shows source, rights and contact requirements for each variation.
+Use `recipes` to check several cameras, then `coverage` to inspect actual plan
+slots by equipment. Pass `--selection RECIPES SHA256 FILM_ID` with the exact
+workout key to pack a specific film or check it on reopen.
+[Recipe workflow and limits](../docs/architecture/FNS-CONSUMER.md#authoring-and-exact-film-selection)
+
+For a single **Studio download**, save the full Download SHA-256 separately.
+Use [`receive` on the unopened ZIP](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-16--unopened-studio-downloads)
+with the original movement ID and setup. Add `--out` with an unused folder in
+`work/` or `outputs/` to get the verified player, catalog and media ZIP. Open
+the new `preview.html` and choose the ZIP next to it. Use `--probe` for an
+additional FFmpeg decode. Without `--out`, the command only reports.
+
+`verify --probe` checks the video clock, every decoded YUV frame digest and the
+poster with FFprobe and FFmpeg. See the [current verified player and commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-10--one-offline-workout).
+Check a supplied page with `verify --player` or regenerate it with `verify --write-player`
+when the reader changes. Open that page locally and select the matching consumer
+ZIP. The video starts paused at zero. **Go to poster frame** jumps to the exact
+still time. **Cancel** stops verification and **Close** releases playback.
+Start **Play** at frame 1 for a continuous check. **Check every frame** pauses
+and verifies each timestamp separately. A missed callback remains visible
+after a successful paused check. Both controls are available in the plan library.
+Neither the offline player nor ordinary verification needs Blender.
+The [development contract](../docs/architecture/FNS-CONSUMER.md) keeps movement,
+appearance, safety and redistribution approvals separate.
+
+To [open the day 145 workout](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-24--preview-from-a-workout-day),
+start the private host and open its loopback address. Each exercise has its own
+**Set note**. Only **Bodyweight Squat** has a **Preview film** button. The
+recording opens paused after you choose it. **Back to workout** or Escape
+releases it. Open it again to check the same frame. Hiding the tab also
+returns to the list. Reloading clears all set notes. **Preview access** can
+withdraw the film without opening it. The workout stays readable.
+**Frame timing** separates timestamp counts from browser-reported drops.
+A positive drop count also appears above the set log. A complete sequence
+of timestamps can still have a reported drop.
+
+To check the actual decoded image on the playback device, use
+[`verify --write-inspection`](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-23--decoded-frames-on-the-playback-device).
+Check a received companion with `verify --inspection` before opening it. Both
+commands use FFprobe and FFmpeg. The resulting page works offline with the
+same media ZIP. **Compare decoded frames** checks each paused image and
+timestamp. **Save inspection report** keeps that result separate from
+continuous playback, missed submissions and reported drops.
+
+For a workout that has already started, use the
+[saved session commands](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-17--resuming-a-private-workout).
+Keep the session fingerprint at creation and supply the current library
+fingerprint separately on return. The page shows the original exercise,
+equipment and prescription. **Close** or hiding the page releases the movie.
+**Resume preview** checks it again and returns paused at the last observed
+frame. **Preview access → Withdraw preview** ends access for this visit.
+The set log is a local draft. It survives these actions and clears on reload.
+If access has changed, reopen through the host with current trust. An old
+HTML file cannot learn that a library was withdrawn.
+
+To keep a preview withdrawn after a restart, use the
+[local workout host](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-22--persistent-workout-withdrawal).
+Prepare a private review once and keep the host fingerprint separately.
+Use `serve` with the same folder and fingerprint when returning.
+**Close** keeps the preview available. **Preview access → Withdraw preview**
+ends access for that review across launches. The prescription stays visible.
+Separate copies and restored backups are outside this control. The
+[host contract](../docs/architecture/FNS-CONSUMER.md#persistent-local-withdrawal)
+explains how to check the decision without opening the film.
+
+**Review several films by plan day**
+
+To export a whole catalog directly from registered camera reviews, follow
+the [batch example](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-11--batch-export).
+`python -S studio/consumer_batch.py export` creates video libraries by default.
+Use `--model FILM_ID` for specific GLBs or `--all-models` for every film.
+The exporter starts another part when the next ZIP would exceed the size
+limit. Keep the batch directory intact. Check it with `verify` and the
+independent batch SHA-256. Use `select` with a full film ID and the exact
+workout slot to find its part or save a single page outside the batch.
+[Input choices and limits](../docs/architecture/FNS-CONSUMER.md#export-a-complete-recipe-catalog)
+
+Use the [offline plan library](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-8--offline-plan-library)
+to check an entire recipe catalog with one ZIP. Verify the supplied player and
+library against the independent digest. Open the HTML, choose the unopened
+library ZIP, then choose **Bodyweight Only**, **Day 145**, **2 · Bodyweight
+Squat** and a recording. The fourth day is optional. Turning it off hides the
+corresponding workouts. A changed setup or slot clears the current film.
+These private files include plan data and unapproved technical recordings.
+
+For ordinary MP4s, posters and notices, [install a verified batch](../docs/knowledge/handoffs/ASTRA63-FNS-CONSUMER-READY.md#cycle-15--installed-workout-files).
+Keep the cache digest separately. Select a recording using the original
+equipment and zero-based exercise position. The [offline reader](../docs/architecture/FNS-CONSUMER.md#installed-workout-files)
+keeps unavailable exercises text-only.
+
+Choose **Browse exercise research**. Search by name, alias, variation ID, publisher,
+reference ID, asset or contact profile. Combine the family and equipment filters
+with **Evidence → CC0 candidates** to see only explicit motion matches. For example,
+`StrengthLog` plus that filter returns `push-up`. Adding **Bench** removes it.
+Open a row for the remaining evidence gaps, conflicts and inspection depth.
+The source notice covers the local animation. External reference media retain
+their own rights. **Developer recipe and hashes** shows the exact intake command.
+The research view cannot start a build or change the selected exercise.
+
 For a local appearance review, choose **Air squat → Preview athlete** or
 [inspect the back print at depth](http://127.0.0.1:8765/studio/exercise_studio.html?athlete=back-print&frame=48#air-squat).
 The four-second squat opens with **Clothed grayscale athlete** when the
@@ -128,7 +334,7 @@ public use await review.
    The MP4 link follows the recording camera. Hand close-ups affect only the 3D view.
    On a receiver without WebGL or the local Three.js module the verified recording
    and downloads remain available. Capturing new media requires Chromium and WebGL.
-3. Choose **Download verified ZIP**. Each squat ZIP contains the selected recording.
+3. Choose **Download review ZIP**. Each squat ZIP contains the selected recording.
    Switch cameras and save again to keep both. The carry ZIP includes both recordings
    and the poster. The squat poster is a separate build download.
 4. Choose **Save ZIP checksum** to save the matching `.sha256` file separately.
@@ -364,6 +570,294 @@ node studio/validate_gltf.mjs
 python pipeline/validate_squat.py
 ```
 
+## Add Exercise
+
+This developer workflow prepares a **blocked research candidate**. It has no
+approval flags or Studio registration step. Use an exact catalog ID. Names,
+aliases and similar techniques are for search only. Here is a local push-up run
+with three separate, unused directory names.
+
+~~~powershell
+python reference-library/tools/lookup.py --variation push-up
+python studio/add_exercise.py prepare candidate-01 push-up
+python studio/motion_clip_source_native.py native-01 push-up
+python studio/motion_clip_review.py generate review-01 push-up
+~~~
+
+Run `python studio/add_exercise.py list` to see registered variation IDs,
+source clip names, contact policies, grips and equipment. This selection list
+works without loading motion packs. Preparation verifies source availability.
+
+To prepare several registered diagnostic profiles together, run
+`python studio/add_exercise.py prepare-batch candidate-batch-01 push-up jumping-jack`.
+Use exact variation IDs. The command reports numbered progress on stderr and
+writes a JSON manifest to stdout with one result per selection. A failed row
+identifies the source or receipt phase. Rerunning the same
+command rechecks the current source, rights and normalization before reusing a
+byte-identical receipt. If a receipt differs, use a fresh run ID and retain the
+earlier receipt. Exit 0 means all recipes were prepared or reused. Exit 1 means
+one or more rows failed. Invalid selections exit 2 before preparation.
+
+1. Read the packet and inspect available views before changing motion or contact.
+   For a new compatible input, register one exact motion asset and one
+   [profile](motion_clips.py) with its variation ID, contact policy and tests.
+   After independently reviewing the source and its rights, record the SHA-256
+   of the complete asset row serialized with `motion_clips.encoded` as
+   `Profile.asset_sha256`. The pack index is pinned separately. Five older
+   research assets also have exact row hashes in `RESEARCH_ASSET_HASHES`.
+   A research asset without a profile stays ineligible for retargeting.
+   Resolve any
+   second ID for the same file and clip, including a legacy `file#clip` entry.
+   The [shared intake checks](motion_clips.py) pair each supported policy with an
+   editorial family, motion family, grip and required surfaces. A different
+   support pattern needs separate measurements.
+2. `prepare` exits 0 after checking the source and writing
+   `outputs/motion-clips/candidate-01/push-up/add-exercise.json`. The recipe
+   records the original clip, rig, rights notice, reference evidence and
+   normalized motion hashes. The MPFB and review steps are pending. Editing
+   the file invalidates it.
+3. Both diagnostic commands return **2** on a completed blocked run. Record the
+   review ZIP fingerprint printed by the producer. Independently retain the SHA-256
+   of `outputs/motion-clips/native-01/push-up/source-native.json` at production.
+   Keep both fingerprints outside the run directories. A traceback, missing
+   receipt or usage error is a failure. Exit code alone cannot identify success.
+4. Substitute those fingerprints below. Never derive the trusted values from a
+   package being checked. For the installed examples, use the
+   [recorded commands](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-07).
+
+~~~powershell
+python studio/add_exercise.py check candidate-01 push-up --review review-01 --sha256 'TRUSTED_ZIP_SHA256' --native native-01 --native-sha256 'TRUSTED_SOURCE_REPORT_SHA256'
+~~~
+
+The command replays the selected motion and decoded geometry, rechecks both
+archives, and compares the separate original and rotation-control probes with
+the same source plan. It writes `assessment.json` beside the recipe or compares
+an existing assessment byte for byte. Expect **integrity PASS, exercise BLOCKED**
+and exit **2**. The original Blender result, floor contact, source direction,
+strain and loop results are separate. Appearance, movement and release stay pending.
+
+After independent review, an explicit run and assessment hash in
+[STUDIES](exercise_research_sources.py) can display a historical measurement.
+Missing or changed assessments withhold the measurements. Missing source
+dependencies leave the reference library searchable. Neither receipt enables
+playback or generation. Use the existing direct viewer below for private QA.
+
+### Recheck several reviews together
+
+Run [exercise_review_check.py](exercise_review_check.py) with one argument group
+per review. Take each fingerprint from a separate trusted record. For a clip use
+the SHA-256 of the completed `assessment.json` printed by `add_exercise.py check`.
+It binds both the original Blender result and the diagnostic ZIP. The assessment
+replay needs the original checkout, inputs, output folders and encoder.
+
+~~~powershell
+python studio/exercise_review_check.py --zip farmers-carry-two-dumbbells outputs/animation-recipes/carry-cycle005-review/review.zip 011f39190f28d1a34ae06ea521ab0a4b043509f94001d5a01c7b5d643b0fa263 --zip standing-single-arm-dumbbell-supinated-biceps-curl $env:FMS_CURL_REVIEW_ZIP $env:FMS_CURL_REVIEW_SHA256
+python studio/exercise_review_check.py --assessment push-up candidate-01 'TRUSTED_ASSESSMENT_SHA256'
+~~~
+
+Use `--zip air-squat` with either timed camera ZIP and its digest. A diagnostic
+clip requires `--assessment`. The generic animation archive command checks the
+envelope and cannot establish exercise identity from a caller-supplied label.
+The batch reader applies the exercise-specific checks. Its JSON separates
+verified records, distinct IDs and blocked records. Two cameras or two clocks
+for one variation count as one ID. A failed entry has no engineering verdict.
+Exit 1 means at least one entry failed verification. Exit 2 with a complete
+report means verified evidence includes a blocked study. Exit 0 covers only
+the reported technical checks. None grants approval or enables a builder.
+
+## Add a source clip for internal review
+
+Use a fresh run name each time. The local diagnostics require the qualified
+MPFB athlete identified in [motion_clip_rig.py](motion_clip_rig.py), Blender
+4.5.11 under `work/toolchain` and the existing Windows preview dependencies.
+
+~~~powershell
+python studio/motion_clips.py source-check-01
+python studio/motion_clip_build.py source-only-01 jumping-jack --source-only
+python studio/motion_clip_build.py source-only-01 push-up --source-only
+python studio/motion_clip_source_native.py native-only-01 jumping-jack
+python studio/motion_clip_source_native.py native-only-01 push-up
+python studio/motion_clip_review.py generate review-01 jumping-jack
+python studio/motion_clip_review.py generate review-01 push-up
+python studio/motion_clip_review.py verify review-01 jumping-jack --sha256 'TRUSTED_ZIP_SHA256'
+~~~
+
+Replace the final argument with the saved ZIP fingerprint from the original run.
+The inventory writes `outputs/motion-clips/source-check-01/inventory.json`.
+Exit 2 identifies the blocked duplicate-target animation in the base pack.
+The inventory binds every matched asset row, the pack index and the
+variation-owned reference records. A conflicting registry, publisher,
+inspection claim or tracked media identity fails before normalization.
+Reference hashes describe research provenance only. Use the exact lookup
+packet to verify local media availability separately.
+Use `--source-only` to inspect a selected action without loading an athlete or
+running the consumers. Read `source.json` for the original clock, joint mapping,
+phase ordering, contact windows, displacement and support failures. The raw
+24 Hz motion and 192 Hz bake keep the same poses at all original keys.
+The 384 Hz audit includes the midpoints. Exit 2 keeps the source diagnostic.
+The other commands write or check `outputs/motion-clips/review-01/<variation>/`.
+They return **2** after verifying a blocked diagnostic. A traceback is a failed
+run. Use the browser receipt's `route` on the local server for single-play review.
+The main archive includes the source pack, MPFB input, notices, normalized
+motion, GLB, MP4, 320 px screenshots and reports. Keep the paired
+`captures.zip` containing the 960 px stills, all frame PNGs and the separate
+`preview-320.mp4`. Both widths render directly in Chromium. The receiver
+re-encodes both recordings and checks their decoded frames. The ZIP digest
+is inside the main recipe. The dedicated verify command checks both files
+and the loose recipe. Exact local recheck also needs the original inputs,
+tools, screenshots, frame PNGs and sampled vertex buffers on disk.
+
+The optional source-native commands use a fresh source-only run. Compare
+`original.status` and `rotation_control.status` in `source-native.json`.
+Blender opens the exact selected action and a separate copy with extra
+rotation keys. Both use the same original skin and pose plan. Exit 2
+means diagnostic evidence was recorded. Inspect the statuses even when
+the control passes. Neither copy can authorize an exercise.
+
+Keep the v2 report beside its original and control GLBs, expected poses,
+`original-evaluated.f32`, `rotation-control-evaluated.f32` and
+`component-linear.f32`. Supply the independently recorded report SHA-256
+to `add_exercise.py check`. It replays the measured skin and joint errors
+and checks the interpolation prediction against the pinned source. A closer
+prediction explains a possible failure mode. The 10 µm comparison against
+the authored action still decides source parity. Preserve old reports in
+their original runs. [Two-clip readback](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md#cycle-08)
+
+### Diagnose a subframe discrepancy
+
+For either registered clip, start with a local diagnostic and its recorded
+**GLB** digest. The following checks use separate fresh directories. Keep the
+stock result for assessment. The curve command saves a private Blender action
+whose imported rotation curves follow the source arc, then reopens it. Use
+the SHA-256 of its `source-curve.json` together with the diagnostic GLB digest
+for dense comparison. The event check only needs the diagnostic.
+
+~~~powershell
+python studio/motion_clip_source_curve.py curve-01 jumping-jack --support-clock
+python studio/motion_clip_dense.py dense-01 jumping-jack --review review-01 --glb-sha256 'GLB_SHA256' --curve curve-01 --curve-sha256 'CURVE_REPORT_SHA256'
+python studio/motion_clip_events.py events-01 jumping-jack --review review-01 --glb-sha256 'GLB_SHA256'
+~~~
+
+Allow several GB per clip for raw coordinate buffers. Inspect `stock` and
+`reopened` separately in the curve report. In `dense.json`, the source
+`native_cpu` measurement refers to the reopened action. Its `reopened.f32`
+is in the curve folder. The `stock_cpu` and `stock_browser` measurements
+retain the original failure. The MPFB measurements refer to a fresh native
+import of the export. Both 320 and 960 px runs seek the full comparison
+clock. The peak renders supplement the normal camera checks.
+
+`support-events.json` reports both signed floor boundaries and extra probes
+between crossings. Probes are evidence of sampled discrepancies. They cannot
+prove continuous contact. All three commands return 2 on completed
+diagnostics. Read the individual verdicts and keep approvals blocked.
+[Measured results and input hashes](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-3--source-playback)
+
+### Open the source in Blender at fractional times
+
+Use the [cycle 9 scenes](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-9--source-playback-at-key-boundaries) for inspection. Each opens at frame 0. One second is 192 frames. Play the timeline or seek to `seconds × 192`. Importing the playback GLB into a 24 fps scene can lose motion within a small fraction of a frame. The original source remains independently assessed.
+
+To rebuild, start with the full `--support-clock` curve run above. Supply fresh run names and the SHA-256 of each preceding report. Substitute `push-up` throughout for the other source.
+
+~~~powershell
+python studio/motion_clip_playback.py playback-01 jumping-jack --curve curve-01 --curve-sha256 'CURVE_REPORT_SHA256'
+python studio/motion_clip_scene.py scene-01 jumping-jack --playback playback-01 --sha256 'PLAYBACK_JSON_SHA256'
+~~~
+
+The first command writes `playback.glb` and `playback.json`. In Studio's loopback server open `/studio/motion_clip_view.html?run=playback-01&variation=jumping-jack&playback=1&sha256=PLAYBACK_GLB_SHA256` using the **GLB** hash. The copy is labeled separately and excluded from source and MPFB assessment. In the report, `ordinary` is Blender at 24 fps, `native` is Blender at 192 fps, `original` is the untouched CPU decode and `copy` is the derivative CPU decode. Inspect the separate patch-state disagreements as well as the skin and joint distances.
+
+The second command writes `playback.blend` and `scene.json` under the scene run's variation folder. A successful reopen reproduces the native coordinate digest over all queries. Both commands return **2** on completed diagnostics. Both exercises remain blocked.
+
+### Compare rolling support
+
+The optional `--rolling-fit` diagnostic requires the exact wrist, shoulder and
+surface controls. Its horizontal fit regressed within-contact excursion.
+Leave it disabled for ordinary comparisons. Original media and calibration
+inputs stay unchanged. Use fresh output names.
+
+~~~powershell
+python studio/motion_clip_review.py generate rolling-01 jumping-jack --wrist-fit thumb09 --shoulder-fit c1-shoulder-01 --surface-fit c2-surface-02 --rolling-fit
+python studio/motion_clip_excursion.py range-01 jumping-jack --review rolling-01 --glb-sha256 'GLB_SHA256'
+~~~
+
+Both commands return 2 for completed diagnostics. In `excursion.json`,
+`entry` starts at the first in-band sample of that vertex and `diameter`
+uses any two samples of the same uninterrupted contact. `translation_bound`
+uses the relative displacement of two vertices over their common interval.
+It applies only while the shapes, orientations and active sets stay fixed.
+Check both rigs, the earlier `supports` and `patch_slip` gates, and the
+fractional event probes. Neither video rate nor one passing trace establishes
+continuous support. [Observed conflict](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-4--two-flight-landing)
+
+### Inspect the diagnostic
+
+The isolated viewer switches between **Show source** and **Show MPFB** at the
+same time, view and width. Use the wrist and foot close-ups to check limitations
+that a patch minimum can hide. A planted derivative has separate
+`direction_error` against the original and `solved_direction_error` against the
+recorded constrained targets. A failure against the original remains visible.
+The `rolling-sole` policy uses bilateral contact and flight measured on the
+source. The `stationary-palm-toe` policy uses separate palm and toe anchors.
+Both record toe motion and floor heights by region. Only the unloaded profile
+aims individual finger rays. Inspect `finger_ray_error` at the regular 192 Hz
+keys and `midpoint_finger_ray_error` separately, including any extra landing key.
+
+In `geometry.json` (`fms-clip-geometry/4`), compare `supports` on the 384 Hz
+grid, `holdouts` on both sides of selected intervals and `patch_slip` at
+3,072 Hz. Divide `entered_at` and `peaked_at` by `rate_hz` to locate the
+worst in-band vertex in seconds. The dense trace samples support vertices
+only. In both `source.json` under `evidence` and the target report,
+`patch_slip.gaps_m` records signed patch minima. The inclusive tick ranges
+in `patch_slip.phases` distinguish floor, penetration, split contact and
+clearance. A passage through the 1 mm band alone cannot establish a
+landing. Full-skin penetration, incidental contact, stationary projected
+triangle areas and strain use the regular and holdout samples. The
+original source has floor and pose evidence only. Skin strain is measured
+on MPFB. The side-view pelvis residual uses different rig landmarks.
+The source and MPFB plans add matching views around measured phase changes.
+Verification rebuilds the motion and all geometry evidence in temporary output
+and re-encodes the retained frames with the same FFmpeg build. Keep the trusted
+ZIP digest separately. Use the producing checkout for historic receipts.
+
+### Reproduce the experimental wrist fit
+
+Use new run names on the qualified local toolchain. The two baseline
+commands each exit 2 after writing the unmodified-skin diagnostic.
+The offline fit takes both controls and produces one immutable weight field.
+It checks the exact resulting bytes. A different numerical result is a failed
+reproduction. Keep the failed output and investigate the toolchain.
+
+~~~powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+python studio/motion_clip_build.py wrist-base jumping-jack
+python studio/motion_clip_build.py wrist-base push-up
+python studio/motion_clip_wrist_fit.py wrist-base wrist-calibration
+python studio/motion_clip_review.py generate wrist-review jumping-jack --wrist-fit wrist-calibration
+python studio/motion_clip_review.py generate wrist-review push-up --wrist-fit wrist-calibration
+~~~
+
+Both reviews stay **BLOCKED**. The fit is optional and confined to those
+two exact control animations. Each review packages `wrist-fit.json` and
+checks it on replay. Use the usual `verify` and `add_exercise.py check`
+commands without the fit option. Compare loaded folds and full-hand strain
+even when the wrist boundary passes. Never transfer this calibration to the
+original athlete, clothing, carry or curl.
+
+### Qualify another input
+
+1. Retrieve the exact [reference packet](../reference-library/integration-guide.md#targeted-lookup).
+   Inspect available views and record conflicts and missing evidence. Never infer
+   the movement or contacts from the animation name.
+2. Match the exact file and clip in the [asset library](../assets/ASSET_LIBRARY.json).
+   Verify the source, license bytes and skeleton. For an already supported family,
+   add one profile in [motion_clips.py](motion_clips.py) with the reference ID,
+   source asset, contact policy and tested corrections. Add both positive and
+   rejection tests. A new support pattern needs its own measurement policy.
+3. Run the commands above with the new ID. Inspect source and decoded trajectories,
+   per-side contacts, wrist and body deformation, repeat boundaries, both consumer
+   reports and actual frames. Retain failed controls. Only a separate qualification
+   decision can add a Studio adapter. Movement, appearance and release require
+   independent human review. [Measured limits](../docs/knowledge/handoffs/ASTRA63-MOTION-SCALE-20261214.md).
+
 ## Files and gates
 
 All generated files are in `outputs/bodyweight/` (gitignored). Main files:
@@ -509,3 +1003,17 @@ visible through standing, descent, bottom, ascent and return; a matching front
 view helps evaluate knee tracking. A named movement/anatomy reviewer and an
 appearance reference are also needed. The next smallest task is one reviewed
 bodyweight capture through this same pipeline, with no weighted variation work.
+
+## Planted and crossing diagnostics
+
+The motion review retarget command accepts `--planted-fit` for the pinned Pushup parent and `--crossings-only` for Jumping Jacks. The latter excludes the experimental horizontal adjustment. Both are opt-in. Use a fresh run name and keep the source, fit and inventory hashes. The [recorded commands and evidence](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-5--planted-repeat) include a slower comparison of the join, expanded off-grid playback, the isolated forearm test and rejected variants. Diagnostic exit 2 remains PARTIAL. Neither exercise is approved.
+
+### Screen the bundled actions
+
+Run `python studio/motion_clip_screen.py screen-01 --inventory fresh-registry --inventory-sha256 $digest` using a fresh output name and the SHA-256 from your checked inventory. In `screen.json`, inspect exclusions for both policies. A null exclusion means the action still needs exact reference, contact and rights review. The report does not register exercises. It retains below-floor ticks and the invalid action separately.
+
+The optional `--elbow-fit` run ID refers to a frozen weight experiment on the two contact derivatives. **Rejected for general use.** Compare the parent and output using `motion_clip_intersections.py` even when area improves. Use `motion_clip_holdout.py` for unregistered skin stress tests only. [Commands, required parents and measured failures](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-6--third-source-screen-and-elbow-transfer)
+
+The [second fit](motion_clip_crease.py) uses Pushup, Jumping Jacks and Sprint. Keep Sprint separate from held-out Swim_Fwd. The [limits report](motion_clip_crease_limits.py) identifies short welded edges where changing only the two endpoints would break a passing neighbor or leave the edge compressed. Use the same frozen contact parents and a fresh run directory for every new report. Both exercises remain **BLOCKED**. [Cycle 7 commands and results](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-7--elbow-clearance-across-motions)
+
+The optional [pose corrective](motion_clip_corrective.py) builds a version 3 elbow fit from the second fit. Use its run ID with `--elbow-fit`. The [export reader](motion_clip_shapes.py) reconstructs the sparse position and normal targets, checks the motion controls and reads the weight channel back for geometry tests. Use [the driver check](motion_clip_driver.py) to assess sampling error separately. Swim_Idle is a held-out deformation control only. Keep this fit out of defaults. [Cycle 8 commands and evidence](../docs/knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-8--pose-driven-elbow-correction)

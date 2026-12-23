@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; media-src blob:; img-src blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Export workout previews | Forged Motion Studio</title>
+<link rel="stylesheet" href="exercise_studio.css">
+<style>
+main {max-width:980px;padding-bottom:36px;overflow-wrap:anywhere}
+.heading {margin:28px 0 18px}
+.panel {padding:clamp(16px,2.5vw,25px)}
+.layout {display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);gap:18px;align-items:start}
+h2 {font-size:1.36rem}
+p,small {color:var(--muted)}
+p {font-size:.91rem;margin:8px 0}
+small {display:block;font-size:.83rem}
+.hint {border-left:3px solid #d59332;padding-left:12px;margin:0 0 20px;color:#714718}
+.row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.meta {margin-bottom:9px;color:var(--green)}
+#restore {margin:0 0 17px;border:none;padding:0}
+#restore[open] {padding-bottom:18px;border-bottom:1px solid var(--line)}
+select,input[type=text],input[type=file] {display:block;width:100%;max-width:100%;font:inherit;font-size:.89rem;border:1px solid var(--line);border-radius:7px;padding:8px;margin:6px 0 12px;min-height:44px;background:white;color:inherit}
+input[type=checkbox] {width:20px;height:20px;margin:0;flex:none}
+.choice {display:flex;align-items:center;gap:8px;justify-content:space-between;padding:5px 11px;border:1px solid var(--line);border-radius:9px;margin:8px 0}
+.choice:has(input:checked) {background:var(--soft);border-color:#70a992}
+.choice label {display:flex;align-items:center;gap:9px;font-size:.9rem;min-height:44px;cursor:pointer}
+.choice label:first-child {flex:1}
+.choice label:last-child {font-size:.81rem;color:var(--green)}
+.warning,#restore-state,#check-state {color:#98331e;font-weight:600}
+#restore-state:empty,#check-state:empty {display:none}
+#summary {padding:0;list-style:none;margin:14px 0}
+li {font-size:.87rem;padding:7px 0;border-top:1px solid var(--line)}
+button,a.primary {font-size:.92rem;min-height:44px}
+button:disabled {cursor:default}
+#clear {padding:6px 10px;color:var(--green);font-size:.85rem}
+#prepare,#download {width:100%}
+#download {margin:12px 0}
+#save {display:inline-block;margin:10px 0}
+#ready {margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+#prepare:has(~ #ready:not([hidden])) {background:white;color:var(--green);border-color:var(--green)}
+#scrub {width:100%;height:44px}
+#frame {font-size:.86rem;width:100%;text-align:center}
+#poster {width:44px;height:44px;border-radius:5px}
+#timing button,#midpoint {width:100%;margin-top:8px}
+#timing [data-state=incomplete] {color:#943524}
+#timing [data-state=exact] {color:var(--green)}
+#watch-status {font-size:.84rem}
+#screen {scroll-margin-top:12px}
+#watch-name {font-weight:650;color:var(--green);margin-bottom:6px}
+code {font-size:.8rem;display:block;user-select:all;margin:4px 0 10px}
+#copy {font-weight:400}
+#check-state[data-ok=true] {color:var(--green)}
+@media(min-width:741px){
+.layout:has(#screen:not([hidden])) {grid-template-columns:minmax(0,1fr) minmax(0,1.36fr)}
+}
+@media(max-width:740px){
+#screen {margin-inline:-10px}
+.layout {grid-template-columns:minmax(0,1fr);gap:12px}
+.heading {margin:20px 0 12px}
+nav {padding:12px 0}
+.choice {gap:5px;padding:4px 8px}
+.choice label {gap:7px;font-size:.86rem}
+}
+</style>
+</head>
+<body>
+<header><nav aria-label="Studio">
+<a class="brand" href="./"><span aria-hidden="true"></span>Forged Motion Studio</a>
+<a href="exercise_studio.html">Exercise Studio</a>
+</nav></header>
+<main>
+<div class="heading"><h1>Export workout previews</h1><span>Private review only</span></div>
+<p class="hint">These recordings still need movement, safety, appearance and rights review. Keep them private.</p>
+<div id="connect">
+  <p id="connection" role="status">Checking the saved catalog…</p>
+  <button id="retry" hidden>Reconnect</button>
+</div>
+<div id="workspace" class="layout" hidden>
+<section class="panel">
+  <details id="restore">
+    <summary>Load a saved selection</summary>
+    <p>Use the selection JSON and the checksum you kept when saving it. Loading replaces your choices only after both match.</p>
+    <label>Selection file<input type="file" id="selection" accept=".json,application/json"></label>
+    <label>Selection SHA-256<input type="text" autocomplete="off" spellcheck="false" id="expected" placeholder="Paste the 64 characters"></label>
+    <button id="load">Review saved choices</button>
+    <p role="status" id="restore-state"></p>
+  </details>
+  <div class="meta">1 · Choose recordings</div>
+  <div id="choices"></div>
+  <small>Each recording includes an MP4 video, a poster and license notices. Add the 3D model (GLB) only where needed.</small>
+</section>
+<section class="panel" aria-labelledby="count">
+  <div class="meta">2 · Check and download</div>
+  <div class="row"><h2 id="count" aria-live="polite"></h2><button id="clear">Clear</button></div>
+  <ul id="summary"></ul>
+  <p id="hint">Choose at least one recording. Studio checks the original files again before download.</p>
+  <button class="primary" id="prepare" disabled>Prepare ZIP</button>
+  <button id="cancel" hidden>Cancel</button>
+  <p id="status" role="status"></p>
+  <div id="ready" hidden>
+    <label>Watch before downloading<select id="watch-film"></select></label>
+    <p role="status" id="watch-status"></p>
+    <div id="screen" hidden>
+      <small id="watch-name"></small>
+      <figure>
+        <video muted playsinline aria-label="Selected private recording"></video>
+        <figcaption>
+          <input id="scrub" type="range" min="0" step="1" value="0" aria-label="Recording frame">
+          <button id="previous" aria-label="Previous frame">−1</button>
+          <button id="play">Play</button>
+          <button id="next" aria-label="Next frame">+1</button>
+          <output id="frame" for="scrub" aria-live="off"></output>
+        </figcaption>
+      </figure>
+      <button id="midpoint"><img id="poster" alt="">Go to poster frame</button>
+      <section id="timing" aria-label="Frame timing" hidden>
+        <button id="checkFrames">Check every frame</button>
+        <p id="continuous" role="status"></p>
+        <p id="scan"></p>
+      </section>
+    </div>
+    <a id="download" class="primary" download>Download ZIP</a>
+    <small>Download SHA-256</small><code id="download-pin"></code>
+    <label>Check an unopened copy<input type="file" id="copy" accept=".zip,application/zip"></label>
+    <p id="check-state" role="status"></p>
+    <p>After checking the download, unzip it once. In <strong>part-001</strong>, open <strong>preview.html</strong> and choose the ZIP beside it.</p>
+    <p id="watch"></p>
+    <details><summary>Batch SHA-256</summary><code id="batch-pin"></code></details>
+  </div>
+  <div id="save-options" hidden>
+    <a id="save" download="selection.json">Save selection</a>
+    <small>Keep this selection SHA-256 separately to load your choices later.</small>
+    <code id="selection-pin"></code>
+  </div>
+  <details><summary>Catalog SHA-256</summary><code id="catalog-pin"></code></details>
+</section>
+</div>
+</main>
+<script type="module" src="exercise_export.js"></script>
+</body>
+</html>

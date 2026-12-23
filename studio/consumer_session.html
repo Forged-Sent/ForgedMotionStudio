@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; media-src blob:">
+<title>$name · Day $day · Private workout</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{font:16px/1.45 system-ui,sans-serif;color:#102b32;background:#f2f6f5;--green:#086659;--mint:#88eac2;--line:#ccdcda;--muted:#4a6569}
+body,h1,h2,p,figure,dd,dl{margin:0}
+header{background:#102a31;color:white}
+nav,main{width:min(912px,92%);margin:auto}
+nav,.brand,.row,.controls,.actions,dl div,#midpoint{display:flex;align-items:center;justify-content:space-between;gap:8px}
+nav{min-height:44px;flex-wrap:wrap;padding:8px 0}
+.brand{font-weight:720;letter-spacing:-.02em;font-size:.88rem}
+.brand svg{width:24px;color:var(--mint)}
+nav small,.tag,dt{font-size:.67rem;letter-spacing:.08em;text-transform:uppercase;font-weight:750}
+nav small{color:var(--mint)}
+main{padding:12px 0 32px;overflow-wrap:anywhere}
+.row,.actions,dl div{flex-wrap:wrap}
+.tag,dt,small{color:var(--muted)}
+.badge{color:#7c410e;background:#ffe9c4;border-radius:5px;padding:3px 8px;font-size:.74rem;font-weight:670}
+h1{font-size:clamp(1.55rem,4.35vw,2.55rem);line-height:1.1;letter-spacing:-.045em;margin:6px 0}
+#prescription{font-size:1rem;font-weight:550;color:#295056}
+.layout,aside{display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,1fr)}
+.layout{margin-top:12px}
+figure{background:#10141b;color:white;border-radius:14px;overflow:hidden;scroll-margin-top:12px}
+video{width:100%;aspect-ratio:1;display:block}
+figcaption{padding:0 12px 10px;background:#182730}
+#scrub{width:100%;height:44px;margin:0;display:block;accent-color:var(--mint);cursor:pointer}
+.controls{flex-wrap:wrap;gap:6px}
+button,textarea{border-radius:8px;font:inherit}
+button,summary{min-height:44px;cursor:pointer;font-weight:650;font-size:.94rem;color:var(--green)}
+button{border:0;background:#deece8;min-width:46px;padding:8px 12px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #358adc;outline-offset:3px}
+.controls button{background:#30454e;color:white}
+#play{background:var(--mint);color:#112a30;flex:1}
+#frame{font-variant-numeric:tabular-nums;width:100%;text-align:center;font-size:.87rem;color:#d4e5e5}
+#status,#continuous,#scan{font-size:.88rem;font-weight:590;color:var(--muted)}
+#status[data-state=verified],[data-state=exact]{color:var(--green)}
+#status[data-state=verified]::before{content:"✓ ";font-weight:800}
+#status[data-state=error],#timing [data-state=incomplete]{color:#94310e}
+#resume{background:var(--green);color:white}
+#note{padding:14px;background:white;border:1px solid var(--line);border-radius:12px}
+label{font-weight:720}
+small{font-size:.82rem}
+textarea{display:block;background:#f8faf9;color:inherit;resize:vertical;padding:9px 11px;min-height:3.5rem;margin-top:9px;width:100%;border:1px solid #a8c3be}
+textarea::placeholder{color:#50686b}
+#note p{color:var(--muted);font-size:.82rem;margin-top:6px}
+#midpoint{background:white;border:1px solid var(--line);width:100%;text-align:left;gap:12px;padding:7px 12px 7px 7px;border-radius:12px}
+#midpoint small{display:block;font-weight:500}
+#midpoint svg{margin-left:auto}
+#poster{width:54px;height:54px;border-radius:7px}
+#review{color:#834612;font-size:.89rem}
+details{border-top:1px solid var(--line)}
+summary{padding:11px 0}
+#timing button{width:100%;margin-bottom:6px}
+dl div{padding:5px 0}
+dd{margin-left:auto;font-size:.92rem}
+code,pre{font-size:.78rem;white-space:pre-wrap;overflow-wrap:anywhere}
+code{display:block;margin:5px 0}
+pre{max-height:15rem;overflow:auto}
+#withdraw{color:#853c21;background:#f9e6da;margin-top:10px}
+#access p{color:var(--muted);font-size:.9rem}
+@media(min-width:736px){
+  main{padding-top:20px}
+  nav{min-height:54px}
+  .brand{font-size:1rem}
+  nav small,.tag,dt{font-size:.75rem}
+  .heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .heading .row{display:contents}
+  .heading .badge{grid-column:2;grid-row:1/4;padding:6px 10px;font-size:.82rem}
+  h1,#prescription{grid-column:1}
+  .layout{grid-template-columns:minmax(0,1.32fr) minmax(305px,1fr);gap:clamp(18px,3.5vw,32px);margin-top:18px}
+  .layout:has(#screen[hidden]){grid-template-columns:minmax(0,560px)}
+  aside{gap:14px}
+  #note{padding:18px}
+  figcaption{padding:3px 14px 14px}
+  #frame{width:auto;margin-left:6px}
+}
+@media(min-width:900px) and (max-height:820px){
+  nav{min-height:46px}
+  main{padding-top:12px}
+  .layout{margin-top:12px;grid-template-columns:clamp(420px,100svh - 292px,55%) minmax(0,1fr)}
+}
+@media(min-width:560px) and (max-height:500px){
+  nav{min-height:36px;padding:6px 0}
+  main:has(#screen:not([hidden])){display:grid;grid-template-columns:min(46%,calc(100svh - 52px)) minmax(0,1fr);column-gap:16px;padding-top:8px}
+  .layout,figure{display:contents}
+  video{grid-column:1;grid-row:1/4;align-self:start;position:sticky;top:8px;border-radius:14px}
+  .heading,figcaption,aside{grid-column:2}
+  .heading{display:block;margin-bottom:6px}
+  .heading .row{display:flex}
+  h1{font-size:1.4rem}
+  figcaption{margin-bottom:6px;border-radius:12px}
+}
+${extra_style}</style>
+</head>
+<body>
+<header><nav>
+  <div class="brand"><svg viewBox="0 0 24 22" aria-hidden="true" fill="currentColor"><path d="M5 1h19l-2 5H3zm-3 8h16l-2 5H1zm-2 8h9l-2 5H0z"/></svg>Forged Motion Studio</div>
+  <small>$location</small>
+</nav></header>
+$panel
+$archive
+<script type="module">$script</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Plan Studio reviews · Forged Motion Studio</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{font:16px/1.46 system-ui,sans-serif;color:#17332f;background:#f2f5f3;--green:#086258;--line:#d8e2dd}
+body,h1,h2,h3,p{margin:0}
+header{background:#132e31;color:white}
+nav,main{width:min(94%,1050px);margin:auto;overflow-wrap:anywhere}
+nav,.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+nav{padding:14px 0;font-weight:700}
+nav span,.tag{font-size:.72rem;letter-spacing:.07em;font-weight:700;text-transform:uppercase}
+nav span{color:#9be5cd}
+main{padding:22px 0 38px}
+h1{font-size:clamp(1.8rem,4.5vw,2.5rem);letter-spacing:-.045em;line-height:1.12}
+h2{font-size:1.22rem;line-height:1.23;margin:4px 0}
+h3{font-size:1rem;line-height:1.28}
+p,small,code{color:#48625d;font-size:.89rem}
+p{margin:6px 0}
+code{display:block;font-size:.78rem;user-select:all;white-space:normal}
+.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start;gap:16px;margin-top:16px}
+section,aside{padding:17px;background:white;border:1px solid var(--line);border-radius:13px;min-width:0}
+section+section{margin-top:13px}
+aside{border-top:4px solid var(--green)}
+.tag,summary{color:var(--green)}
+.warn{color:#784415;background:#fff2dc;border-radius:7px;padding:9px 11px;margin:10px 0}
+label,summary,button,a{font:inherit;cursor:pointer;min-height:44px;font-weight:600;font-size:.9rem}
+button,a{border-radius:8px;padding:10px 12px;text-decoration:none;border:1px solid #bbcfc8;background:white;color:var(--green)}
+:focus-visible{outline:3px solid #bd7514;outline-offset:2px}
+summary{padding:11px 0}
+label{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--line);border-radius:8px;margin-top:6px}
+label:has(:checked){background:#e3f4ec;border-color:#68a995}
+input{width:20px;height:20px;flex:none;accent-color:var(--green)}
+.pair,#chosen div{border-top:1px solid var(--line);margin:10px 0;padding-top:10px}
+#save{display:block;background:var(--green);color:white;text-align:center;margin:12px 0}
+#jump{display:inline-block;margin-top:6px}
+#blocked{margin-top:16px}
+@media(max-width:700px){
+.layout{display:block}
+section,aside{padding:13px}
+aside{margin-top:14px}
+nav{font-size:.93rem;padding:10px 0}
+main{padding-top:16px}
+}
+</style>
+</head>
+<body>
+<header><nav>Forged Motion Studio <span>Private development</span></nav></header>
+<main>
+<h1>Plan Studio reviews</h1>
+<p id="problem" role="alert">Checking the catalog…</p>
+<div id="workspace" hidden>
+<p>Choose the workout setup and motion settings for each local review. Each build records both camera angles. Identical Studio settings share one build across selected setups.</p>
+<a href="#plan" id="jump">Review plan</a>
+<div class="layout">
+<div id="choices"></div>
+<aside id="plan">
+<div class="row"><h2>Your plan</h2><button id="clear" hidden>Clear plan</button></div>
+<p id="total" role="status"></p>
+<div id="chosen"></div>
+<a download="review-plan.json" id="save" hidden>Save review plan</a>
+<div id="pinBox" hidden><small>Plan SHA-256</small><code id="checksum"></code></div>
+<p>Save the JSON and keep its checksum separately. The Studio command checks every choice before starting any build. This page cannot start a job or register a film.</p>
+<details><summary>Options SHA-256</summary><code id="pin"></code></details>
+</aside>
+</div>
+<section id="blocked">
+<h2>Unavailable for builds</h2>
+<p id="unmapped"></p>
+</section>
+<p>All mappings are candidates. Movement, technique, anatomy, appearance, safety, artwork and redistribution each require human review.</p>
+</div>
+</main>
+<script type="module">
+/*SCRIPT*/
+startPlanner('/*DATA*/','/*PIN*/');
+</script>
+</body>
+</html>
