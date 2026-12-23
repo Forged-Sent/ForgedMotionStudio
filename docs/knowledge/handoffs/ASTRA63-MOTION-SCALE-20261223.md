@@ -206,3 +206,119 @@ The [internal command](../../../studio/README.md#add-exercise) prepares exact re
 - This cycle produced source receipts. Refer to [Cycle 003](#cycle-003--contact-and-timing--partial) for geometry, Blender, GLB, Chromium and recordings. Side and front Pushup and rear Jumping Jacks views are available under `outputs/motion-clips/d23-views-04/`. Human movement, artwork, safety and public-use review remain pending for both diagnostic profiles. Storage remained above 24 GiB on C:.
 
 The highest-impact movement work remains the Pushup wrist line and toe loading under the four existing contact patches. Jumping Jacks needs a compatible licensed source with a natural reset before another target fit.
+
+## Cycle 005 · Held-out Jog
+
+**PARTIAL.** The [unloaded stride audit](../../../studio/motion_clip_gait.py) works. The CC0 Jog fails on both the original and the MPFB skin. Keep it **BLOCKED**, research-only and single-play. No third Generate entry. The branch `codex/astra63-motion-continuation-20261214-235506`, its origin tracking ref and [open draft PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7) matched `248e52b57429e3e3269b46412c1b2d3505ba3496` during review. The PR was unmerged. The guarded runner owns subsequent checkpoints.
+
+### Why this take
+
+The [earlier screen](ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-6--third-source-screen-and-elbow-transfer) found no third eligible source. The strafe never brings the feet together as required for slow sideways walking. The reference index has no exact Jog packet. The existing `motion/cc0/jog` is a holdout for unloaded gait mechanics only. At each ankle's greatest forward lead the opposite wrist leads on both skins. The MPFB knees range from 0.30° to 129.38° left and 0.30° to 126.31° right. These observations support testing alternating flight and stance. They do not establish technique, a prescribed pace or a loaded carry. There is no equipment.
+
+The old `c2-transfer/jog-control` surface fit introduced 542 new failing edges. The [shared exporter](../../../studio/motion_clip_holdout.py) reproduced the **unfitted** 5,908,784-byte control twice. Mesh2Motion base action 30 has 66 joints, 7,391 vertices, 198 channels and 28 intervals at 24 Hz. The 192 Hz bake has 225 poses. The 22-channel MPFB 2.0.16 output retains all 163 joints, 70,325 vertices, six vertex attributes, topology and inverse binds. Peak direction error is 0.000001722. The study records 57 tool hashes and the notices.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| `human-base-animations.glb` | `406eb0a8dc4ab366e623b79b6e3005a4951392e1bda78ae39c1099d31147733c` |
+| CC0-1.0 motion notice | `52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f` |
+| Jog action | `2d712bef7608b2d104072ea28b6cad02880af1b0b27111b139170f341f98df9c` |
+| Normalized take | `7ff591c4bfdcb5ce1f4e99a9297400830c14f837ea080692dd1289ff41e209b0` |
+| Bake | `3ae21aaceb5234f0664c21771455181a9b517f8e7d152bf50f1237da2782e3ca` |
+| MPFB parent | `3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da` |
+| Isolated `original.glb` | `9bc3cad62495e2b8c9a2d8201800e47d02077e00a57104300e7a9c1165e8cbbc` |
+| `diagnostic.glb` | `5fd77b81037c6cff42fe6cc893063269250023bf7ebd03a8708d5e5889f4bb10` |
+| `study.json` | `24d91bfb43bd293356a1b3096350c3f74652e263e0ccdc95102460f654a3af11` |
+
+### Where support fails
+
+The existing sole patches, whole-stance and individual vertex traces run independently by side against a stationary floor. The gait test requires one encounter per foot separated by flight. A foot below the band fails support and keeps its drift anchor until clear. The [nine controls](../../../tests/test_motion_clip_gait.py) include a real between-key contact and synthetic side swaps, roll, penetration, slip and altered receipts.
+
+| Measurement | Original | Direct MPFB |
+| --- | ---: | ---: |
+| First left brush, inclusive ticks at 3,072 Hz | 219–223 | 220–222 |
+| Main left and right windows | 268–645 and 1966–2437 | 268–645 and 1966–2437 |
+| Peak penetration L/R, mm | 15.202 / 15.253 | 15.406 / 15.458 |
+| Peak slip of an in-band vertex L/R, mm | 90.974 / 90.974 | 105.604 / 104.355 |
+| Whole-stance drift L/R, mm | 583.200 / 721.693 | 611.633 / 762.713 |
+| Minimum unavoidable drift at constant velocity L/R, mm | ≥3.270 / ≥7.079 | ≥3.782 / ≥5.699 |
+| Indexed wrap gap, mm | 5.294 | 5.304 |
+| Failed full-body strain samples | 487/487 | 487/487 |
+
+Both skins show left, left, right. The first brush falls between 24 Hz keys. Across 3,585 ticks, left clearance differs at 219 and 223, right penetration at 2048. All eight shared fractional comparisons disagree. Other body contacts were absent at all 487 full poses per skin. MPFB edge ratios reach 0.03473 and 8.04917 with up to 33 triangles below one tenth of rest area. The contact limit remains 1 mm and the wrap limit 0.010 mm.
+
+A constant horizontal root velocity cancels from `n*d(i) - i*d(n)` for the entry vertex's displacement at elapsed ticks `i` and `n`. Dividing its norm by `n+i` bounds the worse residual from below. MPFB vertices 20583 and 27934 exceed the limit at tick triples 268/423/645 and 1966/2048/2437. A separate two-vertex bound for time-varying translation is inconclusive at 0.472 and 0.610 mm. No correction was applied.
+
+A fixed upward shift needs at least 14.253 mm on the original and 14.458 mm on MPFB to stay above the lower band edge. Even one tick of the brush requires a shift of at most 0.01864 and 0.00310 mm respectively. At most 50 of 378 left and 50 of 472 right ticks could remain in band on either skin. Raising the root would change the support timing.
+
+### Independent readers and pictures
+
+All run paths below start at `outputs/motion-clips/` and end in `jog-control/`. The original is under `d23-gait-source-05`, the export and study under `d23-gait-final-05` and the paired [Blender reader](../../../studio/motion_clip_sampled.py) results under `d23-gait-source-05` and `d23-gait-mpfb-05`.
+
+- **glTF PASS.** Khronos 2.0.0-dev.3.10 found zero errors and one `NODE_SKINNED_MESH_NON_ROOT` warning per GLB. The isolated original retains the pack binary and reaches the validator's message cap on informational entries.
+- **Stock Blender FAIL.** Blender 4.5.11 LTS `4db51e9d1e1e` missed 79/171 original and 282/1,347 MPFB probes at 10 µm. Direct sampler playback missed zero on each. The earlier identical GLB with 46 extra event probes per skin had 114/217 and 282/1,393 stock misses, peak skin error 2,569.846 and 37.067 µm. Direct sampling peaked at 1.494 and 2.221 µm. The compact MPFB check passed 56/56. Keep the dense stock failure binding.
+- **Browser PARTIAL.** The local Playwright 1.58.2 harness used the Studio MPFB viewer and the same loader and camera code for the isolated original. In `d23-gait-media-05` the D3D11 first 320 px video frame differed from its still by one channel level at pixel (177, 110). The exact check rejected it. In `d23-gait-media-06` Chromium 145.0.7632.6 with SwiftShader and Three r170 passed 56 times per skin at each of 320 and 960 px, 224 comparisons total. Peak skin error was 0.757 µm original and 0.586 µm MPFB.
+- **Local readback PASS.** `d23-gait-media-06/jog-control/readback.json` binds 184 stills, the GLBs and independently reopened H.264 films and PNG posters. Both films have 28 distinct frames at 24 fps. Minimum decoded PSNR was 54.04 dB at 960 and 49.29 dB at 320 with FFmpeg `1a02412170`. The 117-member `diagnostic.zip` is 16,457,626 bytes, SHA-256 `c9d80c53ccda0e66051ff81739cfbd19d3d4649bd39ca44faaa24402d61b6804`. Companion `captures.zip` is 26,579,984 bytes with 149 members. All members reopened byte-exactly. These local archives confer no Studio recipe or consumer eligibility.
+
+Compare `capture/mpfb-side-left-320.png`, `capture/mpfb-front-brush-320.png`, `capture/mpfb-rear-flight-320.png`, `capture/mpfb-left-foot-leftdip-960.png` and `capture/mpfb-right-right-960.png` in the software run with their `source-` counterparts. Look for the long airborne extension, pointed toe through the floor and open MPFB fingers where the original fists are closed. Human movement, appearance, safety and public-use review remain pending.
+
+Stratifying the native results by actual accessor times explains why a coarse check can pass. All original and MPFB keys and midpoints passed. On the original, 45/56 quarter-interval probes and 34/56 near-key probes failed. On MPFB, all 448 quarter-interval probes passed and 282/448 near-key probes failed. Each near-key probe is 0.000099 of a 24 fps frame, or 4.125 µs, from a key. Preserve those probes when testing a stock interpolation fix.
+
+### Cycle 005 command record
+
+These are the original run IDs. The builders require fresh directories. Preserve the evidence on rerun. Python 3.13.7, NumPy 2.3.5 and Node 22.19.0 were used. The local comparison harnesses live in ignored `work/overnight/motion-scale-20261223/c05` and are specific to this evidence set. Only the read-only checks should target these existing runs.
+
+```powershell
+python -X utf8 reference-library/tools/lookup.py --variation slow-sideways-walk
+python -X utf8 reference-library/tools/lookup.py --variation jog
+python -X utf8 reference-library/tools/lookup.py --name jog
+python -X utf8 reference-library/tools/lookup.py --name run
+python -B studio/motion_clip_gait.py d23-gait-05
+python -B studio/motion_clip_gait.py d23-gait-final-05
+node studio/validate_gltf.mjs outputs/motion-clips/d23-gait-final-05/jog-control/diagnostic.glb
+python -B studio/motion_clip_sampled.py d23-gait-source-05 jog-control
+node studio/validate_gltf.mjs outputs/motion-clips/d23-gait-source-05/jog-control/original.glb
+python -B studio/motion_clip_sampled.py d23-gait-mpfb-05 jog-control --review d23-gait-final-05 --sha256 5fd77b81037c6cff42fe6cc893063269250023bf7ebd03a8708d5e5889f4bb10
+```
+
+The Jog variation lookup exited 2 for an unknown ID. Both gait builds and both sampled comparisons exited 2 as blocked diagnostics. The following regression runs overlap. Source gate passed 197 Python and 102 Node tests, the focused run passed 90, the full Node run passed 133 and the last focused run passed 32. Discovery began with six of the eventual nine gait tests. All nine passed in both final focused runs. Discovery ran 1,057 tests in 937.695 seconds with one failure, one error and no skips. The carry readiness and live delivery checks reproduce Cycle 004.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS='1'
+$env:OMP_NUM_THREADS='1'
+$env:MKL_NUM_THREADS='1'
+$env:PYTHONDONTWRITEBYTECODE='1'
+python -S tests/source_gate.py
+python -B -m unittest -v tests.test_motion_clip_gait tests.test_motion_clip_sampler tests.test_motion_clips tests.test_motion_clip_screen tests.test_motion_clip_events tests.test_motion_clip_excursion tests.test_add_exercise tests.test_add_exercise_batch
+node --test 'tests/*.test.mjs'
+$env:FMS_CURL_REVIEW_ZIP=(Resolve-Path -LiteralPath outputs/hand-capabilities/curl-path-evening-013-review/review.zip).Path
+$env:FMS_CURL_REVIEW_SHA256='5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf'
+python -m unittest discover -s tests -v
+python -B -m unittest -v tests.test_motion_clip_gait tests.test_exercise_research tests.test_fns_crosswalk tests.test_consumer_authoring tests.test_exercise_variations.VariationContractTests.test_prepared_carry_and_squat_archives_match_browser_byte_spans
+```
+
+Local evidence commands included the following. The extended native comparison used `d23-gait-05`. The compact check and captures used the final study. `native.py` exited 2, `capture.mjs` exited 1 and the software repeat and both media checks exited 0.
+
+```powershell
+$c='work/overnight/motion-scale-20261223/c05'
+$env:PYTHONPATH='studio;pipeline'
+python -B "$c/pilot.py"
+python -B "$c/limits.py"
+python -B "$c/native.py"
+python -B "$c/plan.py"
+$out=(Resolve-Path -LiteralPath outputs/motion-clips/d23-gait-final-05/jog-control).Path
+& work/toolchain/blender-4.5.11-windows-x64/blender.exe -b --factory-startup --disable-autoexec -t 3 --python-exit-code 1 -P studio/motion_clip_native.py -- $out
+node "$c/capture.mjs" d23-gait-media-05
+node "$c/capture-software.mjs" d23-gait-media-06
+python -B "$c/media.py" --create
+python -B "$c/media.py"
+python -B "$c/contracts.py"
+python -B "$c/ground.py"
+python -B "$c/timing.py"
+python -B "$c/review.py"
+```
+
+The saved carry ZIP `738881ed51d691662929a37608071ca59a3affe1344d9a84051fcc113c7f14e1` reopens. Live carry checks reject `studio/animation_recipe.py` because the recorded `ec5b6ada…` differs from current `da93069e…`. Rebuild and requalify that receipt independently. Low-arm and counterbalance squat checked 54 and 60 inputs. Both saved review archives passed the browser byte-span test. The research snapshot retained 139 variations, 91 families and 170 references. FNS crosswalk and authoring tests passed. No Flutter or Firebase changes.
+
+The eight `d23-gait-*` output directories total 179,873,083 bytes including the failed hardware evidence. C: remained above 24 GiB at measured checkpoints. All six protected hashes matched. The external archive and maintenance paths were left alone. Nothing was staged, committed or pushed.
+
+**Next stage.** Require a matched licensed reference and a take with known ground travel, alternating support, visible toe roll, hand posture and a natural reset. Screen the original before fitting MPFB. Keep stock interpolation, strain and hand articulation as separate blockers. For the existing profiles, the four-support Pushup wrist and toe work remains the closest path to movement review.

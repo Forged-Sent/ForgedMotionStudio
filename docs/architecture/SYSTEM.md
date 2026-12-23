@@ -584,6 +584,17 @@ remain outside exercise profiles and support policies. The direct solve also
 supports Walk, Sprint and Meditate for transfer tests.
 [Measured limits and commands](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md).
 
+The [gait audit](../../studio/motion_clip_gait.py) compares a held-out
+unloaded stride with the same direct MPFB export used by the skin controls.
+It tracks each sole independently through flight, first touch and release.
+Penetration fails support and keeps the whole-stance drift anchor until
+the foot clears the floor. The original and exported skins share a clock
+for signed floor crossings and fractional probes. A lower bound on drift
+can rule out constant horizontal root velocity for a fixed stance. It
+cannot certify a different trajectory or foot articulation. The
+[Jog result](../knowledge/handoffs/ASTRA63-MOTION-SCALE-20261223.md#cycle-005--held-out-jog)
+is a single-play engineering diagnostic outside the exercise catalog.
+
 The source-only path measures the original skin before loading MPFB. The
 isolated viewer can replay that exact action from the pinned pack, using a
 separate 66-joint consumer plan and the same time and camera selection. The

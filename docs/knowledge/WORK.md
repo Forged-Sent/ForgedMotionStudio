@@ -26,7 +26,10 @@ Both exercises remain **BLOCKED**. The isolated `thumb09` fit passes the
 sampled hand checks on the two clips used to fit it. Whole-body strain failed
 on both early controls. The later planted Pushup clears strain and closes in position. The
 [source screen](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-6--third-source-screen-and-elbow-transfer)
-finds no third compatible clip in the two packs. The [dense comparison](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-3--source-playback)
+finds no third compatible clip in the two packs. The [held-out Jog](handoffs/ASTRA63-MOTION-SCALE-20261223.md#cycle-005--held-out-jog)
+also fails on the original skin. Seek a reference-backed stride with
+measured ground travel, alternating support and a natural reset.
+The [dense comparison](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-3--source-playback)
 confirms the original jump Blender failure and the separate adapted action.
 The [two-flight fit](handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-4--two-flight-landing)
 restores the source crossing order. Reject its horizontal correction for

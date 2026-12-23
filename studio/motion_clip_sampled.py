@@ -126,10 +126,14 @@ def blender(dest, digest):
 
 
 def check_study(record, meta, key, digest):
-    """Bind the study type and its fit pins to the actual GLB, including the older control."""
+    """Bind the study type and its fit pins to the actual GLB, including direct controls."""
     from motion_clip_flank_review import FIT_SHA, INTERVALS, UNAPPROVED
+    from motion_clip_gait import CONTROL, check_control
     from motion_clip_leg_review import LEG_SHA, PINS, ankle_field, knee_field
     from squat_portable import fields, require
+
+    if key == CONTROL:
+        return check_control(record, meta, digest)
 
     knee = 'knee_fit_sha256' in meta
     schema = 'fms-knee-study/1' if knee else 'fms-ankle-study/1'
@@ -150,6 +154,7 @@ def run(run_id, key, review=None, expected=None):
     from heatsy_gltf import save
     from motion_clip_dense import plan, summary
     from motion_clip_flank_review import UNAPPROVED
+    from motion_clip_gait import CONTROL, check_take
     from motion_clip_holdout import CONTROLS_ONLY, source
     from motion_clip_leg_review import PINS
     from motion_clip_review import BLENDER, LIMIT, read
@@ -158,7 +163,8 @@ def run(run_id, key, review=None, expected=None):
     from motion_clips import ROOT, PROFILES, candidate, directory, encoded, open_pack, pinned_glb, selected, write
     from squat_portable import fields, require
 
-    require(key in PINS and (review is None) == (expected is None), 'Expected a known take and paired review pin')
+    require((key in PINS or key == CONTROL) and (review is None) == (expected is None),
+            'Expected a known take and paired review pin')
     require(POSITION_TOLERANCE_M == LIMIT == 1e-5, 'Unexpected parity threshold')
     dest = directory(run_id) / key
     require(dest == dest.resolve() and not dest.exists(), 'Expected fresh comparison directory')
@@ -169,6 +175,8 @@ def run(run_id, key, review=None, expected=None):
         control = key.removesuffix('-control')
         data, _, receipt, _, _ = source(control)
         pack = CONTROLS_ONLY[control][0]
+        if key == CONTROL:
+            check_take(data, receipt)
     motion_sha = sha256(encoded(data) + b'\n').hexdigest()
     g, b, rights = open_pack(pack)
     action = g['animations'][receipt['index']]
@@ -188,7 +196,13 @@ def run(run_id, key, review=None, expected=None):
         model = pinned_glb(path, expected)[:2]
         evidence = {name: sha(folder / name) for name in ('study.json', 'diagnostic.glb.gltf.json')}
         meta = model[0]['asset']['extras']['diagnostic']
-        check_study(read(folder / 'study.json'), meta, key, expected)
+        record = read(folder / 'study.json')
+        check_study(record, meta, key, expected)
+        if key == CONTROL:
+            fields(record, source=receipt)
+            evidence.update({name: sha(folder / name) for name in ('motion.json', 'source.json', 'bake.json')})
+            require(evidence['motion.json'] == motion_sha and evidence['source.json'] == meta['source_receipt_sha256']
+                    and evidence['bake.json'] == record['bake_sha256'], 'Changed gait inputs')
         fields(read(folder / 'diagnostic.glb.gltf.json'), status='PASS', glb_sha256=expected)
         fields(meta, motion_sha256=motion_sha, source_sha256=pack.sha256, source_clip=action['name'])
         skin, bind = body(*model), body(*bind_body())

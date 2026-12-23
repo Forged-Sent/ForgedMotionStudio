@@ -139,18 +139,8 @@ def witnesses(isolation):
     return shared_pairs(sets)
 
 
-def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fit=None):
-    elbow = None
-    if elbow_fit is not None:
-        from motion_clip_elbow import checked_elbow, elbow_digest, elbow_skin
-        require(surface_fit is not None and key != 'crawl', 'Expected a non-calibration surface control')
-        elbow = checked_elbow(directory(elbow_fit) / 'elbow-fit.json')
-        elbow_sha = elbow_digest(elbow)
-    record = checked_shoulder(directory(fit) / 'shoulder-fit.json')
-    surface = checked_surface(directory(surface_fit) / 'surface-fit.json') if surface_fit is not None else None
-    pairs = witnesses(isolation) if isolation is not None else None
-    data, dense, receipt, src, src_skin = source(key)
-    folder = directory(run) / (key + '-control')
+def direct_control(folder, data, dense, receipt, src, src_skin):
+    """Build the unmodified MPFB control shared by skin and contact studies."""
     folder.mkdir(parents=True)
     write(folder / 'motion.json', data)
     write(folder / 'bake.json', dense)
@@ -165,6 +155,23 @@ def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fi
                   athlete_sha256=ATHLETE_SHA, generation_state='research-only', movement_approved=False,
                   public_ready=False, contacts='unqualified', motion_license=receipt['license'])
     doc['asset']['extras'] = dict(diagnostic=header)
+    return doc, blob, rig, tracks
+
+
+def holdout(run, fit, isolation=None, *, key='crawl', surface_fit=None, elbow_fit=None):
+    elbow = None
+    if elbow_fit is not None:
+        from motion_clip_elbow import checked_elbow, elbow_digest, elbow_skin
+        require(surface_fit is not None and key != 'crawl', 'Expected a non-calibration surface control')
+        elbow = checked_elbow(directory(elbow_fit) / 'elbow-fit.json')
+        elbow_sha = elbow_digest(elbow)
+    record = checked_shoulder(directory(fit) / 'shoulder-fit.json')
+    surface = checked_surface(directory(surface_fit) / 'surface-fit.json') if surface_fit is not None else None
+    pairs = witnesses(isolation) if isolation is not None else None
+    data, dense, receipt, src, src_skin = source(key)
+    folder = directory(run) / (key + '-control')
+    doc, blob, rig, tracks = direct_control(folder, data, dense, receipt, src, src_skin)
+    header = doc['asset']['extras']['diagnostic']
     baseline, output = folder / 'control.glb', folder / 'diagnostic.glb'
     unfitted = baseline if elbow_fit is None else folder / 'unfitted.glb'
     save(unfitted, doc, blob)
