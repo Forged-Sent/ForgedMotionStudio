@@ -58,6 +58,16 @@ class SamplerTests(unittest.TestCase):
         times = probes(clip, ([0., a, b, 1.], None, None))
         self.assertTrue({a, b, a + .25*(b-a), a + .75*(b-a), .5 - .000099/24, .5 + .000099/24} <= set(times))
 
+    def test_near_key_body_probes_stay_inside_a_crowded_interval(self):
+        clock = [float(t) for t in np.array([0., .5, .5000005, 1.], dtype=np.float32)]
+        clip = SimpleNamespace(tracks={1: {'rotation': (clock, [], 'LINEAR')}}, duration=1.)
+        a, b = clock[1:3]
+        offset = (b - a) / 8
+        self.assertIn(b - offset, probes(clip, None))
+        self.assertIn(a + offset, probes(clip, None))
+        self.assertNotIn(a + .000099 / 24, probes(clip, None))
+        self.assertNotIn(b - .000099 / 24, probes(clip, None))
+
     def test_import_must_preserve_each_key_when_two_share_a_rounded_frame(self):
         clock = [0., 23., 23. + .00005, 24.]
         def curve(times):

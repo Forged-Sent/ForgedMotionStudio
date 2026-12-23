@@ -29,7 +29,10 @@ def probes(clip, morph):
                 times.update((a, b, a - .000099 / 24, b + .000099 / 24))
                 times.update(a + u * (b - a) for u in (.25, .5, .75))
     for a, b in zip(keys, keys[1:]):
-        times.update((a + .000099 / 24, b - .000099 / 24, (a + b) / 2))
+        # Keep each near-key query inside this interval even when adjacent
+        # accessor times are closer than Blender's nominal probe offset.
+        offset = min(.000099 / 24, (b - a) / 8)
+        times.update((a + offset, b - offset, (a + b) / 2))
         if morph is None:
             times.update(a + u * (b - a) for u in (.25, .75))
     # Prior off-grid failures are independent from the systematic sweep.

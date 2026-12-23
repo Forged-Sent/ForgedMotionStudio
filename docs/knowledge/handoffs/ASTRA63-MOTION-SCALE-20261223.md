@@ -322,3 +322,108 @@ The saved carry ZIP `738881ed51d691662929a37608071ca59a3affe1344d9a84051fcc113c7
 The eight `d23-gait-*` output directories total 179,873,083 bytes including the failed hardware evidence. C: remained above 24 GiB at measured checkpoints. All six protected hashes matched. The external archive and maintenance paths were left alone. Nothing was staged, committed or pushed.
 
 **Next stage.** Require a matched licensed reference and a take with known ground travel, alternating support, visible toe roll, hand posture and a natural reset. Screen the original before fitting MPFB. Keep stock interpolation, strain and hand articulation as separate blockers. For the existing profiles, the four-support Pushup wrist and toe work remains the closest path to movement review.
+
+## Cycle 006 · Integration checkpoint
+
+Local HEAD and the local origin-tracking ref both started at
+`a7a51c05a87160d260c2f713824ffb7e02879501` on
+`codex/astra63-motion-continuation-20261214-235506`. [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+was independently confirmed open, draft and unmerged at that SHA via the GitHub
+connector. Changes are unstaged for the guarded runner.
+
+The native probe now caps the body-key offset at one eighth of each interval.
+With float32 keys at 0.5 s and approximately 0.500000477 s, the prior 4.125 µs
+offset escaped the interval on both sides. The regression requires distinct
+samples approximately 0.060 µs inside both endpoints. Authored clocks,
+deformation thresholds and the strict 10 µm stock Blender gate are unchanged.
+
+| Checked movement | Fresh integration result | Remaining defect |
+| --- | --- | --- |
+| Pushup | Original Blender stock and direct both 0/227 failures. MPFB stock and direct both 0/1,193 position failures. Pinned 64-member diagnostic and 115-member captures ZIPs passed portable readback. At both widths, 37 H.264 frames and the starting still decoded. Fresh Chromium matched pose hashes across widths. | The single-play MPFB target passes strain and four contacts at up to 0.007714 mm drift. Stock Blender lost four scalar keys. The 19.792 mm wrap gap prevents repeat. Wrist pinch, hand direction and narrow toe loading block movement review. |
+| Jumping Jacks | Original Blender stock 114/185 failures, direct 0/185. c11 MPFB stock 420/968 failures, direct 0/968. Pinned 96-member diagnostic and 133-member captures ZIPs passed portable readback. At both widths, 30 H.264 frames and the starting still decoded. Fresh Chromium matched pose hashes across widths. | The checked c11 MPFB target fails contact, strain and repeat. The signed event comparison finds 8/14 fractional clearance disagreements, 6.790/6.769 mm stance slip and a 58.529 mm seam. Screening found no directly closing two-flight replacement among the 161 readable takes. Newer private ankle derivatives have separate strain evidence. |
+| Jog research control | Original Blender stock 79/171, MPFB stock 282/1,347. Direct 0/171 and 0/1,347. Pinned 117-member diagnostic and 149-member captures ZIPs passed archive readback. At both widths, 28 H.264 frames and posters decoded. 320/960 Chromium evidence is from Cycle 005. | Extra left brush, 105.604 mm MPFB material slip, 15.458 mm floor penetration, 5.304 mm seam and 487/487 sampled strain failures. It remains an unfitted holdout without a matching exercise packet. |
+| Air squat | Both live input sets checked, 54 low-arm and 60 counterbalance. Existing squat and carry archives passed the saved browser byte-span contract. | The archived squat review still requires human evaluation of the hip and knee at depth. |
+| Two-dumbbell carry | Pinned portable ZIP reopened. Live readiness and delivery still fail because the saved recipe tool digest starts `ec5b6ada` and the live digest starts `da93069e`. | Rebuild and independently qualify the live receipt. The loaded grip, gait and knee/hip findings remain open. |
+| Standing single-arm curl | Eleven tests passed against the pinned review ZIP. They verified the package veto, the embedded GLB clock and the browser member spans. | Peak elbow contour remains blocked in the archived study. Current local source match and a new capture remain unverified. |
+
+Pushup and Jumping Jacks are Mesh2Motion CC0 add-on actions 50 and 40 from
+`a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95`.
+Jog is CC0 base action 30 with normalized digest
+`7ff591c4bfdcb5ce1f4e99a9297400830c14f837ea080692dd1289ff41e209b0`.
+The Jumping Jacks full live verifier remeasured 6.790/6.769 mm drift and
+58.529 mm seam, then rejected the saved loose recipe. Nine saved tool hashes
+differ, including the build, geometry, viewer and recipe readers. The pinned ZIP
+still passes portable readback. The Pushup full live verifier passed integrity
+with diagnostic exit 2.
+
+The three fresh original GLBs passed Khronos validation with zero errors and one
+`NODE_SKINNED_MESH_NON_ROOT` warning each. The previous Jog live-replay tool pin
+correctly rejects the updated sampler. Its sealed artifacts were checked
+independently using their original ZIP pins and remain historical evidence.
+
+Fresh Chromium 145.0.7632.6 and Three r170 sampled three phases per skin at 320
+and 960 px. The new [Pushup](../../../outputs/motion-clips/d23-c06-views-01/push-up/views.json)
+and [Jumping Jacks](../../../outputs/motion-clips/d23-c06-views-01/jumping-jack/views.json)
+receipts bind 60 and 48 captures. Compare
+[Pushup side entry](../../../outputs/motion-clips/d23-c06-views-01/push-up/mpfb-side-entry-960.png),
+[front bottom](../../../outputs/motion-clips/d23-c06-views-01/push-up/mpfb-front-bottom-320.png)
+and [rear bottom](../../../outputs/motion-clips/d23-c06-views-01/push-up/mpfb-rear-bottom-960.png).
+For Jumping Jacks compare
+[side airborne](../../../outputs/motion-clips/d23-c06-views-01/jumping-jack/mpfb-side-air-960.png),
+[front narrow](../../../outputs/motion-clips/d23-c06-views-01/jumping-jack/mpfb-front-narrow-320.png)
+and [rear return](../../../outputs/motion-clips/d23-c06-views-01/jumping-jack/mpfb-rear-return-960.png).
+Jog side, front and rear paths are listed under Cycle 005.
+The [Pushup left wrist](../../../outputs/motion-clips/d23-c06-views-01/push-up/mpfb-left-leftfold-960.png)
+retains a sharp crease. The [Jog left toe](../../../outputs/motion-clips/d23-gait-media-06/jog-control/capture/mpfb-left-foot-leftdip-960.png)
+visibly cuts through the floor.
+
+Source gate passed 197 Python and 102 Node checks. The focused suite passed 56
+including the crowded-key regression, source and contact tests, saved archive
+contracts, research and FNS authoring. The full Node suite passed 133.
+Full Python discovery started before the probe edit and ran 1,060 tests in
+794.255 s, with 1 failure, 1 error and 12 skips. The two live carry tests
+failed on the existing fingerprint mismatch. The 12 curl skips passed when
+rerun with the pinned ZIP. The post-edit focused suite includes the new regression.
+The research index remains 139 variations in 91 families. No Generate rows
+changed. High-bar squat remains planned.
+
+The highest-impact next movement work is an independently reviewed Pushup wrist
+and toe-loading correction under the same four-support constraint. Preserve the
+source path and rerun indexed strain, boundary and stock scalar-key checks before
+considering additional families. Keep Jumping Jacks and Jog blocked pending
+compatible source/contact and deformation proof. Movement, artwork, safety and
+public-use approval remain pending.
+
+### Replay commands
+
+```powershell
+$c = 'work/overnight/motion-scale-20261223'
+python -S tests/source_gate.py
+python -m unittest discover -s tests -v
+python -B -m unittest -v tests.test_motion_clip_sampler tests.test_motion_clip_events tests.test_motion_clip_gait tests.test_motion_source_parity tests.test_exercise_research tests.test_fns_crosswalk tests.test_consumer_authoring tests.test_exercise_variations.VariationContractTests.test_prepared_carry_and_squat_archives_match_browser_byte_spans
+node --test 'tests/*.test.mjs'
+foreach ($name in 'push-up','jumping-jack','jog-control') {
+    python -B studio/motion_clip_sampled.py d23-c06-native-01 $name
+    node studio/validate_gltf.mjs "outputs/motion-clips/d23-c06-native-01/$name/original.glb"
+}
+python -B studio/motion_clip_sampled.py d23-c06-native-mpfb-01 jog-control --review d23-gait-final-05 --sha256 5fd77b81037c6cff42fe6cc893063269250023bf7ebd03a8708d5e5889f4bb10
+python -B studio/motion_clip_review.py verify d23-path-04 push-up --sha256 2a80115a567f26149908fe6dcdef540eb1f30ffbeeb9885d58ef97703d386b4f
+python -B studio/motion_clip_review.py verify c11-direct-01 jumping-jack --sha256 a9f8a22b85755c31ca49ae05c06c803caba0ecef81f016df33fd42a65b250dd2
+$env:PYTHONPATH = (Resolve-Path studio).Path
+python -B "$c/c06-native-push.py"
+python -B "$c/c06-native-jump.py"
+node "$c/c06-views.mjs"
+python -B "$c/c06-archive-readback.py"
+python -B "$c/c05/contracts.py"
+$env:FMS_CURL_REVIEW_ZIP = (Resolve-Path 'outputs/hand-capabilities/curl-path-evening-013-review/review.zip').Path
+$env:FMS_CURL_REVIEW_SHA256 = '5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf'
+python -B -m unittest -v tests.test_curl_review.SealedCurlArchiveTests
+python -B -m unittest -v tests.test_exercise_review_check.ReviewBatchTests.test_relabelled_curl_cannot_open_as_squat_even_with_a_matching_new_digest
+```
+
+The commands that create a native or browser receipt require a fresh output run
+name on replay. Original and MPFB native position records are under
+`outputs/motion-clips/d23-c06-native-01/` and `d23-c06-native-mpfb-01/`.
+The local `c06-*.log` files preserve command outcomes.
+
+At 06:29:22 MST the three fresh output directories retained 25080142 bytes. Cycle logs and local helpers total 318215 bytes. C: had 45463322624 bytes free. All six protected hashes matched, and the Git index was clean. The cycle launched no Git writes or release actions.
