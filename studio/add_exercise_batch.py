@@ -12,11 +12,14 @@ def prepare_batch(run, keys, *, profiles, folder, recipe, progress):
     require(0 < len(keys) <= len(profiles) and len(keys) == len(set(keys))
             and all(key in profiles for key in keys), 'Choose distinct exact motion profile IDs')
     rows = []
-    for key in keys:
-        progress(f'{key}: checking source and rights')
+    for index, key in enumerate(keys, start=1):
+        label = f'[{index}/{len(keys)}] {key}'
+        progress(f'{label}: checking source and rights')
+        phase = 'source'
         try:
-            path = folder(run, key) / 'add-exercise.json'
             record = recipe(key)
+            phase = 'receipt'
+            path = folder(run, key) / 'add-exercise.json'
             expected = encoded(record) + b'\n'
             path.parent.mkdir(parents=True, exist_ok=True)
             require(path.resolve() == path, 'Unexpected recipe path')
@@ -33,9 +36,9 @@ def prepare_batch(run, keys, *, profiles, folder, recipe, progress):
                        normalized_sha256=record['normalized_sha256'],
                        receipt=f'{run}/{key}/add-exercise.json')
         except (OSError, ImportError, ValueError) as error:
-            row = dict(variation_id=key, status='error', error=str(error))
+            row = dict(variation_id=key, status='error', phase=phase, error=str(error))
         rows.append(row)
-        progress(f"{key}: {row['status']}" + (f" ({row['error']})" if 'error' in row else ''))
+        progress(f"{label}: {phase} {row['status']}" + (f" ({row['error']})" if 'error' in row else ''))
     errors = sum(row['status'] == 'error' for row in rows)
     status = 'FAIL' if errors == len(rows) else 'PARTIAL' if errors else 'PASS'
     return dict(schema=BATCH, run=run, rows=rows, status=status,

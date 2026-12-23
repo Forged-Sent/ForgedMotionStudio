@@ -1,7 +1,7 @@
 """Research provenance and diagnostic intake must never authorize generation."""
 
 from copy import deepcopy
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from hashlib import sha256
 from io import StringIO
@@ -21,6 +21,30 @@ from exercise_variations import SQUAT, catalog, request_for, validate_request
 
 
 class RecipePreflightTests(unittest.TestCase):
+    def test_cli_lists_exact_diagnostic_choices_and_rejects_an_alias_before_preparation(self):
+        with patch.object(sys, 'argv', ['add_exercise.py', 'list']), \
+                patch.object(intake, 'recipe') as recipe, redirect_stdout(StringIO()) as stdout:
+            self.assertEqual(intake.main(), 0)
+            recipe.assert_not_called()
+        report = json.loads(stdout.getvalue())
+        self.assertEqual(report['source_status'], 'unchecked')
+        self.assertIs(report['validated_export'], False)
+        self.assertIs(report['public_ready'], False)
+        self.assertEqual([(row['variation_id'], row['clip'], row['contact'], row['grip'])
+                          for row in report['choices']], [
+            ('jumping-jack', 'Jumping Jacks', 'stance-flight', 'no-hand-load'),
+            ('push-up', 'Pushup', 'palm-toe-support', 'palm-support'),
+        ])
+        self.assertTrue(all(row['generation_state'] == 'diagnostic' and row['equipment'] == []
+                            for row in report['choices']))
+        with patch.object(sys, 'argv', ['add_exercise.py', 'prepare-batch', 'new', 'push-up', 'Pushup']), \
+                patch.object(intake, 'recipe') as recipe, redirect_stderr(StringIO()) as stderr:
+            with self.assertRaises(SystemExit) as error:
+                intake.main()
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn("invalid choice: 'Pushup'", stderr.getvalue())
+            recipe.assert_not_called()
+
     def test_missing_contacts_stop_before_source_lookup(self):
         with patch.dict(motion_clips.CONTACTS, {'palm-toe-support': ()}), \
                 patch.object(motion_clips, 'references') as references:

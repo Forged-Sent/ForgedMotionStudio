@@ -45,7 +45,8 @@ class AddExerciseBatchTests(unittest.TestCase):
             self.assertEqual(reused['variation_id'], key)
             raw = (self.root / reused['receipt']).read_bytes()
             self.assertEqual(reused['recipe_sha256'], sha256(raw).hexdigest())
-        self.assertIn('jumping-jack: checking source and rights', self.progress)
+        self.assertIn('[2/2] jumping-jack: checking source and rights', self.progress)
+        self.assertIn('[2/2] jumping-jack: receipt reused', self.progress)
 
     def test_stale_receipt_is_retained_and_other_row_finishes(self):
         first, = self.prepare('push-up')['rows']
@@ -56,6 +57,7 @@ class AddExerciseBatchTests(unittest.TestCase):
         stale, good = report['rows']
         self.assertEqual(report['status'], 'PARTIAL')
         self.assertEqual(stale['status'], 'error')
+        self.assertEqual(stale['phase'], 'receipt')
         self.assertIn('fresh run ID', stale['error'])
         self.assertNotIn('recipe_sha256', stale)
         self.assertEqual(good['status'], 'prepared')
@@ -67,5 +69,5 @@ class AddExerciseBatchTests(unittest.TestCase):
         report = self.prepare('push-up')
         self.assertEqual(report['status'], 'FAIL')
         self.assertEqual(report['rows'], [
-            dict(variation_id='push-up', status='error', error='Unavailable source'),
+            dict(variation_id='push-up', status='error', phase='source', error='Unavailable source'),
         ])

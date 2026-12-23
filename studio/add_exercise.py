@@ -260,33 +260,41 @@ def check(run, key, review, archive_hash, native, native_hash):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument('command', choices=('prepare', 'prepare-batch', 'check'))
-    parser.add_argument('run')
-    parser.add_argument('variation', choices=PROFILES)
-    parser.add_argument('--review')
-    parser.add_argument('--sha256', help='independently recorded diagnostic ZIP SHA-256')
-    parser.add_argument('--native')
-    parser.add_argument('--native-sha256', help='independently recorded original source-native.json SHA-256')
-    parser.add_argument('additional_variations', nargs='*', metavar='EXACT_VARIATION')
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('list', help='show registered diagnostic recipe choices')
+    for command in ('prepare', 'prepare-batch', 'check'):
+        sub = commands.add_parser(command, allow_abbrev=False)
+        sub.add_argument('run')
+        if command == 'prepare-batch':
+            sub.add_argument('variations', nargs='+', choices=PROFILES, metavar='EXACT_VARIATION')
+        else:
+            sub.add_argument('variation', choices=PROFILES)
+        if command == 'check':
+            sub.add_argument('--review', required=True)
+            sub.add_argument('--sha256', required=True, help='independently recorded diagnostic ZIP SHA-256')
+            sub.add_argument('--native', required=True)
+            sub.add_argument('--native-sha256', required=True,
+                             help='independently recorded original source-native.json SHA-256')
     args = parser.parse_args()
-    inputs = (args.review, args.sha256, args.native, args.native_sha256)
+    if args.command == 'list':
+        print(encoded(dict(schema='fms-add-exercise-choices/1', source_status='unchecked',
+                           validated_export=False, public_ready=False,
+                           choices=[dict(variation_id=key, clip=profile.clip, asset=profile.asset,
+                                         contact=profile.contact, grip=profile.grip, equipment=[],
+                                         generation_state='diagnostic')
+                                    for key, profile in sorted(PROFILES.items())])).decode())
+        return 0
     if args.command == 'prepare-batch':
-        if any(value is not None for value in inputs):
-            parser.error('prepare-batch accepts only a run and exact variation IDs')
         try:
             directory(args.run)
-            report = prepare_batch(args.run, [args.variation, *args.additional_variations],
+            report = prepare_batch(args.run, args.variations,
                                    profiles=PROFILES, folder=folder, recipe=recipe,
                                    progress=lambda line: print(line, file=sys.stderr, flush=True))
         except ValueError as error:
             parser.error(str(error))
         print(encoded(report).decode())
         return 0 if report['status'] == 'PASS' else 1
-    if args.additional_variations:
-        parser.error('prepare and check accept exactly one variation ID')
     if args.command == 'prepare':
-        if any(value is not None for value in inputs):
-            parser.error('prepare accepts only a new run and exact variation ID')
         try:
             path = prepare(args.run, args.variation)
         except FileExistsError:
@@ -298,6 +306,7 @@ def main():
             return 1
         print(path, fingerprint(path)['sha256'], 'source checked, diagnostic only')
         return 0
+    inputs = (args.review, args.sha256, args.native, args.native_sha256)
     if not all(inputs) or not all(re.fullmatch('[a-f0-9]{64}', h) for h in inputs[1::2]):
         parser.error('check requires both runs and both independent SHA-256 values')
     path = check(args.run, args.variation, *inputs)

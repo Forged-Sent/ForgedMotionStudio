@@ -757,3 +757,68 @@ python -B -m unittest -v tests.test_motion_clip_touchdown tests.test_motion_clip
 - **Storage** across nine `outputs/motion-clips/d23-*-09` runs was 68,099,816 bytes in 189 files. The local `c09` helpers and logs totaled 818,377 bytes in 68 files. C had 45,369,176,064 bytes free at 08:03 MST. The six protected file hashes matched. Historical outputs and external archival work remained untouched.
 
 **Next development stage.** Prioritize a licensed take with a natural narrow reset and repeat the per-side brackets and whole-stance test before spending time on a full export. On the present take, isolate the heel and toe witnesses at tick 784 before changing the ankle solve. Obtain matched side and palm views for Pushup alongside the four original patches. Preserve the stock Blender, knee, carry and human movement, anatomy, artwork, safety and public-use gates. [Live ledger](../../../work/overnight/motion-scale-20261223/LIVE-LEDGER.md)
+
+## Cycle 010 · Exact Add Exercise choices and batch failures
+
+On `codex/astra63-motion-continuation-20261214-235506`, local HEAD and the
+open, unmerged draft [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+matched at `09d1ca483383d3ff36a13b5ef4a28cdbf706db64`. Changes are unstaged
+for the guarded runner.
+
+`list` exposes the two registered diagnostic variation IDs with their exact
+asset, clip, contact, grip and equipment mapping. It reads no motion packs and
+labels source status unchecked. `prepare-batch` numbers each progress line.
+Its stdout manifest records whether an error occurred in source verification
+or receipt handling. A rerun revalidates the source, rights and normalized
+motion before comparing saved recipe bytes. All successful rows in the
+existing proof run were reused. Pushup still maps to action 50 and Jumping
+Jacks to action 40 of the pinned add-on pack. Both recipe and normalized
+motion hashes are in the [batch readback](../../../work/overnight/motion-scale-20261223/authoring-reuse.json).
+
+```powershell
+python -B studio/add_exercise.py list
+python -B studio/add_exercise.py prepare-batch d23-authoring-proof-04 push-up jumping-jack
+python -B studio/add_exercise.py prepare-batch d23-authoring-proof-04 push-up Pushup
+python -B studio/add_exercise.py prepare-batch d23-authoring-proof-04 push-up push-up
+python -S tests/source_gate.py
+python -B -m unittest -v tests.test_add_exercise tests.test_add_exercise_batch tests.test_motion_clip_sampler tests.test_motion_source_parity tests.test_exercise_research tests.test_fns_crosswalk tests.test_consumer_authoring tests.test_exercise_variations.VariationContractTests.test_prepared_carry_and_squat_archives_match_browser_byte_spans
+node --test 'tests/*.test.mjs'
+```
+
+The list and reuse commands exited 0. The alias and duplicate controls exited
+2. The [source gate](../../../work/overnight/motion-scale-20261223/authoring-source-final.log)
+passed 197 Python and 102 Node tests. The
+[focused checks](../../../work/overnight/motion-scale-20261223/authoring-focused-final.log)
+passed 66 tests including saved carry and squat archives, reference research,
+the FNS crosswalk and consumer authoring. The
+[Node suite](../../../work/overnight/motion-scale-20261223/authoring-node.log)
+passed 133 tests. Counts overlap.
+
+No new captures or media were required for the CLI change. The last motion
+evidence is in [Cycle 009](#cycle-009--landing-order-and-planted-support).
+The six protected files matched their SHA-256 records. No historical outputs
+or external archives were accessed for modification. Human movement, anatomy,
+artwork, safety and public-use review remain pending for the diagnostic takes.
+
+For the next stage, use the same receipt workflow for a licensed jump take
+with a natural reset and full-stance support. If a matching take is still
+unavailable, keep Jumping Jacks blocked and resolve the Pushup wrist shape
+and repeat while preserving all four support patches. Keep the existing
+stock Blender parity and carry input checks in that qualification.
+
+Full discovery ran with the absolute `FMS_CURL_REVIEW_ZIP` pointing to
+`outputs/hand-capabilities/curl-path-evening-013-review/review.zip` and
+`FMS_CURL_REVIEW_SHA256=5a9a9aa7979d1b839f4ef653af5e72d6ff5706dd0b02fe401d37fca9bf8b2fbf`.
+`PYTHONDONTWRITEBYTECODE`, `OPENBLAS_NUM_THREADS` and `OMP_NUM_THREADS` were set to 1.
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+**PARTIAL.** Discovery ran 1,089 tests in 553.058 seconds. The existing
+`test_current_carry_needs_the_loose_exports_but_portable_review_does_not`
+error reports the stale `studio/animation_recipe.py` fingerprint. The
+existing `test_changed_carry_tool_cannot_reissue_its_own_input_hash` failure
+reports unavailable builder where the fixture expected checked input. The
+CLI logs and readbacks total 453,806 bytes, and C had 45,103,951,872 bytes free
+at 08:25 MST. [Full discovery log](../../../work/overnight/motion-scale-20261223/authoring-discovery-final.log)

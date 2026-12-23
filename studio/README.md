@@ -584,10 +584,15 @@ python studio/motion_clip_source_native.py native-01 push-up
 python studio/motion_clip_review.py generate review-01 push-up
 ~~~
 
+Run `python studio/add_exercise.py list` to see registered variation IDs,
+source clip names, contact policies, grips and equipment. This selection list
+works without loading motion packs. Preparation verifies source availability.
+
 To prepare several registered diagnostic profiles together, run
 `python studio/add_exercise.py prepare-batch candidate-batch-01 push-up jumping-jack`.
-Use exact variation IDs. The command reports progress on stderr and writes a
-JSON manifest to stdout with one result per selection. Rerunning the same
+Use exact variation IDs. The command reports numbered progress on stderr and
+writes a JSON manifest to stdout with one result per selection. A failed row
+identifies the source or receipt phase. Rerunning the same
 command rechecks the current source, rights and normalization before reusing a
 byte-identical receipt. If a receipt differs, use a fresh run ID and retain the
 earlier receipt. Exit 0 means all recipes were prepared or reused. Exit 1 means

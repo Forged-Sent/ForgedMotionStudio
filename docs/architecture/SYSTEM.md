@@ -548,8 +548,12 @@ It has no registration, publication or human approval path.
 
 Direct source builds, inventory and Add Exercise use the same research
 validation, unique reverse lookup and pinned pack-index and asset records.
-The [Add Exercise batch](../../studio/README.md#add-exercise) checks each
-exact profile and reports preparation or reuse with its recipe SHA-256.
+The [Add Exercise workflow](../../studio/README.md#add-exercise) lists exact
+diagnostic profiles, their source clips and contact and grip policies before
+opening motion packs. Its batch command checks each selected profile and
+reports preparation or reuse with its recipe SHA-256. Numbered progress goes
+to stderr, and failed rows in the JSON manifest identify the source or
+receipt phase.
 A rerun compares the saved bytes with a freshly compiled recipe. A changed
 receipt remains intact and that row fails independently.
 The timed squat builder and receiver compare the same inherited provenance
