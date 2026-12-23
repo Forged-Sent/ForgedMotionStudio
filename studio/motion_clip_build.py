@@ -24,7 +24,7 @@ SUBDIVISIONS = 8
 
 def build(run, variation, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None, elbow_fit=None,
           rolling_fit=False, planted_fit=False, crossings_only=False, toe_roll=False,
-          distal_fit=False, ease_repeat=False):
+          distal_fit=False, ease_repeat=False, source_path=False):
     if variation not in PROFILES:
         raise ValueError('Expected registered variation')
     path = directory(wrist_fit) / 'wrist-fit.json' if wrist_fit is not None else None
@@ -34,7 +34,7 @@ def build(run, variation, wrist_fit=None, *, normalized=None, shoulder_fit=None,
     return build_folder(directory(run) / variation, path, normalized=normalized,
                         shoulder_path=shoulder, surface_path=surface, elbow_path=elbow, rolling_fit=rolling_fit,
                         planted_fit=planted_fit, crossings_only=crossings_only, toe_roll=toe_roll,
-                        distal_fit=distal_fit, ease_repeat=ease_repeat)
+                        distal_fit=distal_fit, ease_repeat=ease_repeat, source_path=source_path)
 
 
 def measure_source(folder, *, normalized=None):
@@ -71,8 +71,10 @@ def measure_source(folder, *, normalized=None):
 
 def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, surface_path=None, elbow_path=None,
                  rolling_fit=False, planted_fit=False, crossings_only=False, toe_roll=False,
-                 distal_fit=False, ease_repeat=False):
+                 distal_fit=False, ease_repeat=False, source_path=False):
     variation = folder.name
+    if source_path and (ease_repeat or not (distal_fit and planted_fit)):
+        raise ValueError('Source path requires the fitted stationary derivative without repeat easing')
     if ease_repeat and not (distal_fit and planted_fit):
         raise ValueError('Eased repeat requires the fitted stationary derivative')
     if distal_fit and (elbow_path is None or not (planted_fit or toe_roll)):
@@ -135,7 +137,7 @@ def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, 
         document['asset']['extras']['diagnostic']['retarget_sha256'] = sha256(encoded(retarget) + b'\n').hexdigest()
         if planted_fit:
             from motion_clip_planted import refine
-            if ease_repeat:
+            if ease_repeat or source_path:
                 restart = (deepcopy(document), binary, rig, profile, rows, deepcopy(solve))
             document, binary = refine(folder, document, binary, rig, profile, rows, solve)
         else:
@@ -154,7 +156,8 @@ def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, 
             from motion_clip_distal_fit import refine
             document['asset']['extras']['diagnostic']['retarget_sha256'] = sha256(encoded(retarget) + b'\n').hexdigest()
             document, binary = refine(folder, document, binary, solve,
-                                      restart=(*restart, elbow) if restart is not None else None)
+                                      restart=(*restart, elbow) if restart is not None else None,
+                                      source_path=source_path)
     write(folder / 'retarget.json', retarget)
     document['asset']['extras']['diagnostic']['retarget_sha256'] = sha(folder / 'retarget.json')
     save(folder / 'diagnostic.glb', document, binary)

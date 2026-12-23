@@ -64,8 +64,9 @@ def distal_skin(skin):
                         weights_sha256=digest(weights))
 
 
-def refine(folder, document, binary, solve, *, restart=None):
+def refine(folder, document, binary, solve, *, restart=None, source_path=False):
     """Authenticate the exact shaped parent before either optional change."""
+    require(not source_path or restart is not None, 'Source path requires the stationary control')
     check_parent(document, binary, folder, CONTROLS)
     parent = body(document, binary)
     revised, info = distal_skin(parent)
@@ -76,14 +77,16 @@ def refine(folder, document, binary, solve, *, restart=None):
         from motion_clip_shapes import append_shapes
         g, b, rig, profile, rows, original, elbow = restart
         require(profile.constraint == 'stationary-palm-toe', 'Expected stationary repeat')
-        document, binary = planted(folder, g, b, rig, profile, rows, original, ease=True)
+        document, binary = planted(folder, g, b, rig, profile, rows, original,
+                                   ease=not source_path, source_path=source_path)
         solve['constraint'] = original['constraint']
         solve['planted_fit'] = original['planted_fit']
+        solve['channels'] = original['channels']
         replace_skin(document, binary, body(document, binary), revised)
         solve['elbow_fit']['corrective'] = append_shapes(document, binary, revised, elbow, align=True)
     else:
         replace_skin(document, binary, parent, revised)
     solve['distal_fit'] = dict(schema='fms-distal-fit/1', control_sha256=CONTROLS[folder.name],
-                               eased_entry=restart is not None, public_ready=False,
+                               eased_entry=restart is not None and not source_path, public_ready=False,
                                movement_approved=False, **info)
     return document, binary

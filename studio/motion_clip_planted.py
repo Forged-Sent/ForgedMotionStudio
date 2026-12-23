@@ -3,7 +3,9 @@
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from hand_capabilities_validate import Clip, body
+from carry_geometry import FLOOR_BAND_M
+from hand_capabilities_validate import Clip, body, posed_vertices
+from hand_deformation_lab import unit
 from locomotion import SIDES, basis, hermite_offset, point, write_tracks
 from motion_clip_rig import SEGMENTS, bind_body
 from motion_clip_shoulder import check_parent, replace_skin
@@ -15,6 +17,9 @@ from squat_portable import require
 
 CONTROLS = {'push-up': '9ce039999752796f7287b374ba59a725db63058bbb5940dad37ffe68bfeca32d'}
 BOUNDARY_STEPS = 8  # per bake key, inside the two transition intervals only
+# Calibrated on both wrists of the pinned four-contact control, at source
+# keys only. This is a fraction of measured axial roll, not a wrist angle.
+EXTENSION_SHARE = .07
 
 
 def hip_residual(shoulder, hip, ankle):
@@ -54,7 +59,13 @@ def trunk_turn(world, chains, goals, target):
     raise ValueError('Planted pitch failed to converge')
 
 
-def arm_turns(reach, goal, forearm):
+def extension_weight(reach, forearm):
+    """Fade the near-extension correction to zero, with zero slope at a right angle."""
+    cosine = unit(reach - forearm) @ unit(forearm)
+    return float(np.clip(cosine, 0., 1.) ** 2)
+
+
+def arm_turns(reach, goal, forearm, *, stabilize=False):
     """Choose the nearest elbow on the fixed-reach circle to the old forearm.
 
     Split the remaining axial roll equally between the elbow and wrist.
@@ -62,8 +73,19 @@ def arm_turns(reach, goal, forearm):
     """
     turn = align(reach, goal)
     axis = goal / np.linalg.norm(goal)
-    rotated = turn @ forearm
-    old = forearm - axis * (forearm @ axis)
+    guide = forearm
+    if stabilize:
+        # Near extension, projecting the old forearm onto a slightly
+        # different reach can rotate the pole much more than the limb.
+        # Minimize the sum of squared changes to both unit directions.
+        # With u' + f' = goal and lengths fixed, the variable part of
+        # the objective maximizes f' dot (f/|f|² - u/|u|²). Fade out the
+        # upper-arm term in flexion. Straight arms still have no pole.
+        weight = extension_weight(reach, forearm)
+        upper_ray = reach - forearm
+        guide = forearm - weight * (forearm @ forearm) / (upper_ray @ upper_ray) * upper_ray
+    rotated = turn @ guide
+    old = guide - axis * (guide @ axis)
     new = rotated - axis * (rotated @ axis)
     require(min(np.linalg.norm(old), np.linalg.norm(new)) > 1e-5, 'Indeterminate elbow plane')
     angle = np.arctan2(axis @ np.cross(new, old), new @ old)
@@ -74,7 +96,7 @@ def arm_turns(reach, goal, forearm):
     return upper, Rotation.from_quat(q_slerp(a, b, .5)).as_matrix()
 
 
-def planted_pose(rig, pose, chains, goals, rotations, target):
+def planted_pose(rig, pose, chains, goals, rotations, target, *, source_path=False):
     nodes = {n for chain in chains.values() for n in chain}
     world = {n: pose.world(n) for n in nodes}
     angle, turn, shift = trunk_turn(world, chains, goals, target)
@@ -86,12 +108,15 @@ def planted_pose(rig, pose, chains, goals, rotations, target):
         origin = point(world, start)
         reach, goal = point(world, end) - origin, goals[key] - turn @ origin - shift
         if key.startswith('palm.'):
-            upper, lower = arm_turns(reach, goal, point(world, end) - point(world, middle))
+            forearm = point(world, end) - point(world, middle)
+            upper, lower = arm_turns(reach, goal, forearm, stabilize=source_path)
         else:
             upper = lower = align(reach, goal)
         pose.orient(start, upper @ basis(world, start))
         pose.orient(middle, lower @ basis(world, middle))
         pose.orient(end, rotations[end])
+        if source_path and key.startswith('palm.'):
+            rig.share_twist(pose, key[-1], EXTENSION_SHARE * extension_weight(reach, forearm))
         require(np.linalg.norm(pose.world(end)[:3, 3] - goals[key]) < 1e-5, 'Missed planted goal')
     return angle
 
@@ -145,14 +170,25 @@ def clock(angles, step, *, ease=False):
                 left // scale, right // scale, t)
 
 
-def source_depth(profile, time):
+def source_hip(clip, time):
     """Match upper-leg origins across rigs. Root and pelvis are different landmarks."""
-    g, b, _ = open_pack(profile.pack)
-    clip = Clip(g, b, profile.clip)
     world = clip.world(time)
     def center(name):
         return np.mean([point(world, clip.by_name[name + '_' + s.lower()]) for s in SIDES], axis=0)
     return hip_residual(center('upperarm'), center('thigh'), center('foot'))
+
+
+def fixed_witnesses(skin, start):
+    """Freeze in-band material IDs from the authenticated pre-transition solve."""
+    from motion_clip_geometry import patches
+    xyz = posed_vertices(skin, start)
+    result = {}
+    for name, ids in patches(skin, 'palm-toe-support', False).items():
+        active = ids[abs(xyz[ids, 1]) <= FLOOR_BAND_M]
+        require(xyz[ids, 1].min() >= -FLOOR_BAND_M and
+                np.isin(skin['tri'], active).all(axis=1).any(), 'Missing original support face')
+        result[name] = active.tolist()
+    return result
 
 
 def sample_pose(rig, tracks, left, right, fraction):
@@ -168,8 +204,9 @@ def sample_pose(rig, tracks, left, right, fraction):
     return pose
 
 
-def refine(folder, document, binary, rig, profile, rows, solve, *, ease=False):
+def refine(folder, document, binary, rig, profile, rows, solve, *, ease=False, source_path=False):
     """Keep all source key times, the athlete skin and the four calibrated anchors."""
+    require(not (ease and source_path), 'Cannot ease an unmodified source clock')
     check_parent(document, binary, folder, CONTROLS)
     clip, skin = Clip(document, binary), body(document, binary)
     constraint = solve['constraint']
@@ -183,7 +220,12 @@ def refine(folder, document, binary, rig, profile, rows, solve, *, ease=False):
             len(rows) == 2*len(times)-1 and np.array_equal(times, np.asarray(
                 [r['time_s'] for r in rows[::2]], dtype='<f4')), 'Wrong planted clock or anchors')
     angles = [sum(row['sides'][s]['elbow_flexion_deg'] for s in SIDES) / 2 for row in rows[::2*step]]
-    plan = list(clock(angles, step, ease=ease))
+    if source_path:
+        # Preserve both the pre-key hold and the terminal extension. Their
+        # poses differ, so this diagnostic must be played once.
+        plan = [(r['time_s'], i, (i, i, 0.)) for i, r in enumerate(rows[::2])]
+    else:
+        plan = list(clock(angles, step, ease=ease))
     require([i for _, i, _ in plan if i is not None] == list(range(len(times))),
             'Incomplete source intervals')
     depth = int(np.argmax(angles)) * step
@@ -191,16 +233,28 @@ def refine(folder, document, binary, rig, profile, rows, solve, *, ease=False):
     rotations = {end: basis(start, end) for _, _, end in chains.values()}
     top = hip_residual(*landmarks(clip.world(times[-1]), chains))
     bottom = hip_residual(*landmarks(clip.world(times[depth]), chains))
-    desired = source_depth(profile, times[depth])
+    g, b, _ = open_pack(profile.pack)
+    source = Clip(g, b, profile.clip)
+    desired = source_hip(source, times[depth])
     require(0 <= top < desired < bottom, 'No excess hip rise at depth')
     gain = (desired - top) / (bottom - top)
     new = {key: [] for key in tracks}
+    if source_path:
+        require(profile.constraint == 'stationary-palm-toe' and
+                abs(source.duration - times[-1]) < 1e-6 and
+                all(t == i / (FPS * step) for i, (t, _, _) in enumerate(plan)),
+                'Unexpected planted source or clock')
+        for side in SIDES:
+            split = rig.nodes['lowerarm02.' + side]
+            require((split, 'rotation') not in tracks, 'Expected an unanimated forearm split')
+            new[split, 'rotation'] = []
     pitches = []
     for time, index, blend in plan:
         pose = sample_pose(rig, tracks, *blend)
         endpoints = {n: pose.world(n) for chain in chains.values() for n in chain}
         prior = hip_residual(*landmarks(endpoints, chains))
-        angle = planted_pose(rig, pose, chains, goals, rotations, top + gain * (prior - top))
+        target_hip = source_hip(source, time) if source_path else top + gain * (prior - top)
+        angle = planted_pose(rig, pose, chains, goals, rotations, target_hip, source_path=source_path)
         pitches.append(float(np.degrees(angle)))
         world = {n: pose.world(n) for n in rig.skin['joints']}
         position = point(world, rig.bind.root)
@@ -225,6 +279,12 @@ def refine(folder, document, binary, rig, profile, rows, solve, *, ease=False):
                      for time, i, (a, b, t) in plan if i != a or i != b])
     if ease:
         solve['planted_fit']['entry_velocity'] = 'integrated-smoothstep'
+    if source_path:
+        solve['channels'] = len(new)
+        solve['planted_fit'].update(source_path=True, playback='single-play',
+                                    hip_target='source-hip-midpoint', extension_share=EXTENSION_SHARE,
+                                    support_vertices=fixed_witnesses(skin, start),
+                                    movement_approved=False)
     fresh, buffer = bind_body()
     fresh['asset'] = document['asset']
     replace_skin(fresh, buffer, rig.skin, skin)

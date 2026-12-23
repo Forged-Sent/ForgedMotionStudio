@@ -2,7 +2,7 @@
 
 These are necessary geometric observations, never an exercise matcher.
 Penetrated patches count as non-clear only for exclusion. Report them
-separately. Do not infer contact, technique, loop closure or asset rights.
+separately. Endpoint agreement cannot certify a repeat, technique or rights.
 """
 
 import argparse
@@ -13,11 +13,12 @@ import numpy as np
 
 from animation_recipe import fingerprint
 from carry_geometry import FLOOR_BAND_M
-from hand_capabilities_validate import Clip, body, posed_vertices
+from hand_capabilities_validate import POSITION_TOLERANCE_M, Clip, body, posed_vertices
 from locomotion import point
 from motion_clip_build import SUBDIVISIONS
 from motion_clip_contacts import runs
-from motion_clip_geometry import patches
+from motion_clip_events import crossings, patch_reader
+from motion_clip_geometry import SLIP_SUBSTEPS, patches, sampled_support
 from motion_clips import (ADDON, BASIC, FPS, PROFILES, ROOT, directory, inventory_inputs,
                           open_pack, structure, write)
 from squat_portable import fields, json_record, require
@@ -66,6 +67,30 @@ def palm_screen(prone, gaps):
                 penetrated=runs((values < -FLOOR_BAND_M).any(axis=1)))
 
 
+def endpoint_screen(first, last):
+    """Only veto a direct repeat. A new cut or a bridge would be a different motion."""
+    require(first.shape == last.shape and first.ndim == 2 and first.shape[1] == 3 and
+            len(first) > 0 and np.isfinite(first).all() and np.isfinite(last).all(),
+            'Invalid endpoint surfaces')
+    distance = np.linalg.norm(last - first, axis=1)
+    vertex = int(distance.argmax())
+    seam = float(distance[vertex])
+    return dict(seam_m=seam, vertex=vertex, strict_limit_m=POSITION_TOLERANCE_M,
+                direct_repeat='incompatible' if seam >= POSITION_TOLERANCE_M else 'needs-review')
+
+
+def flight_clock(clip, skin):
+    """Keep split takeoffs and landings visible even between two bilateral ticks."""
+    policy = 'stance-flight'
+    areas = patches(skin, policy, True)
+    rate = FPS * SUBDIVISIONS * SLIP_SUBSTEPS
+    trace = sampled_support(clip, skin, areas, rate, policy)
+    events = crossings(trace, patch_reader(clip, skin, areas))
+    return dict(rate_hz=rate, samples=trace['samples'], phases=trace['phases'],
+                slip=trace['patches'], tick_pass=trace['passed'],
+                clearance_crossings=[e for e in events if e['boundary'] == 'clear'])
+
+
 def sample(clip, skin, count):
     areas = {**patches(skin, 'stance-flight', True), **patches(skin, 'palm-toe-support', True)}
     ids = [areas[name] for name in ('sole.L', 'sole.R', 'palm.L', 'palm.R', 'toe.L', 'toe.R')]
@@ -92,8 +117,18 @@ def sample(clip, skin, count):
         rate = FPS * SUBDIVISIONS
         return [feet(clip.world(i / rate)) for i in range((count - 1) * SUBDIVISIONS + 1)]
 
-    return {'stance-flight': rolling_screen(gaps[:, :2], between),
-            'palm-toe-support': palm_screen(prone, gaps[:, 2:])}
+    rolling = rolling_screen(gaps[:, :2], between)
+    planted = palm_screen(prone, gaps[:, 2:])
+    # Keep single-play eligibility separate from an incompatible repeat.
+    # Only spend the dense decode on survivors of the cheap exclusions.
+    survivors = [r for r in (rolling, planted) if r['exclusion'] is None]
+    if survivors:
+        endpoints = endpoint_screen(*(posed_vertices(skin, clip.world(t)) for t in (0., clip.duration)))
+        for row in survivors:
+            row['source_endpoints'] = endpoints
+    if rolling['exclusion'] is None:
+        rolling['flight_clock'] = flight_clock(clip, skin)
+    return {'stance-flight': rolling, 'palm-toe-support': planted}
 
 
 def screen(run, inventory, expected):
@@ -108,7 +143,7 @@ def screen(run, inventory, expected):
     rows = []
     tools = [fingerprint(ROOT / 'studio' / name) for name in
              ('motion_clip_screen.py', 'motion_clip_build.py', 'motion_clip_geometry.py',
-              'motion_clip_contacts.py', 'hand_capabilities_validate.py', 'carry_geometry.py',
+              'motion_clip_contacts.py', 'motion_clip_events.py', 'hand_capabilities_validate.py', 'carry_geometry.py',
               'locomotion.py')]
     for pack, group in zip((ADDON, BASIC), record['packs'], strict=True):
         g, b, _ = open_pack(pack)

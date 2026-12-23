@@ -115,8 +115,11 @@ def patch_slip(areas, samples, rate):
     return dict(rate_hz=rate, samples=count, patches=results)
 
 
-def sampled_support(clip, skin, areas, rate, policy, source=None, scale=1.):
+def sampled_support(clip, skin, areas, rate, policy, source=None, scale=1., *, fixed=None):
     """Audit signed patch minima on exactly the same poses as material slip."""
+    if fixed is not None and (policy != 'palm-toe-support' or set(fixed) != set(CONTACTS[policy])
+                              or set(areas) != set(fixed)):
+        raise ValueError('Expected four stationary material patches')
     ids = np.concatenate(list(areas.values()))
     if any(p.get('targets') for mesh in clip.gltf['meshes'] for p in mesh['primitives']):
         from motion_clip_shapes import Playback
@@ -131,7 +134,11 @@ def sampled_support(clip, skin, areas, rate, policy, source=None, scale=1.):
             offset = 0
             for name, indices in areas.items():
                 end = offset + len(indices)
-                gaps[name].append(float(xyz[offset:end, 1].min()))
+                heights = xyz[offset:end, 1]
+                gaps[name].append(float(heights.min()))
+                if fixed is not None and not np.array_equal(
+                        indices[abs(heights) <= FLOOR_BAND_M], fixed[name]):
+                    raise ValueError(f'Changed original support vertices on {name} at tick {i}')
                 offset = end
             yield xyz
 
@@ -532,8 +539,10 @@ def inspect(folder, profile, rig, data, solve, source, times, holdouts, source_g
     seam = float(np.linalg.norm(xyz - first, axis=1).max())
     low = min(row['body_min_m'] for row in rows + extra)
     supports = support_summary(rows, areas)
+    planted = solve.get('planted_fit', {})
+    fixed = planted['support_vertices'] if planted.get('source_path') else None
     slip = sampled_support(clip, skin, areas, data['fps'] * SLIP_SUBSTEPS, profile.contact,
-                           source_gaps, solve['scale'])
+                           source_gaps, solve['scale'], fixed=fixed)
     footprint = floor_summary(rows + extra, profile.contact)
     support_pass = (low >= -FLOOR_BAND_M and all(s['failed_samples'] == 0 for s in supports.values())
                     and slip['passed'] and footprint['passed']

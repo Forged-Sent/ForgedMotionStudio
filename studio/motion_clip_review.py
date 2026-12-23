@@ -316,7 +316,8 @@ def replay(folder):
                      surface_path=surface if surface.exists() else None, rolling_fit=rolling,
                      elbow_path=elbow if elbow.exists() else None,
                      planted_fit='planted_fit' in solve, crossings_only=vertical, toe_roll='toe_roll' in solve,
-                     distal_fit='distal_fit' in solve, ease_repeat=solve.get('distal_fit', {}).get('eased_entry', False))
+                     distal_fit='distal_fit' in solve, ease_repeat=solve.get('distal_fit', {}).get('eased_entry', False),
+                     source_path=solve.get('planted_fit', {}).get('source_path', False))
         for path in sorted(fresh.iterdir()):
             require((folder / path.name).read_bytes() == path.read_bytes(),
                     'Recomputed motion evidence differs: ' + path.name)
@@ -471,10 +472,10 @@ def check_archive(raw, expected_hash, expected_recipe):
 
 def generate(run, key, wrist_fit=None, *, normalized=None, shoulder_fit=None, surface_fit=None, elbow_fit=None,
              rolling_fit=False, planted_fit=False, crossings_only=False, toe_roll=False,
-             distal_fit=False, ease_repeat=False):
+             distal_fit=False, ease_repeat=False, source_path=False):
     build(run, key, wrist_fit, normalized=normalized, shoulder_fit=shoulder_fit, surface_fit=surface_fit,
           rolling_fit=rolling_fit, planted_fit=planted_fit, crossings_only=crossings_only, elbow_fit=elbow_fit,
-          toe_roll=toe_roll, distal_fit=distal_fit, ease_repeat=ease_repeat)
+          toe_roll=toe_roll, distal_fit=distal_fit, ease_repeat=ease_repeat, source_path=source_path)
     path = (directory(run) / key).relative_to(ROOT).as_posix()
     for command in (['node', 'studio/validate_gltf.mjs', path + '/diagnostic.glb'],
                     [str(BLENDER), '-b', '--factory-startup', '--python-exit-code', '1',
@@ -515,7 +516,7 @@ def checked_batch(path, expected_hash):
 
 def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expected_hash=None, shoulder_fit=None,
              surface_fit=None, elbow_fit=None, rolling_fit=False, planted_fit=False, crossings_only=False,
-             toe_roll=False, distal_fit=False, ease_repeat=False):
+             toe_roll=False, distal_fit=False, ease_repeat=False, source_path=False):
     """A diagnostic batch has no Studio dispatch. Each member still seals independently."""
     inputs = inventory_inputs(inventory, inventory_sha256, assets)
     out = directory(run)
@@ -524,7 +525,7 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
     verifying = expected_hash is not None
     if verifying:
         require(wrist_fit is None and shoulder_fit is None and surface_fit is None and elbow_fit is None and
-                not (rolling_fit or planted_fit or crossings_only or toe_roll or distal_fit or ease_repeat),
+                not (rolling_fit or planted_fit or crossings_only or toe_roll or distal_fit or ease_repeat or source_path),
                 'Replays use the sealed fit')
         batch = checked_batch(receipt, expected_hash)
         fields(batch, inventory=inventory, inventory_sha256=inventory_sha256)
@@ -548,6 +549,9 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
         require(crossings_only and elbow_fit is not None, 'Toe roll requires the fitted crossing and elbow control')
     if ease_repeat:
         require(distal_fit and planted_fit, 'Eased repeat requires the fitted stationary derivative')
+    if source_path:
+        require(distal_fit and planted_fit and not ease_repeat,
+                'Source path requires the fitted stationary derivative without repeat easing')
     if distal_fit:
         require(elbow_fit is not None and all(
             planted_fit if PROFILES[k].constraint == 'stationary-palm-toe' else toe_roll for k in inputs),
@@ -584,6 +588,8 @@ def retarget(run, inventory, inventory_sha256, assets, wrist_fit=None, *, expect
                 options['planted_fit'] = True
                 if ease_repeat:
                     options['ease_repeat'] = True
+                if source_path:
+                    options['source_path'] = True
             if distal_fit:
                 options['distal_fit'] = True
             generate(run, key, wrist_fit, normalized=raw, **options)
@@ -620,7 +626,10 @@ def main():
     parser.add_argument('--crossings-only', action='store_true', help='Transfer sole crossings without horizontal fitting')
     parser.add_argument('--toe-roll', action='store_true', help='Adapt loaded toe leverage after the crossing control')
     parser.add_argument('--distal-fit', action='store_true', help='Isolate digit weights on the shaped controls')
-    parser.add_argument('--ease-repeat', action='store_true', help='Smooth entry acceleration on the stationary fit')
+    timing = parser.add_mutually_exclusive_group()
+    timing.add_argument('--ease-repeat', action='store_true', help='Smooth entry acceleration on the stationary fit')
+    timing.add_argument('--source-path', action='store_true',
+                        help='Preserve the stationary source entry, hip path and open endpoints for single play')
     args = parser.parse_args()
     if args.command in ('retarget', 'verify-batch'):
         if not args.inventory or not args.inventory_sha256:
@@ -629,7 +638,7 @@ def main():
             parser.error('Supply the independent batch --sha256 only for verify-batch')
         retarget(args.run, args.inventory, args.inventory_sha256, args.ids, args.wrist_fit,
                  expected_hash=args.sha256, shoulder_fit=args.shoulder_fit, surface_fit=args.surface_fit,
-                 distal_fit=args.distal_fit, ease_repeat=args.ease_repeat,
+                 distal_fit=args.distal_fit, ease_repeat=args.ease_repeat, source_path=args.source_path,
                  elbow_fit=args.elbow_fit, toe_roll=args.toe_roll,
                  rolling_fit=args.rolling_fit, planted_fit=args.planted_fit, crossings_only=args.crossings_only)
         return 2
@@ -639,12 +648,12 @@ def main():
         parser.error('Only verify requires --sha256')
     fits = (args.wrist_fit, args.shoulder_fit, args.surface_fit, args.elbow_fit)
     if (args.rolling_fit or args.planted_fit or args.crossings_only or args.toe_roll or args.distal_fit or args.ease_repeat or
-            any(x is not None for x in fits)) and args.command != 'generate':
+            args.source_path or any(x is not None for x in fits)) and args.command != 'generate':
         parser.error('Only generate takes fit options. Replays use the sealed calibration.')
     key, = args.ids
     if args.command == 'generate':
         generate(args.run, key, args.wrist_fit, shoulder_fit=args.shoulder_fit, surface_fit=args.surface_fit,
-                 distal_fit=args.distal_fit, ease_repeat=args.ease_repeat,
+                 distal_fit=args.distal_fit, ease_repeat=args.ease_repeat, source_path=args.source_path,
                  elbow_fit=args.elbow_fit, toe_roll=args.toe_roll,
                  rolling_fit=args.rolling_fit, planted_fit=args.planted_fit, crossings_only=args.crossings_only)
     seal_or_verify(directory(args.run) / key, args.sha256)

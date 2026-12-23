@@ -635,6 +635,13 @@ neighboring crossings inside a tick. A single coarse tick can hide a unilateral
 phase. Tangencies and pairs of crossings within one interval can still go
 undetected. These observations never certify continuous support.
 
+The [source screen](../../studio/motion_clip_screen.py) checks the original
+indexed surfaces at time zero and the authored end for each surviving take.
+A seam at or above 10 µm rules out a direct repeat. Smaller gaps still need
+review. A two-flight candidate incurs a second decode at 3,072 Hz, retaining
+separate left and right clearance crossings, bilateral windows, penetration
+and material slip. A coarse match never authorizes registration.
+
 The experimental [rolling refinement](../../studio/motion_clip_landing.py)
 requires an exact surface-fitted parent. It changes leg rotations and root
 translation on the existing clock, using a material point's displacement
@@ -656,6 +663,20 @@ use [distal cues](../../studio/motion_clip_distal.py) from the pinned rig
 alongside the canonical 16 directions. Finger rays apply only to unloaded
 hands. Reports retain the direct and solved direction errors separately.
 Sampled geometry cannot certify load distribution, anatomy or technique.
+
+The opt-in [stationary source path](../../studio/motion_clip_planted.py)
+requires the authenticated planted, shaped and distal controls.
+`--source-path` and `--ease-repeat` are mutually exclusive. Single play keeps
+the opening hold and final extension at their source times. At every bake
+key the solver matches the signed height of the hip midpoint relative to
+the shoulder-to-ankle line. Near extension it uses both arm directions to
+choose the elbow plane and shares a bounded fraction of axial roll with
+the distal forearm. Each wrist keeps its original world orientation.
+The geometry reader requires the same in-band vertex IDs as the four
+original support patches at every slip tick. Replays regenerate those IDs
+from the pinned parent. Source direction, strain, footprint, loop and
+human review still have separate verdicts.
+
 Sealing and rechecking rebuild the source and target geometry, including
 all consumer input buffers, and compare the recording with a fresh encode.
 The main diagnostic archive includes both rigs' 320 px views. Its recipe
