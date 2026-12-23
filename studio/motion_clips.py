@@ -160,8 +160,18 @@ def rig_hash(g, b):
 def open_pack(pack):
     if pack not in (ADDON, BASIC) or sha256(encoded(motion.M2M_SEG)).hexdigest() != MAPPING_SHA:
         raise ValueError('Unregistered source pack or canonical joint mapping')
-    notice = pinned(NOTICE, NOTICE_SHA)
-    g, b, raw = pinned_glb(pack.path, pack.sha256)
+    try:
+        notice = pinned(NOTICE, NOTICE_SHA)
+    except OSError as error:
+        raise ValueError(f'Source rights notice unreadable: {NOTICE.name}') from error
+    except ValueError as error:
+        raise ValueError(f'Source rights notice invalid: {error}') from error
+    try:
+        g, b, raw = pinned_glb(pack.path, pack.sha256)
+    except OSError as error:
+        raise ValueError(f'Motion source pack unreadable: {pack.path.name}') from error
+    except ValueError as error:
+        raise ValueError(f'Motion source pack invalid: {error}') from error
     file = dict(path=pack.path.relative_to(ROOT).as_posix(), sha256=pack.sha256, bytes=len(raw))
     names = [a['name'] for a in g['animations']]
     if not all(names) or len(names) != pack.count or len(set(names)) != pack.count:
@@ -480,9 +490,12 @@ def candidate(variation, *, registry=None):
     if not isinstance(variation, str) or variation not in PROFILES:
         raise ValueError('No exact motion profile')
     p = PROFILES[variation]
+    policy = POLICIES.get(p.contact)
+    surfaces = CONTACTS.get(p.contact)
+    require(policy is not None and surfaces, f'Missing contact policy or required surfaces for {variation}')
     row = references()[variation]
     asset = checked_asset(LIBRARY_PATH.read_bytes() if registry is None else registry, p)
-    require((row['family'], p.family, p.grip, p.constraint) == POLICIES.get(p.contact),
+    require((row['family'], p.family, p.grip, p.constraint) == policy,
             'Unsupported reference family, motion family or support policy')
     # A kneeling and a toe-supported variation can share family and grip.
     require(row['id'] == variation and sha256(encoded(row)).hexdigest() == p.reference_sha256,
@@ -490,14 +503,13 @@ def candidate(variation, *, registry=None):
     if (row['grip_id'] != p.grip or row['equipment'] or row.keys() & STATUS_FIELDS
             or row['review_status'] != 'unreviewed' or row.get('approval', 'unreviewed') != 'unreviewed'
             or not 0 <= p.forearm_twist_share <= 1 or not 0 <= p.toe_extension_limit_deg <= 36
-            or (p.free_finger_rays and p.grip != 'no-hand-load')
-            or not CONTACTS.get(p.contact)):
+            or (p.free_finger_rays and p.grip != 'no-hand-load')):
         raise ValueError('Incompatible asset, license, grip or contact profile')
     return dict(variation_id=variation, family=p.family, reference_family=row['family'],
                 reference_sha256=p.reference_sha256, asset=p.asset, clip=p.clip,
                 asset_record_sha256=p.asset_sha256, asset_source=asset['source'],
                 source_sha256=p.pack.sha256, notice_sha256=NOTICE_SHA, rig_sha256=p.pack.rig_sha256,
-                contact=p.contact, required_surfaces=list(CONTACTS[p.contact]), generation_state='diagnostic',
+                contact=p.contact, required_surfaces=list(surfaces), generation_state='diagnostic',
                 forearm_twist_share=p.forearm_twist_share, constraint=p.constraint,
                 toe_extension_limit_deg=p.toe_extension_limit_deg, free_finger_rays=p.free_finger_rays,
                 technique_match='unverified', movement_approved=False, public_ready=False)

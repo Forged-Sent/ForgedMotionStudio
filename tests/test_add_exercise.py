@@ -1,8 +1,10 @@
 """Research provenance and diagnostic intake must never authorize generation."""
 
 from copy import deepcopy
+from contextlib import redirect_stderr
 from dataclasses import replace
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 import sys
@@ -16,6 +18,37 @@ import exercise_research_sources as sources
 import motion_clips
 from exercise_research import DATA, research_index
 from exercise_variations import SQUAT, catalog, request_for, validate_request
+
+
+class RecipePreflightTests(unittest.TestCase):
+    def test_missing_contacts_stop_before_source_lookup(self):
+        with patch.dict(motion_clips.CONTACTS, {'palm-toe-support': ()}), \
+                patch.object(motion_clips, 'references') as references:
+            with self.assertRaisesRegex(ValueError, 'required surfaces for push-up'):
+                motion_clips.candidate('push-up')
+            references.assert_not_called()
+
+    def test_source_and_rights_failures_identify_the_input(self):
+        for error, state in [(FileNotFoundError('private path'), 'unreadable'),
+                             (ValueError('Unexpected bytes'), 'invalid')]:
+            with self.subTest(state=state), patch.object(motion_clips, 'pinned', side_effect=error), \
+                    patch.object(motion_clips, 'pinned_glb') as glb:
+                with self.assertRaisesRegex(ValueError, f'Source rights notice {state}'):
+                    motion_clips.open_pack(motion_clips.ADDON)
+                glb.assert_not_called()
+            with self.subTest(state=state), patch.object(motion_clips, 'pinned'), \
+                    patch.object(motion_clips, 'pinned_glb', side_effect=error):
+                with self.assertRaisesRegex(ValueError, f'Motion source pack {state}'):
+                    motion_clips.open_pack(motion_clips.ADDON)
+
+    def test_prepare_reports_failed_preflight_without_writing_a_receipt(self):
+        with TemporaryDirectory() as tmp, patch.object(intake, 'folder', return_value=Path(tmp) / 'new'), \
+                patch.object(intake, 'recipe', side_effect=ValueError('Missing required surfaces')), \
+                patch.object(sys, 'argv', ['add_exercise.py', 'prepare', 'new', 'push-up']), \
+                redirect_stderr(StringIO()) as stderr:
+            self.assertEqual(intake.main(), 1)
+            self.assertIn('push-up: recipe preparation failed: Missing required surfaces', stderr.getvalue())
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
 class ExerciseIntakeTests(unittest.TestCase):

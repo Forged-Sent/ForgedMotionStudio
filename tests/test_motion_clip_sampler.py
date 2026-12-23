@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -16,6 +16,33 @@ from motion_clips import ADDON, Clip, open_pack
 
 
 class SamplerTests(unittest.TestCase):
+    def test_scalar_decoder_keeps_the_pushup_subframe_key(self):
+        # The stock import dropped the middle timestamp from Cycle 007.
+        clock = np.array([[0.], [1.2657254934310913], [1.26575], [1.5]], dtype=np.float32)
+        weights = np.array([[0.], [.7], [.2], [0.]], dtype=np.float32)
+        clip = SimpleNamespace(duration=1.5, blob=b'', gltf={
+            'animations': [{'channels': [{'target': {'path': 'weights', 'node': 0}, 'sampler': 0}],
+                            'samplers': [{'input': 0, 'output': 1}]}],
+            'meshes': [{'primitives': [{'targets': [{}]}], 'extras': {'targetNames': ['wrist']},
+                        'weights': [0.]}],
+            'nodes': [{'mesh': 0, 'skin': 0}],
+        })
+        with patch('motion_clip_sampler.accessor', side_effect=[clock, weights]):
+            track = morph_track(clip)
+        pose = ImportedSampler.__new__(ImportedSampler)
+        pose.duration, pose.tracks, pose.morph = clip.duration, [], track
+        shape = SimpleNamespace()
+        pose.shapes = [shape]
+        a, b = track[0][1:3]
+        self.assertEqual(a, 1.2657254934310913)
+        pose.seek(a)
+        self.assertAlmostEqual(shape.value, .7)
+        pose.seek(a + (b - a) / 4)
+        self.assertAlmostEqual(shape.value, .575)
+        with patch('motion_clip_sampler.accessor', side_effect=[clock, weights[[0, 2, 3]]]):
+            with self.assertRaisesRegex(ValueError, 'Invalid diagnostic shape sampler'):
+                morph_track(clip)
+
     def test_local_arc_and_crowded_shape_keys_keep_independent_clocks(self):
         # Exercise the pose writer without requiring a Blender install.
         bone = SimpleNamespace()

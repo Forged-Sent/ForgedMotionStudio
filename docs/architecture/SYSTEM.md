@@ -528,7 +528,10 @@ It reloads on open. A failed motion check leaves reference search available.
 Only the separately checked capabilities below authorize generation.
 
 [Add Exercise](../../studio/README.md#add-exercise) compiles a source-only
-`fms-add-exercise/1` recipe. The [checker](../../studio/add_exercise.py) requires
+`fms-add-exercise/1` recipe. Preparation checks the registered contact policy
+and required surfaces before sampling. Source pack and rights notice failures
+identify the affected input. A failed preflight produces no recipe receipt.
+The [checker](../../studio/add_exercise.py) requires
 both an independent diagnostic ZIP hash and an original Blender report hash.
 It invokes the existing replay and archive checks, matches the selected source
 and its rotation control to the pack, and reads measured gates from the

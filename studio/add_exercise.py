@@ -35,7 +35,9 @@ def source(key, research, references, packs):
     fields(pack, license=LICENSE, rig='ue-mannequin', rig_sha256=profile['rig_sha256'])
     fields(pack['notice'], sha256=profile['notice_sha256'])
     fields(pack['source'], sha256=profile['source_sha256'])
-    (index, animation), = [(i, a) for i, a in enumerate(g['animations']) if a['name'] == spec.clip]
+    matches = [(i, a) for i, a in enumerate(g['animations']) if a['name'] == spec.clip]
+    require(len(matches) == 1, f'Expected one exact source clip for {key}: {spec.clip}')
+    (index, animation), = matches
     info = structure(g, b, animation)
     catalog = fingerprint(CATALOG)
     fields(catalog, sha256=research['variations_sha256'])
@@ -290,6 +292,9 @@ def main():
         except FileExistsError:
             print('Recipe destination already exists. Use a fresh run ID or prepare-batch to verify reuse.',
                   file=sys.stderr)
+            return 1
+        except (OSError, ImportError, ValueError) as error:
+            print(f'{args.variation}: recipe preparation failed: {error}', file=sys.stderr)
             return 1
         print(path, fingerprint(path)['sha256'], 'source checked, diagnostic only')
         return 0
