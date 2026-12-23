@@ -122,7 +122,8 @@ async function open() {
       joints.get(a + side).getWorldPosition(target);
       target.lerp(joints.get(b + side).getWorldPosition(new THREE.Vector3()), .60);
       eye = [left ? 1 : -1, foot ? .13 : .32, foot ? .26 : .46];
-    } else if (view !== 'front' && view !== 'side') throw Error('Unknown view');
+    } else if (view === 'rear') eye = [0, .10, -1];
+    else if (view !== 'front' && view !== 'side') throw Error('Unknown view');
     camera.zoom = 2 / (foot ? .4 : detail ? .35 : span);
     camera.position.copy(target).add(new THREE.Vector3(...eye).normalize().multiplyScalar(detail ? .45 : 3.5));
     camera.lookAt(target);

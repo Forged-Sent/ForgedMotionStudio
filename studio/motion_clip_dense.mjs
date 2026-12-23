@@ -22,15 +22,19 @@ if (![run, variation, job.review].every(s => /^[a-z0-9][a-z0-9_-]*$/.test(s)) ||
 
 // Flank derivatives have no source assessment. The ordinary diagnostic
 // still requires both lanes, including when a source receipt is missing.
-const ankle = job.schema === 'fms-ankle-parity/1';
+const knee = job.schema === 'fms-knee-parity/1';
+const ankle = knee || job.schema === 'fms-ankle-parity/1';
 const leg = ankle || job.schema === 'fms-leg-parity/1';
 const study = leg || job.schema === 'fms-flank-parity/1';
 if (study) {
   const data = await readFile(join(dirname(dirname(folder)), job.review, variation, 'study.json'));
   const record = JSON.parse(data);
-  const schema = ankle ? 'fms-ankle-study/1' : leg ? 'fms-leg-study/1' : 'fms-flank-study/1';
+  const schema = job.schema.replace('-parity/', '-study/');
   if ('source' in job || 'playback' in job || hash(data) !== job.study_sha256 ||
       record.schema !== schema || record.variation !== variation ||
+      (knee && (record.knee_mode !== 'directional' ||
+        record.knee_fit_sha256 !== '68fcd09918cc0f93474c05b1691ab0d04f9cb6374e679fc79177a896c6a63f16' ||
+        record.knee_fit_sha256 !== job.knee_fit_sha256)) ||
       (ankle && (record.ankle_mode !== 'directional' || record.ankle_rows !== 0 ||
         record.ankle_fit_sha256 !== '4437e3059708d8201860c68162edd3bd8610a68a970fe64cfa95069baddff719' ||
         record.ankle_fit_sha256 !== job.ankle_fit_sha256)) ||
@@ -117,7 +121,7 @@ try {
       measurements.push({width, count:plan.times.length, sha256:digest.digest('hex')});
       for (const [phase, time] of Object.entries(job.views)) {
         if (!/^[a-z]+$/.test(phase) || !plan.times.includes(time)) throw Error('Invalid comparison phase');
-        for (const view of ['front','side','right']) {
+        for (const view of (knee ? ['front','side','rear','right'] : ['front','side','right'])) {
           const url = await page.evaluate(({time, view}) => window.motionClip.frame(time, view), {time, view});
           const png = Buffer.from(url.split(',')[1], 'base64');
           const name = [lane, view, phase, width].join('-') + '.png';

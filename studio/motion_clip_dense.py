@@ -69,7 +69,8 @@ def mapped(path, plan, expected=None):
 
 
 def error(a, b, n, names, time):
-    from motion_clip_review import LIMIT
+    # Also used inside factory Blender, which has NumPy but no SciPy.
+    from hand_capabilities_validate import POSITION_TOLERANCE_M
 
     delta = np.linalg.norm(a.astype(float) - b, axis=1)
     if delta.shape != (n + len(names),) or not np.isfinite(delta).all():
@@ -77,7 +78,7 @@ def error(a, b, n, names, time):
     vertex, joint = int(delta[:n].argmax()), int(delta[n:].argmax())
     skin_m, joint_m = float(delta[vertex]), float(delta[n+joint])
     return dict(time=time, skin_m=skin_m, worst_vertex=vertex, joint_m=joint_m, worst_joint=names[joint],
-                passed=max(skin_m, joint_m) < LIMIT)
+                passed=max(skin_m, joint_m) < POSITION_TOLERANCE_M)
 
 
 def summary(rows):
@@ -185,7 +186,9 @@ def check_browser(browser, job, digest, *, lanes=('source', 'mpfb')):
         for width, row in zip((320, 960), rows, strict=True):
             fields(row, width=width, count=len(section['times']), sha256=rows[0]['sha256'])
             for phase, time in job['views'].items():
-                for view in ('front', 'side', 'right'):
+                views = ('front', 'side', 'rear', 'right') if job.get('schema') == 'fms-knee-parity/1' else (
+                    'front', 'side', 'right')
+                for view in views:
                     expected[f'capture/{lane}-{view}-{phase}-{width}.png'] = time
     shots = browser['screenshots']
     require(len(shots) == len(expected) and {r['path']: r['time'] for r in shots} == expected,
