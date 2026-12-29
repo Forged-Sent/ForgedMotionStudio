@@ -3,10 +3,13 @@ import {archiveName, recordingPlayer, reviewChecksum, reviewLink, savedChecksum}
 import {inputsMatch, recordedInputs, recoveryFor, sourceChecksFor, toolRecovery} from './exercise_sources.js';
 import {buildSnapshot, compareBuilds, sameRequest, sameSettings, supportedSettings, tabRuns} from './exercise_runs.js';
 import {groupDownloads, matchDownloads} from './exercise_downloads.js';
+import {filmControls} from './exercise_films.js';
 import {athletePreview} from './athlete_preview.js';
 
 const $ = id => document.getElementById(id);
 const lifetime = new AbortController();
+const films = filmControls(selection => work('film',selection),() => { clear(); status(''); },lifetime.signal,
+  () => player.movie.paused ? player.presentedFrame() : null);
 const athlete = athletePreview(lifetime.signal);
 const player = recordingPlayer(time => preview?.seek(time), fail);
 const runPath = '/api/exercise-runs';
@@ -101,7 +104,8 @@ function displaySources() {
     label.textContent = sourceChecks === null ? 'Comparing ZIP inputs with this computer…' :
       match ? 'All ' + check.input_count + ' input records in this ZIP match this computer.' :
       'Local match NOT VERIFIED. ' + (check?.state === 'checked' ?
-        'This ZIP lists different build inputs.' : 'The local build inputs could not be checked.');
+        'This ZIP lists different build inputs. You can review the saved recording here. Rebuild is unavailable.' :
+        'The local build inputs could not be checked.');
     $('repeat').hidden = !!target || !match || !!toolsNeeded;
     $('rebuild').disabled = busy || $('repeat').hidden;
   }
@@ -153,6 +157,7 @@ async function checkSources() {
 }
 
 function clear() {
+  films.reset();
   athlete.close();
   $('athlete-compare').hidden = true;
   current = null;
@@ -182,6 +187,8 @@ function fail(error) {
 
 function working(active, switching = false) {
   busy = active;
+  if (switching) films.reset();
+  films.working(active);
   progress();
   $('progress').hidden = !active || switching;
   $('result').setAttribute('aria-busy', String(active));
@@ -198,6 +205,7 @@ function choose(variation, point = null) {
   clear();
   selected = variation;
   target = point;
+  films.choose(selected,target);
   athlete.offer(!target && selected.variation_id === 'air-squat');
   $('downloads').hidden = !!target;
   if (!target) history.replaceState(history.state, '', '#' + selected.variation_id);
@@ -492,6 +500,7 @@ function describeCamera(view) {
   const {review, views} = current;
   clearBookmark();
   current.view = view;
+  films.show(review,view,current.originalFilm);
   const label = view.camera === 'front' ? 'Front' : 'Side';
   const combined = selected.camera_archives === 'shared';
   const filename = selected.variation_id + '-' + view.archive_sha256.slice(0, 12);
@@ -613,7 +622,7 @@ async function checkMedia(row, review, file, alternate) {
   return {views,blobs,second};
 }
 
-async function show({review, file, poster, alternate}) {
+async function show({review, file, poster, alternate, originalFilm, filmFrame}) {
   const {views,blobs,second} = await checkMedia(selected,review,file,alternate);
   const other = review.alternate;
   const initial = target ? views.find(view => view.camera === target.camera) : views[0];
@@ -643,8 +652,9 @@ async function show({review, file, poster, alternate}) {
     urls.set(name, URL.createObjectURL(blob));
     link(name, urls.get(name), filename + '-' + name + '.' + ({glb:'glb', poster:'png'}[name] ?? 'json'));
   }
+  // The build poster can show a different camera and phase. Keep it as a download only.
   $('poster').hidden = !blobs.poster;
-  if (blobs.poster) player.movie.poster = urls.get('poster');
+
   // A missing Three.js install or WebGL context must not prevent local ZIP
   // review. Once a renderer exists any model or clock mismatch is still fatal.
   if (!preview) {
@@ -658,9 +668,9 @@ async function show({review, file, poster, alternate}) {
   }
   if (preview) await preview.load(await blobs.glb.arrayBuffer(), review, lifetime.signal);
   lifetime.signal.throwIfAborted();
-  await player.load(urls.get(initial.camera), review, target?.index);
+  await player.load(urls.get(initial.camera), review, target?.index ?? filmFrame);
   lifetime.signal.throwIfAborted();
-  current = {review, views, inputs};
+  current = {review, views, inputs, originalFilm};
   $('athlete-compare').hidden = !matchesAthlete(review);
   const recordings = views.length === 2 ? 'both recordings' : 'the ' + views[0].camera + ' recording';
   $('repeat-scope').textContent = 'Keep this tab open while Studio compares the 3D model' +
@@ -812,18 +822,19 @@ async function work(mode, previous) {
   }
   working(true);
   clear();
-  if (mode === 'open') checkSources();
+  if (mode === 'open' || mode === 'film') checkSources();
   if (mode !== 'open') $('receiver').reset();
-  status(mode === 'open' ? 'Checking the selected archive…' :
+  status(mode === 'film' ? 'Opening the selected camera review…' : mode === 'open' ? 'Checking the selected archive…' :
     saved ? 'Checking the previous run…' : original ? 'Rechecking inputs for a fresh build…' : 'Requesting a local build…');
   $('status').scrollIntoView({block:'nearest'});
   try {
     if (mode === 'resume' && !saved) throw Error('The previous run is unavailable.');
     if (saved) updateSettings(settings);
-    const delivery = mode === 'open' ? await reopen() : await buildReview(settings, saved, original);
+    const delivery = mode === 'film' ? await films.review(previous,portableReview) :
+      mode === 'open' ? await reopen() : await buildReview(settings, saved, original);
     await show(delivery);
     if (original) showComparison(original);
-    if (mode !== 'open') remember(delivery.review.run, settings, delivery.review.archive_sha256,
+    if (delivery.review.run) remember(delivery.review.run, settings, delivery.review.archive_sha256,
       delivery.review.alternate.archive_sha256);
   } catch (error) {
     if ((mode === 'generate' || original) && error.status === 400) await checkSources();

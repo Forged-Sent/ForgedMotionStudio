@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Exercise catalog · Forged Motion Studio</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{font:16px/1.45 system-ui,sans-serif;color:#152d31;background:#f2f5f3;--muted:#4e6368;--line:#dae3df;--green:#086258}
+body,p,h1,h2,h3{margin:0}
+header{background:#132e31;color:white}
+nav,main{max-width:1120px;width:94%;margin:auto}
+nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav{padding:14px 0;font-weight:720;font-size:.94rem}
+nav span{display:flex;align-items:center;gap:9px}
+svg,nav small{color:#9be5cd}
+nav small,.label{font-weight:720;letter-spacing:.09em;text-transform:uppercase;font-size:.69rem}
+main{padding:22px 0 40px;overflow-wrap:anywhere}
+h1{font-size:clamp(1.75rem,4vw,2.55rem);letter-spacing:-.05em;line-height:1.1}
+h2{font-size:1.45rem;line-height:1.15;letter-spacing:-.03em;margin:6px 0}
+h3{font-size:1rem;line-height:1.3;margin-bottom:7px}
+p,small,code{color:var(--muted)}
+p{font-size:.91rem;margin:6px 0}
+small,code{font-size:.8rem}
+code{display:block;white-space:normal;overflow-wrap:anywhere;user-select:all}
+.label{color:var(--green)}
+.switch{display:flex;gap:6px;margin:17px 0 13px}
+button,a,input,select{font:inherit;border:1px solid #b7c9c5;border-radius:8px;background:white;color:inherit;padding:10px 12px;min-height:44px}
+button,a,select,input[type=checkbox],summary{cursor:pointer}
+input:not([type=checkbox]),select{display:block;width:100%;min-width:0;margin:5px 0 10px;font-size:1rem;font-weight:400}
+button,a,summary{font-size:.88rem;font-weight:650}
+button,a{text-align:left;text-decoration:none}
+a{display:block;color:var(--green)}
+button:hover,a:hover{background:#eef9f5}
+:focus-visible{outline:3px solid #bc7811;outline-offset:2px}
+button[aria-pressed=true],#download{background:var(--green);color:white;border-color:transparent}
+label,summary{display:block;color:var(--green);font-weight:650;font-size:.85rem}
+summary{display:list-item;padding:8px 0}
+.layout{display:grid;grid-template-columns:minmax(0, .83fr) minmax(0,1.5fr);align-items:start;gap:15px}
+aside,article,#basket{background:white;border:1px solid var(--line);border-radius:13px;min-width:0;padding:18px}
+#matches{overflow-y:auto;max-height:52vh;margin-top:8px;overscroll-behavior:contain}
+#matches button{display:block;width:100%;border:0;border-radius:0;border-top:1px solid var(--line);padding-left:6px}
+#matches button[aria-current=true]{background:#e3f4ec;color:var(--green);border-left:3px solid var(--green)}
+#matches small{display:block;font-weight:450;margin-top:3px}
+.block{border-top:1px solid var(--line);padding-top:13px;margin-top:14px}
+.warning{font-size:.87rem;background:#fff2dc;color:#744116;border-radius:7px;padding:10px 12px;margin:12px 0}
+.stack{display:grid;gap:7px;margin-top:9px;grid-template-columns:minmax(0,1fr)}
+.film{border:1px solid var(--line);padding:6px 10px;border-radius:9px}
+.film:has(input:checked){background:#eef9f5;border-color:#68a995}
+.film label{display:flex;align-items:center;gap:9px;color:#153c3c;min-height:40px}
+.film label+label{font-weight:480}
+#review{margin-top:9px;width:fit-content}
+input[type=checkbox]{width:19px;height:19px;min-height:0;flex:none;accent-color:var(--green)}
+#basket{margin-top:15px;border-top:4px solid var(--green)}
+#basket p{font-size:.86rem}
+#download{margin:10px 0 6px;width:fit-content}
+#problem{color:#8c3218}
+@media(max-width:680px){
+.layout{display:block}aside,article,#basket{padding:13px}article{margin-top:10px}
+nav{padding:10px 0}main{padding-top:16px}#matches{max-height:145px}
+nav{gap:2px}nav small{font-size:.62rem}
+.switch button{flex:1;text-align:center;padding:8px 5px}
+}
+</style>
+</head>
+<body>
+<header><nav><span><svg aria-hidden="true" viewBox="0 0 24 24" width="24" fill="currentColor"><path d="M3 3h19l-4 5H8v3h9l-4 5H8v5H3Z"/></svg>Forged Motion Studio</span><small>Private development</small></nav></header>
+<main>
+<h1>Exercise catalog</h1>
+<p id="problem" role="alert">Checking the catalog…</p>
+<div id="workspace" hidden>
+<p id="stats"></p>
+<a id="review" href="#basket" hidden></a>
+<div class="switch">
+<button id="browse" aria-pressed="true">Variations</button>
+<button id="lookup" aria-pressed="false">Workout lookup</button>
+</div>
+<div class="layout">
+<aside>
+<div id="filters">
+<label>Find a variation<input id="search" type="search" placeholder="Name, ID or equipment"></label>
+<label>Show<select id="scope">
+<option value="all">All variations</option>
+<option value="profiles">Motion and planned profiles</option>
+<option value="settings">Checked Studio settings</option>
+<option value="research">Research only</option>
+</select></label>
+<small id="count" role="status"></small>
+<div id="matches"></div>
+</div>
+<div id="picker" hidden>
+<label>Movement ID<select id="movement" required><option value="">Choose a movement</option></select></label>
+<label>Equipment setup<select id="setup" required><option value="">Choose a setup</option></select></label>
+<p id="pair" role="status"></p>
+</div>
+</aside>
+<article id="detail" aria-live="polite"></article>
+</div>
+<section id="basket" hidden>
+<div class="row"><h2 id="total"></h2><button id="clear">Clear selection</button></div>
+<div id="selected"></div>
+<a id="download" download="selection.json" hidden>Save selection</a>
+<small>Selection SHA-256</small><code id="checksum"></code>
+<p>Use this file and its checksum with the Studio authoring export command. The exporter checks the current catalog and decodes each recording before writing the batch.</p>
+</section>
+<p id="policy">Private snapshot only. Movement, technique, safety, anatomy, appearance, artwork and redistribution all need separate human review.</p>
+<details><summary>Catalog SHA-256</summary><code id="pin"></code></details>
+</div>
+</main>
+<script type="application/octet-stream" id="data">/*DATA*/</script>
+<script type="module">
+/*SCRIPT*/
+startCatalog('/*PIN*/');
+</script>
+</body>
+</html>

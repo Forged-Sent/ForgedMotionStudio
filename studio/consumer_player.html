@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; media-src blob:">
+<title>Offline film review | Forged Motion Studio</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{font:16px/1.5 system-ui,sans-serif;color:#142c32;background:#f3f6f5;--line:#d2dfdd;--mint:#83e9c2;--teal:#086659}
+body,h1,h2,p,dl,dd,figure{margin:0}
+header{background:#142c32;color:white}
+nav,main{width:min(920px,92%);margin:auto}
+nav,.actions,.controls,dl div{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+nav{font-weight:650;letter-spacing:-.025em;font-size:.9rem;padding:12px 0}
+.brand{display:flex;align-items:center;gap:.7rem}
+.brand i{display:block;width:22px;height:22px;transform:skew(-17deg);background:linear-gradient(var(--mint) 25%,transparent 25% 37%,var(--mint) 37% 62%,transparent 62% 74%,var(--mint) 74%);clip-path:polygon(0 0,100% 0,100% 26%,77% 26%,77% 63%,35% 63%,35% 100%,0 100%)}
+.tag,dt,.eyebrow{font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:.73rem}
+.tag{color:var(--mint);font-size:.65rem}
+.tag::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:2px}
+main{padding:12px 0 28px}
+.actions,.controls,dl div{flex-wrap:wrap}
+.heading{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 6px;margin-bottom:12px}
+.eyebrow,dt{color:#51696d}
+.eyebrow{font-size:.66rem}
+h1,h2{line-height:1.18;letter-spacing:-.045em}
+h1{font-size:clamp(1.6rem,5vw,2.45rem);grid-column:1/-1;grid-row:2}
+h2{font-size:1.22rem}
+.badge{font-size:.73rem;font-weight:650;color:#754309;background:#ffebc6;padding:4px 8px;border-radius:6px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+figure,#empty{border-radius:14px;overflow:hidden;background:#10141b;color:white}
+figure{scroll-margin-block:12px}
+video{display:block;width:100%;aspect-ratio:1}
+#empty{padding:22px;display:grid;align-content:center;min-height:245px;gap:10px;color:#c8d4d8}
+#empty h2{color:white;font-size:1.35rem}
+#empty svg{color:var(--mint)}
+#empty code{color:var(--mint);font-size:.9rem;margin:0}
+figcaption{padding:0 12px 10px;background:#1a252d}
+button,label{font:inherit;font-weight:650;border:0;border-radius:7px;padding:10px 14px;text-align:center;cursor:pointer;min-height:44px}
+label{position:relative;display:inline-flex;align-items:center;justify-content:center;background:#126b5c;color:white}
+label input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+label:focus-within,button:focus-visible,input:focus-visible{outline:3px solid #579fed;outline-offset:3px}
+button{background:#e0ebe8;color:#1c4340}
+button:disabled{opacity:.45;cursor:default}
+.controls{gap:6px}
+.controls button{background:#30414a;color:white;min-width:46px}
+#play{background:var(--mint);color:#102823;flex:1}
+#frame{font-variant-numeric:tabular-nums;font-size:.88rem;color:#d3e3e4;width:100%;text-align:center}
+#scrub{display:block;width:100%;margin:0;accent-color:var(--mint);height:44px;cursor:pointer}
+aside{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.details{padding:16px;border:1px solid var(--line);border-radius:12px;background:white}
+dl{margin-top:10px}
+dl div{padding:9px 0;border-bottom:1px solid var(--line)}
+dd{text-align:right;font-size:.92rem;font-weight:550;margin-left:auto}
+#warning{margin:16px 0 6px;font-weight:700;color:#854510}
+#blocker,.notes,#status,summary{font-size:.9rem}
+.notes{color:#4e6368;margin-top:6px}
+.actions{justify-content:flex-start;margin-bottom:6px}
+.actions label{flex:1}
+#status{font-weight:600;color:var(--teal)}
+#status[data-state=error]{color:#9c3217}
+#status[data-state=verified]::before{content:"✓";margin-right:6px}
+#midpoint{display:flex;align-items:center;gap:14px;text-align:left;padding:8px 12px 8px 8px;background:white;border:1px solid var(--line);border-radius:12px;color:var(--teal)}
+#midpoint img{width:64px;height:64px;border-radius:7px}
+#midpoint small{display:block;font-weight:500;color:#4e6368;font-variant-numeric:tabular-nums}
+#midpoint svg{margin-left:auto}
+#timing{font-size:.88rem;color:#435b60}
+#timing button{width:100%;margin-bottom:6px}
+#timing [data-state=incomplete]{color:#9c3217;font-weight:650}
+#timing [data-state=exact]{color:var(--teal)}
+#saveTiming{display:inline-flex;align-items:center;min-height:44px;color:var(--teal);font-weight:650}
+#timingBrief{display:none;font-size:.84rem;font-weight:650;color:var(--teal)}
+#timingBrief[data-state=incomplete]{color:#9c3217}
+@media(max-width:735px){
+  #timingBrief{display:block}
+  #actions:has(#timingBrief:not([hidden])) #status{display:none}
+}
+summary{cursor:pointer;color:var(--teal);font-weight:650;min-height:44px;padding:8px 0}
+code{display:block;font-size:.78rem;margin-top:6px;overflow-wrap:anywhere}
+#notices pre{max-height:18rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;padding:12px;background:white}
+#notices summary{overflow-wrap:anywhere}
+.workout .tag{letter-spacing:.06em;white-space:nowrap}
+.workout .tag::before{display:none}
+.workout .actions{justify-content:space-between;margin:0}
+.workout #status{font-size:.84rem}
+.workout #close{min-width:66px}
+.workout #empty{min-height:240px}
+.workout #context{font-size:.88rem;color:#435b60;margin-top:6px}
+.workout #caution{color:#804511;font-size:.86rem;font-weight:600}
+.workout #overview{display:grid;gap:6px}
+.workout aside{gap:12px}
+@media(min-width:736px){
+  nav{font-size:1rem;padding:16px 0}
+  .tag,.eyebrow{font-size:.73rem}
+  .heading{margin-bottom:14px}
+  .badge{grid-column:2;grid-row:1/3;font-size:.83rem;padding:6px 11px}
+  h1{grid-column:1}
+  .layout{grid-template-columns:minmax(0,1.4fr) minmax(275px,1fr);gap:clamp(18px,3.5vw,34px)}
+  #empty{min-height:380px;padding:10% 8%;gap:14px}
+  #empty h2{font-size:1.6rem}
+  .details{padding:18px 20px}
+  figcaption{padding:4px 16px 16px}
+  .controls{gap:8px}
+  #frame{width:auto}
+  .workout #overview{padding:0 0 14px;border-bottom:1px solid var(--line)}
+  .workout #status,.workout #caution{font-size:.95rem}
+  .workout aside{gap:16px}
+}
+@media(min-width:736px) and (min-height:800px){
+  main{padding-top:32px}
+}
+/* Keep the square recording beside its controls on a rotated phone. */
+@media(min-width:560px) and (max-height:500px){
+  nav{padding:6px 0}
+  main{display:grid;grid-template-columns:min(46%,calc(100svh - 54px)) minmax(0,1fr);column-gap:16px;padding-top:8px}
+  .layout,figure{display:contents}
+  video,#empty{grid-column:1;grid-row:1/4;align-self:start;position:sticky;top:8px;border-radius:14px}
+  #empty{min-height:0;padding:18px}
+  .heading,figcaption,aside{grid-column:2}
+  .heading{margin-bottom:8px}
+  h1{font-size:1.5rem}
+  figcaption{margin-bottom:10px;border-radius:14px}
+}
+</style>
+</head>
+<body>
+<header><nav><span class="brand"><i aria-hidden="true"></i>Forged Motion Studio</span><span class="tag" id="position">Offline</span></nav></header>
+<main>
+  <div class="heading">
+    <p class="eyebrow" id="setup">Private film review</p>
+    <span class="badge">Private technical preview</span>
+    <h1 id="name">Open a private film</h1>
+  </div>
+  <div class="layout">
+    <div id="empty">
+      <svg width="44" height="44" viewBox="0 0 48 48" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="4" y="8" width="40" height="32" rx="5"/><path d="M20 17l11 7-11 7z"/></svg>
+      <h2 id="prompt">Open the matching ZIP</h2>
+        <p id="instruction">The film stays on this device. Look for a ZIP that starts with</p>
+      <code id="hint"></code>
+    </div>
+    <figure id="screen" hidden>
+      <video muted playsinline aria-label="Technical exercise recording"></video>
+      <figcaption>
+        <input type="range" id="scrub" aria-label="Recording frame" min="0" step="1" value="0">
+        <div class="controls">
+          <button id="previous" aria-label="Previous frame">−1</button>
+          <button id="play">Play</button>
+          <button id="next" aria-label="Next frame">+1</button>
+          <output id="frame" for="scrub" aria-live="off"></output>
+        </div>
+      </figcaption>
+    </figure>
+    <aside>
+      <div id="overview">
+        <div class="actions" id="actions">
+          <label><span id="choose">Choose ZIP</span><input id="zip" type="file" accept=".zip,application/zip" disabled></label>
+          <span id="timingBrief" hidden></span>
+          <button id="reopen" hidden>Open film</button>
+          <button id="close" hidden>Close</button>
+        </div>
+        <p id="status" role="status" aria-atomic="true">Film not verified. Check the page before opening it.</p>
+        <p id="caution" hidden>Movement and anatomy await review.</p>
+      </div>
+      <button id="midpoint" hidden>
+        <img id="poster" alt="">
+        <span>Go to poster frame<small id="posterTime"></small></span>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 4l6 6-6 6"/></svg>
+      </button>
+      <section id="timing" hidden aria-label="Frame timing">
+        <button id="checkFrames">Check every frame</button>
+        <p id="continuous" role="status"></p>
+        <p id="scan"></p>
+        <!-- INSPECTION_CONTROLS --><a id="saveTiming" download="playback-timing.json" hidden>Save playback timing</a>
+      </section>
+      <section class="details">
+        <h2>Review details</h2>
+        <p id="context" hidden></p>
+        <dl>
+          <div><dt>Movement ID</dt><dd id="movement"></dd></div>
+          <div><dt>Mapping</dt><dd>Candidate</dd></div>
+          <div><dt>Studio</dt><dd id="variation"></dd></div>
+          <div><dt>Arm path</dt><dd id="arms"></dd></div>
+          <div><dt>Camera</dt><dd id="camera"></dd></div>
+          <div><dt>Recording</dt><dd id="clock"></dd></div>
+        </dl>
+        <p id="warning">Private use only</p>
+        <p id="blocker"></p>
+        <p class="notes">Technique, safety, appearance, artwork and redistribution still require review.</p>
+      </section>
+      <details><summary>File checks</summary>
+        <p class="notes">Expected ZIP SHA-256</p><code id="digest"></code>
+        <p class="notes" id="checks"></p>
+        <div id="identity" hidden>
+          <p class="notes">Selected film SHA-256</p><code id="filmId"></code>
+          <p class="notes">Library catalog SHA-256</p><code id="libraryId"></code>
+        </div>
+      </details>
+      <details id="credits" hidden><summary>Attribution and licenses</summary><div id="notices"></div></details>
+    </aside>
+  </div>
+</main>
+<!-- PREVIEW_ARCHIVE -->
+<script type="module">
+/* STUDIO_TRANSPORT */
+/* CONSUMER_MEDIA */
+/* CONSUMER_CLOCK */
+/* PREVIEW_READER */
+const plan = /* VERIFIED_PLAN */null;
+if (plan) start(plan);
+
+function start({film, members, blocker, workout}) {
+  const byId = id => document.getElementById(id);
+  const put = (id, value) => { byId(id).textContent = value; };
+  const {binding, presentation: view, bundle, request} = film;
+  const input = byId('zip'), poster = byId('poster'), scrub = byId('scrub');
+  const urls = [];
+  let selection, frameLabel, observe;
+  // The shared transport updates the slider immediately when a seek starts.
+  // Wait for the displayed frame before reporting its timestamp.
+  function showClock() {
+    if (!frameLabel) return;
+    const waiting = player.movie.seeking || (player.movie.requestVideoFrameCallback &&
+      player.presentedFrame() !== Number(scrub.value));
+    const text = waiting ? 'Seeking…' : frameLabel;
+    put('frame', text);
+    scrub.setAttribute('aria-valuetext', text);
+  }
+  const player = recordingPlayer(() => {
+    frameLabel = byId('frame').textContent;
+    showClock();
+  }, error => fail(error.message), frame => observe?.(frame));
+  player.movie.addEventListener('seeked', showClock);
+  put('name', binding.displayName);
+  put('setup', binding.equipment);
+  put('movement', binding.movementId);
+  put('variation', binding.variation_id);
+  put('arms', request.parameters.arm_path === 'low-arm' ? 'Low arm' : 'Counterbalance');
+  put('camera', view.camera === 'front' ? 'Front' : 'Side');
+  put('clock', view.duration_s + ' s · ' + view.fps + ' fps · ' + view.frames + ' frames');
+  put('posterTime', 'Frame ' + (view.poster_frame + 1) + ' · ' + (view.poster_frame / view.fps).toFixed(3) + ' s');
+  put('blocker', blocker);
+  put('hint', bundle.sha256.slice(0, 16) + '…');
+  put('digest', bundle.sha256);
+  if (workout) {
+    document.body.classList.add('workout');
+    document.title = binding.displayName + ' · Private workout preview';
+    put('position', 'Day ' + workout.day + ' · #' + workout.slot);
+    put('context', 'Forged · Day ' + workout.day + ' · Exercise ' + workout.slot +
+      ' · Fourth day ' + (workout.fourth_day ? 'on' : 'off'));
+    put('instruction', 'This offline copy contains one private recording. It stays on this device.');
+    put('filmId', film.film_id);
+    put('libraryId', workout.library_sha256);
+    for (const id of ['context','identity','caution']) byId(id).hidden = false;
+    byId('hint').hidden = true;
+    input.closest('label').hidden = true;
+    byId('actions').prepend(byId('status'));
+  }
+  function state(value, message) {
+    byId('status').dataset.state = value;
+    put('status', message);
+  }
+  function clear() {
+    selection?.abort();
+    observe = null;
+    selection = null;
+    byId('screen').hidden = true;
+    byId('empty').hidden = false;
+    byId('close').hidden = true;
+    byId('reopen').hidden = !workout;
+    byId('credits').hidden = true;
+    byId('credits').open = false;
+    byId('notices').replaceChildren();
+    byId('midpoint').hidden = true;
+    poster.removeAttribute('src');
+    player.clear();
+    for (const url of urls.splice(0)) URL.revokeObjectURL(url);
+    input.value = '';
+    frameLabel = null;
+    scrub.value = 0;
+    scrub.removeAttribute('aria-valuetext');
+    put('frame', '');
+    put('prompt', workout ? 'Film closed' : 'Open the matching ZIP');
+    put('checks', '');
+    put('choose', 'Choose ZIP');
+    state('idle', workout ? 'Offline preview' : 'Waiting for the matching ZIP.');
+  }
+  function fail(message) {
+    clear();
+    if (workout) put('prompt', 'Film unavailable');
+    state('error', 'Not verified. ' + message);
+  }
+  function localURL(blob) {
+    const url = URL.createObjectURL(blob);
+    urls.push(url);
+    return url;
+  }
+  async function open(file) {
+    clear();
+    if (!workout && !file) return;
+    byId('reopen').hidden = true;
+    selection = new AbortController();
+    const {signal} = selection;
+    put('prompt', 'Checking your film…');
+    put('choose', 'Change ZIP');
+    put('close', 'Cancel');
+    byId('close').hidden = false;
+    state('checking', 'Checking the ZIP and each file…');
+    const timer = setTimeout(() => fail('Check timed out. Open the film again.'), 20000);
+    signal.addEventListener('abort', () => clearTimeout(timer), {once:true});
+    try {
+      if (workout) file = previewArchive(plan, byId('archive')?.textContent);
+      const key = workout?.binding ?? binding;
+      const media = await checkedFilm(file, plan, key.movementId, key.equipment, signal);
+      if (signal.aborted) return;
+      if (workout) {
+        const notices = await previewNotices(file, members);
+        if (signal.aborted) return;
+        for (const {path, text} of notices) {
+          const detail = document.createElement('details');
+          const title = document.createElement('summary'), body = document.createElement('pre');
+          title.textContent = path;
+          body.textContent = text;
+          detail.append(title, body);
+          byId('notices').append(detail);
+        }
+      }
+      // The PNG shows the middle of the squat. Using it as video.poster
+      // would conceal the first decoded frame until the first play or seek.
+      poster.src = localURL(media.poster);
+      await poster.decode();
+      if (signal.aborted) return;
+      if (poster.naturalWidth !== view.width || poster.naturalHeight !== view.height)
+        throw Error('Unexpected poster dimensions.');
+      clearTimeout(timer);
+      observe = /* CLOCK_FACTORY */(player, view, signal, workout ? timingDownload(plan) : undefined);
+      await player.load(localURL(media.video), {fps:view.fps, parameters:request.parameters});
+      if (signal.aborted) return;
+      if (player.movie.videoWidth !== view.width || player.movie.videoHeight !== view.height)
+        throw Error('Unexpected video dimensions.');
+      byId('screen').hidden = false;
+      byId('empty').hidden = true;
+      byId('midpoint').hidden = false;
+      byId('timing').hidden = false;
+      byId('credits').hidden = !workout;
+      put('close', 'Close');
+      put('checks', members.map(member => member.path).join(' · '));
+      state('verified', workout ? 'Files verified · ' + view.duration_s + ' s · ' + view.fps + ' fps' :
+        'ZIP verified · ' + members.length + ' files matched');
+    } catch (error) {
+      if (!signal.aborted) fail(workout ? 'Check the original file and reopen it.' : error.message);
+    }
+  }
+  if (workout) byId('reopen').onclick = () => open();
+  else {
+    input.onchange = () => open(input.files[0]);
+    input.disabled = false;
+  }
+  byId('close').onclick = () => {
+    clear();
+    (workout ? byId('reopen') : input).focus();
+  };
+  byId('midpoint').onclick = () => {
+    if (byId('screen').hidden) return;
+    scrub.value = view.poster_frame;
+    scrub.dispatchEvent(new Event('input'));
+    scrub.focus();
+    byId('screen').scrollIntoView({block:'nearest'});
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) player.freeze(true);
+  });
+  addEventListener('pagehide', clear);
+  if (workout) open();
+  else clear();
+}
+</script>
+</body>
+</html>

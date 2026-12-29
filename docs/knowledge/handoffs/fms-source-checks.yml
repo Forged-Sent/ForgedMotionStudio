@@ -1,0 +1,23 @@
+# Pending installation at .github/workflows/fms-source-checks.yml by the guarded supervisor.
+name: Studio source checks
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  source-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check source contracts without private fixtures
+        run: python -S tests/source_gate.py

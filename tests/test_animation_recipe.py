@@ -45,6 +45,29 @@ class AnimationRecipeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'performer consent'):
             verify_recipe(record, self.variation, self.root)
 
+    def test_engineering_preflight_reports_only_unsatisfied_requirements(self):
+        record = self.pending
+        record['rig'] = dict(id='mpfb', source=self.file)
+        record['outputs']['glb'] = self.file
+        record['review'].update(engineering='PASS', evidence={'readback': self.file})
+        with self.assertRaisesRegex(
+                ValueError, 'requires motion source, documented source rights, full-cycle contact evidence$'):
+            verify_recipe(record, self.variation, self.root)
+
+    def test_missing_evidence_names_its_recipe_field_and_relative_path(self):
+        absent = dict(path='absent.json', sha256='0' * 64)
+        cases = [
+            ({'motion': dict(kind='synthetic', duration_s=3, source=absent)}, 'motion.source'),
+            ({'equipment_contact': dict(self.pending['equipment_contact'], evidence={'floor': absent})},
+             'equipment_contact.evidence.floor'),
+            ({'source_rights': dict(status='documented', motion_license='test grant', evidence={'grant': absent})},
+             'source_rights.evidence.grant'),
+        ]
+        for change, field in cases:
+            with self.subTest(field=field), self.assertRaises(ValueError) as error:
+                verify_recipe(dict(self.pending, **change), self.variation, self.root)
+            self.assertEqual(str(error.exception), f'{field}: Missing file: absent.json')
+
     def test_changed_file_and_unsafe_path_are_rejected(self):
         self.pending['outputs']['sample'] = self.file
         verify_recipe(self.pending, self.variation, self.root)

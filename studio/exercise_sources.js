@@ -3,7 +3,7 @@ import {sha256} from './review/packet.js';
 // Only these local instructions can appear in the form. A source response
 // never supplies a path to open, a command to run, or a new action.
 const shared = {
-  builder:['Studio build files', 'Check the Python dependencies and restore the matching Studio code and reference files. Restart the local server if you changed the code.'],
+  builder:['Studio build files', 'Check the Python dependencies and exact reviewed Studio source revision. If source fingerprints changed, use an isolated matching checkout or requalify the build; do not overwrite newer code or reissue historical hashes. A verified review ZIP remains independent.'],
   notices:['Source notices', 'Restore the project and component licenses from the same checkout. For a carry, include the Walk and Handhold notices.']
 };
 const squat = {

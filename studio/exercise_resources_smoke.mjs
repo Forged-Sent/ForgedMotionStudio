@@ -90,6 +90,12 @@ async function trackHand(page, focus) {
 // Seek away from the first frame, then compare the decoded pixels and the
 // actual presentation clock across the 3D and recording-only review paths.
 async function presentedFrames(page) {
+  // A poster can mask frame zero even when the decoder and 3D clock agree.
+  // Exclude the browser's fading native controls from the screenshot.
+  const video = page.locator('video');
+  await video.evaluate(v => { v.controls = false; });
+  const visible = async () => createHash('sha256').update(await video.screenshot()).digest('hex');
+  const initial = await visible();
   const frames = await page.evaluate(async () => {
     const video = document.querySelector('video'), input = document.querySelector('#scrub');
     const canvas = document.createElement('canvas');
@@ -119,6 +125,8 @@ async function presentedFrames(page) {
     }
     return readings;
   });
+  assert.equal(await visible(),initial,'Opening image differs from the actual first recording frame');
+  await video.evaluate(v => { v.controls = true; });
   assert.equal(new Set(frames.map(f => f.sha256)).size, 3);
   return frames;
 }
