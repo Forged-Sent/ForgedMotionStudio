@@ -21,6 +21,26 @@ from exercise_variations import SQUAT, catalog, request_for, validate_request
 
 
 class RecipePreflightTests(unittest.TestCase):
+    def test_batch_source_gate_rejects_missing_and_corrupt_glb_bytes(self):
+        import exercise_factory_batch as factory
+
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        source = root / 'source.glb'
+        original_reader = motion_clips.pinned_glb
+        with patch.object(motion_clips, 'pinned_glb',
+                          side_effect=lambda _path, sha: original_reader(source, sha)), \
+                patch.object(intake, 'ROOT', root):
+            for state in ('unreadable', 'invalid'):
+                with self.subTest(state=state), redirect_stdout(StringIO()) as stdout, \
+                        redirect_stderr(StringIO()) as stderr:
+                    if state == 'invalid':
+                        source.write_bytes(b'glTF corrupt fixture')
+                    self.assertEqual(factory.main(['prepare-batch', 'test', 'push-up', '--dry-run']), 1)
+                    row, = json.loads(stdout.getvalue())['rows']
+                    self.assertEqual((row['status'], row['phase']), ('error', 'source'))
+                    self.assertIn(f'Motion source pack {state}', stderr.getvalue())
+                    self.assertFalse((root / 'outputs' / 'factory29-test').exists())
+
     def test_batch_without_family_flag_replays_legacy_receipt(self):
         record = dict(schema=intake.SCHEMA, normalized_sha256='a' * 64)
         root = Path(self.enterContext(TemporaryDirectory())).resolve()

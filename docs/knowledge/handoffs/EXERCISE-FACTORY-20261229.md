@@ -526,3 +526,62 @@ exports or archive candidates were produced. GitHub readback confirmed
 draft PR #7 open at the local base HEAD
 `486c4324cb8d63a94ba4fe2f3ea89aa2ee43f23f`. This cycle's changes are local
 and unstaged. [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+
+## Factory receipt dry run and failed-row retry
+
+The [Factory CLI](../../../studio/exercise_factory_batch.py) adds
+`--dry-run` and a retry mode bound to the SHA-256 of a prior write
+report. A dry run resolves the same source, rights, normalized motion
+and rig inputs as a write and reports which receipts it could prepare
+or reuse. A retry with the same run and ordered IDs sends failed rows
+to the existing exclusive-create writer. It recompiles the successful
+rows to validate receipt freshness and compares the resulting digests to
+the prior report and current files. Progress goes to stderr. Stdout
+keeps the full ordered report, including previously successful rows.
+An interrupted write without a complete JSON report can use the regular
+prepare command to verify and reuse the receipts already present.
+
+```powershell
+$evidencePath = 'work/overnight/exercise-factory-20261229-continuation'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+python -B studio/exercise_factory_batch.py prepare-batch cycle21-batch push-up jumping-jack --dry-run
+python -B studio/exercise_factory_batch.py prepare-batch cycle21-batch push-up jumping-jack > "$evidencePath/cycle21-prepare.json"
+$reportPin = (Get-FileHash "$evidencePath/cycle21-prepare.json").Hash.ToLowerInvariant()
+python -B studio/exercise_factory_batch.py prepare-batch cycle21-batch push-up jumping-jack --retry-report "$evidencePath/cycle21-prepare.json" --retry-sha256 $reportPin
+python -B -S "$evidencePath/cycle21-readback.py"
+python -B -m unittest -v tests.test_add_exercise_batch tests.test_add_exercise tests.test_exercise_source_compatibility
+python -S tests/source_gate.py
+```
+
+All three receipt commands exited 0. Dry run took 4.204 s and left the
+selected output folder absent. Prepare took 3.982 s and wrote two receipts
+to `outputs/factory29-cycle21-batch/`. Replay took 4.166 s and reused both
+receipts. The previous 3.762 s preparation and 3.646 s verified reuse remain
+the fastest observed two-receipt timings. The standard-library readback
+decoded the original source action and 163-joint bind GLB headers and JSON,
+and matched the SHA-256 values of the two receipts, both notices and the
+source and rig. Exact pins are in the ignored `cycle21-readback.log`.
+
+Focused verification passed 38 Python tests. Controls covered missing and
+corrupt source bytes, stale receipt contents, partial batch recovery,
+changed report pins, selection order and revalidation of a previously
+successful row. The strict source gate passed 211 Python and 102 Node tests
+with zero skips.
+
+Full local discovery (`python -B -m unittest discover -s tests -v`) ran
+1,118 tests in 634.053 s with single-thread BLAS/OpenMP. It passed 1,106
+with 12 optional curl skips and zero errors. The earlier fixture
+permission and held Carry errors did not recur locally.
+Supervisor-context access remains unverified. See `cycle21-full.log`.
+
+Zero newly qualified movements. The two outputs are diagnostic receipts
+with engineering BLOCKED and human review pending. Retarget, contacts,
+deformation, media and motion approval are outside this cycle. Live Carry
+remains BLOCKED. The next movement qualification stage requires exact
+licensed source and technique evidence, then movement-specific retarget,
+contact, deformation and independent media QA. No new archive candidates
+or Astra readiness evidence. The six owner file hashes were verified and
+the index is empty. GitHub confirmed the open draft PR at the checkout
+head `adf4758f86fbd76c3e89c3af213fdf2e583d74b5`. The cycle changes are
+local and unstaged. [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)

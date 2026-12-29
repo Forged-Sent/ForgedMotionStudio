@@ -247,6 +247,100 @@ class FactoryBatchCliTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
         self.intake.family_recipe.assert_not_called()
 
+    def batch(self, *flags):
+        with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+            code = factory.main(['prepare-batch', 'test', 'push-up', 'jumping-jack', *flags])
+        return code, json.loads(stdout.getvalue()), stderr.getvalue()
+
+    def set_up_rows(self):
+        self.intake.family_folder.side_effect = lambda _run, key, **_options: self.scope / key
+        return {
+            key: dict(schema=FAMILY_SCHEMA, variation_id=key, normalized_sha256='a' * 64,
+                      contract=dict(policy=profile.contact), quality=blocked_quality(profile.contact),
+                      validated_export=False, public_ready=False)
+            for key, profile in self.intake.PROFILES.items()
+        }
+
+    def retry_flags(self, report):
+        raw = encoded(report) + b'\n'
+        pin = sha256(raw).hexdigest()
+        path = self.root / f'{pin}.json'
+        path.write_bytes(raw)
+        return '--retry-report', str(path), '--retry-sha256', pin
+
+    def test_dry_run_checks_both_rows_without_persisting_receipts(self):
+        records = self.set_up_rows()
+        self.intake.family_recipe.side_effect = lambda key, **_options: records[key]
+        code, report, progress = self.batch('--dry-run')
+        self.assertEqual(code, 0)
+        self.assertEqual(report['counts'], dict(selected=2, prepared=0, reused=0, error=0, would_prepare=2))
+        self.assertIn('[2/2] jumping-jack', progress)
+        self.assertEqual(list(self.scope.parent.iterdir()), [])
+        self.intake.family_folder.assert_not_called()
+        self.assertEqual(self.batch()[0], 0)
+        path = self.scope / 'push-up' / 'add-exercise.json'
+        path.write_bytes(path.read_bytes() + b'corrupt')
+        original = path.read_bytes()
+        code, report, _ = self.batch('--dry-run')
+        self.assertEqual(code, 1)
+        self.assertEqual(report['status'], 'PARTIAL')
+        self.assertEqual([row['status'] for row in report['rows']], ['error', 'reused'])
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_partial_batch_retries_only_failed_row_and_revalidates_cached_row(self):
+        records = self.set_up_rows()
+        source = self.root / 'source.glb'
+
+        def recipe(key, **_options):
+            if key == 'jumping-jack':
+                if sha256(source.read_bytes()).hexdigest() != sha256(b'test source').hexdigest():
+                    raise ValueError('Motion source fingerprint differs')
+            return records[key]
+
+        self.intake.family_recipe.side_effect = recipe
+        code, partial, progress = self.batch()
+        self.assertEqual(code, 1)
+        self.assertIn(source.name, progress)
+        self.assertEqual(partial['status'], 'PARTIAL')
+        source.write_bytes(b'corrupt GLB')
+        code, report, progress = self.batch(*self.retry_flags(partial))
+        self.assertEqual(code, 1)
+        self.assertIn('Motion source fingerprint differs', progress)
+        self.assertEqual([row['status'] for row in report['rows']], ['reused', 'error'])
+        self.assertFalse((self.scope / 'jumping-jack' / 'add-exercise.json').exists())
+
+        source.write_bytes(b'test source')
+        self.intake.family_folder.reset_mock()
+        path = self.scope / 'push-up' / 'add-exercise.json'
+        original = path.read_bytes()
+        code, report, progress = self.batch(*self.retry_flags(report))
+        self.assertEqual(code, 0)
+        self.assertIn('failed rows: 1, receipts to revalidate: 1', progress)
+        self.assertEqual([row['status'] for row in report['rows']], ['reused', 'prepared'])
+        self.intake.family_folder.assert_called_once_with('test', 'jumping-jack', scope='factory29')
+        self.assertEqual(path.read_bytes(), original)
+
+        records['push-up']['normalized_sha256'] = 'f' * 64
+        code, report, _ = self.batch(*self.retry_flags(report))
+        self.assertEqual(code, 1)
+        self.assertEqual(report['rows'][0]['phase'], 'receipt')
+        self.assertEqual(report['rows'][1]['status'], 'reused')
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_retry_rejects_wrong_pin_order_and_dry_run_report_before_source_checks(self):
+        records = self.set_up_rows()
+        self.intake.family_recipe.side_effect = lambda key, **_options: records[key]
+        _, report, _ = self.batch()
+        flags = self.retry_flags(report)
+        _, dry_run, _ = self.batch('--dry-run')
+        for arguments in (('push-up', 'jumping-jack', *flags[:-1], 'b' * 64),
+                          ('jumping-jack', 'push-up', *flags),
+                          ('push-up', 'jumping-jack', *self.retry_flags(dry_run))):
+            self.intake.family_recipe.reset_mock()
+            with self.subTest(arguments=arguments), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                factory.main(['prepare-batch', 'test', *arguments])
+            self.intake.family_recipe.assert_not_called()
+
 
 class FamilyContractTests(unittest.TestCase):
     def setUp(self):

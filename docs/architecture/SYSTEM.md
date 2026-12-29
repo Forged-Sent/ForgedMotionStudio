@@ -1103,7 +1103,18 @@ Forearm plank is the first reference and support policy for this screen.
 The [Exercise Factory receipt CLI](../../studio/exercise_factory_batch.py)
 lists the exact diagnostic source, family and equipment choices and prepares
 receipts under `outputs/factory29-<run>/`. Repeating a run rechecks current
-source, rights and rig inputs before reusing byte-identical receipts. The
+source, rights and rig inputs before reusing byte-identical receipts.
+`prepare-batch <run> <exact IDs...> --dry-run` compiles and checks the same
+inputs in temporary scratch space and reports which rows would be prepared,
+reused or blocked before writing any receipts. Save the stdout JSON from a
+write run and record its file SHA-256 to resume with the same run and ordered
+IDs plus `--retry-report <file> --retry-sha256 <digest>`. Resume sends only
+previously failed rows to the writer. It revalidates successful rows against
+current inputs, the previous report and the on-disk receipt. Stale or missing
+successful receipts surface as row errors. Progress goes to stderr, and the
+stdout report preserves selection order with counts and a scoped
+`PASS`, `PARTIAL` or `FAIL`. These statuses cover receipt integrity or preflight.
+Engineering stays `BLOCKED` with human review pending. The
 Studio research drawer lets authors filter for recorded diagnostic
 assessments and displays source checks separately from MPFB geometry checks.
 Each historical assessment identifies the measured GLB by SHA-256. The
