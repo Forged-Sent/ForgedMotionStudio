@@ -1063,10 +1063,15 @@ only after current input checks reproduce its bytes. It records the checks
 that still need measured contact, skin and export evidence and leaves human
 review pending.
 
-The inputs available to this mode are Pushup and Jumping Jacks. They remain
-diagnostic. Studio Generate and the FNS consumer catalog retain their separate
-entry points and approval checks. See the [factory handoff](../knowledge/handoffs/EXERCISE-FACTORY-20261228.md)
-for the command, current evidence and the next integration step.
+The `prepare-batch --family-recipe --retarget` mode accepts Pushup and
+Jumping Jacks and writes to `outputs/factory29-<run>/`. The batch checks each
+family receipt before dispatching the existing MPFB solver. A separate retarget
+manifest binds the original receipt, decoded GLB, sampled geometry and source
+evidence. Diagnostic integrity can pass while the measured contact, strain
+and loop gates fail. A retarget manifest has no authority to qualify a
+movement or supply media to Studio Generate or the FNS consumer catalog.
+See the [retarget handoff](../knowledge/handoffs/EXERCISE-FACTORY-20261229.md)
+for reproduction and the outstanding archive receiver integration.
 
 
 The December 28 diagnostic family receipt and recovery notes distinguish

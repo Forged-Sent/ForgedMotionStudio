@@ -9,7 +9,7 @@ BATCH = 'fms-add-exercise-batch/1'
 FAMILY_BATCH = 'fms-add-exercise-batch/2'
 
 
-def prepare_batch(run, keys, *, profiles, folder, recipe, progress, receipt_run=None):
+def prepare_batch(run, keys, *, profiles, folder, recipe, progress, receipt_run=None, retarget=None):
     """Prepare exact diagnostic recipes and report each result in selection order."""
     require(0 < len(keys) <= len(profiles) and len(keys) == len(set(keys))
             and all(key in profiles for key in keys), 'Choose distinct exact motion profile IDs')
@@ -45,6 +45,11 @@ def prepare_batch(run, keys, *, profiles, folder, recipe, progress, receipt_run=
                        receipt=f'{receipt_run or run}/{key}/add-exercise.json')
             if quality is not None:
                 row['quality'] = quality
+            if retarget is not None:
+                phase = 'retarget'
+                progress(f'{label}: {status} receipt, building diagnostic')
+                row['diagnostic'] = retarget(path, record, expected)
+                row['quality'] = row['diagnostic']['quality']
         except (OSError, ImportError, ValueError) as error:
             row = dict(variation_id=key, status='error', phase=phase, error=str(error))
         rows.append(row)
@@ -55,4 +60,6 @@ def prepare_batch(run, keys, *, profiles, folder, recipe, progress, receipt_run=
                   validated_export=False, public_ready=False)
     if receipt_run is not None:
         report.update(schema=FAMILY_BATCH, status_scope='receipt_integrity', engineering='BLOCKED')
+    if retarget is not None:
+        report.update(schema='fms-add-exercise-batch/3', status_scope='diagnostic_integrity')
     return report

@@ -111,6 +111,50 @@ class AddExerciseBatchTests(unittest.TestCase):
         self.assertNotIn('quality', rejected['rows'][0])
 
 
+    def test_diagnostic_batch_consumes_only_current_family_receipts(self):
+        for key, policy in (('push-up', 'palm-toe-support'), ('jumping-jack', 'stance-flight')):
+            self.inputs[key].update(schema=FAMILY_SCHEMA, variation_id=key, contract=dict(policy=policy),
+                                    quality=blocked_quality(policy), validated_export=False, public_ready=False)
+
+        def diagnose(path, record, expected):
+            self.assertEqual(path.read_bytes(), expected)
+            self.assertEqual(self.inputs[path.parent.name], record)
+            return dict(quality=dict(record['quality'], playback='FAIL'))
+
+        retarget = Mock(side_effect=diagnose)
+
+        def batch():
+            return prepare_batch('run', list(self.inputs), profiles=self.inputs, recipe=self.recipe,
+                                 folder=lambda _run, key: self.root / 'factory29-run' / key,
+                                 receipt_run='factory29-run', retarget=retarget, progress=self.progress.append)
+
+        first = batch()
+        self.assertEqual(first['status'], 'PASS')
+        self.assertEqual(first['status_scope'], 'diagnostic_integrity')
+        self.assertEqual(first['engineering'], 'BLOCKED')
+        row = first['rows'][0]
+        self.assertEqual(row['quality']['playback'], 'FAIL')
+        path = self.root / row['receipt']
+        original = path.read_bytes()
+        self.assertEqual(self.inputs['push-up']['quality']['playback'], 'NOT VERIFIED')
+
+        self.inputs['push-up']['normalized_sha256'] = 'f' * 64
+        retarget.reset_mock()
+        second = batch()
+        self.assertEqual(second['status'], 'PARTIAL')
+        self.assertEqual(second['rows'][0]['phase'], 'receipt')
+        self.assertEqual(second['rows'][1]['status'], 'reused')
+        self.assertEqual(retarget.call_count, 1)
+        self.assertEqual(path.read_bytes(), original)
+
+        retarget.side_effect = ValueError('Invalid normalized action')
+        third = batch()
+        self.assertEqual(third['status'], 'FAIL')
+        self.assertEqual(third['rows'][1]['phase'], 'retarget')
+        self.assertNotIn('diagnostic', third['rows'][1])
+        self.assertNotIn('quality', third['rows'][1])
+
+
 class FamilyContractTests(unittest.TestCase):
     def setUp(self):
         self.profile = dict(family='push', contact='palm-toe-support', constraint='stationary-palm-toe',

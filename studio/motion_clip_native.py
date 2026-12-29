@@ -20,11 +20,15 @@ ROOT = Path(__file__).resolve().parents[1] / 'outputs/motion-clips'
 LIMIT = 1e-5
 
 
-def probe(path):
+def probe(path, *, factory29=False):
     folder = Path(path).resolve()
-    if folder.parent.parent != ROOT or not all(
+    scope = folder.parent.parent
+    matches_scope = (folder.parent.name == 'retarget' and scope.parent == ROOT.parent
+                     and re.fullmatch(r'factory29-[a-z0-9]+(?:-[a-z0-9]+)*', scope.name)
+                     and len(scope.name) <= 70) if factory29 else scope == ROOT
+    if not matches_scope or not all(
             re.fullmatch('[a-z0-9][a-z0-9_-]*', part) for part in (folder.name, folder.parent.name)):
-        raise ValueError('Expected outputs/motion-clips/<run>/<variation>')
+        raise ValueError('Expected the selected local diagnostic namespace')
     data = (folder / 'parity-samples.json').read_bytes()
     job = json.loads(data)
     duration, fps = job['duration_s'], job['fps']
@@ -89,4 +93,7 @@ def probe(path):
 
 
 if __name__ == '__main__':
-    probe(sys.argv[sys.argv.index('--') + 1])
+    args = sys.argv[sys.argv.index('--') + 1:]
+    if len(args) not in (1, 2) or args[1:] not in ([], ['--factory29']):
+        raise SystemExit('Expected diagnostic folder and optional --factory29')
+    probe(args[0], factory29=len(args) == 2)

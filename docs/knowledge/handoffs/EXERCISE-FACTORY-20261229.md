@@ -1,10 +1,108 @@
-# December 29 exercise factory regression triage
+# December 29 exercise factory
+
+## Family receipt to MPFB retarget
+
+The [batch CLI](../../../studio/add_exercise.py) connected both registered
+family receipts to the existing diagnostic solver. It built two skinned
+163-joint MPFB GLBs and qualified **zero new movements**. Both profiles remain
+engineering **BLOCKED**, and technique, appearance, safety, rights and brand
+review remain pending. The batch's PASS applies to diagnostic integrity.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+python -B studio/add_exercise.py prepare-batch receipt-retarget-01 push-up jumping-jack --family-recipe --retarget
+python -B -m unittest -v tests.test_add_exercise tests.test_add_exercise_batch
+python -S tests/source_gate.py
+```
+
+Use a fresh run ID for another build. This run took 285.24 s including both
+retargets and geometry audits. Repeating the exact run rechecked and reused
+both receipts, refused to overwrite both builds and exited 1 in 3.49 s. The
+two receipts, two manifests and two GLBs retained their original hashes.
+To resume an interrupted batch, select only variations without an existing
+retarget directory. Use a fresh ID for a variation with incomplete output.
+The preceding receipt-only benchmark remains 5.65 s prepare and 4.95 s reuse
+for two variations.
+
+The CLI emitted the batch JSON separately from progress on stderr. Each
+`outputs/factory29-receipt-retarget-01/retarget/<variation>/family-retarget.json`
+binds the original receipt to normalized motion, source and target reports,
+baked motion, parity plans and GLB. The new mode samples the uncorrected
+registered diagnostic controls. The corrected historical diagnostics remain
+separate evidence.
+
+| Variation | Target geometry samples + holdouts | Contact | Skin | Loop seam | Blender target skin / joint maximum |
+| --- | ---: | --- | --- | ---: | ---: |
+| Pushup, source action 50 | 593 + 9 | PASS, 0.080 mm max continuous slip | FAIL | 19.715 mm, FAIL | 3.301 / 2.971 µm, 19 samples |
+| Jumping Jacks, source action 40 | 481 + 17 | FAIL, 7.935 mm sampled drift and 1.093 mm continuous slip | FAIL | 58.529 mm, FAIL | 2.743 / 2.346 µm, 35 samples |
+
+Both target imports passed the existing strict <10 µm gate in Blender 4.5.11
+LTS `4db51e9d1e1e`. This exercised the MPFB exports. The original jumping
+source import remains blocked. Khronos glTF Validator `2.0.0-dev.3.10`
+reported zero errors and one `NODE_SKINNED_MESH_NON_ROOT` warning per file.
+Readback outside Studio checked source, bind, notice, tool, manifest and GLB
+hashes and all 108 referenced surface witnesses. It retained the exact source
+action names and indices, and confirmed 163 skin joints in each output.
+
+Offline Chromium 145.0.7632.6 reopened both target GLBs at 320 and 960 px
+through the existing diagnostic viewer. The readback mounted the two scoped
+output folders at the viewer's test URLs without changing the viewer. All 108
+probes passed the strict <10 µm check. Pushup's worst skin and joint differences
+were 0.241 and 0.123 µm. Jumping Jacks measured 0.436 and 0.231 µm. Four side
+posters were reopened and hashed. The test harness first omitted an existing
+`.mjs` dependency and then required exact equality at Pushup's float32 end
+time. The corrected run uses the existing 1 µs clock tolerance and keeps
+the original geometry tolerances. MP4 recording, FFmpeg verification and
+ZIP sealing are **NOT VERIFIED** for these diagnostics.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| CC0 Mesh2Motion add-on pack | `a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95` |
+| Mesh2Motion rights notice | `52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f` |
+| MPFB bind | `3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da` |
+| MPFB CC0 notice | `f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c` |
+| Pushup normalized motion | `a376b734a8b077a585328a418245aa83c403509a6daa00ddae082a96dd42dcca` |
+| Jumping Jacks normalized motion | `38ac0c1c4792da1b581d965f27aefa8b395c9dae67313edfa025c656689de44c` |
+| Pushup target GLB | `2c1df25976e9ebdcb268323bf662781d9b7573463bb22747d0691fc9bf5e8a97` |
+| Jumping Jacks target GLB | `8b12483820f7d88ebd40b63773d91fe3ca330b1427b622ddd20f3fe19bfdd85c` |
+
+### Reopen and next stage
+
+The [local evidence folder](../../../work/overnight/exercise-factory-20261229-continuation)
+contains the independent `lane5-readback.py` reader and `lane5-readback.jsonl`
+results. Run it with the original `lane5-retarget.json` batch report. For each
+variation, run `node studio/validate_gltf.mjs <diagnostic.glb>` and
+`blender -b --factory-startup --python-exit-code 1 -P studio/motion_clip_native.py -- <retarget-variation-folder> --factory29`
+before the reader. Use the installed Blender 4.5.11 executable.
+The same evidence folder contains `lane5-browser.mjs`, the Chromium harness
+with an explicit variation argument. Its retained posters require a fresh
+diagnostic destination for another run.
+
+Next, bind independently verified capture media and the existing archive
+receiver to the family manifest. Keep archive and playback integrity separate
+from the failed motion measurements. Then test a causal wrist and entry
+correction against Pushup and a held-out source before seeking a second
+qualification. Jumping Jacks requires source screening for a natural reset
+before another corrective build.
+
+The local branch and [draft PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+were both at `6fc4f341e948f47486930066b28ea30c917bca63` during this work.
+The retarget changes are unstaged. The targeted suite passed 29 tests, and
+the source gate passed 205 Python plus 102 Node tests. With the single-thread
+environment used above, `python -B -m unittest discover -s tests -v` completed
+1,099 local tests in 639.135 s with 1,087 passes, 12 optional sealed-curl
+skips and zero failures or errors. The prior athlete and held Carry errors
+did not reproduce in this run. Effective fixture access under the supervisor's
+separate context remains **NOT VERIFIED**, and live Carry stays **BLOCKED**.
+
+## Earlier regression triage
 
 Lane 3 regression follow-up at `024a61c0d79de1bca897211d7e4cf40cc61b7949` on `codex/astra63-motion-continuation-20261214-235506`, the branch assigned to draft PR #7. This cycle qualified zero new movements. The prior [factory handoff](EXERCISE-FACTORY-20261228.md#receipt-replay) records the two-receipt intake timings of 5.65 s to prepare and 4.95 s to reuse. This cycle measured regression replay only.
 
 ## Athlete fixture
 
-The prior [full discovery log](../../../work/overnight/exercise-factory-20261228/recovery-full-regression.log) records 1,090 tests, nine errors and 12 skips. Eight errors were file-read or directory-entry access denials at `outputs/realistic-athlete/v1/athlete.glb`. The current process read all 7,425,948 bytes and recovered SHA-256 `41119644afd267958c8fbc11375ff7a40626b846a3f1440a70e0aebc4b118f99`, matching the [original custody record](SOL-MAX-REALISTIC-ATHLETE.md). The five affected modules passed all 15 local tests using `python -B -m unittest discover -s tests -p '<module>.py' -v` for each of `test_athlete_graphite`, `test_athlete_insets`, `test_hand_relaxed`, `test_hand_thumb_relaxation` and `test_hand_wrist_support`. The supervisor's effective read access remains **NOT VERIFIED**. Full discovery remains **PARTIAL** from the previous run.
+The prior [full discovery log](../../../work/overnight/exercise-factory-20261228/recovery-full-regression.log) records 1,090 tests, nine errors and 12 skips. Eight errors were file-read or directory-entry access denials at `outputs/realistic-athlete/v1/athlete.glb`. The triage process read all 7,425,948 bytes and recovered SHA-256 `41119644afd267958c8fbc11375ff7a40626b846a3f1440a70e0aebc4b118f99`, matching the [original custody record](SOL-MAX-REALISTIC-ATHLETE.md). The five affected modules passed all 15 local tests using `python -B -m unittest discover -s tests -p '<module>.py' -v` for each of `test_athlete_graphite`, `test_athlete_insets`, `test_hand_relaxed`, `test_hand_thumb_relaxation` and `test_hand_wrist_support`. The supervisor's effective read access remains **NOT VERIFIED**.
 
 ## Held Carry
 
@@ -22,6 +120,6 @@ All nine held Carry tests passed with the single-thread environment. The origina
 
 ## Next verification
 
-Run any next full discovery from a process that can hash the canonical athlete fixture and has both thread variables set before launching Python. Check the athlete and Carry fixture digests first. An access denial in that context still leaves the affected tests **NOT VERIFIED** there. No source fix was warranted by the targeted results. Fixture bytes, pins, thresholds and ACLs were kept intact.
+For supervisor verification, run discovery from a process that can hash the canonical athlete fixture and has both thread variables set before launching Python. Check the athlete and Carry fixture digests first. An access denial in that context still leaves the affected tests **NOT VERIFIED** there. The retarget cycle's local discovery results are recorded above.
 
 See the [local run evidence](../../../work/overnight/exercise-factory-20261229-continuation) for the `lane3-*.log` files and custody hashes.

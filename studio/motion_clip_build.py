@@ -37,16 +37,17 @@ def build(run, variation, wrist_fit=None, *, normalized=None, shoulder_fit=None,
                         distal_fit=distal_fit, ease_repeat=ease_repeat, source_path=source_path)
 
 
-def measure_source(folder, *, normalized=None):
+def measure_source(folder, *, normalized=None, scratch_root=None):
     """Write source evidence even when the target body or consumers are absent."""
     variation = folder.name
     request = candidate(variation)
     profile = checked_profile(request)
-    data, receipt = selected(request, normalized)
+    scratch = {} if scratch_root is None else dict(scratch_root=scratch_root)
+    data, receipt = selected(request, normalized, **scratch)
     g, b, _ = open_pack(profile.pack)
     folder.mkdir(parents=True)
     write(folder / 'motion.json', data)
-    dense = normalize(profile.pack, profile.clip, g, b, receipt, FPS * SUBDIVISIONS)
+    dense = normalize(profile.pack, profile.clip, g, b, receipt, FPS * SUBDIVISIONS, **scratch)
     if dense['frames'][::SUBDIVISIONS] != data['frames']:
         raise ValueError('Resampling changed a source key')
     # Preserve the supplied canonical keys. Reconstruct only the missing
@@ -71,7 +72,7 @@ def measure_source(folder, *, normalized=None):
 
 def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, surface_path=None, elbow_path=None,
                  rolling_fit=False, planted_fit=False, crossings_only=False, toe_roll=False,
-                 distal_fit=False, ease_repeat=False, source_path=False):
+                 distal_fit=False, ease_repeat=False, source_path=False, scratch_root=None):
     variation = folder.name
     if source_path and (ease_repeat or not (distal_fit and planted_fit)):
         raise ValueError('Source path requires the fitted stationary derivative without repeat easing')
@@ -99,7 +100,8 @@ def build_folder(folder, fit_path=None, *, normalized=None, shoulder_path=None, 
     if elbow_path is not None:
         from motion_clip_elbow import apply_elbow, checked_elbow
         elbow = checked_elbow(elbow_path, corrective=toe_roll or distal_fit)
-    request, dense, height, rows, times, holdouts, evidence = measure_source(folder, normalized=normalized)
+    request, dense, height, rows, times, holdouts, evidence = measure_source(
+        folder, normalized=normalized, scratch_root=scratch_root)
     profile = checked_profile(request)
     document, binary = bind_body()
     rig = CanonicalRig(document, binary)

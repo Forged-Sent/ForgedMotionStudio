@@ -108,6 +108,8 @@ One person/agent owns each active code change. If a task spans sessions before i
 
 The [December 28 family preflight](handoffs/EXERCISE-FACTORY-20261228.md)
 prepared and resumed checked receipts for both diagnostic source profiles.
-Pushup and Jumping Jacks remain engineering **BLOCKED**. The next
-integration step is to bind the existing diagnostic build and independent
-archive replay to a family receipt.
+The [December 29 retarget batch](handoffs/EXERCISE-FACTORY-20261229.md)
+connects these receipts to the existing MPFB solver and binds measured
+geometry to each diagnostic GLB. Pushup and Jumping Jacks remain engineering
+**BLOCKED**. The next integration step is to bind independent media and archive
+replay to the same receipt.

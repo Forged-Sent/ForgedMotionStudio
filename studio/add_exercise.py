@@ -1,6 +1,7 @@
 """Prepare or check exact motion-source diagnostics."""
 
 import argparse
+from contextlib import redirect_stdout
 from pathlib import Path
 import re
 import sys
@@ -51,11 +52,11 @@ def source(key, research, references, packs):
                 evidence={rid: references[rid]['sha256'] for rid in reference['reference_ids']})
 
 
-def recipe(key):
+def recipe(key, *, scratch_root=OUTPUT):
     """Compile immutable inputs from the actual source, without needing any MPFB exports."""
     research, references = research_snapshot()
     identity = source(key, research, references, {})
-    motion, receipt = selected(identity['profile'])
+    motion, receipt = selected(identity['profile'], scratch_root=scratch_root)
     fields(receipt, **{k: identity[k] for k in ('profile', 'index', 'animation_sha256', 'notice',
            'license', 'duration_s', 'fps', 'targets', 'catalog', 'rig', 'mapping_sha256')},
            source=identity['pack'], reference_evidence=identity['evidence'])
@@ -66,7 +67,7 @@ def recipe(key):
                 validated_export=False, public_ready=False)
 
 
-def family_recipe(key, *, equipment=None, parameters=None):
+def family_recipe(key, *, equipment=None, parameters=None, scratch_root=OUTPUT):
     """Bind existing source intake and rig solvers to a diagnostic quality contract."""
     from fns_crosswalk import BODYWEIGHT, CANDIDATES, MOVEMENTS_SHA256, candidate as fns_candidate
     from motion_clip_geometry import patches
@@ -74,7 +75,7 @@ def family_recipe(key, *, equipment=None, parameters=None):
     from motion_clip_rig import (ATHLETE, ATHLETE_SHA, BODY_NOTICE, BODY_NOTICE_SHA, MAPPING_SHA,
                                  RIG, CanonicalRig, bind_body)
 
-    request = recipe(key)
+    request = recipe(key, scratch_root=scratch_root)
     identity = request['source']
     profile = identity['profile']
     contract = family_contract(profile, identity, {} if equipment is None else equipment, parameters)
@@ -111,12 +112,65 @@ def folder(run, key):
     return path
 
 
-def family_folder(run, key):
+def family_folder(run, key, *, scope='factory28'):
     require(isinstance(key, str) and key in PROFILES, 'Unknown motion profile')
     directory(run)  # Reuse exact run-ID validation without creating legacy directories.
-    path = ROOT / 'outputs' / ('factory28-' + run) / key
+    require(scope in ('factory28', 'factory29'), 'Unknown family recipe scope')
+    path = ROOT / 'outputs' / (scope + '-' + run) / key
     require(path.resolve() == path, 'Unexpected family recipe directory')
     return path
+
+
+def retarget_family(path, record, expected):
+    """Consume a current, immutable family receipt with the existing MPFB builder."""
+    from heatsy_gltf import load
+    from motion_clip_build import build_folder
+
+    key = record['variation_id']
+    scope = path.parent.parent
+    out = scope / 'retarget' / key
+    require(out.resolve() == out and not out.exists(),
+            'Diagnostic destination already exists or redirects. Use a fresh run ID for this variation.')
+    identity = record['source_receipt']['source']
+    profile = identity['profile']
+    motion, source_report = selected(profile, scratch_root=scope)
+    normalized = encoded(motion) + b'\n'
+    fields(record, normalized_sha256=digest(normalized))
+    fields(source_report, source=identity['pack'], notice=identity['notice'],
+           animation_sha256=identity['animation_sha256'], index=identity['index'],
+           reference_evidence=identity['evidence'])
+    fields(source_report['registry'], sha256=identity['registry_sha256'])
+    with redirect_stdout(sys.stderr):
+        geometry = build_folder(out, normalized=normalized, scratch_root=scope)
+
+    names = ('motion.json', 'source.json', 'source-plan.json', 'bake.json', 'retarget.json',
+             'parity-samples.json', 'geometry.json', 'diagnostic.glb')
+    artifacts = {name: fingerprint(out / name) for name in names}
+    fields(artifacts['motion.json'], sha256=record['normalized_sha256'])
+    fields(geometry, variation=key, glb_sha256=artifacts['diagnostic.glb']['sha256'],
+           motion_sha256=record['normalized_sha256'], source_sha256=artifacts['source.json']['sha256'],
+           constraint=record['contract']['constraint'], public_ready=False)
+    require(set(geometry['supports']) == set(record['contract']['support']['floor']),
+            'Retarget support differs from the family receipt')
+    model, _ = load(out / 'diagnostic.glb')
+    require(len(model['skins']) == 1 and len(model['skins'][0]['joints']) == record['target_rig']['joints'],
+            'Diagnostic skin differs from the family receipt')
+    fields(model['asset']['extras']['diagnostic'], variation=key, movement_approved=False,
+           motion_sha256=record['normalized_sha256'], public_ready=False,
+           retarget_sha256=artifacts['retarget.json']['sha256'])
+    require(family_recipe(key, scratch_root=scope) == record and path.read_bytes() == expected,
+            'Family receipt or inputs changed during retarget')
+    quality = dict(record['quality'])
+    for gate, measure in (('contacts', 'contact_pass'), ('skin', 'strain_pass'), ('playback', 'loop_pass')):
+        require(type(geometry[measure]) is bool, f'Invalid diagnostic gate: {measure}')
+        quality[gate] = 'PASS' if geometry[measure] else 'FAIL'
+    result = dict(schema='fms-family-retarget/1', variation_id=key, source_receipt=fingerprint(path),
+                  artifacts=artifacts, evidence_scope='diagnostic target geometry',
+                  measurements=dict(seam_m=geometry['loop_surface_m'], ranges=geometry['target_range']),
+                  quality=quality, human_review=record['human_review'], validated_export=False, public_ready=False)
+    manifest = out / 'family-retarget.json'
+    write(manifest, result)
+    return dict(manifest=fingerprint(manifest), quality=quality)
 
 
 def prepare(run, key):
@@ -316,6 +370,8 @@ def main():
             sub.add_argument('variations', nargs='+', choices=PROFILES, metavar='EXACT_VARIATION')
             sub.add_argument('--family-recipe', action='store_true',
                              help='prepare versioned source, rig and family quality receipts under outputs/factory28-*')
+            sub.add_argument('--retarget', action='store_true',
+                             help='build diagnostic MPFB GLB and geometry in outputs/factory29-* (requires --family-recipe)')
         else:
             sub.add_argument('variation', choices=PROFILES)
         if command == 'check':
@@ -334,12 +390,22 @@ def main():
                                     for key, profile in sorted(PROFILES.items())])).decode())
         return 0
     if args.command == 'prepare-batch':
+        if args.retarget and not args.family_recipe:
+            parser.error('--retarget requires --family-recipe')
+        scope = 'factory29' if args.retarget else 'factory28'
+        receipt_run = scope + '-' + args.run if args.family_recipe else None
         try:
             directory(args.run)
+            scratch = ROOT / 'outputs' / (scope + '-' + args.run)
+            if args.retarget:
+                require(scratch.resolve() == scratch, 'Unexpected retarget scope')
             report = prepare_batch(args.run, args.variations,
-                                   profiles=PROFILES, folder=family_folder if args.family_recipe else folder,
-                                   recipe=family_recipe if args.family_recipe else recipe,
-                                   receipt_run='factory28-' + args.run if args.family_recipe else None,
+                                   profiles=PROFILES,
+                                   folder=(lambda run, key: family_folder(run, key, scope=scope))
+                                   if args.family_recipe else folder,
+                                   recipe=(lambda key: family_recipe(key, scratch_root=scratch)) if args.retarget
+                                   else family_recipe if args.family_recipe else recipe,
+                                   receipt_run=receipt_run, retarget=retarget_family if args.retarget else None,
                                    progress=lambda line: print(line, file=sys.stderr, flush=True))
         except ValueError as error:
             parser.error(str(error))

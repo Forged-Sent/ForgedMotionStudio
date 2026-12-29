@@ -354,13 +354,13 @@ def importer_copy(pack, g, b, scratch):
     return path
 
 
-def normalize(pack, name, g, b, channel_info, fps=FPS):
+def normalize(pack, name, g, b, channel_info, fps=FPS, *, scratch_root=OUTPUT):
     actions = [a for a in g['animations'] if a['name'] == name]
     require(len(actions) == 1, 'Expected one named animation')
     fields(channel_info, **structure(g, b, actions[0]))
     pinned(NOTICE, NOTICE_SHA)
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=OUTPUT, prefix='import-') as scratch:
+    scratch_root.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=scratch_root, prefix='import-') as scratch:
         path = importer_copy(pack, g, b, scratch)
         return _normalize(path, pack, name, g, b, channel_info, fps)
 
@@ -522,7 +522,7 @@ def checked_profile(request):
     return PROFILES[request['variation_id']]
 
 
-def selected(request, normalized=None):
+def selected(request, normalized=None, *, scratch_root=OUTPUT):
     registry, catalog = fingerprint(LIBRARY_PATH), fingerprint(CATALOG)
     profile = checked_profile(request)
     rows, evidence = reference_inputs()
@@ -532,7 +532,7 @@ def selected(request, normalized=None):
     (index, anim), = [(i, a) for i, a in enumerate(g['animations']) if a['name'] == profile.clip]
     info = structure(g, b, anim)
     if normalized is None:
-        data = normalize(profile.pack, profile.clip, g, b, info)
+        data = normalize(profile.pack, profile.clip, g, b, info, scratch_root=scratch_root)
     else:
         data = json_record(normalized)
         require(encoded(data) + b'\n' == normalized and data.get('clip') == profile.clip
