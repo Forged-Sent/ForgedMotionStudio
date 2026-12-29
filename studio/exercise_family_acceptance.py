@@ -19,18 +19,32 @@ MEDIA = ('diagnostic.glb', 'recording.mp4', 'poster.png', 'capture.json')
 LIMIT = 1e-5
 
 
-def read(path, sha=None):
+def read(path, sha):
+    require(isinstance(sha, str) and re.fullmatch('[a-f0-9]{64}', sha),
+            f'Expected a lowercase SHA-256: {path.name}')
     require(path.resolve() == path, f'Redirected evidence: {path.name}')
     with path.open('rb') as stream:
         data = stream.read(MAX_BYTES + 1)
     require(0 < len(data) <= MAX_BYTES, f'Empty or oversized evidence: {path.name}')
-    require(sha is None or digest(data) == sha, f'Evidence fingerprint mismatch: {path.name}')
+    require(digest(data) == sha, f'Evidence fingerprint mismatch: {path.name}')
     return data
 
 
 def pinned(path, reference):
     fields(reference, path=path.relative_to(ROOT).as_posix())
     return read(path, reference['sha256'])
+
+
+def decode_model(model):
+    """Decode the same bounded GLB bytes that passed the artifact fingerprint."""
+    magic, version, size, json_size, kind = struct.unpack_from('<4sIII4s', model)
+    require((magic, version, size, kind) == (b'glTF', 2, len(model), b'JSON')
+            and json_size > 0 and json_size % 4 == 0, 'Invalid diagnostic GLB header')
+    meta_end = 20 + json_size
+    binary_size, kind = struct.unpack_from('<I4s', model, meta_end)
+    require(kind == b'BIN\0' and binary_size > 0 and binary_size % 4 == 0
+            and meta_end + 8 + binary_size == size, 'Invalid diagnostic GLB binary chunk')
+    return json_record(model[20:meta_end]), memoryview(model)[meta_end + 8:]
 
 
 def verdict(value):
@@ -199,7 +213,7 @@ def replay_geometry(clip, playback, skin, report, policy, source, solve, fps):
 def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha=None):
     from add_exercise import family_folder, family_recipe
     from hand_capabilities_validate import Clip, body, preservation
-    from heatsy_gltf import accessor, load
+    from heatsy_gltf import accessor
     from motion_clip_shapes import Playback
     from motion_clip_build import SUBDIVISIONS
     from motion_clip_geometry import parity_indices
@@ -234,7 +248,7 @@ def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha
 
     contract = record['contract']
     clock = contract['parameters']
-    document, binary = load(folder / 'diagnostic.glb')
+    document, binary = decode_model(model)
     fields(document['asset']['extras']['diagnostic'], variation=key, motion_sha256=binding['motion_sha256'],
            source_clip=identity['profile']['clip'], source_sha256=identity['pack']['sha256'],
            source_receipt_sha256=digest(evidence['source.json']), motion_license=identity['license'],
@@ -295,11 +309,11 @@ def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha
     gates.update(source='PASS', rig='PASS', timing='PASS', playback=verdict(seam < LIMIT),
                  source_contacts=verdict(source['evidence']['contact_pass']),
                  native_parity='NOT VERIFIED', media='NOT VERIFIED', browser='NOT VERIFIED', khronos='NOT VERIFIED')
-    if native_sha:
+    if native_sha is not None:
         native = json_record(read(folder / 'blender-parity.json', native_sha))
         gates['native_parity'] = native_gate(native, plan, binding['glb_sha256'], binding['motion_sha256'],
                                               digest(evidence['parity-samples.json']), key)
-    if media_sha:
+    if media_sha is not None:
         data = read(folder / 'family-review.zip', media_sha)
         measured['media'] = reopen_media(data, model, binding, clock)
         measured['media']['zip_sha256'] = media_sha

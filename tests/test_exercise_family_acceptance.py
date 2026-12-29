@@ -10,7 +10,7 @@ from unittest.mock import patch
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from exercise_family_acceptance import check, digest, encoded, native_gate, read, reopen_media
+from exercise_family_acceptance import check, decode_model, digest, encoded, native_gate, pinned, read, reopen_media
 from consumer_bundle import stored_zip
 from exercise_review_check import check_batch
 
@@ -34,6 +34,33 @@ class FamilyAcceptanceTests(unittest.TestCase):
         report.write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError, 'fingerprint'):
             read(report, digest(b'original'))
+
+    def test_manifest_member_requires_a_digest_before_reading(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        path = root / 'source-plan.json'
+        reference = {'path': path.name}
+        with patch('exercise_family_acceptance.ROOT', root), patch.object(Path, 'open') as opened:
+            for bad in (None, '', '0' * 63, 'A' * 64, 42):
+                with self.subTest(pin=bad), self.assertRaisesRegex(ValueError, 'lowercase SHA-256'):
+                    pinned(path, dict(reference, sha256=bad))
+            opened.assert_not_called()
+
+    def test_geometry_decoder_consumes_the_checked_bytes(self):
+        metadata = encoded({'asset': {'version': '2.0'}})
+        metadata += b' ' * (-len(metadata) % 4)
+        binary = b'\0\1\2\3'
+        size = 28 + len(metadata) + len(binary)
+        model = (struct.pack('<4sIII4s', b'glTF', 2, size, len(metadata), b'JSON') + metadata
+                 + struct.pack('<I4s', len(binary), b'BIN\0') + binary)
+        with patch.object(Path, 'read_bytes') as reread:
+            document, payload = decode_model(model)
+            self.assertEqual(document, {'asset': {'version': '2.0'}})
+            self.assertEqual(bytes(payload), binary)
+            reread.assert_not_called()
+        for broken in (model[:-1], model[:8] + struct.pack('<I', size + 1) + model[12:] + b'\0',
+                       model.replace(b'BIN\0', b'JSON')):
+            with self.subTest(model=broken), self.assertRaisesRegex(ValueError, 'GLB'):
+                decode_model(broken)
 
     def test_manifest_pin_does_not_make_a_stale_source_receipt_current(self):
         root = Path(self.enterContext(TemporaryDirectory())).resolve()

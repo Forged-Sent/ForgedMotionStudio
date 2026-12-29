@@ -585,3 +585,75 @@ or Astra readiness evidence. The six owner file hashes were verified and
 the index is empty. GitHub confirmed the open draft PR at the checkout
 head `adf4758f86fbd76c3e89c3af213fdf2e583d74b5`. The cycle changes are
 local and unstaged. [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+
+## Cross-component regression at b0e94fb
+
+The family acceptance receiver now requires a lowercase SHA-256 for every
+evidence file and replays geometry
+from the same verified GLB bytes used for its report. Before the fix, a null
+digest accepted the 96,871-byte Pushup `source-plan.json`. The independent
+readback reissued that manifest in memory with the null digest. The shared
+receiver rejected it with exit 1 and zero verified rows. A Pushup request with
+the Jumping Jack source receipt pin also exited 1 with zero verified rows.
+[Receiver implementation](../../../studio/exercise_family_acceptance.py)
+
+The pinned retry reused both diagnostic receipts without generating motion.
+Readback matched all eight artifact pins per retarget, both source receipts,
+CC0 action identities, original source and rights bytes, and the 163-joint
+MPFB bind. The fastest measured two-receipt intake remains 3.762 s to prepare
+and 3.646 s for verified reuse from the earlier cycle.
+
+The two-row receiver command exited 2 with both
+diagnostics verified and both movements BLOCKED. The report is byte-identical
+to the prior replay, SHA-256
+`59c7e89d808d9bbebeb3a864898362b8a74340c8575e5b02d6d4f9b1eb1d835f`.
+Pinned Blender parity passed at 19 Pushup and 35 Jumping Jack times. Target
+contacts passed for Pushup and failed for Jumping Jack. Source contacts
+failed for both. Skin failed on 602/602 Pushup and 498/498 Jumping Jack probes.
+The respective surface seams were 19.715 mm and 58.529 mm. Independent
+readback counted 163 joints per GLB and verified the four existing diagnostic
+posters. Exercise media are still **NOT VERIFIED**. No motion or media was
+rebuilt and human approval is pending. [Replay command and pins](#shared-receiver-replay)
+
+Chromium 145.0.7632.6 passed at 320 and 960 px. Each width rejected 25 invalid
+research payloads. Across both widths, the UI made zero build POSTs, fetched
+no motion assets and logged zero page errors. A separate reader checked all
+22 PNGs through their final chunk CRC. Air squat reported 60 checked inputs.
+Live Carry reported missing or changed Studio build files and remains BLOCKED.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+$w = 'work/overnight/exercise-factory-20261229-continuation'
+python -B studio/exercise_factory_batch.py prepare-batch cycle21-batch push-up jumping-jack --retry-report "$w/cycle21-prepare.json" --retry-sha256 9e95f10691bb2102f6c6386d41857c8a01b6ec2ced4ae31894481880a0d2f4cc
+node studio/exercise_research_smoke.mjs outputs/factory29-cycle22-browser
+node --experimental-default-type=module --test (Get-ChildItem tests -Filter '*.test.mjs' | ForEach-Object FullName)
+python -B "$w/cycle22-integrity-readback.py"
+python -B -S "$w/lane17-readback.py"
+python -B -m unittest -v tests.test_add_exercise tests.test_add_exercise_batch tests.test_exercise_source_compatibility tests.test_exercise_research tests.test_exercise_family_acceptance tests.test_exercise_review_check tests.test_animation_recipe tests.test_animation_recipe_archive tests.test_fns_crosswalk tests.test_consumer_authoring tests.test_consumer_studio_batch tests.test_consumer_bundle tests.test_consumer_cache tests.test_carry_preflight
+python -B -S tests/source_gate.py
+python -B -m unittest discover -s tests -v
+```
+
+Focused Python passed 131 with one optional curl skip. All 133 Node tests
+passed. The strict source gate passed 211 Python and 102 Node with zero
+skips. Final full discovery passed 1,108 of 1,120 tests with 12 optional
+curl skips and zero errors in 768.344 s.
+[Full regression log](../../../work/overnight/exercise-factory-20261229-continuation/cycle22-full-final.log)
+
+The earlier athlete fixture was readable in this worker, 7,425,948
+bytes with its registered digest, and its five affected modules passed.
+Clearing the thread variables reproduced the held Carry setup error.
+With both set to `1`, the recomputed correction matched the registered
+`e0e95468b7b446ae0d7d48fcb13d385a1960bec5e59a3e728640be2c7f57f6c5`
+and all nine held Carry tests passed. The default-thread recomputation
+produced `60f9e0d3c3054367edb608c1229144132e9111459f8c4bc62d5f58ab2c7c697c`.
+Supervisor-context access to the athlete fixture remains **NOT VERIFIED**.
+
+Zero new technically qualified movements. Next, bind independently reopened
+diagnostic media to the exact existing Pushup retarget. Movement qualification
+still requires a viable licensed source with exact technique evidence, then
+motion-specific contact, skin, native, browser and media checks. The six owner
+files retain their opening SHA-256 values. The index is empty and the changes
+are local and unstaged. GitHub returned the open draft at
+`b0e94fb629ea4637c3d508e1020796efbf23d6a7`. [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
