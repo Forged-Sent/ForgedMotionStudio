@@ -11,6 +11,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from exercise_family_acceptance import ARTIFACTS, check, decode_model, digest, encoded, native_gate, pinned, read, reopen_media
+from exercise_family_acceptance import browser_gate
 from consumer_bundle import stored_zip
 from exercise_review_check import check_batch
 
@@ -152,6 +153,46 @@ class FamilyAcceptanceTests(unittest.TestCase):
         rows[0].update(skin_m=float('nan'))
         with self.assertRaisesRegex(ValueError, 'finite'):
             native_gate(report, *args)
+
+    def test_browser_report_requires_both_viewports_and_exact_bindings(self):
+        plan = dict(samples=[dict(time=t, vertices=10) for t in (0, 1)])
+        samples = [dict(time=t, pixels=pixels, vertices=10, joints=163, skin_m=0, joint_m=9.99e-6)
+                   for pixels in (320, 960) for t in (0, 1)]
+        playback = [dict(pixels=pixels, joints=163, endpoint_s=1) for pixels in (320, 960)]
+        report = dict(variation='push-up', glb_sha256='g', samples_sha256='p', status='PASS', errors=[],
+                      chromium='145.0.7632.6', samples=samples, playback=playback)
+        args = (plan, 'g', 'p', 'push-up', 1)
+        self.assertEqual(browser_gate(report, *args)['samples'], 4)
+        cases = (
+            (dict(glb_sha256='wrong'), 'glb_sha256'),
+            (dict(samples_sha256='wrong'), 'samples_sha256'),
+            (dict(status='unknown'), 'status'),
+            (dict(errors=['page error']), 'errors'),
+            (dict(samples=samples[:-1]), 'sample schedule'),
+            (dict(samples=[samples[0], *samples[:-1]]), 'sample time'),
+            (dict(samples=[*samples[:2], *samples[:2]]), 'pixels'),
+            (dict(playback=playback[:1]), 'playback evidence'),
+            (dict(playback=[playback[0], playback[0]]), 'pixels'),
+            (dict(playback=[playback[0], dict(playback[1], endpoint_s=0.9)]), 'GLB clock'),
+        )
+        for changes, message in cases:
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, message):
+                browser_gate(dict(report, **changes), *args)
+        for field in ('skin_m', 'joint_m'):
+            for value in (-1e-9, 1e-5, 1.1e-5, float('nan'), float('inf'), False):
+                bad = [dict(samples[0], **{field: value}), *samples[1:]]
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, 'parity|finite'):
+                    browser_gate(dict(report, samples=bad), *args)
+
+    def test_browser_evidence_requires_its_own_pin(self):
+        folder = Path(self.enterContext(TemporaryDirectory())).resolve()
+        path = folder / 'browser.json'
+        path.write_bytes(b'{}')
+        with self.assertRaisesRegex(ValueError, 'fingerprint mismatch: browser.json'):
+            read(path, digest(b'other report'))
+        with patch('add_exercise.family_folder', return_value=folder), \
+                self.assertRaisesRegex(ValueError, 'independent report SHA-256'):
+            check('test', 'push-up', digest(b'manifest'), browser_run='capture', media_sha=digest(b'zip'))
 
     def setUp(self):
         self.binding = dict(variation_id='push-up', glb_sha256='g', motion_sha256='m',

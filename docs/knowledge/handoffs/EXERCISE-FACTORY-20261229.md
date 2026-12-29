@@ -897,3 +897,43 @@ shell. Supervisor-context access remains unverified. The full log SHA-256
 is `c9a84c2844862bb23384e7cf9ce5b839d0c09ebe6f4f82f258a59a1ea43632da`.
 The owner files and protected Push-Up inputs matched their opening hashes.
 The index was empty and C: had 44.51 GiB free at the final check.
+
+## Opt-in Chromium parity replay at d67dc38
+
+The [family receiver](../../../studio/exercise_family_acceptance.py) accepts an
+independently pinned Chromium report. The capture run can be selected separately
+from the source run and the media ZIP. The receiver binds the report to the
+exact retarget GLB and parity plan, checks every scheduled observation at 320
+and 960 px, and compares each reported playback endpoint to the decoded GLB
+clock. The browser gate rejects invalid evidence with exit 1. Omitting the
+browser pin preserves browser `NOT VERIFIED`. Khronos remains `NOT VERIFIED`
+in this receiver and all five human review decisions remain pending.
+
+From the repository root, replay the existing Push-Up ZIP and browser report.
+
+```powershell
+python -B studio/exercise_family_acceptance.py receipt-retarget-01 push-up --sha256 6b0cc36163b4ed00be984fdf833631cec72aaacbaf40fe13c6443318a5343658 --source-receipt-sha256 5299ef99ffe96e85ec419a38022956a921d86d182e79d4974d9061f65a64098c --native-sha256 7f287973d32a2d18d014b879b3cc1676d20636813c1fd6bc7d51bc4a5d074ee6 --media-sha256 792665982caf148dccf215281ab5ef13ce9f0369e63a264699628ca3190236bb --media-run push-up-review-01 --browser-run push-up-review-01 --browser-sha256 4d7a143b874cb0a0c0ac869d555a03a4f5de5afe4f0515fa4ebc61e53473064f
+python -B -m unittest discover -s tests -p test_exercise_family_acceptance.py -v
+python -S tests/source_gate.py
+```
+
+The replay exited 2 with integrity, native parity, media and browser PASS,
+and engineering BLOCKED. Chromium 145.0.7632.6 supplied 38 probes, 19 at each
+width, with peak skin and joint differences of 0.241 µm and 0.123 µm.
+Both playback endpoints were 1.5416666269302368 s. The receiver rejected
+an all-zero browser pin with exit 1 and a report fingerprint error.
+The focused suite passed 11 tests. The strict source gate exited 0.
+
+The [receiver report](../../../outputs/factory29-browser-receiver-01/receiver.json)
+has SHA-256 `12e5904077da1b1f879a4039e69374be5d5c03823f9d7996130739d6992691d4`.
+A separate run of
+`python -B -S work/overnight/exercise-factory-20261229-continuation/cycle29-readback.py`
+reproduced the [independent readback](../../../outputs/factory29-browser-receiver-01/independent-readback.json)
+byte for byte. Only browser evidence changed in the receiver report compared
+with the prior replay. The source-contact, skin and playback gates still fail,
+including the 19.715 mm seam. This cycle used existing artifacts and qualified
+zero new movements. The next Push-Up stage requires a source-backed hypothesis
+for wrist and entry correction and a held-out control. The changes are local
+and unstaged on the existing draft PR branch at `d67dc3874e9963a09b5d05f149cc94385ecff2e4`.
+
+Full local discovery via `python -B -m unittest discover -s tests -v` with OpenBLAS and OpenMP each limited to one thread passed 1,111 of 1,123 tests in 1,110.031 s, with 12 optional skips and zero failures or errors. The log at `outputs/factory29-browser-receiver-01/full-regression.log` has SHA-256 `564f7b357ac565b4cb67dee2f40429f2b205ea6d269accb70e5a6d3137699738`. The strict source gate passed 211 Python and 102 Node tests.

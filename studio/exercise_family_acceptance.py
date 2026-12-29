@@ -76,6 +76,35 @@ def native_gate(report, plan, glb_sha, motion_sha, plan_sha, key):
     return result
 
 
+def browser_gate(report, plan, glb_sha, plan_sha, key, duration):
+    fields(report, variation=key, glb_sha256=glb_sha, samples_sha256=plan_sha, status='PASS', errors=[])
+    chromium = report.get('chromium')
+    require(isinstance(chromium, str) and re.fullmatch(r'[0-9]+(?:\.[0-9]+){3}', chromium),
+            'Expected a Chromium version')
+    widths = (320, 960)
+    schedule = plan['samples']
+    samples = report['samples']
+    playback = report['playback']
+    require(schedule and len(samples) == len(widths) * len(schedule), 'Incomplete browser sample schedule')
+    require(len(playback) == len(widths), 'Incomplete browser playback evidence')
+    peak_skin = peak_joint = 0
+    for index, (pixels, endpoint) in enumerate(zip(widths, playback, strict=True)):
+        fields(endpoint, pixels=pixels, joints=163)
+        require(abs(number(endpoint['endpoint_s']) - duration) < 1e-6, 'Browser playback differs from GLB clock')
+        offset = index * len(schedule)
+        for actual, expected in zip(samples[offset:offset + len(schedule)], schedule, strict=True):
+            fields(actual, pixels=pixels, vertices=expected['vertices'], joints=163)
+            # Chromium clamps the final scheduled pose to the float32 GLB endpoint.
+            time = min(number(expected['time']), duration)
+            require(abs(number(actual['time']) - time) < 1e-6, 'Unexpected browser sample time')
+            skin, joints = number(actual['skin_m']), number(actual['joint_m'])
+            require(0 <= skin < LIMIT and 0 <= joints < LIMIT,
+                    f'Browser parity outside [0, 10 µm) at {pixels}px, {time}s')
+            peak_skin = max(peak_skin, skin)
+            peak_joint = max(peak_joint, joints)
+    return dict(chromium=chromium, samples=len(samples), playback=playback, skin_m=peak_skin, joint_m=peak_joint)
+
+
 def reopen_media(data, model, binding, clock):
     from consumer_bundle import stored_spans, stored_zip
     from consumer_source import measure_film
@@ -210,7 +239,8 @@ def replay_geometry(clip, playback, skin, report, policy, source, solve, fps):
     fields(report, patch_slip=slip)
 
 
-def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha=None, media_run=None):
+def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha=None, media_run=None,
+          browser_sha=None, browser_run=None):
     from add_exercise import family_folder, family_recipe
     from hand_capabilities_validate import Clip, body, preservation
     from heatsy_gltf import accessor
@@ -226,6 +256,10 @@ def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha
     if media_run is not None:
         require(media_sha is not None, 'A separate media run requires an independent ZIP SHA-256')
         media_folder = family_folder(media_run, key, scope='factory29')
+    browser_folder = folder
+    if browser_run is not None:
+        require(browser_sha is not None, 'A separate browser run requires an independent report SHA-256')
+        browser_folder = family_folder(browser_run, key, scope='factory29')
     require(isinstance(manifest_sha, str) and re.fullmatch('[a-f0-9]{64}', manifest_sha),
             'An independent manifest SHA-256 is required')
     manifest = json_record(read(folder / 'family-retarget.json', manifest_sha))
@@ -322,6 +356,12 @@ def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha
         measured['media'] = reopen_media(data, model, dict(binding, manifest_sha256=manifest_sha), clock)
         measured['media']['zip_sha256'] = media_sha
         gates['media'] = 'PASS'
+    if browser_sha is not None:
+        browser = json_record(read(browser_folder / 'browser.json', browser_sha))
+        measured['browser'] = browser_gate(browser, plan, binding['glb_sha256'],
+                                           digest(evidence['parity-samples.json']), key, clip.duration)
+        measured['browser']['report_sha256'] = browser_sha
+        gates['browser'] = 'PASS'
     return dict(schema='fms-family-acceptance/1', **binding, manifest_sha256=manifest_sha,
                 source=dict(schema=record['source_receipt']['schema'], clip=identity['profile']['clip'],
                             pack=identity['pack'], index=identity['index'], license=identity['license'],
@@ -342,14 +382,17 @@ def main():
     parser.add_argument('--native-sha256', help='independently recorded blender-parity.json digest')
     parser.add_argument('--media-sha256', help='independently recorded family-review.zip digest')
     parser.add_argument('--media-run', help='read the pinned ZIP from outputs/factory29-<media-run>/<variation>')
+    parser.add_argument('--browser-sha256', help='independently recorded browser.json digest')
+    parser.add_argument('--browser-run', help='read browser.json from outputs/factory29-<browser-run>/<variation>')
     args = parser.parse_args()
-    for sha in (args.sha256, args.source_receipt_sha256, args.native_sha256, args.media_sha256):
+    for sha in (args.sha256, args.source_receipt_sha256, args.native_sha256, args.media_sha256, args.browser_sha256):
         if sha is not None and not re.fullmatch('[a-f0-9]{64}', sha):
             parser.error('Evidence digests must be lowercase SHA-256')
     try:
         report = check(args.run, args.variation, args.sha256, source_sha=args.source_receipt_sha256,
                        native_sha=args.native_sha256,
-                       media_sha=args.media_sha256, media_run=args.media_run)
+                       media_sha=args.media_sha256, media_run=args.media_run,
+                       browser_sha=args.browser_sha256, browser_run=args.browser_run)
     except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, AssertionError, struct.error,
             BadZipFile, subprocess.SubprocessError) as error:
         print(encoded(dict(integrity='FAIL', engineering='BLOCKED', error=str(error))).decode())

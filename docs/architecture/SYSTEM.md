@@ -1085,7 +1085,14 @@ Reopen checks the complete video clock,
 decoded frames and poster correspondence. Capture provenance depends on the
 independently recorded ZIP digest. This diagnostic checker returns exit 2 for
 an intact review with engineering still blocked and exit 1 for invalid evidence.
-Browser and Khronos checks remain separate, as do human approvals. The
+The standalone receiver can also verify an existing Chromium report with
+`--browser-sha256`. By default it reads `browser.json` from the retarget
+directory. With `--browser-run` it reads the report from the named factory29
+capture run. It checks the GLB and parity-plan hashes, the full scheduled
+skin and joint measurements at 320 and 960 px, and both playback endpoints
+against the decoded GLB clock. Each distance must be finite, nonnegative and
+strictly below 10 µm. Browser parity, Khronos evidence and human approvals
+are separate gates. The
 [shared review batch receiver](../../studio/exercise_review_check.py) accepts
 family diagnostics alongside its existing ZIP and assessment inputs. The
 family input requires independent manifest and source receipt hashes. Each
