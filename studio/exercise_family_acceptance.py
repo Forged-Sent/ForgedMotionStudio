@@ -210,7 +210,7 @@ def replay_geometry(clip, playback, skin, report, policy, source, solve, fps):
     fields(report, patch_slip=slip)
 
 
-def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha=None):
+def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha=None, media_run=None):
     from add_exercise import family_folder, family_recipe
     from hand_capabilities_validate import Clip, body, preservation
     from heatsy_gltf import accessor
@@ -222,6 +222,10 @@ def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha
 
     source_dir = family_folder(run, key, scope='factory29')
     folder = source_dir.parent / 'retarget' / key
+    media_folder = folder
+    if media_run is not None:
+        require(media_sha is not None, 'A separate media run requires an independent ZIP SHA-256')
+        media_folder = family_folder(media_run, key, scope='factory29')
     require(isinstance(manifest_sha, str) and re.fullmatch('[a-f0-9]{64}', manifest_sha),
             'An independent manifest SHA-256 is required')
     manifest = json_record(read(folder / 'family-retarget.json', manifest_sha))
@@ -314,7 +318,7 @@ def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha
         gates['native_parity'] = native_gate(native, plan, binding['glb_sha256'], binding['motion_sha256'],
                                               digest(evidence['parity-samples.json']), key)
     if media_sha is not None:
-        data = read(folder / 'family-review.zip', media_sha)
+        data = read(media_folder / 'family-review.zip', media_sha)
         measured['media'] = reopen_media(data, model, dict(binding, manifest_sha256=manifest_sha), clock)
         measured['media']['zip_sha256'] = media_sha
         gates['media'] = 'PASS'
@@ -337,6 +341,7 @@ def main():
                         help='independently recorded add-exercise.json digest')
     parser.add_argument('--native-sha256', help='independently recorded blender-parity.json digest')
     parser.add_argument('--media-sha256', help='independently recorded family-review.zip digest')
+    parser.add_argument('--media-run', help='read the pinned ZIP from outputs/factory29-<media-run>/<variation>')
     args = parser.parse_args()
     for sha in (args.sha256, args.source_receipt_sha256, args.native_sha256, args.media_sha256):
         if sha is not None and not re.fullmatch('[a-f0-9]{64}', sha):
@@ -344,7 +349,7 @@ def main():
     try:
         report = check(args.run, args.variation, args.sha256, source_sha=args.source_receipt_sha256,
                        native_sha=args.native_sha256,
-                       media_sha=args.media_sha256)
+                       media_sha=args.media_sha256, media_run=args.media_run)
     except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, AssertionError, struct.error,
             BadZipFile, subprocess.SubprocessError) as error:
         print(encoded(dict(integrity='FAIL', engineering='BLOCKED', error=str(error))).decode())

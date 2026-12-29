@@ -1076,6 +1076,11 @@ The optional local media review is a canonical stored ZIP containing
 `capture.json`, `diagnostic.glb`, `recording.mp4` and `poster.png`. Its capture
 record binds the exact independently pinned retarget manifest, GLB, motion and
 source receipt, plus the recording and poster hashes and presentation view.
+The standalone receiver accepts `--media-run` with `--media-sha256` to read
+`outputs/factory29-<media-run>/<variation>/family-review.zip`. Source,
+manifest, GLB and native report paths still come from the original run.
+Without `--media-run`, the receiver reads the ZIP from the original retarget
+directory.
 Reopen checks the complete video clock,
 decoded frames and poster correspondence. Capture provenance depends on the
 independently recorded ZIP digest. This diagnostic checker returns exit 2 for

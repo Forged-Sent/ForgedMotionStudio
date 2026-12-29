@@ -801,3 +801,99 @@ historical athlete GLB was readable in this process with SHA-256
 `41119644afd267958c8fbc11375ff7a40626b846a3f1440a70e0aebc4b118f99`.
 Supervisor-context access remains unverified. Six owner-file hashes
 matched the opening snapshot and the index was empty.
+
+## Push-Up diagnostic recording at f2154ec
+
+One Chromium capture recorded the existing 163-joint MPFB GLB from
+`outputs/factory29-receipt-retarget-01/retarget/push-up/`. The capture
+uses the existing Studio diagnostic view, the side camera, and the recipe's
+24 Hz clock. The only code change is the standalone receiver's optional
+`--media-run` lookup. The original manifest, source receipt, GLB and
+native evidence stay in the original run.
+
+The new files are under
+`outputs/factory29-push-up-review-01/push-up/`. The canonical
+`family-review.zip` is 6,408,102 bytes. Independent readback checked all
+four ZIP member CRCs and hashes against the separate files and verified the
+source action, matching CC0 notice, MPFB bind, and rig notice. The model is
+Mesh2Motion action 50 (`Pushup`) retargeted to MPFB. The receipt records
+`Push-Up + Bodyweight Only` as the exact FNS candidate.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Original manifest | `6b0cc36163b4ed00be984fdf833631cec72aaacbaf40fe13c6443318a5343658` |
+| Original source receipt | `5299ef99ffe96e85ec419a38022956a921d86d182e79d4974d9061f65a64098c` |
+| Original Blender parity | `7f287973d32a2d18d014b879b3cc1676d20636813c1fd6bc7d51bc4a5d074ee6` |
+| ZIP | `792665982caf148dccf215281ab5ef13ce9f0369e63a264699628ca3190236bb` |
+| `diagnostic.glb` | `2c1df25976e9ebdcb268323bf662781d9b7573463bb22747d0691fc9bf5e8a97` |
+| `recording.mp4` | `3bfdea224fe688b1db21d328db5eae096b5e03c133584affad4f63978c301dcb` |
+| `poster.png` | `df22736dda791cf894c7180b022af9b961ab7e6205d4fc017246d332b8b7a385` |
+| `capture.json` | `1090bec43feccfbf18a7351f3f26e33c4335cfd6c9fef9058f4a7b086ee45c33` |
+
+The 960 px H.264 recording has 37 frames over 37/24 s. Exact presentation
+timestamps run from 0 to 18,432 in a 1/12,288 s time base with 512 ticks
+per frame. Two opening capture frames match, giving 36 distinct PNGs.
+The decoded 960 px poster matches recording frame 18 at 0.75 s with
+44.95 dB RGB PSNR. Across the 37 capture-to-video comparisons, the
+minimum PSNR was 56.96 dB.
+
+Chromium 145.0.7632.6 played the SHA-pinned GLB to its endpoint at both
+320 and 960 px. It passed all 38 skin/joint comparisons, with worst errors
+of 0.241/0.123 µm. The existing Blender 4.5.11 LTS evidence binds the same
+GLB, motion, and 19-sample schedule. Its worst errors are 3.301/2.971 µm
+against the strict 10 µm limit. Fresh Khronos validation of the byte-identical
+copy matched the old report with zero errors and one
+`NODE_SKINNED_MESH_NON_ROOT` warning.
+
+The single capture invocation and its package and independent replay were:
+
+```powershell
+$work = 'work/overnight/exercise-factory-20261229-continuation'
+$out = 'outputs/factory29-push-up-review-01'
+node --check "$work/cycle29-capture.mjs"
+node "$work/cycle29-capture.mjs"
+python -B "$work/cycle29-package.py"
+node studio/validate_gltf.mjs "$out/push-up/diagnostic.glb"
+python -B -S "$work/cycle29-readback.py"
+```
+
+Reopen uses the four SHA-256 values from the first four table rows:
+
+```powershell
+python -B studio/exercise_family_acceptance.py receipt-retarget-01 push-up --sha256 6b0cc36163b4ed00be984fdf833631cec72aaacbaf40fe13c6443318a5343658 --source-receipt-sha256 5299ef99ffe96e85ec419a38022956a921d86d182e79d4974d9061f65a64098c --native-sha256 7f287973d32a2d18d014b879b3cc1676d20636813c1fd6bc7d51bc4a5d074ee6 --media-sha256 792665982caf148dccf215281ab5ef13ce9f0369e63a264699628ca3190236bb --media-run push-up-review-01
+```
+
+The receiver returned **2** with integrity and media **PASS** and engineering
+**BLOCKED**. The decoded timeline SHA-256 is
+`941dad1f1cf1be9942f9c895846ed8761098cc32d2fb73b854e18d04768c97af`.
+Supplying 64 zeroes for `--sha256` exited 1 with a
+`family-retarget.json` fingerprint mismatch. A one-byte ZIP mutation in
+`outputs/factory29-push-up-review-changed/push-up/`, read with
+`--media-run push-up-review-changed` and the intact ZIP pin, exited 1
+with a `family-review.zip` fingerprint mismatch. A missing ZIP pin or
+traversal in the media run ID each exited 1. The original package was used
+for the positive replay. Logs, the independent report and starting hashes
+are in the review output folder.
+
+Zero newly qualified movements. The decoded seam remains 19.715 mm, the
+skin predicate failed at 602 of 602 probes, source contacts failed, and
+wrist, entry and hip posture still require review. Target contacts passed.
+All five human reviews remain pending. The next Push-Up engineering step
+requires a source-backed wrist and entry hypothesis with a held-out control.
+Any distinct movement first needs exact licensed local source and technique
+compatibility. The fastest recorded two-receipt intake remains 2.936 s
+fresh and 2.996 s on verified retry.
+
+The focused receiver suite passed all nine tests. The strict
+`python -B -S tests/source_gate.py` passed 211 Python and 102 Node tests
+with zero skips. The existing draft stayed open at
+`f2154ec8e23f7d6e2c8f06c52ba28b6a8de99f82`. [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+
+Full local discovery passed 1,109 of 1,121 tests with 12 optional curl
+skips and zero errors. It ran `python -B -m unittest discover -s tests -v`
+with `OPENBLAS_NUM_THREADS=1` and `OMP_NUM_THREADS=1` in 809.655 s.
+The earlier athlete access and held Carry errors did not recur in this
+shell. Supervisor-context access remains unverified. The full log SHA-256
+is `c9a84c2844862bb23384e7cf9ce5b839d0c09ebe6f4f82f258a59a1ea43632da`.
+The owner files and protected Push-Up inputs matched their opening hashes.
+The index was empty and C: had 44.51 GiB free at the final check.
