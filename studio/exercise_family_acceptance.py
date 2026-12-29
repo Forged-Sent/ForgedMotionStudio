@@ -105,6 +105,43 @@ def browser_gate(report, plan, glb_sha, plan_sha, key, duration):
     return dict(chromium=chromium, samples=len(samples), playback=playback, skin_m=peak_skin, joint_m=peak_joint)
 
 
+def khronos_gate(report, glb_sha):
+    fields(report, glb_sha256=glb_sha, mimeType='model/gltf-binary', status='PASS')
+    version = report.get('validatorVersion')
+    require(isinstance(version, str) and version.strip(), 'Missing Khronos validator version')
+    issues = report['issues']
+    require(isinstance(issues, dict) and issues.get('truncated') is False,
+            'Expected untruncated Khronos issues')
+    names = ('numErrors', 'numWarnings', 'numInfos', 'numHints')
+    counts = [issues.get(name) for name in names]
+    require(all(type(count) is int and count >= 0 for count in counts), 'Malformed Khronos severity counts')
+    messages = issues.get('messages')
+    require(isinstance(messages, list), 'Missing Khronos issue list')
+    actual = [0] * len(names)
+    warnings = []
+    for issue in messages:
+        require(isinstance(issue, dict), 'Malformed Khronos issue')
+        severity, code, message = (issue.get(field) for field in ('severity', 'code', 'message'))
+        require(type(severity) is int and 0 <= severity < len(names)
+                and isinstance(code, str) and code.strip()
+                and isinstance(message, str) and message.strip(), 'Malformed Khronos issue')
+        actual[severity] += 1
+        if severity == 1:
+            warnings.append(issue)
+    require(actual == counts, 'Inconsistent Khronos severity counts')
+    require(actual[0] == 0, 'Khronos report contains errors')
+    dispositions = report.get('warning_dispositions', {})
+    require(isinstance(dispositions, dict), 'Malformed Khronos warning dispositions')
+    for issue in warnings:
+        code = issue['code']
+        disposition = dispositions.get(code)
+        require(isinstance(disposition, str) and disposition.strip(),
+                f'Missing Khronos warning disposition: {code}')
+    return dict(validator_version=version, **dict(zip(names, counts, strict=True)),
+                warnings=warnings, warning_dispositions={issue['code']: dispositions[issue['code']]
+                                                        for issue in warnings})
+
+
 def reopen_media(data, model, binding, clock):
     from consumer_bundle import stored_spans, stored_zip
     from consumer_source import measure_film
@@ -240,7 +277,7 @@ def replay_geometry(clip, playback, skin, report, policy, source, solve, fps):
 
 
 def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha=None, media_run=None,
-          browser_sha=None, browser_run=None):
+          browser_sha=None, browser_run=None, khronos_sha=None):
     from add_exercise import family_folder, family_recipe
     from hand_capabilities_validate import Clip, body, preservation
     from heatsy_gltf import accessor
@@ -287,6 +324,9 @@ def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha
     contract = record['contract']
     clock = contract['parameters']
     document, binary = decode_model(model)
+    if khronos_sha is not None:
+        khronos = khronos_gate(json_record(read(folder / 'diagnostic.glb.gltf.json', khronos_sha)),
+                               binding['glb_sha256'])
     fields(document['asset']['extras']['diagnostic'], variation=key, motion_sha256=binding['motion_sha256'],
            source_clip=identity['profile']['clip'], source_sha256=identity['pack']['sha256'],
            source_receipt_sha256=digest(evidence['source.json']), motion_license=identity['license'],
@@ -362,6 +402,9 @@ def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha
                                            digest(evidence['parity-samples.json']), key, clip.duration)
         measured['browser']['report_sha256'] = browser_sha
         gates['browser'] = 'PASS'
+    if khronos_sha is not None:
+        measured['khronos'] = dict(khronos, report_sha256=khronos_sha)
+        gates['khronos'] = 'PASS'
     return dict(schema='fms-family-acceptance/1', **binding, manifest_sha256=manifest_sha,
                 source=dict(schema=record['source_receipt']['schema'], clip=identity['profile']['clip'],
                             pack=identity['pack'], index=identity['index'], license=identity['license'],
@@ -384,15 +427,17 @@ def main():
     parser.add_argument('--media-run', help='read the pinned ZIP from outputs/factory29-<media-run>/<variation>')
     parser.add_argument('--browser-sha256', help='independently recorded browser.json digest')
     parser.add_argument('--browser-run', help='read browser.json from outputs/factory29-<browser-run>/<variation>')
+    parser.add_argument('--khronos-sha256', help='independently recorded diagnostic.glb.gltf.json digest')
     args = parser.parse_args()
-    for sha in (args.sha256, args.source_receipt_sha256, args.native_sha256, args.media_sha256, args.browser_sha256):
+    for sha in (args.sha256, args.source_receipt_sha256, args.native_sha256, args.media_sha256,
+                args.browser_sha256, args.khronos_sha256):
         if sha is not None and not re.fullmatch('[a-f0-9]{64}', sha):
             parser.error('Evidence digests must be lowercase SHA-256')
     try:
         report = check(args.run, args.variation, args.sha256, source_sha=args.source_receipt_sha256,
                        native_sha=args.native_sha256,
                        media_sha=args.media_sha256, media_run=args.media_run,
-                       browser_sha=args.browser_sha256, browser_run=args.browser_run)
+                       browser_sha=args.browser_sha256, browser_run=args.browser_run, khronos_sha=args.khronos_sha256)
     except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, AssertionError, struct.error,
             BadZipFile, subprocess.SubprocessError) as error:
         print(encoded(dict(integrity='FAIL', engineering='BLOCKED', error=str(error))).decode())

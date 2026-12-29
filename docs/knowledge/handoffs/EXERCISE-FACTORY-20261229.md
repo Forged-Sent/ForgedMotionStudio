@@ -937,3 +937,48 @@ for wrist and entry correction and a held-out control. The changes are local
 and unstaged on the existing draft PR branch at `d67dc3874e9963a09b5d05f149cc94385ecff2e4`.
 
 Full local discovery via `python -B -m unittest discover -s tests -v` with OpenBLAS and OpenMP each limited to one thread passed 1,111 of 1,123 tests in 1,110.031 s, with 12 optional skips and zero failures or errors. The log at `outputs/factory29-browser-receiver-01/full-regression.log` has SHA-256 `564f7b357ac565b4cb67dee2f40429f2b205ea6d269accb70e5a6d3137699738`. The strict source gate passed 211 Python and 102 Node tests.
+
+## Opt-in Khronos report replay at 53694a9
+
+The [standalone receiver](../../../studio/exercise_family_acceptance.py) accepts
+`--khronos-sha256` for the existing report beside the retarget GLB. It checks
+the report bytes against the independent pin and the report's GLB digest against
+the decoded model bytes. It reconciles every issue severity with the four
+reported counts, rejects errors and truncation, and preserves each warning with
+its recorded disposition. Omitting the pin leaves Khronos `NOT VERIFIED`.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+python -B studio/exercise_family_acceptance.py receipt-retarget-01 push-up --sha256 6b0cc36163b4ed00be984fdf833631cec72aaacbaf40fe13c6443318a5343658 --source-receipt-sha256 5299ef99ffe96e85ec419a38022956a921d86d182e79d4974d9061f65a64098c --native-sha256 7f287973d32a2d18d014b879b3cc1676d20636813c1fd6bc7d51bc4a5d074ee6 --media-sha256 792665982caf148dccf215281ab5ef13ce9f0369e63a264699628ca3190236bb --media-run push-up-review-01 --browser-run push-up-review-01 --browser-sha256 4d7a143b874cb0a0c0ac869d555a03a4f5de5afe4f0515fa4ebc61e53473064f --khronos-sha256 847e2866f8165300ba074ae982fafb7e9e954f543cd4411fa2e23bbe35482274
+python -B -S outputs/factory29-khronos-receiver-01/independent-readback.py
+python -B -m unittest discover -s tests -p test_exercise_family_acceptance.py -v
+python -S tests/source_gate.py
+```
+
+The single replay exited **2** with integrity, native parity, media, browser,
+and Khronos **PASS**. Khronos 2.0.0-dev.3.10 reported zero errors, one warning,
+two informational issues and zero hints. The receiver preserves
+`NODE_SKINNED_MESH_NON_ROOT` at `/nodes/164` and its local-preview disposition.
+The GLB SHA-256 is
+`2c1df25976e9ebdcb268323bf662781d9b7573463bb22747d0691fc9bf5e8a97`.
+The [receiver JSON](../../../outputs/factory29-khronos-receiver-01/receiver.json)
+has SHA-256 `0a377ac7a6e29fe5e23f103b72b10119927592a02e0f54c7fa6c833aa11d7ac6`.
+The [independent readback](../../../outputs/factory29-khronos-receiver-01/independent-readback.json)
+rehashes the original source, notices, rig, GLB, ZIP members and report. It
+confirms that only `gates.khronos` and `measurements.khronos` differ from
+cycle 33.
+
+Push-Up engineering is **BLOCKED** on source contacts, skin and playback.
+All five human reviews are pending. Zero movements qualified and no motion
+or media was rebuilt. The fastest previously measured two-receipt intake is
+2.936 s fresh and 2.996 s on verified retry. A further Push-Up correction
+requires source evidence for a wrist and entry hypothesis and a held-out
+control.
+
+The focused receiver suite passed 14 tests, including wrong report and GLB
+pins, truncation, errors, malformed or inconsistent counts, and missing
+warning dispositions. The strict source gate passed 211 Python and 102 Node
+tests. Full discovery was outside this replay. The four tracked changes are
+unstaged on the existing PR #7 branch at `53694a92ba5c19649a1ee00014b1ffe1a55f0989`.
+All six owner file hashes matched and the index was empty.

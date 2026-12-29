@@ -11,12 +11,72 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from exercise_family_acceptance import ARTIFACTS, check, decode_model, digest, encoded, native_gate, pinned, read, reopen_media
-from exercise_family_acceptance import browser_gate
+from exercise_family_acceptance import browser_gate, khronos_gate, main
 from consumer_bundle import stored_zip
 from exercise_review_check import check_batch
 
 
 class FamilyAcceptanceTests(unittest.TestCase):
+    def test_khronos_report_binds_exact_glb_and_retains_warning(self):
+        glb_sha = digest(b'diagnostic GLB')
+        warning = dict(severity=1, code='NODE_SKINNED_MESH_NON_ROOT', message='Skinned mesh is not root.',
+                       pointer='/nodes/164')
+        dispositions = {warning['code']: 'Accepted for local preview after browser parity.'}
+        issues = dict(truncated=False, numErrors=0, numWarnings=1, numInfos=1, numHints=0,
+                      messages=[warning, dict(severity=2, code='NODE_EMPTY', message='Empty node.')])
+        report = dict(glb_sha256=glb_sha, mimeType='model/gltf-binary', status='PASS',
+                      validatorVersion='2.0.0-dev.3.10', issues=issues, warning_dispositions=dispositions)
+        measured = khronos_gate(report, glb_sha)
+        self.assertEqual(measured['warnings'], [warning])
+        self.assertEqual(measured['warning_dispositions'], dispositions)
+        self.assertEqual((measured['numErrors'], measured['numWarnings'], measured['numInfos']), (0, 1, 1))
+
+        for changes, error in (
+            (dict(glb_sha256=digest(b'other GLB')), 'glb_sha256'),
+            (dict(status='FAIL'), 'status'),
+            (dict(warning_dispositions={}), 'warning disposition'),
+            (dict(warning_dispositions={warning['code']: '  '}), 'warning disposition'),
+        ):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, error):
+                khronos_gate(dict(report, **changes), glb_sha)
+
+        for changes, error in (
+            (dict(truncated=True), 'untruncated'),
+            (dict(truncated=0), 'untruncated'),
+            (dict(messages=[]), 'Inconsistent'),
+            (dict(messages={}), 'issue list'),
+            (dict(messages=[dict(warning, severity=True)]), 'Malformed Khronos issue'),
+            (dict(numErrors=0.0), 'Malformed Khronos severity counts'),
+            (dict(numWarnings=True), 'Malformed Khronos severity counts'),
+            (dict(numInfos=-1), 'Malformed Khronos severity counts'),
+            (dict(numHints='0'), 'Malformed Khronos severity counts'),
+            (dict(numWarnings=0, numInfos=2), 'Inconsistent'),
+            (dict(numErrors=1, numWarnings=0, messages=[dict(warning, severity=0), issues['messages'][1]]),
+             'contains errors'),
+        ):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, error):
+                khronos_gate(dict(report, issues=dict(issues, **changes)), glb_sha)
+
+    def test_khronos_report_requires_its_own_pin(self):
+        folder = Path(self.enterContext(TemporaryDirectory())).resolve()
+        path = folder / 'diagnostic.glb.gltf.json'
+        data = b'{"status":"PASS"}'
+        path.write_bytes(data)
+        self.assertEqual(read(path, digest(data)), data)
+        with self.assertRaisesRegex(ValueError, 'fingerprint mismatch: diagnostic.glb.gltf.json'):
+            read(path, digest(b'other report'))
+
+    def test_standalone_khronos_pin_is_opt_in(self):
+        pin = digest(b'report')
+        args = ['receiver', 'test', 'push-up', '--sha256', digest(b'manifest')]
+        for options, expected in (([], None), (['--khronos-sha256', pin], pin)):
+            stdout = BytesIO()
+            with self.subTest(options=options), patch.object(sys, 'argv', args + options), \
+                    patch('exercise_family_acceptance.check', return_value={}) as replay, \
+                    patch('builtins.print', side_effect=lambda value: stdout.write(value.encode())):
+                self.assertEqual(main(), 2)
+                self.assertEqual(replay.call_args.kwargs['khronos_sha'], expected)
+
     def test_batch_refuses_reissued_manifest_with_stale_or_missing_evidence(self):
         root = Path(self.enterContext(TemporaryDirectory())).resolve()
         scope = root / 'outputs' / 'factory29-test'

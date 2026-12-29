@@ -1091,8 +1091,13 @@ directory. With `--browser-run` it reads the report from the named factory29
 capture run. It checks the GLB and parity-plan hashes, the full scheduled
 skin and joint measurements at 320 and 960 px, and both playback endpoints
 against the decoded GLB clock. Each distance must be finite, nonnegative and
-strictly below 10 µm. Browser parity, Khronos evidence and human approvals
-are separate gates. The
+strictly below 10 µm. With `--khronos-sha256`, the standalone receiver reads
+`diagnostic.glb.gltf.json` from the retarget directory and binds it to the
+decoded GLB bytes. It checks that the issue list is untruncated, all four
+severity counts match the list, there are zero errors, and every warning has
+an explicit disposition. The report exposes each warning and its disposition.
+Omitting the pin leaves Khronos `NOT VERIFIED`. Khronos conformance, browser
+parity and human approvals remain separate. The
 [shared review batch receiver](../../studio/exercise_review_check.py) accepts
 family diagnostics alongside its existing ZIP and assessment inputs. The
 family input requires independent manifest and source receipt hashes. Each
