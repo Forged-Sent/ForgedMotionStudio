@@ -691,6 +691,53 @@ Supervisor-context fixture access remains unverified. GitHub confirmed
 [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7) is open
 and draft. The four changed files are unstaged and all six owner hashes match.
 
+## Independent intake and receiver negative tests at 2e3a7be
+
+The [family receiver tests](../../../tests/test_exercise_family_acceptance.py)
+now exercise the batch entry point with a rehashed stale registry revision,
+an incomplete artifact table, a missing pinned artifact, and an old manifest
+digest. The receiver reports exit 1 and zero verified rows. Reissuing the
+manifest with an approval claim in any of the five human review domains,
+or with export or public readiness enabled, also fails. A ZIP payload mutation
+trips the member CRC, and a truncated ZIP trips the footer check. Both stop
+before media decode.
+
+Run the existing [pinned family replay](#shared-receiver-replay) and
+[consumer archive and cache probes](#consumer-bundle-and-exact-equipment-audit)
+for the old contracts. The [cycle logs](../../../outputs/factory29-cycle26-verification/)
+also include independent binary readbacks and the focused regression.
+
+```powershell
+python -B -m unittest -v tests.test_exercise_family_acceptance tests.test_exercise_review_check tests.test_add_exercise tests.test_add_exercise_batch tests.test_exercise_source_compatibility tests.test_animation_recipe_archive tests.test_fns_crosswalk tests.test_consumer_authoring tests.test_consumer_studio_batch tests.test_consumer_bundle tests.test_consumer_cache
+python -S tests/source_gate.py
+python -B work/overnight/exercise-factory-20261229-continuation/cycle22-integrity-readback.py
+python -B -S work/overnight/exercise-factory-20261229-continuation/consumer-audit-readback.py
+```
+
+The focused run passed 119 of 120 with one optional curl skip. The final
+family test file passed 9 of 9 after adding the missing-file and old-pin
+controls. The strict source gate passed 211 Python and 102 Node tests.
+With single-thread BLAS and OpenMP, the five affected athlete modules,
+held Carry and both stale-tool and portable-reopen regressions passed all
+26 tests locally. Full discovery was outside this focused rerun.
+Supervisor-context access remains **NOT VERIFIED**.
+
+The pinned family replay returned exit 2 with two verified and two blocked.
+Its report SHA-256 is
+`59c7e89d808d9bbebeb3a864898362b8a74340c8575e5b02d6d4f9b1eb1d835f`.
+Independent readback checked 16 artifact pins, source notices and rig
+identity. The registered consumer ZIP and five-film cache passed fresh decode.
+GitHub showed [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+open and draft at `2e3a7be771bae45afa18b6a705b0be46e1a24e67`. The six owner
+files matched their starting hashes and the index remained empty.
+
+Zero new movements qualified. Pushup and Jumping Jack diagnostic media
+remain **NOT VERIFIED**, live Carry remains **BLOCKED**, and the registered
+air squat remains a private technical preview with human review pending.
+The next queued step is an independently reopened diagnostic recording and
+ZIP bound to the exact Pushup manifest. The fastest measured source intake
+remains 2.936 s for two receipts and 2.996 s for verified retry.
+
 ## Developer intake benchmark
 
 Cycle 25 measured exact `push-up` and `jumping-jack` receipt intake at

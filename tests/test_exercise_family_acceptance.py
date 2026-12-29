@@ -10,12 +10,60 @@ from unittest.mock import patch
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
-from exercise_family_acceptance import check, decode_model, digest, encoded, native_gate, pinned, read, reopen_media
+from exercise_family_acceptance import ARTIFACTS, check, decode_model, digest, encoded, native_gate, pinned, read, reopen_media
 from consumer_bundle import stored_zip
 from exercise_review_check import check_batch
 
 
 class FamilyAcceptanceTests(unittest.TestCase):
+    def test_batch_refuses_reissued_manifest_with_stale_or_missing_evidence(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        scope = root / 'outputs' / 'factory29-test'
+        source = scope / 'push-up'
+        trial = scope / 'retarget' / 'push-up'
+        source.mkdir(parents=True)
+        trial.mkdir(parents=True)
+        review = dict.fromkeys(('technique', 'appearance', 'safety', 'licensing', 'brand'), 'pending')
+        current = dict(source_receipt=dict(registry_sha256='a' * 64), human_review=review)
+        stale = dict(current, source_receipt=dict(registry_sha256='b' * 64))
+        receipt = source / 'add-exercise.json'
+        path = trial / 'family-retarget.json'
+        manifest = dict(schema='fms-family-retarget/1', variation_id='push-up', validated_export=False,
+                        public_ready=False, evidence_scope='diagnostic target geometry', human_review=review,
+                        artifacts={})
+
+        def receive(record, expected_error, *, manifest_pin=None, **changes):
+            raw = encoded(record) + b'\n'
+            receipt.write_bytes(raw)
+            pin = digest(raw)
+            data = encoded(dict(manifest, source_receipt=dict(path=receipt.relative_to(root).as_posix(),
+                                                            sha256=pin), **changes))
+            path.write_bytes(data)
+            report, status = check_batch([], [], [('push-up', 'test', manifest_pin or digest(data), pin, None, None)])
+            self.assertEqual((status, report['verified'], report['blocked']), (1, 0, 0))
+            self.assertIs(report['public_ready'], False)
+            row, = report['reviews']
+            self.assertEqual(row['integrity'], 'NOT VERIFIED')
+            self.assertIn(expected_error, row['error'])
+            self.assertIs(row['public_ready'], False)
+            self.assertNotIn('engineering', row)
+
+        with patch('add_exercise.family_folder', return_value=source), \
+                patch('add_exercise.family_recipe', return_value=current), \
+                patch('exercise_family_acceptance.ROOT', root):
+            receive(stale, 'Stale or wrong family source receipt')
+            receive(current, 'Wrong diagnostic artifact set')
+            artifacts = {name: dict(path=(trial / name).relative_to(root).as_posix(),
+                                    sha256=digest(b'absent')) for name in ARTIFACTS}
+            receive(current, 'motion.json', artifacts=artifacts)
+            receive(current, 'Evidence fingerprint mismatch: family-retarget.json',
+                    manifest_pin=digest(b'previous manifest'))
+            for domain in review:
+                with self.subTest(domain=domain):
+                    receive(current, 'human_review', human_review=dict(review) | {domain: 'approved'})
+            receive(current, 'public_ready', public_ready=True)
+            receive(current, 'validated_export', validated_export=True)
+
     def test_shared_receiver_preserves_scoped_pass_and_blocked_exit(self):
         manifest_pin, source_pin = digest(b'manifest'), digest(b'source')
         result = dict(integrity='PASS', engineering='BLOCKED', gates={'native_parity': 'PASS'},
@@ -142,9 +190,18 @@ class FamilyAcceptanceTests(unittest.TestCase):
             decode.assert_not_called()
 
     def test_zip_crc_and_compression_fail_before_decode(self):
-        corrupted = self.bundle().replace(b'recording.mp4video', b'recording.mp4corpt', 1)
-        with self.assertRaises(BadZipFile):
-            reopen_media(corrupted, b'model', self.binding, self.clock)
+        intact = self.bundle()
+        with patch('consumer_source.measure_film') as decode:
+            with ZipFile(BytesIO(intact)) as archive:
+                self.assertIsNone(archive.testzip())
+                video = archive.getinfo('recording.mp4')
+            payload = video.header_offset + 30 + len(video.filename) + len(video.extra)
+            corrupted = intact[:payload] + b'X' + intact[payload + 1:]
+            with self.assertRaisesRegex(BadZipFile, 'CRC.*recording.mp4'):
+                reopen_media(corrupted, b'model', self.binding, self.clock)
+            with self.assertRaisesRegex(ValueError, 'ZIP footer or size'):
+                reopen_media(intact[:-1], b'model', self.binding, self.clock)
+            decode.assert_not_called()
         compressed = BytesIO()
         with ZipFile(BytesIO(self.bundle())) as original, ZipFile(compressed, 'w', ZIP_DEFLATED) as changed:
             for name in original.namelist():
