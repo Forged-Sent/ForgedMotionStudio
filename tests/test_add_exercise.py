@@ -374,9 +374,11 @@ class ExerciseIntakeTests(unittest.TestCase):
 
     def test_pinned_assessment_cannot_follow_another_id_or_override_a_gate(self):
         request = self.recipes['jumping-jack']
+        target = 'a' * 64
         valid = dict(schema=intake.ASSESSMENT, request=request, engineering='BLOCKED', integrity='PASS',
                      validated_export=False, human_review=request['human_review'], public_ready=False,
-                     gates={'source_blender': 'FAIL', 'rotation_control': 'PASS'})
+                     gates={'source_blender': 'FAIL', 'rotation_control': 'PASS'},
+                     export={'outputs': {'glb': {'sha256': target}}})
         with TemporaryDirectory() as tmp, patch.object(intake, 'folder', return_value=Path(tmp)):
             path = Path(tmp) / 'assessment.json'
             for changes in [{}, {'engineering': 'PASS'}, {'validated_export': True},
@@ -389,6 +391,7 @@ class ExerciseIntakeTests(unittest.TestCase):
                         self.assertIsNone(result)
                     else:
                         self.assertEqual(result['gates'], valid['gates'])
+                        self.assertEqual(result['target_glb_sha256'], target)
                     path.write_bytes(raw + b' ')
                     self.assertIsNone(sources.observation(request['source']))
 

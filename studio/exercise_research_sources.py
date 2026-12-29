@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import json
+import re
 
 from exercise_research import DATA, indexed, reference_record, require
 
@@ -50,7 +51,9 @@ def observation(identity):
         fields(record, schema=ASSESSMENT, integrity='PASS', engineering='BLOCKED', validated_export=False,
                public_ready=False, human_review=dict(movement='pending', appearance='pending'))
         fields(record['request'], schema=SCHEMA, source=identity, validated_export=False, public_ready=False)
-        return dict(sha256=expected, gates=record['gates'])
+        target = record['export']['outputs']['glb']['sha256']
+        require(isinstance(target, str) and re.fullmatch(r'[a-f0-9]{64}', target))
+        return dict(sha256=expected, target_glb_sha256=target, gates=record['gates'])
     except UNAVAILABLE:
         return None
 

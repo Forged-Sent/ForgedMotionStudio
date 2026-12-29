@@ -106,6 +106,8 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
         const g = motion.assessment.gates;
         assert.ok(copy.includes('Blender ' + g.source_blender) && copy.includes('left ' + g.wrists.L + '/' + g.samples));
         assert.match(copy, /Engineering BLOCKED · Human review pending/);
+        assert.match(copy, /Historical diagnostic assessment/);
+        assert.match(copy, /These measurements apply only to the historical GLB/);
         const failed = [['floor contact', g.mpfb_contact], ['skin strain', g.mpfb_strain], ['loop closure', g.mpfb_loop]]
           .filter(([, passed]) => !passed).map(([name]) => name);
         assert.equal(copy.split('\n').find(line => line.startsWith('Failed MPFB checks')),
@@ -120,7 +122,8 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       assert.equal(await detail.locator('.research-command').textContent(),
         'python -B studio/exercise_factory_batch.py prepare-batch my-run ' + id);
       assert.deepEqual(await detail.locator('.research-hash').allTextContents(),
-        [motion.source_sha256, motion.notice_sha256, motion.animation_sha256, motion.assessment?.sha256].filter(Boolean));
+        [motion.source_sha256, motion.notice_sha256, motion.animation_sha256, motion.assessment?.sha256,
+          motion.assessment?.target_glb_sha256].filter(Boolean));
       assert.equal(await at('results').evaluate(el => el.scrollWidth - el.clientWidth), 0);
       await detail.locator('.research-command').scrollIntoViewIfNeeded();
       await shoot(id + '-recipe');
@@ -175,6 +178,8 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     await page.reload();
     await page.locator('#editor').waitFor();
     const [a,b] = index.motions;
+    const missingTarget = {...a.assessment};
+    delete missingTarget.target_glb_sha256;
     const changePush = patch => ({...index, variations:index.variations.map(row =>
       row.id === 'push-up' ? {...row, ...patch} : row)});
     const bad = [
@@ -199,6 +204,8 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       rehash(index, [{...a, variation_id:'bad command input'}, b]),
       rehash(index, [a, {...b, public_ready:true}]),
       rehash(index, [{...a, variation_id:'air-squat'}, b]),
+      rehash(index, [{...a, assessment:missingTarget}, b]),
+      rehash(index, [{...a, assessment:{...a.assessment, target_glb_sha256:'invalid'}}, b]),
     ];
     for (const data of bad) {
       await page.route(url, route => route.fulfill({json:data}));

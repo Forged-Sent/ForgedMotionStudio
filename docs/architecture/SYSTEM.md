@@ -1093,8 +1093,9 @@ receipts under `outputs/factory29-<run>/`. Repeating a run rechecks current
 source, rights and rig inputs before reusing byte-identical receipts. The
 Studio research drawer lets authors filter for recorded diagnostic
 assessments and displays source checks separately from MPFB geometry checks.
-These assessments can inform review while Generate remains unavailable for
-the two source candidates.
+Each historical assessment identifies the measured GLB by SHA-256. The
+factory receipt command checks current source inputs, and Generate remains
+unavailable for the two source candidates.
 
 The `prepare-batch --family-recipe --retarget` mode accepts Pushup and
 Jumping Jacks and writes to `outputs/factory29-<run>/`. The batch checks each

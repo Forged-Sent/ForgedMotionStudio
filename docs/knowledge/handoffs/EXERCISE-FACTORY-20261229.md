@@ -307,3 +307,52 @@ before exposing another playable review.
 GitHub readback confirmed [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
 open and draft at `328f41b5c2acd85e02b44f955154eb4e28557ce0`. Local changes
 were prepared unstaged on its existing branch for the guarded supervisor.
+## Historical assessment attribution
+
+Studio now labels the Pushup and Jumping Jack assessments as historical and
+displays the measured target GLB SHA-256. The factory receipt command verifies
+current source inputs. The research projection suppresses assessments with
+missing or malformed target identities, and the browser rejects invalid
+assessment projections even when their projection digest has been recomputed.
+
+Independent file readback matched both historical receipts to the existing
+GLBs and confirmed distinct factory exports.
+
+| Motion | Historical GLB SHA-256 | Factory GLB SHA-256 |
+| --- | --- | --- |
+| Pushup | `394643026c12d7f595151e861be7d52a367ac16f15873b9673c65206d12379f3` | `2c1df25976e9ebdcb268323bf662781d9b7573463bb22747d0691fc9bf5e8a97` |
+| Jumping Jack | `2c44b2261e64ecd2c09461fe58ecf56ff87054d1060d02a33bfa8c977caaed34` | `8b12483820f7d88ebd40b63773d91fe3ca330b1427b622ddd20f3fe19bfdd85c` |
+
+Run from the repository root, with `OPENBLAS_NUM_THREADS=1` and
+`OMP_NUM_THREADS=1` for the source gate and browser server.
+
+```powershell
+python -B -m unittest -v tests.test_exercise_research tests.test_add_exercise
+python -S tests/source_gate.py
+node studio/exercise_research_smoke.mjs outputs/factory29-audit-assessment-scope
+```
+
+Targeted Python passed 25 tests. The strict source gate passed 208 Python and
+102 Node tests with zero skips. Chromium 145.0.7632.6 passed at 320 and 960 px,
+with 25 invalid projections rejected at each width, zero build requests and
+zero motion fetches. Independent readback checked all 22 PNG headers. The
+browser receipt is
+`outputs/factory29-audit-assessment-scope/journey.json` with SHA-256
+`b6e9efb733ab51ca467302108e290c9fd145501f28725bcf788dc0d9f4f9bb9d`.
+
+Full local discovery (`python -B -m unittest discover -s tests -v`, both thread
+variables set to 1) ran 1,111 tests in 600.874 s. It passed 1,098, skipped 12
+optional curl tests, and recorded one error from the older assessment fixture
+that omitted the now-required GLB pin. The updated fixture passed in the
+25-test focused rerun. Full discovery on the final diff is NOT VERIFIED.
+
+Zero movements qualified. Pushup, Jumping Jack and live Carry remain engineering
+BLOCKED. Human approval is pending. For a future Pushup correction, first
+obtain matched wrist, trunk and toe references and a palm-supported holdout
+with comparable wrist extension. The factory export also needs a separate
+causal explanation for strain outside the wrist field. The fastest observed
+receipt-only run remains 3.762 s to prepare two sources and 3.646 s to verify
+and reuse both.
+
+Draft PR #7 and the local branch were verified at
+`0249f577126d05c42f71147281227b26fb9196e9`. This update is unstaged.

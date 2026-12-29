@@ -27,8 +27,9 @@ function motionEvidence(motion) {
     const failed = [['floor contact', gates.mpfb_contact], ['skin strain', gates.mpfb_strain],
       ['loop closure', gates.mpfb_loop]]
       .filter(([,passed]) => !passed).map(([name]) => name);
-    panel.append(text('h3', 'Recorded diagnostic assessment'),
-      text('p', 'Engineering BLOCKED · Human review pending'));
+    panel.append(text('h3', 'Historical diagnostic assessment'),
+      text('p', 'Engineering BLOCKED · Human review pending'),
+      text('p', 'These measurements apply only to the historical GLB identified below. The factory receipt checks source inputs.'));
     if (failed.length) panel.append(text('p', 'Failed MPFB checks · ' + failed.join(', ')));
     if (gates.mpfb_contact) panel.append(text('p', 'MPFB contact passed at all ' +
       gates.floor_ticks.toLocaleString('en') + ' sampled times.'));
@@ -52,7 +53,8 @@ function motionEvidence(motion) {
   command.className = 'research-command';
   hashes.append(command);
   for (const [name, hash] of [['Pack', motion.source_sha256], ['CC0 notice', motion.notice_sha256],
-    ['Animation', motion.animation_sha256], ['Assessment', motion.assessment?.sha256]]) {
+    ['Animation', motion.animation_sha256], ['Assessment', motion.assessment?.sha256],
+    ['Historical GLB', motion.assessment?.target_glb_sha256]]) {
     if (!hash) continue;
     const line = text('p', name + ' SHA-256 · ');
     const value = text('span', hash);
@@ -112,7 +114,8 @@ function filter() {
 function checkAssessment(assessment) {
   if (assessment === null) return;
   const g = assessment.gates;
-  if (Object.keys(assessment).length !== 2 || claimsApproval(g) ||
+  if (Object.keys(assessment).length !== 3 || claimsApproval(assessment) || claimsApproval(g) ||
+      typeof assessment.target_glb_sha256 !== 'string' || !fingerprint.test(assessment.target_glb_sha256) ||
       !fingerprint.test(assessment.sha256) || !['PASS','FAIL'].includes(g.source_blender) ||
       ![g.source_contact, g.source_loop, g.mpfb_contact, g.mpfb_strain, g.mpfb_loop, g.original_directions]
         .every(x => typeof x === 'boolean') ||

@@ -1,5 +1,6 @@
 from copy import deepcopy
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import sys
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from exercise_research import DATA, indexed, research_index
+from exercise_research_sources import observation
 from exercise_variations import SQUAT, catalog, request_for, validate_request
 from serve import EXERCISE_RESEARCH, Studio
 
@@ -45,6 +47,29 @@ class ExerciseResearchTests(unittest.TestCase):
         for raw in (b'[{"id":"a"},{"id":"a"}]', b'[{"id":"a","id":"b"}]', b'[{"id":"../a"}]'):
             with self.assertRaises(ValueError):
                 indexed(raw)
+
+    def test_historical_assessment_requires_its_exact_source_and_glb_pin(self):
+        identity = {'profile': {'variation_id': 'push-up'}}
+        target = 'a' * 64
+        accepted = dict(schema='assessment', integrity='PASS', engineering='BLOCKED',
+                        validated_export=False, public_ready=False,
+                        human_review=dict(movement='pending', appearance='pending'),
+                        request=dict(schema='recipe', source=identity, validated_export=False,
+                                     public_ready=False),
+                        gates={'mpfb_contact': True}, export={'outputs': {'glb': {'sha256': target}}})
+        stale = deepcopy(accepted)
+        stale['request']['source'] = {'profile': {'variation_id': 'jumping-jack'}}
+        missing = dict(accepted, export={})
+        malformed = dict(accepted, export={'outputs': {'glb': {'sha256': 'invalid'}}})
+        intake = SimpleNamespace(ASSESSMENT='assessment', SCHEMA='recipe', folder=lambda *_: Path('.'))
+        for record, expected in ((accepted, target), (stale, None), (missing, None), (malformed, None)):
+            raw = json.dumps(record).encode()
+            pin = hashlib.sha256(raw).hexdigest()
+            with self.subTest(expected=expected, record=record), patch.dict(sys.modules, add_exercise=intake), \
+                    patch('exercise_research_sources.STUDIES', {'push-up': ('history', pin)}), \
+                    patch.object(Path, 'open', return_value=BytesIO(raw)):
+                self.assertEqual(observation(identity), None if expected is None else
+                                 dict(sha256=pin, target_glb_sha256=target, gates=record['gates']))
 
     def test_reject_stale_or_promoted_source_evidence(self):
         read = Path.read_bytes
