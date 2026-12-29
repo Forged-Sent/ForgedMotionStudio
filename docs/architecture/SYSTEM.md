@@ -1093,6 +1093,13 @@ only after current input checks reproduce its bytes. It records the checks
 that still need measured contact, skin and export evidence and leaves human
 review pending.
 
+The read-only `screen-source` route checks one exact action name against the
+pinned Mesh2Motion packs before family intake. Its report binds the reference
+packet, source and rights identities, exact match structure when available,
+and verified MPFB bind. It exits 2 with a movement compatibility blocker
+even when the action is structurally readable. Integrity errors exit 1.
+Forearm plank is the first reference and support policy for this screen.
+
 The [Exercise Factory receipt CLI](../../studio/exercise_factory_batch.py)
 lists the exact diagnostic source, family and equipment choices and prepares
 receipts under `outputs/factory29-<run>/`. Repeating a run rechecks current

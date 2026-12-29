@@ -479,3 +479,50 @@ No application or gate changes. Zero new qualified movements. Squat remains
 a private preview with hip and knee intersections and human review pending.
 Live Carry remains blocked. The next motion stage requires exact sources and
 matched technique evidence before a new variation can enter consumer verification.
+
+## Forearm plank source compatibility
+
+The continuation quality queue lists Plank as its first distinct candidate.
+The advisory inventory ranked Glute Bridge ahead of Plank but had no
+compatible source for either. The
+[exact plank packet](../../../reference-library/exercises/plank/plank.md)
+and its cached oblique still show forearm and toe support. The still supplies
+no full-duration hold evidence. The FNS Plank setup remains unresolved.
+
+```powershell
+python -B studio/exercise_factory_batch.py screen-source plank Plank
+python -B studio/exercise_factory_batch.py screen-source plank Pushup
+python -B studio/exercise_factory_batch.py screen-source plank pushup
+python -B -S work/overnight/exercise-factory-20261229-continuation/cycle20-source-readback.py
+python -B -m unittest -v tests.test_exercise_source_compatibility tests.test_add_exercise_batch tests.test_add_exercise
+```
+
+All three screenings exited 2 with engineering BLOCKED. The verified base
+and add-on packs contained 87 and 75 actions. `Plank` and `pushup` returned
+zero exact matches. `Pushup` found add-on action 50 with 198 channels at
+24 fps. Its structural validity does not establish a forearm hold.
+The readback script parsed the GLB JSON chunks, checked the CC0 and
+MPFB notices, matched the target's 163 joints and rehashed the reports. See
+the [local evidence folder](../../../work/overnight/exercise-factory-20261229-continuation)
+for the three JSON files and the readback log. Focused Python verification
+passed 34 tests. `python -B -S tests/source_gate.py` passed 208 Python and
+102 Node tests with zero skips. The no-match screen took 1.680 s including
+process startup.
+
+Full local discovery with single-thread BLAS/OpenMP
+(`python -B -m unittest discover -s tests -v`) ran 1,114 tests in 653.839 s.
+It passed 1,102 with 12 optional skips and no errors. The run loaded the
+initial version of the new negative test. The focused run passed its final
+CLI-level version. The historical athlete access and held Carry errors
+did not recur locally. Supervisor-context fixture access remains unverified.
+
+Zero new movements qualified. Existing receipt preparation remains the
+fastest measured path, 3.762 s for two diagnostic receipts and 3.646 s
+for verified reuse. Next obtain a rights-cleared full-duration forearm hold
+with matched technique evidence and establish the exact FNS pairing.
+Only then evaluate bilateral forearm and toe contacts and body line,
+followed by native parity, skin, browser and media checks. No new motion
+exports or archive candidates were produced. GitHub readback confirmed
+draft PR #7 open at the local base HEAD
+`486c4324cb8d63a94ba4fe2f3ea89aa2ee43f23f`. This cycle's changes are local
+and unstaged. [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)

@@ -1,4 +1,4 @@
-"""List exact diagnostic profiles and prepare factory29 family receipts."""
+"""List diagnostic profiles, prepare family receipts, and screen source nominations."""
 
 import argparse
 import sys
@@ -32,15 +32,31 @@ def choices(intake):
 
 
 def main(argv=None):
-    intake = load_intake()
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('list', help='show exact registered diagnostic choices')
     batch = commands.add_parser('prepare-batch', help='prepare or verify existing factory29 family receipts',
                                 allow_abbrev=False)
     batch.add_argument('run')
-    batch.add_argument('variations', nargs='+', choices=intake.PROFILES, metavar='EXACT_VARIATION')
+    batch.add_argument('variations', nargs='+', metavar='EXACT_VARIATION')
+    screen = commands.add_parser('screen-source', help='check source compatibility without building',
+                                 allow_abbrev=False)
+    screen.add_argument('variation', choices=('plank',))
+    screen.add_argument('action', help='exact case-sensitive action name in a pinned pack')
     args = parser.parse_args(argv)
+    if args.command == 'screen-source':
+        from exercise_source_compatibility import diagnose
+
+        try:
+            report = diagnose(args.variation, args.action, 'reference-library/exercises/plank/plank.md',
+                              ('forearm.L', 'forearm.R', 'toe.L', 'toe.R'))
+        except (OSError, ValueError) as error:
+            print(f'BLOCKED source or rig integrity: {error}', file=sys.stderr)
+            return 1
+        print(encoded(report).decode())
+        return 2
+
+    intake = load_intake()
     if args.command == 'list':
         print(encoded(choices(intake)).decode())
         return 0
