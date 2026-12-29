@@ -315,7 +315,7 @@ def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha
                                               digest(evidence['parity-samples.json']), key)
     if media_sha is not None:
         data = read(folder / 'family-review.zip', media_sha)
-        measured['media'] = reopen_media(data, model, binding, clock)
+        measured['media'] = reopen_media(data, model, dict(binding, manifest_sha256=manifest_sha), clock)
         measured['media']['zip_sha256'] = media_sha
         gates['media'] = 'PASS'
     return dict(schema='fms-family-acceptance/1', **binding, manifest_sha256=manifest_sha,

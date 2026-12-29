@@ -107,7 +107,7 @@ class FamilyAcceptanceTests(unittest.TestCase):
 
     def setUp(self):
         self.binding = dict(variation_id='push-up', glb_sha256='g', motion_sha256='m',
-                            source_receipt_sha256='r')
+                            source_receipt_sha256='r', manifest_sha256=digest(b'manifest'))
         self.clock = dict(fps=24, duration_s=37 / 24)
         self.poster = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' + struct.pack('>II', 64, 64)
         self.capture = dict(schema='fms-family-capture/1', **self.binding, video_sha256=digest(b'video'),
@@ -128,6 +128,9 @@ class FamilyAcceptanceTests(unittest.TestCase):
             cases = (
                 (self.bundle(dict(self.capture, variation_id='jumping-jack')), 'variation_id'),
                 (self.bundle(dict(self.capture, source_receipt_sha256='stale')), 'source_receipt_sha256'),
+                (self.bundle(dict(self.capture, manifest_sha256=digest(b'other manifest'))), 'manifest_sha256'),
+                (self.bundle({key: value for key, value in self.capture.items() if key != 'manifest_sha256'}),
+                 'manifest_sha256'),
                 (self.bundle(**{'diagnostic.glb': b'wrong'}), 'wrong GLB'),
                 (self.bundle(**{'recording.mp4': b'wrong'}), 'video_sha256'),
                 (self.bundle(**{'../poster.png': self.poster}), 'directory'),

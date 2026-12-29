@@ -657,3 +657,36 @@ motion-specific contact, skin, native, browser and media checks. The six owner
 files retain their opening SHA-256 values. The index is empty and the changes
 are local and unstaged. GitHub returned the open draft at
 `b0e94fb629ea4637c3d508e1020796efbf23d6a7`. [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+
+## Diagnostic media manifest binding at 3754ef2
+
+The family receiver requires `capture.json.manifest_sha256` to match the
+independent retarget manifest pin. A canonical ZIP with an absent or different
+manifest digest is refused before video decode, even if the GLB, motion and
+source receipt still match.
+
+The local readback command
+`python -B work/overnight/exercise-factory-20261229-continuation/cycle24-media-readback.py`
+checked all four ZIP members and their CRCs, decoded 37 frames at 24 fps,
+checked the poster and rejected a changed manifest. The synthetic control ZIP
+digest is `f5349c348690777c5da73e116f15a6415317b6176a1594c94f88f4bc1c5b8644`.
+The existing Pushup manifest and GLB hashes were independently read back as
+`6b0cc36163b4ed00be984fdf833631cec72aaacbaf40fe13c6443318a5343658`
+and `2c1df25976e9ebdcb268323bf662781d9b7573463bb22747d0691fc9bf5e8a97`.
+Exercise recording and ZIP reopen remain **NOT VERIFIED**. The next media
+step is to record the exact diagnostic GLB clock in a fresh scope and reopen
+the matching MP4, poster and ZIP with independently captured pins.
+
+Zero newly qualified movements. Pushup, Jumping Jack and live Carry remain
+**BLOCKED**. Human reviews are pending. The fastest recorded two-receipt
+intake remains 3.762 s to prepare and 3.646 s to verify and reuse. The local
+branch and origin tracking ref are at `3754ef22598e87e2bf9747af1eb924d506efd7ca`.
+The preceding checkpoint records PR #7 as draft.
+
+Verification passed with 11 focused tests and one optional curl skip, plus
+211 Python and 102 Node tests in `python -B -S tests/source_gate.py`.
+Full `python -B -m unittest discover -s tests -v` with both BLAS/OpenMP
+thread counts set to one passed 1,108 tests with 12 skips in 636.776 s.
+Supervisor-context fixture access remains unverified. GitHub confirmed
+[PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7) is open
+and draft. The four changed files are unstaged and all six owner hashes match.
