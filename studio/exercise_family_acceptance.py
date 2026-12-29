@@ -196,7 +196,7 @@ def replay_geometry(clip, playback, skin, report, policy, source, solve, fps):
     fields(report, patch_slip=slip)
 
 
-def check(run, key, manifest_sha, *, native_sha=None, media_sha=None):
+def check(run, key, manifest_sha, *, source_sha=None, native_sha=None, media_sha=None):
     from add_exercise import family_folder, family_recipe
     from hand_capabilities_validate import Clip, body, preservation
     from heatsy_gltf import accessor, load
@@ -213,6 +213,8 @@ def check(run, key, manifest_sha, *, native_sha=None, media_sha=None):
     manifest = json_record(read(folder / 'family-retarget.json', manifest_sha))
     fields(manifest, schema='fms-family-retarget/1', variation_id=key, validated_export=False,
            public_ready=False, evidence_scope='diagnostic target geometry')
+    if source_sha is not None:
+        fields(manifest['source_receipt'], sha256=source_sha)
     raw_receipt = pinned(source_dir / 'add-exercise.json', manifest['source_receipt'])
     record = family_recipe(key, scratch_root=source_dir.parent)
     require(raw_receipt == encoded(record) + b'\n', 'Stale or wrong family source receipt')
@@ -302,7 +304,12 @@ def check(run, key, manifest_sha, *, native_sha=None, media_sha=None):
         measured['media'] = reopen_media(data, model, binding, clock)
         measured['media']['zip_sha256'] = media_sha
         gates['media'] = 'PASS'
-    return dict(schema='fms-family-acceptance/1', **binding, fns=record['fns'], integrity='PASS',
+    return dict(schema='fms-family-acceptance/1', **binding, manifest_sha256=manifest_sha,
+                source=dict(schema=record['source_receipt']['schema'], clip=identity['profile']['clip'],
+                            pack=identity['pack'], index=identity['index'], license=identity['license'],
+                            notice=identity['notice'], animation_sha256=identity['animation_sha256'],
+                            registry_sha256=identity['registry_sha256']),
+                fns=record['fns'], integrity='PASS',
                 engineering='BLOCKED', gates=gates, measurements=dict(measured, seam_m=seam),
                 human_review=record['human_review'], validated_export=False, public_ready=False)
 
@@ -312,14 +319,17 @@ def main():
     parser.add_argument('run')
     parser.add_argument('variation')
     parser.add_argument('--sha256', required=True, help='independently recorded family-retarget.json digest')
+    parser.add_argument('--source-receipt-sha256',
+                        help='independently recorded add-exercise.json digest')
     parser.add_argument('--native-sha256', help='independently recorded blender-parity.json digest')
     parser.add_argument('--media-sha256', help='independently recorded family-review.zip digest')
     args = parser.parse_args()
-    for sha in (args.sha256, args.native_sha256, args.media_sha256):
+    for sha in (args.sha256, args.source_receipt_sha256, args.native_sha256, args.media_sha256):
         if sha is not None and not re.fullmatch('[a-f0-9]{64}', sha):
             parser.error('Evidence digests must be lowercase SHA-256')
     try:
-        report = check(args.run, args.variation, args.sha256, native_sha=args.native_sha256,
+        report = check(args.run, args.variation, args.sha256, source_sha=args.source_receipt_sha256,
+                       native_sha=args.native_sha256,
                        media_sha=args.media_sha256)
     except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, AssertionError, struct.error,
             BadZipFile, subprocess.SubprocessError) as error:

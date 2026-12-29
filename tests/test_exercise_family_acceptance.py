@@ -12,9 +12,22 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from exercise_family_acceptance import check, digest, encoded, native_gate, read, reopen_media
 from consumer_bundle import stored_zip
+from exercise_review_check import check_batch
 
 
 class FamilyAcceptanceTests(unittest.TestCase):
+    def test_shared_receiver_preserves_scoped_pass_and_blocked_exit(self):
+        manifest_pin, source_pin = digest(b'manifest'), digest(b'source')
+        result = dict(integrity='PASS', engineering='BLOCKED', gates={'native_parity': 'PASS'},
+                      validated_export=False, public_ready=False)
+        row = ('push-up', 'test', manifest_pin, source_pin, None, None)
+        with patch('exercise_family_acceptance.check', return_value=result) as replay:
+            report, status = check_batch([], [], [row])
+        self.assertEqual((status, report['verified'], report['blocked']), (2, 1, 1))
+        self.assertEqual({key: report['reviews'][0][key] for key in result}, result)
+        replay.assert_called_once_with('test', 'push-up', manifest_pin, source_sha=source_pin,
+                                       native_sha=None, media_sha=None)
+
     def test_independent_file_pin_refuses_changed_bytes(self):
         root = Path(self.enterContext(TemporaryDirectory())).resolve()
         report = root / 'family-retarget.json'
@@ -36,6 +49,11 @@ class FamilyAcceptanceTests(unittest.TestCase):
                                 source_receipt=dict(path=receipt.relative_to(root).as_posix(),
                                                     sha256=digest(receipt.read_bytes()))))
         (trial / 'family-retarget.json').write_bytes(manifest)
+        with patch('add_exercise.family_folder', return_value=source), \
+                patch('add_exercise.family_recipe') as rebuild, \
+                self.assertRaisesRegex(ValueError, 'sha256'):
+            check('test', 'push-up', digest(manifest), source_sha=digest(b'other source revision'))
+        rebuild.assert_not_called()
         with patch('add_exercise.family_folder', return_value=source), \
                 patch('add_exercise.family_recipe', return_value={'license': 'CC0-1.0'}), \
                 patch('exercise_family_acceptance.ROOT', root), \

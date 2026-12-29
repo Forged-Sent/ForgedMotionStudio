@@ -375,3 +375,47 @@ blocked and human review is pending. No Astra readiness record was issued.
 Before fitting, obtain a rights-documented exact two-dumbbell take, bilateral
 grip views and a separately captured loaded holdout. Test transverse
 feasibility with the original wrist seats before spending on a new export.
+## Shared receiver replay
+
+The [shared review batch receiver](../../../studio/exercise_review_check.py)
+accepts the existing factory29 family diagnostics by exact variation, run,
+retarget manifest SHA-256 and source receipt SHA-256. Each row can also take
+an independent Blender report or media ZIP digest. A dash omits that optional
+evidence. Source intake is regenerated before the measured gates are returned.
+The archived package CLI was kept byte-identical because the family receipts
+pin it as an input.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+$push = @('push-up', 'receipt-retarget-01', '6b0cc36163b4ed00be984fdf833631cec72aaacbaf40fe13c6443318a5343658', '5299ef99ffe96e85ec419a38022956a921d86d182e79d4974d9061f65a64098c', '7f287973d32a2d18d014b879b3cc1676d20636813c1fd6bc7d51bc4a5d074ee6', '-')
+$jump = @('jumping-jack', 'receipt-retarget-01', '96e0c328ccf9c9983dbaee8bb7e252aa1c6b96a56c897f39aae97c76b8cd754e', '73951d3aad43c1188c6bcdc6acc6ff0fee19200817b1c237719ef13d1909ec1c', '697042d8b7d823e8c86017a86cda4bb5a513fd6a6634f1197d82867635da77a6', '-')
+python -B studio/exercise_review_check.py --family @push --family @jump
+```
+
+Using the Jumping Jack receipt digest with the Pushup manifest returned exit 1
+with zero verified rows. Independent binary readback checked both GLB hashes,
+163 joints per skin, and the hashes, dimensions and chunk CRCs of four
+existing 320/960 px diagnostic PNGs. The exercise MP4 and ZIP remain
+**NOT VERIFIED**.
+The exact two-row replay took 188.171 s and exited 2 with two verified
+diagnostics and two blocked movements. Source, rig, timing and pinned Blender
+parity passed for both. The 19 Pushup and 35 Jumping Jack native samples stayed
+within the strict sub-10 µm limit, with maxima of 3.301 and 2.744 µm.
+Pushup target contacts passed, while all 602 skin probes failed and the loop
+seam measured 19.715 mm. Jumping Jack failed contacts and ROM, all 498 skin
+probes, and the 58.529 mm loop seam. Source contacts failed for both.
+Human review remains pending and zero new movements qualified.
+
+Run `python -B -m unittest -v tests.test_exercise_family_acceptance tests.test_exercise_review_check tests.test_animation_recipe_archive`
+for the focused regression (12 passed, one optional curl skip).
+`python -S tests/source_gate.py` passed 208 Python and 102 Node tests.
+Full local discovery with `python -B -m unittest discover -s tests -v`
+passed 1,100 of 1,112 tests in 623.198 s with 12 optional curl skips.
+The earlier athlete access and held Carry errors did not recur locally.
+Supervisor-context fixture access remains **NOT VERIFIED**.
+Both logs and the exact source SHA-256 values are recorded in the
+[continuation ledger](../../../work/overnight/exercise-factory-20261229-continuation/LIVE-LEDGER.md).
+Draft PR #7 was open at `ef07a96e20092571818aa6abd4caed5ba7d107fa` at readback.
+The receiver changes are unstaged. The fastest measured source intake is
+3.762 s for two receipts and 3.646 s for verified reuse.

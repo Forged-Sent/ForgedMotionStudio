@@ -6,6 +6,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
+import struct
 from subprocess import SubprocessError
 import sys
 from zipfile import BadZipFile, ZipFile
@@ -85,16 +86,27 @@ def check_assessment(key, run, expected):
                 engineering=replay['engineering'], gates=replay['gates'], **recipe_files(recipe))
 
 
-def check_batch(packages, assessments):
+def check_family(key, run, expected, source_sha, native_sha, media_sha):
+    from exercise_family_acceptance import check
+
+    pins = [expected, source_sha] + [pin for pin in (native_sha, media_sha) if pin is not None]
+    require(all(isinstance(pin, str) and re.fullmatch('[a-f0-9]{64}', pin) for pin in pins),
+            'Expected an exact family evidence SHA-256')
+    with redirect_stdout(sys.stderr):
+        return check(run, key, expected, source_sha=source_sha, native_sha=native_sha, media_sha=media_sha)
+
+
+def check_batch(packages, assessments, families=()):
     results = []
-    for kind, check, inputs in (('zip', check_zip, packages), ('assessment', check_assessment, assessments)):
-        for key, location, expected in inputs:
+    for kind, check, inputs in (('zip', check_zip, packages), ('assessment', check_assessment, assessments),
+                                ('family', check_family, families)):
+        for key, location, expected, *pins in inputs:
             row = dict(variation_id=key, kind=kind, expected_sha256=expected, public_ready=False)
             try:
-                evidence = check(key, location, expected)
-                row.update(integrity='PASS', **evidence)
+                evidence = check(key, location, expected, *pins)
+                row.update({'integrity': 'PASS'} | evidence)
             except (OSError, ImportError, ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError,
-                    RuntimeError, BadZipFile, SubprocessError) as error:
+                    RuntimeError, BadZipFile, SubprocessError, AssertionError, struct.error) as error:
                 row.update(integrity='NOT VERIFIED', error=str(error))
             results.append(row)
     require(results, 'Supply at least one review')
@@ -110,9 +122,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--zip', nargs=3, action='append', default=[], metavar=('ID', 'FILE', 'SHA256'))
     parser.add_argument('--assessment', nargs=3, action='append', default=[], metavar=('ID', 'RUN', 'SHA256'))
+    parser.add_argument('--family', nargs=6, action='append', default=[],
+                        metavar=('ID', 'RUN', 'MANIFEST_SHA', 'SOURCE_RECEIPT_SHA', 'NATIVE_SHA', 'MEDIA_SHA'),
+                        help='Replay a factory29 diagnostic. Use - for absent native or media evidence.')
     args = parser.parse_args()
-    if not args.zip and not args.assessment:
-        parser.error('Supply at least one --zip or --assessment with its independent SHA-256')
-    result, code = check_batch(args.zip, args.assessment)
+    if not args.zip and not args.assessment and not args.family:
+        parser.error('Supply at least one --zip, --assessment or --family with independent digests')
+    families = [(*row[:4], *(None if pin == '-' else pin for pin in row[4:])) for row in args.family]
+    result, code = check_batch(args.zip, args.assessment, families)
     print(json.dumps(result, indent=2, allow_nan=False))
     sys.exit(code)

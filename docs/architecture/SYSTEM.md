@@ -1077,7 +1077,13 @@ poster hashes and presentation view. Reopen checks the complete video clock,
 decoded frames and poster correspondence. Capture provenance depends on the
 independently recorded ZIP digest. This diagnostic checker returns exit 2 for
 an intact review with engineering still blocked and exit 1 for invalid evidence.
-Browser and Khronos checks remain separate, as do human approvals.
+Browser and Khronos checks remain separate, as do human approvals. The
+[shared review batch receiver](../../studio/exercise_review_check.py) accepts
+family diagnostics alongside its existing ZIP and assessment inputs. The
+family input requires independent manifest and source receipt hashes. Each
+verified row returns the exact source revision and independently replayed
+gates. A verified blocked row counts toward both the verified and blocked
+totals, and a rejected row makes the batch exit 1.
 
 The [exercise intake CLI](../../studio/add_exercise.py) compiles an exact source
 profile and its family policy before export. Its opt-in batch mode binds the
@@ -1105,7 +1111,7 @@ evidence. Diagnostic integrity can pass while the measured contact, strain
 and loop gates fail. A retarget manifest has no authority to qualify a
 movement or supply media to Studio Generate or the FNS consumer catalog.
 See the [retarget handoff](../knowledge/handoffs/EXERCISE-FACTORY-20261229.md)
-for reproduction and the outstanding archive receiver integration.
+for reproduction and the shared receiver command.
 
 
 The December 28 diagnostic family receipt and recovery notes distinguish
