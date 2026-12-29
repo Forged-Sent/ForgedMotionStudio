@@ -1062,6 +1062,23 @@ The [separate driver audit](../../studio/motion_clip_driver.py) measures the ski
 
 ## Versioned movement-family preflight
 
+The [family acceptance CLI](../../studio/exercise_family_acceptance.py) reopens a
+factory29 diagnostic using an independently recorded retarget manifest digest.
+It regenerates source intake, checks the exact FNS candidate and artifacts,
+and decodes the MPFB mesh and animation clock. It replays body strain,
+support geometry, anatomical landmarks, material slip and the surface seam.
+An optional pinned Blender report is checked against the full sample schedule
+and the strict sub-10 µm bound.
+
+The optional local media review is a canonical stored ZIP containing
+`capture.json`, `diagnostic.glb`, `recording.mp4` and `poster.png`. Its capture
+record binds the exact GLB, motion and source receipt, plus the recording and
+poster hashes and presentation view. Reopen checks the complete video clock,
+decoded frames and poster correspondence. Capture provenance depends on the
+independently recorded ZIP digest. This diagnostic checker returns exit 2 for
+an intact review with engineering still blocked and exit 1 for invalid evidence.
+Browser and Khronos checks remain separate, as do human approvals.
+
 The [exercise intake CLI](../../studio/add_exercise.py) compiles an exact source
 profile and its family policy before export. Its opt-in batch mode binds the
 checked source, normalized clock and motion, CC0 notices, MPFB bind and mapping,

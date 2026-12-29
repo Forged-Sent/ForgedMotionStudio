@@ -1,0 +1,109 @@
+"""The independent family reader rejects stale, wrong and corrupt evidence."""
+
+from io import BytesIO
+from pathlib import Path
+import struct
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
+from exercise_family_acceptance import check, digest, encoded, native_gate, read, reopen_media
+from consumer_bundle import stored_zip
+
+
+class FamilyAcceptanceTests(unittest.TestCase):
+    def test_independent_file_pin_refuses_changed_bytes(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        report = root / 'family-retarget.json'
+        report.write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'fingerprint'):
+            read(report, digest(b'original'))
+
+    def test_manifest_pin_does_not_make_a_stale_source_receipt_current(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        scope = root / 'outputs' / 'factory29-test'
+        source = scope / 'push-up'
+        trial = scope / 'retarget' / 'push-up'
+        source.mkdir(parents=True)
+        trial.mkdir(parents=True)
+        receipt = source / 'add-exercise.json'
+        receipt.write_bytes(encoded({'license': 'invalid'}) + b'\n')
+        manifest = encoded(dict(schema='fms-family-retarget/1', variation_id='push-up', validated_export=False,
+                                public_ready=False, evidence_scope='diagnostic target geometry',
+                                source_receipt=dict(path=receipt.relative_to(root).as_posix(),
+                                                    sha256=digest(receipt.read_bytes()))))
+        (trial / 'family-retarget.json').write_bytes(manifest)
+        with patch('add_exercise.family_folder', return_value=source), \
+                patch('add_exercise.family_recipe', return_value={'license': 'CC0-1.0'}), \
+                patch('exercise_family_acceptance.ROOT', root), \
+                self.assertRaisesRegex(ValueError, 'Stale or wrong family source receipt'):
+            check('test', 'push-up', digest(manifest))
+
+    def test_native_parity_recomputes_strict_threshold_and_requires_all_samples(self):
+        plan = dict(samples=[dict(time=0, vertices=10), dict(time=1, vertices=10)])
+        rows = [dict(time=t, vertices=10, joints=163, skin_m=0, joint_m=0, passed=True) for t in (0, 1)]
+        report = dict(variation='push-up', public_ready=False, tolerance_m=1e-5, glb_sha256='g',
+                      motion_sha256='m', samples_sha256='p', blender='4.5.11 LTS', status='PASS', samples=rows)
+        args = (plan, 'g', 'm', 'p', 'push-up')
+        self.assertEqual(native_gate(report, *args), 'PASS')
+        rows[0].update(skin_m=1e-5, passed=False)
+        report['status'] = 'FAIL'
+        self.assertEqual(native_gate(report, *args), 'FAIL')
+        for incorrect in (dict(status='unknown'), dict(samples=rows[:1]), dict(glb_sha256='other'),
+                          dict(blender='4.4.0')):
+            with self.subTest(incorrect=incorrect), self.assertRaises(ValueError):
+                native_gate(dict(report, **incorrect), *args)
+        rows[0].update(skin_m=float('nan'))
+        with self.assertRaisesRegex(ValueError, 'finite'):
+            native_gate(report, *args)
+
+    def setUp(self):
+        self.binding = dict(variation_id='push-up', glb_sha256='g', motion_sha256='m',
+                            source_receipt_sha256='r')
+        self.clock = dict(fps=24, duration_s=37 / 24)
+        self.poster = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' + struct.pack('>II', 64, 64)
+        self.capture = dict(schema='fms-family-capture/1', **self.binding, video_sha256=digest(b'video'),
+                            poster_sha256=digest(self.poster),
+                            view=dict(fps=24, frames=37, duration_s=37 / 24, width=64, height=64, poster_frame=0))
+
+    def bundle(self, capture=None, **overrides):
+        files = {'diagnostic.glb': b'model', 'recording.mp4': b'video', 'poster.png': self.poster,
+                 'capture.json': encoded(self.capture if capture is None else capture)}
+        return stored_zip(files | overrides)
+
+    def test_zip_media_binds_exact_target_before_decode(self):
+        with patch('consumer_source.measure_film', return_value={'decoded': {'sha256': 'decoded'}}) as decode:
+            value = reopen_media(self.bundle(), b'model', self.binding, self.clock)
+            self.assertEqual(value['frames'], 37)
+            decode.assert_called_once_with(self.capture['view'], b'video', self.poster, audit=True, recipe_fps=24)
+            decode.reset_mock()
+            cases = (
+                (self.bundle(dict(self.capture, variation_id='jumping-jack')), 'variation_id'),
+                (self.bundle(dict(self.capture, source_receipt_sha256='stale')), 'source_receipt_sha256'),
+                (self.bundle(**{'diagnostic.glb': b'wrong'}), 'wrong GLB'),
+                (self.bundle(**{'recording.mp4': b'wrong'}), 'video_sha256'),
+                (self.bundle(**{'../poster.png': self.poster}), 'directory'),
+                (self.bundle(dict(self.capture, view=dict(self.capture['view'], frames=36))), 'frames'),
+            )
+            for data, message in cases:
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                    reopen_media(data, b'model', self.binding, self.clock)
+            decode.assert_not_called()
+
+    def test_zip_crc_and_compression_fail_before_decode(self):
+        corrupted = self.bundle().replace(b'recording.mp4video', b'recording.mp4corpt', 1)
+        with self.assertRaises(BadZipFile):
+            reopen_media(corrupted, b'model', self.binding, self.clock)
+        compressed = BytesIO()
+        with ZipFile(BytesIO(self.bundle())) as original, ZipFile(compressed, 'w', ZIP_DEFLATED) as changed:
+            for name in original.namelist():
+                changed.writestr(name, original.read(name))
+        with self.assertRaisesRegex(ValueError, 'unsupported'):
+            reopen_media(compressed.getvalue(), b'model', self.binding, self.clock)
+
+
+if __name__ == '__main__':
+    unittest.main()

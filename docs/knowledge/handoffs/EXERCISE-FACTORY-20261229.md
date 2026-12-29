@@ -1,5 +1,56 @@
 # December 29 exercise factory
 
+## Independent family acceptance
+
+The [read-only acceptance CLI](../../../studio/exercise_family_acceptance.py)
+reopens the existing Pushup and Jumping Jacks diagnostics at
+`outputs/factory29-receipt-retarget-01/retarget/`. It regenerates the exact
+CC0 source receipt, verifies the MPFB skin and FNS candidate, and replays
+key and off-grid geometry, full-body strain, dense material slip and the
+decoded seam. The source pack SHA-256 is
+`a0d64d555e0d492026b72d58bf8e16c5e86779295f9093e376dcc001915c2c95`.
+The CC0 notice is
+`52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f`.
+The MPFB bind is
+`3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da`.
+
+| Diagnostic | Target contacts | Target skin | ROM evidence | Loop seam | Native target receipt |
+| --- | --- | --- | --- | --- | --- |
+| Pushup | PASS | FAIL, 602 of 602 probes | NOT VERIFIED, measured trunk offset without an accepted limit | FAIL, 19.715 mm | PASS |
+| Jumping Jacks | FAIL | FAIL, 498 of 498 probes | FAIL, both endpoints lack lowered arms | FAIL, 58.529 mm | PASS |
+
+Both source contact gates fail. Engineering remains **BLOCKED** for both.
+Zero new movements qualified. All human reviews are pending. The current
+checker verifies pinned Blender 4.5 evidence under the strict sub-10 µm limit.
+Browser and Khronos ran in the earlier retarget cycle. They remain separate
+from this replay. No exercise MP4 or ZIP was available for either diagnostic.
+The optional canonical ZIP reader was exercised with an independent synthetic
+37-frame, 24 fps format control and its matching PNG. FFprobe measured every
+presentation timestamp, and FFmpeg decoded the complete film and poster.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS='1'
+$env:OMP_NUM_THREADS='1'
+$w='work/overnight/exercise-factory-20261229-continuation'
+python -B studio/exercise_family_acceptance.py receipt-retarget-01 push-up --sha256 6b0cc36163b4ed00be984fdf833631cec72aaacbaf40fe13c6443318a5343658 --native-sha256 7f287973d32a2d18d014b879b3cc1676d20636813c1fd6bc7d51bc4a5d074ee6
+python -B studio/exercise_family_acceptance.py receipt-retarget-01 jumping-jack --sha256 96e0c328ccf9c9983dbaee8bb7e252aa1c6b96a56c897f39aae97c76b8cd754e --native-sha256 697042d8b7d823e8c86017a86cda4bb5a513fd6a6634f1197d82867635da77a6
+python -B -m unittest -v tests.test_exercise_family_acceptance tests.test_add_exercise tests.test_add_exercise_batch tests.test_consumer_bundle tests.test_consumer_download
+python -S tests/source_gate.py
+```
+
+The targeted suite passed 72 tests. The strict source gate passed 205 Python
+and 102 Node tests. Full discovery was last run by the earlier Carry preflight
+cycle. Supervisor-context fixture access remains unverified. The receipt-only
+pair remains the fastest measured intake path at 5.65 s to prepare and
+4.95 s to reuse.
+
+Local HEAD is `c25aab2d8bd096b6d179e4782d23ce2b95dc67d4`, the latest
+supervisor-logged draft PR #7 checkpoint. The changes are unstaged.
+Next, screen for an exact source whose full cycle meets family contacts and
+ROM, then record a candidate in a fresh factory29 scope and reopen its
+GLB, MP4, poster and ZIP. Keep the existing trials as failing controls.
+The trial supplies no Astra readiness evidence.
+
 ## Fresh Carry input preflight
 
 The standalone [Carry preflight](../../../studio/carry_preflight.py) checks

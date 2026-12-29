@@ -111,5 +111,7 @@ prepared and resumed checked receipts for both diagnostic source profiles.
 The [December 29 retarget batch](handoffs/EXERCISE-FACTORY-20261229.md)
 connects these receipts to the existing MPFB solver and binds measured
 geometry to each diagnostic GLB. Pushup and Jumping Jacks remain engineering
-**BLOCKED**. The next integration step is to bind independent media and archive
-replay to the same receipt.
+**BLOCKED**. The [independent acceptance replay](handoffs/EXERCISE-FACTORY-20261229.md#independent-family-acceptance)
+rechecks the source and binary trial measurements and can reopen a pinned
+media ZIP. The next step is a source-compatible candidate with an actual
+recording and runtime readback.

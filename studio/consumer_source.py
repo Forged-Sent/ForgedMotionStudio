@@ -41,9 +41,10 @@ def check_capture_png(image):
             'Expected exactly one complete Studio capture')
 
 
-def check_video(video, fps, frames, width, height):
+def check_video(video, fps, frames, width, height, *, recipe_fps=None):
     """Probe the selected camera bytes. The main build's stream report is for a different MP4."""
-    require(fps in (25, 30) and type(fps) is int, 'Unsupported film clock')
+    require(type(fps) is int and (fps in (25, 30) if recipe_fps is None else 1 <= fps == recipe_fps <= 240),
+            'Unsupported film clock')
     probe = subprocess.run([
         'ffprobe', '-v', 'error', '-show_entries',
         'stream=codec_name,codec_type,pix_fmt,width,height,r_frame_rate,avg_frame_rate,time_base,'
@@ -78,13 +79,13 @@ def decode_rgb(data, container, index):
     return result.stdout
 
 
-def measure_film(view, video, poster, *, audit=False):
+def measure_film(view, video, poster, *, audit=False, recipe_fps=None):
     """Check the entire decoded clock, then compare the actual poster frame in RGB."""
     frames, fps, width, height = (view[k] for k in ('frames', 'fps', 'width', 'height'))
     index = view['poster_frame']
     require(type(index) is int and 0 <= index < frames and frames == fps * view['duration_s'],
             'Invalid film length or poster frame')
-    report = check_video(video, fps, frames, width, height)
+    report = check_video(video, fps, frames, width, height, recipe_fps=recipe_fps)
     actual = decode_rgb(video, 'mov', index)
     still = decode_rgb(poster, 'png_pipe', 0)
     require(len(actual) == len(still) == width * height * 3, 'Incomplete decoded frame or poster')
