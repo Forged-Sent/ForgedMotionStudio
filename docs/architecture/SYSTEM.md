@@ -331,6 +331,13 @@ The archive carries the attachment provenance and the complete-grip failure
 alongside the successful contact groups. The earlier carry ZIP remains readable.
 [Loaded carry review](../knowledge/handoffs/SOL-MAX-HAND-SYSTEM-CYCLE-010.md)
 
+The opt-in [Carry preflight](../../studio/carry_preflight.py) verifies the
+planted parent's pinned motion and recipe, the partial bilateral grip study,
+and a versioned set of current input hashes. It records the parent's verifier
+and archiver identities separately from the installed tools. Its PASS covers
+input integrity. The live builder still requires the sealed input set and
+remains BLOCKED pending a new scoped build and measured qualification.
+
 The [bilateral transport study](../../studio/carry_grip_stride.py) is a separate,
 blocked derivative of the pinned Walk stride and its shorter control. It reuses
 the two registered neutral hands, the reviewed four-row cross-hand repair and

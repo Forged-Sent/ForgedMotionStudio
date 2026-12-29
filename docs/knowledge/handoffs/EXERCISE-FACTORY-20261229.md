@@ -1,5 +1,63 @@
 # December 29 exercise factory
 
+## Fresh Carry input preflight
+
+The standalone [Carry preflight](../../../studio/carry_preflight.py) checks
+the exact planted parent, two neutral-grip seeds, the CC0 Walk source, the
+163-joint MPFB rig, the dumbbell asset, rights notices and the installed
+tool set. The receipt records the historical verifier and archiver
+identities separately. The current verifier and installed generator are
+checked against their own pins. A changed input or unknown version fails
+closed. The command emits JSON to stdout and creates no build.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+python -B studio/carry_preflight.py --version fms-carry-preflight/1 --duration 1.6
+python -B -m unittest -v tests.test_carry_preflight tests.test_carry_loaded tests.test_exercise_variations.VariationContractTests.test_changed_carry_tool_cannot_reissue_its_own_input_hash tests.test_exercise_variations.VariationContractTests.test_current_carry_needs_the_loose_exports_but_portable_review_does_not
+python -S tests/source_gate.py
+```
+
+The 1.6 s selection returned input-integrity **PASS** in 2.30 s. A
+standard-library reader reopened the receipt and checked all 103 file
+hashes, Walk action index 80, the MPFB skin's 163 joints, the dumbbell
+mesh and the historical verifier Git blob. It also checked all 30 ZIP
+members for CRC errors and verified the unchanged archive SHA-256
+`4d22685551956ba7749949ef45a446127fa007ef2f3d01a1b75902472e4e6b44`.
+The ten targeted tests passed, including the historical sealed reopen,
+stale live-tool rejection, current preflight and mutated-input controls.
+The strict source gate passed 205 Python and 102 Node tests with zero skips.
+With the same thread settings, `python -B -m unittest discover -s tests -v`
+ran 1,102 tests in 612.094 s with 1,090 passes and 12 optional curl skips.
+The prior athlete fixture and held Carry errors did not recur locally.
+Supervisor-context fixture access remains **NOT VERIFIED**.
+See the local [evidence](../../../work/overnight/exercise-factory-20261229-continuation)
+in `lane7-carry-preflight.json`, `lane7-carry-readback.json` and
+`lane7-carry-tests.log`.
+
+| Input | SHA-256 |
+| --- | --- |
+| Version 1 ordered input records | `e3373d7a786b2cf932bd31e9862a8c97fa7b7a277ddf91e244a4fcb2b737cdb6` |
+| CC0 Mesh2Motion Walk pack | `406eb0a8dc4ab366e623b79b6e3005a4951392e1bda78ae39c1099d31147733c` |
+| CC0 notice | `52fec1c484df708c16b4c27b2bf0d7f0d3994105c57adc4b9e6f95bcfd9de65f` |
+| MPFB rig | `3620573923f19e560884720f02e548ac8e8144b8b49e84775eeaaedc298175da` |
+| Dumbbell GLB | `eadc1cd47bead9993cce7cee306a25cd92653b418ad7ff4760c636720295ae4d` |
+| Planted parent motion | `0d6f79234665cd891949c02cf73f2a2a0db7de62918bf19264c8d2467761f530` |
+
+The [variation packet](../../../reference-library/packets/farmers-carry-two-dumbbells.md)
+still lacks matched dumbbell footage. The related farmer-walk preview shows
+pickup and gait with frame handles. It does not establish dumbbell grip,
+clearance or stopping posture. Live Carry remains **BLOCKED**. This cycle
+qualified **zero new movements** and generated no motion for Blender,
+Khronos, Chromium or FFmpeg to verify. Human decisions remain pending.
+
+The next Carry implementation should bind this preflight to a fresh explicit
+`outputs/factory29-*` scope through build, capture and readers, then independently
+verify contact and deformation along with native parity and media. The legacy
+reader and generation gate are intact. The working tree remains unstaged on
+the existing draft PR #7 branch at `f53a5f573e55fdfef1044a9c065c02cf86c429ff`
+as confirmed by the GitHub readback and local HEAD.
+
 ## Family receipt to MPFB retarget
 
 The [batch CLI](../../../studio/add_exercise.py) connected both registered
