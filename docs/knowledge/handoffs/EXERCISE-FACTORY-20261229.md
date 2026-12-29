@@ -690,3 +690,67 @@ thread counts set to one passed 1,108 tests with 12 skips in 636.776 s.
 Supervisor-context fixture access remains unverified. GitHub confirmed
 [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7) is open
 and draft. The four changed files are unstaged and all six owner hashes match.
+
+## Developer intake benchmark
+
+Cycle 25 measured exact `push-up` and `jumping-jack` receipt intake at
+`eee090ab5b44c7cf366c18ad7ec80113462b8d62`. With BLAS and OpenMP thread
+overrides unset, the median of three cold-process batches was 3.097 s for
+fresh preparation and 3.090 s for verified retry. Two separate invocations
+for the same pair took 4.350 s and 4.437 s respectively, using the median
+of the three paired totals. One batch saved 28.8% and 30.4%. The fastest
+measured batch took 2.936 s to prepare and 2.996 s to retry, in different
+trials. Each timing includes child process startup and report emission.
+The filesystem cache was uncontrolled. Three additional one-thread batch
+trials showed no consistent gain.
+
+A profiled fresh batch spent 1.532 s cumulatively in the import loader
+and 1.443 s in two normalizations. Use a single ordered batch to amortize
+startup across the selected IDs. This workflow uses the existing CLI and
+retains normalization, rights, rig and receipt validation on every row.
+The corresponding architecture change is documentation only.
+
+```powershell
+$run = 'bench25-next'
+$report = "work/overnight/exercise-factory-20261229-continuation/$run-fresh.json"
+python -B studio/exercise_factory_batch.py prepare-batch $run push-up jumping-jack > $report
+$pin = (Get-FileHash $report -Algorithm SHA256).Hash.ToLowerInvariant()
+python -B studio/exercise_factory_batch.py prepare-batch $run push-up jumping-jack --retry-report $report --retry-sha256 $pin
+```
+
+Use a fresh run ID for another cold measurement. The recorded run used
+Python subprocess capture to retain stdout bytes exactly. The capture
+and pin for that run are in the ignored
+`work/overnight/exercise-factory-20261229-continuation/` directory.
+`bench25.py`, `bench25-split.py`, and `bench25-readback.py` record the exact
+commands, measurements, and independent standard-library verification.
+A wrong report hash and a reversed retry selection each exited 2.
+
+| Exact ID | Source action | Receipt bytes | Receipt SHA-256 |
+| --- | --- | ---: | --- |
+| `push-up` | 50, Pushup | 10,717 | `5299ef99ffe96e85ec419a38022956a921d86d182e79d4974d9061f65a64098c` |
+| `jumping-jack` | 40, Jumping Jacks | 10,609 | `73951d3aad43c1188c6bcdc6acc6ff0fee19200817b1c237719ef13d1909ec1c` |
+
+One pair writes 21,326 bytes of receipts in `outputs/factory29-bench25-1/`.
+Independent readback checked 24 timed reports and 36 receipt references
+covering 18 distinct receipt files. Both binary actions, normalized motion
+pins, source and rig notices, 163-joint MPFB bind, and current tool hashes
+matched. Full hashes appear in `bench25-readback.log`. The runs produced zero
+new technically qualified exercises and zero new human approvals. Retarget,
+native Blender, glTF, Chromium, and media checks were outside this
+receipt-only cycle. Pushup, Jumping Jack and live Carry remain BLOCKED.
+
+The next development stage is exact diagnostic media binding and
+independent reopen for the existing Pushup retarget, followed by
+source/technique compatibility for a distinct movement before any
+qualification run. No benchmark outputs warrant archiving. Draft
+[PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7) was open
+at the benchmark commit. The architecture and handoff edits are unstaged.
+
+Targeted intake, batch and compatibility tests passed 38. The strict
+`python -B -S tests/source_gate.py` passed 211 Python and 102 Node tests.
+Full discovery was not rerun for this documentation-only change. The
+historical athlete GLB was readable in this process with SHA-256
+`41119644afd267958c8fbc11375ff7a40626b846a3f1440a70e0aebc4b118f99`.
+Supervisor-context access remains unverified. Six owner-file hashes
+matched the opening snapshot and the index was empty.

@@ -1107,6 +1107,11 @@ The [Exercise Factory receipt CLI](../../studio/exercise_factory_batch.py)
 lists the exact diagnostic source, family and equipment choices and prepares
 receipts under `outputs/factory29-<run>/`. Repeating a run rechecks current
 source, rights and rig inputs before reusing byte-identical receipts.
+For a multi-exercise intake, pass the exact IDs together in one invocation.
+This shares process startup and dependency imports across the rows while
+running the same validators for each receipt. The
+[December 29 benchmark](../knowledge/handoffs/EXERCISE-FACTORY-20261229.md#developer-intake-benchmark)
+measured the fresh and verified retry paths against separate invocations.
 `prepare-batch <run> <exact IDs...> --dry-run` compiles and checks the same
 inputs in temporary scratch space and reports which rows would be prepared,
 reused or blocked before writing any receipts. Save the stdout JSON from a
