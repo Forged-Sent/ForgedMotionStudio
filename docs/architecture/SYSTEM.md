@@ -1087,6 +1087,15 @@ only after current input checks reproduce its bytes. It records the checks
 that still need measured contact, skin and export evidence and leaves human
 review pending.
 
+The [Exercise Factory receipt CLI](../../studio/exercise_factory_batch.py)
+lists the exact diagnostic source, family and equipment choices and prepares
+receipts under `outputs/factory29-<run>/`. Repeating a run rechecks current
+source, rights and rig inputs before reusing byte-identical receipts. The
+Studio research drawer lets authors filter for recorded diagnostic
+assessments and displays source checks separately from MPFB geometry checks.
+These assessments can inform review while Generate remains unavailable for
+the two source candidates.
+
 The `prepare-batch --family-recipe --retarget` mode accepts Pushup and
 Jumping Jacks and writes to `outputs/factory29-<run>/`. The batch checks each
 family receipt before dispatching the existing MPFB solver. A separate retarget

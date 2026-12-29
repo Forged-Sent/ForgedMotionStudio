@@ -232,3 +232,78 @@ All nine held Carry tests passed with the single-thread environment. The origina
 For supervisor verification, run discovery from a process that can hash the canonical athlete fixture and has both thread variables set before launching Python. Check the athlete and Carry fixture digests first. An access denial in that context still leaves the affected tests **NOT VERIFIED** there. The retarget cycle's local discovery results are recorded above.
 
 See the [local run evidence](../../../work/overnight/exercise-factory-20261229-continuation) for the `lane3-*.log` files and custody hashes.
+## Studio authoring and receipt resume
+
+This cycle added a [factory29 receipt CLI](../../../studio/exercise_factory_batch.py)
+and a recorded-assessment filter to [Exercise Studio](../../../studio/exercise_studio.html).
+The dropdowns narrow the research library by family, equipment and evidence.
+The diagnostic cards identify the exact CC0 asset and clip, bodyweight scope,
+contact patches, motion and rights fingerprints, and recorded assessment
+availability. Original-clip and source-direction results are visible
+separately from MPFB floor, skin and loop results. Recorded assessments refer
+to their own pinned historical reports. See [independent family acceptance](#independent-family-acceptance)
+for the later measurements. The cards provide the receipt command and keep
+both motions engineering **BLOCKED** with human review pending.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+python -B studio/exercise_factory_batch.py list
+python -B studio/exercise_factory_batch.py prepare-batch authoring-final-328f41b push-up jumping-jack
+python -B studio/exercise_factory_batch.py prepare-batch authoring-final-328f41b push-up jumping-jack
+node studio/exercise_research_smoke.mjs outputs/factory29-authoring-browser
+```
+
+For a fresh preparation or browser run, substitute new output IDs. The
+timed pair took **3.762 s** to prepare and **3.646 s** to recheck and reuse.
+Both returned receipt integrity PASS, engineering BLOCKED and zero errors.
+The exact FNS candidates are `Push-Up` and `Jumping Jack`, each with
+`Bodyweight Only`. Aliases, duplicate selections and stale receipts are
+refused. Resume rechecks current inputs and reuses matching receipts.
+Diagnostic retargeting still uses the existing separate entrypoint.
+
+| Saved receipt under `outputs/factory29-authoring-final-328f41b/` | SHA-256 |
+| --- | --- |
+| `push-up/add-exercise.json` | `5299ef99ffe96e85ec419a38022956a921d86d182e79d4974d9061f65a64098c` |
+| `jumping-jack/add-exercise.json` | `73951d3aad43c1188c6bcdc6acc6ff0fee19200817b1c237719ef13d1909ec1c` |
+
+An independent standard-library readback verified 58 referenced files per
+receipt, including the CC0 pack, license and 163-joint MPFB bind listed above.
+Source and rig checks passed. Six other quality gates remain NOT VERIFIED
+and all five human decisions remain pending.
+
+Chromium 145.0.7632.6 passed at 320 and 960 px. Each viewport checked 139
+research entries, both recorded diagnostics, exact family and equipment
+filter intersections, 23 altered projections, and all four existing authoring
+routes. Neither candidate offered a playable review or Generate action.
+Air squat had 60 checked inputs. Live Carry's Studio build files failed their
+input check and its Generate control was disabled. Curl offered its ZIP review
+control and the high-bar squat remained planned. There were zero UI build
+POSTs, motion fetches and page errors. The [browser receipt](../../../outputs/factory29-authoring-browser/journey.json)
+has SHA-256 `b9a19122805afbc41adf216be27cdb4b07248ff7b8b6f182ede5d0d8e5c66794`.
+Independent readback checked all 22 screenshot headers and dimensions.
+
+The strict source gate passed 208 Python and 102 Node tests with zero skips.
+The first run exposed an eager NumPy import in the CLI tests. Moving the
+scientific import behind the execution boundary restored the standard-library
+gate. Twelve batch tests passed under `python -S`, 32 targeted tests passed
+with scientific dependencies, and all 133 Node tests passed.
+
+Full local discovery started before the import-boundary fix. With both
+thread variables set to 1, `python -B -m unittest discover -s tests -v`
+finished 1,110 tests in 632.101 s, with 1,098 passes, 12 optional curl
+skips and zero failures or errors. The final strict gate and targeted suite
+cover the corrected CLI. The prior athlete access and held Carry errors
+did not recur locally. Supervisor-context access remains NOT VERIFIED.
+
+Zero newly qualified movements and zero new human approvals. The fastest
+measured path above produces input receipts. No exercise retarget, GLB,
+recording, poster or ZIP was produced in this cycle. Keep live Carry blocked
+until a fresh build is qualified. Next, establish a source-compatible exact
+variation or a causal correction on a held-out motion, then require native
+Blender, Khronos glTF, contact, deformation and decoded media verification
+before exposing another playable review.
+
+GitHub readback confirmed [PR #7](https://github.com/Forged-Sent/ForgedMotionStudio/pull/7)
+open and draft at `328f41b5c2acd85e02b44f955154eb4e28557ce0`. Local changes
+were prepared unstaged on its existing branch for the guarded supervisor.

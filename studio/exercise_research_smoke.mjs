@@ -105,14 +105,20 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       if (motion.assessment) {
         const g = motion.assessment.gates;
         assert.ok(copy.includes('Blender ' + g.source_blender) && copy.includes('left ' + g.wrists.L + '/' + g.samples));
-        assert.match(copy, /Failed MPFB checks .*skin strain, loop closure, source bone directions/);
+        assert.match(copy, /Engineering BLOCKED · Human review pending/);
+        const failed = [['floor contact', g.mpfb_contact], ['skin strain', g.mpfb_strain], ['loop closure', g.mpfb_loop]]
+          .filter(([, passed]) => !passed).map(([name]) => name);
+        assert.equal(copy.split('\n').find(line => line.startsWith('Failed MPFB checks')),
+          failed.length ? 'Failed MPFB checks · ' + failed.join(', ') : undefined);
+        assert.ok(copy.includes('Retarget source-direction preservation · ' +
+          (g.original_directions ? 'PASS' : 'FAIL')));
         assert.equal(copy.includes('MPFB contact passed'), g.mpfb_contact);
         await detail.scrollIntoViewIfNeeded();
         await shoot(id + '-checks');
       } else assert.match(copy, /No matching local assessment/);
       await detail.locator('summary').click();
       assert.equal(await detail.locator('.research-command').textContent(),
-        'python studio/add_exercise.py prepare fresh-run ' + id);
+        'python -B studio/exercise_factory_batch.py prepare-batch my-run ' + id);
       assert.deepEqual(await detail.locator('.research-hash').allTextContents(),
         [motion.source_sha256, motion.notice_sha256, motion.animation_sha256, motion.assessment?.sha256].filter(Boolean));
       assert.equal(await at('results').evaluate(el => el.scrollWidth - el.clientWidth), 0);
@@ -120,6 +126,9 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       await shoot(id + '-recipe');
     }
     await at('clear').click();
+    await at('evidence').selectOption('recorded');
+    assert.deepEqual((await items.locator('code').allTextContents()).sort(),
+      index.motions.filter(m => m.assessment).map(m => m.variation_id).sort());
     for (const [filter, count] of [['limited',38], ['unseen',101], ['unmapped',137], ['clip',2]]) {
       await at('evidence').selectOption(filter);
       assert.equal(await items.count(), count);
@@ -155,7 +164,9 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
       if (actions[id] === 'generate') {
         await page.locator('#source-state:not([data-state="pending"])').waitFor();
         run.checks[id] = await page.locator('#source-state').innerText();
-        assert.ok(await generate.isVisible() && await generate.isEnabled(), run.checks[id]);
+        assert.ok(await generate.isVisible(), run.checks[id]);
+        const state = await page.locator('#source-state').getAttribute('data-state');
+        assert.equal(await generate.isEnabled(), ['checked', 'prepare'].includes(state), run.checks[id]);
       } else {
         assert.ok(await generate.isHidden() && await generate.isDisabled());
         assert.equal(await page.locator('#diagnostic').isVisible(), id === curl);
@@ -204,7 +215,7 @@ await studioJourney(process.argv[2], async ({out, browser, origin, report}) => {
     assert.equal(await items.count(), 139);
     const disabledFilters = () => at('evidence').locator('option').evaluateAll(options =>
       options.filter(option => option.disabled && option.matches(':disabled')).map(option => option.value));
-    assert.deepEqual(await disabledFilters(), ['clip', 'unmapped']);
+    assert.deepEqual(await disabledFilters(), ['clip', 'recorded', 'unmapped']);
     assert.equal(await items.locator('.research-clip').count(), 0);
     await shoot('sources-unavailable');
     await at('close').click();

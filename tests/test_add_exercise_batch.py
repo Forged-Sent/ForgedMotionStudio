@@ -1,14 +1,19 @@
 """The batch wrapper may reuse only a receipt for current checked inputs."""
 
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
+from io import StringIO
+import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from add_exercise_batch import prepare_batch
+import exercise_factory_batch as factory
 from exercise_family_recipe import SCHEMA as FAMILY_SCHEMA, blocked_quality, family_contract
 from squat_portable import encoded
 
@@ -153,6 +158,94 @@ class AddExerciseBatchTests(unittest.TestCase):
         self.assertEqual(third['rows'][1]['phase'], 'retarget')
         self.assertNotIn('diagnostic', third['rows'][1])
         self.assertNotIn('quality', third['rows'][1])
+
+
+class FactoryBatchCliTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.scope = self.root / 'outputs' / 'factory29-test'
+        pack = SimpleNamespace(path=self.root / 'motions/cc0/mesh2motion/human-addon-animations.glb',
+                               sha256='a' * 64)
+        registry = {
+            'jumping-jack': SimpleNamespace(clip='Jumping Jacks', family='jump', pack=pack,
+                                            asset='motion/cc0/jumping-jacks', contact='stance-flight',
+                                            grip='no-hand-load'),
+            'push-up': SimpleNamespace(clip='Pushup', family='push', pack=pack, asset='motion/cc0/pushup',
+                                       contact='palm-toe-support', grip='palm-support'),
+        }
+        self.intake = SimpleNamespace(ROOT=self.root, LICENSE='CC0-1.0', PROFILES=registry,
+                                      directory=Mock(), family_recipe=Mock(),
+                                      family_folder=Mock(return_value=self.scope / 'push-up'))
+        self.enterContext(patch.object(factory, 'load_intake', return_value=self.intake))
+
+    def test_list_exposes_exact_registered_metadata_without_opening_source(self):
+        with redirect_stdout(StringIO()) as stdout:
+            self.assertEqual(factory.main(['list']), 0)
+        self.intake.family_recipe.assert_not_called()
+        report = json.loads(stdout.getvalue())
+        self.assertEqual(report['source_status'], 'unchecked')
+        self.assertIs(report['public_ready'], False)
+        jump, push = report['choices']
+        self.assertEqual((jump['variation_id'], jump['clip'], jump['family']),
+                         ('jumping-jack', 'Jumping Jacks', 'jump'))
+        self.assertEqual((push['variation_id'], push['clip'], push['family']), ('push-up', 'Pushup', 'push'))
+        for row in (jump, push):
+            self.assertEqual(row['source']['path'], 'motions/cc0/mesh2motion/human-addon-animations.glb')
+            self.assertEqual(row['source']['sha256'], self.intake.PROFILES[row['variation_id']].pack.sha256)
+            self.assertEqual(row['equipment'], [])
+            self.assertEqual(row['fns']['equipment'], 'Bodyweight Only')
+            self.assertEqual(row['fns']['mapping'], 'candidate')
+            self.assertTrue(row['blocker'])
+
+    def test_factory29_cli_prepares_reuses_and_refuses_stale_receipt(self):
+        path = self.scope / 'push-up' / 'add-exercise.json'
+        policy = 'palm-toe-support'
+        record = dict(schema=FAMILY_SCHEMA, variation_id='push-up', normalized_sha256='a' * 64,
+                      contract=dict(policy=policy), quality=blocked_quality(policy),
+                      validated_export=False, public_ready=False)
+
+        def prepare():
+            with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+                code = factory.main(['prepare-batch', 'test', 'push-up'])
+            return code, json.loads(stdout.getvalue()), stderr.getvalue()
+
+        self.intake.family_recipe.return_value = record
+        code, report, progress = prepare()
+        self.assertEqual(code, 0)
+        self.assertEqual(report['receipt_run'], 'factory29-test')
+        self.assertEqual(report['counts'], dict(selected=1, prepared=1, reused=0, error=0))
+        self.assertIn('PASS receipt integrity', progress)
+        self.assertEqual(report['engineering'], 'BLOCKED')
+        original = path.read_bytes()
+        self.intake.family_recipe.assert_called_once_with('push-up', scratch_root=self.scope)
+        self.intake.family_folder.assert_called_once_with('test', 'push-up', scope='factory29')
+
+        code, report, progress = prepare()
+        self.assertEqual(code, 0)
+        self.assertEqual(report['counts'], dict(selected=1, prepared=0, reused=1, error=0))
+        self.assertIn('receipt reused', progress)
+
+        record['normalized_sha256'] = 'f' * 64
+        code, report, progress = prepare()
+        self.assertEqual(code, 1)
+        self.assertEqual(report['counts'], dict(selected=1, prepared=0, reused=0, error=1))
+        self.assertEqual(report['rows'][0]['phase'], 'receipt')
+        self.assertIn('Existing receipt differs', progress)
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(list(self.scope.parent.iterdir()), [self.scope])
+
+    def test_invalid_run_selection_or_duplicate_refuses_before_recipe(self):
+        def directory(run):
+            if run == '../old':
+                raise ValueError('Expected a simple motion run ID')
+
+        self.intake.directory.side_effect = directory
+        for arguments in (['../old', 'push-up'], ['test', 'Pushup'], ['test', 'push-up', 'push-up']):
+            with self.subTest(arguments=arguments), redirect_stderr(StringIO()), \
+                    self.assertRaises(SystemExit) as error:
+                factory.main(['prepare-batch', *arguments])
+            self.assertEqual(error.exception.code, 2)
+        self.intake.family_recipe.assert_not_called()
 
 
 class FamilyContractTests(unittest.TestCase):

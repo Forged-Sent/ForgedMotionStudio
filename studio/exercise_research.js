@@ -8,6 +8,7 @@ const evidence = element('evidence'), unavailable = element('unavailable');
 const results = element('results'), status = element('status'), clear = element('clear');
 const normalize = value => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 const fingerprint = /^[a-f0-9]{64}$/;
+const motionFilters = ['clip', 'recorded', 'unmapped'];
 const claimsApproval = row => ['action','human_approved','appearance_approved','validated_export',
   'approval','engineering','human_review','capability_sha256'].some(key => key in row);
 let rows, request;
@@ -24,27 +25,30 @@ function motionEvidence(motion) {
   const gates = motion.assessment?.gates;
   if (gates) {
     const failed = [['floor contact', gates.mpfb_contact], ['skin strain', gates.mpfb_strain],
-      ['loop closure', gates.mpfb_loop], ['source bone directions', gates.original_directions]]
+      ['loop closure', gates.mpfb_loop]]
       .filter(([,passed]) => !passed).map(([name]) => name);
-    panel.append(text('h3', 'Recorded diagnostic'));
+    panel.append(text('h3', 'Recorded diagnostic assessment'),
+      text('p', 'Engineering BLOCKED · Human review pending'));
     if (failed.length) panel.append(text('p', 'Failed MPFB checks · ' + failed.join(', ')));
     if (gates.mpfb_contact) panel.append(text('p', 'MPFB contact passed at all ' +
       gates.floor_ticks.toLocaleString('en') + ' sampled times.'));
     panel.append(text('p', 'Wrist strain passes · left ' + gates.wrists.L + '/' + gates.samples +
       ' · right ' + gates.wrists.R + '/' + gates.samples),
       text('p', 'Original clip · Blender ' + gates.source_blender +
-        ' · floor ' + (gates.source_contact ? 'PASS' : 'FAIL') + ' · loop ' + (gates.source_loop ? 'PASS' : 'FAIL')));
+        ' · floor ' + (gates.source_contact ? 'PASS' : 'FAIL') + ' · loop ' + (gates.source_loop ? 'PASS' : 'FAIL')),
+      text('p', 'Retarget source-direction preservation · ' + (gates.original_directions ? 'PASS' : 'FAIL')));
   } else {
     panel.append(text('p', 'No matching local assessment. Technique and export remain unverified.'));
   }
-  panel.append(text('p', 'Contact profile · ' + motion.contact + ' · ' + motion.surfaces.join(', ')),
+  panel.append(text('p', 'Review availability · Assessment only when recorded. No playable review in this library.'),
+    text('p', 'Bodyweight · Contact profile ' + motion.contact + ' · ' + motion.surfaces.join(', ')),
     text('p', motion.asset + ' · ' + motion.license + ' motion only'));
   const hashes = document.createElement('details');
   hashes.append(text('summary', 'Developer recipe and hashes'),
     text('p', 'Motion family · ' + motion.family + ' · clip ' + motion.index + ' · ' + motion.fps + ' fps · ' +
       motion.duration_ms + ' ms'),
-    text('p', 'To check this source locally, replace fresh-run with an unused run ID.'));
-  const command = text('p', 'python studio/add_exercise.py prepare fresh-run ' + motion.variation_id);
+    text('p', 'Choose a run ID to prepare a diagnostic receipt. Repeat it to verify and reuse the same receipt.'));
+  const command = text('p', 'python -B studio/exercise_factory_batch.py prepare-batch my-run ' + motion.variation_id);
   command.className = 'research-command';
   hashes.append(command);
   for (const [name, hash] of [['Pack', motion.source_sha256], ['CC0 notice', motion.notice_sha256],
@@ -175,6 +179,7 @@ async function index(data, signal) {
       throw Error('Mismatched motion profile');
     const evidence = [row.inspected_references ? 'limited' : 'unseen'];
     if (data.motions) evidence.push(motion ? 'clip' : 'unmapped');
+    if (motion?.assessment) evidence.push('recorded');
     const search = [row.id, row.name, ...row.aliases, row.family, group, ...row.equipment, tools,
       ...refs.flatMap(ref => [ref.id, ref.source_id, ref.organization]),
       ...(motion ? [motion.asset, motion.clip, motion.family, motion.contact, motion.license, ...motion.surfaces] : [])]
@@ -186,7 +191,7 @@ async function index(data, signal) {
   const missing = data.motions === null;
   unavailable.hidden = !missing;
   for (const option of evidence.options) {
-    option.disabled = missing && ['clip','unmapped'].includes(option.value);
+    option.disabled = missing && motionFilters.includes(option.value);
     if (option.disabled && option.selected) evidence.value = '';
   }
   evidence.querySelector('[value="clip"]').textContent = 'CC0 candidates' + (data.motions ? ' (' + motions.size + ')' : '');
