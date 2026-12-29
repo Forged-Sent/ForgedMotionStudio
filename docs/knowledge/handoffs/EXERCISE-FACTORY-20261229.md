@@ -419,3 +419,63 @@ Both logs and the exact source SHA-256 values are recorded in the
 Draft PR #7 was open at `ef07a96e20092571818aa6abd4caed5ba7d107fa` at readback.
 The receiver changes are unstaged. The fastest measured source intake is
 3.762 s for two receipts and 3.646 s for verified reuse.
+
+## Consumer bundle and exact equipment audit
+
+At `6bb56a3909389fd8e58e9e9d1260efc3588b71f0`, the registered
+[model-inclusive ZIP](../../../outputs/fns-consumer/20261216-c16/48649900454d6e69bc13831f56d208d6c789887f5efdeb4ffa858fbd00d73ec2.zip)
+and [five-film cache](../../../outputs/fns-consumer/20261216-c15/cache.json)
+passed integrity and fresh FFmpeg decode. The ZIP contains ten CRC-clean
+members and one 163-joint MPFB skin. The side film has 120 frames at 30 fps
+with a registered decoded timeline and 39.23 dB poster PSNR at frame 60.
+Cache decode returned three 120-frame and two 90-frame films, all of one variation.
+
+| Exact movement ID | Exact setup | FNS display name | Association |
+| --- | --- | --- | --- |
+| Goblet Squat | Bodyweight Only | Bodyweight Squat | Candidate with private preview |
+| Goblet Squat | Dumbbells Only | Dumbbell Goblet Squat | Unmapped |
+| Calf Raise | Bodyweight Only | Bodyweight Single-Leg Calf Raise | Unmapped |
+| Calf Raise | Dumbbells Only | Dumbbell Single-Leg Calf Raise | Unmapped |
+
+The pinned FNS catalog has 218 movement IDs, 872 pairs, 861 unmapped,
+11 candidates, ten blocked candidates, zero confirmed and zero approved.
+Python and JavaScript agreed on 17,528 workout contexts, 140 film selections
+and 1,260 payloads. Bodyweight Only has eight eligible positions with fourth
+day off and 20 with it on. The other three setups have zero.
+
+Independent ZIP readback checked the original Studio review hash
+`7fab4865d03f6fae03ca8fb79b1d96e08e38f761680bbf2eefab1af34439e0e1`,
+all 12 evidence digests, and byte equality for the model, video and notices.
+The registered source projection hashes to
+`3900264556ce14edc9a1d1eb98af55f352f2909dbc406656c9bc5cd1910d77eb`.
+The embedded synthetic MIT motion hashes to
+`9a765bff2ceccef48b7f616ba58b560fa27f11c09482f4f42f2b09a444ec9ca7`.
+The review identifies MPFB 2.0.16 core assets as CC0-1.0 and the addon as
+GPL-3.0-or-later. Reference media are absent and redistribution review is pending.
+
+The [independent check](../../../work/overnight/exercise-factory-20261229-continuation/consumer-audit-readback.py)
+rejected 12 controls, including wrong setup and variation, stale pins,
+a repinned confirmation and repinned motion provenance. The latest pin is
+required on each cache reopen. The focused suite also verified that a
+previously opened snapshot retains its checked bytes and that a new open
+rejects modified or missing members.
+
+```powershell
+$base = 'outputs/fns-consumer/20261216-c16'
+$cache = 'outputs/fns-consumer/20261216-c15'
+$pin = '0f2c7510d7333017a6d67edadb5e26e2ac8d2c4681b57a19a710de64a2abd6a3'
+$content = 'C:/ws_c/ForgedAndSent/ForgedAndSentFitness-main/mobile/assets/content'
+python -S studio/consumer_bundle.py verify "$base/48649900454d6e69bc13831f56d208d6c789887f5efdeb4ffa858fbd00d73ec2.zip" --catalog "$base/catalog.json" --catalog-sha256 deb1aa4f41967f9ae933dc9beda2c375996e39fa8d52d0352b1497ebce2e3a7c --movement-id 'Goblet Squat' --equipment 'Bodyweight Only' --probe
+python -S studio/consumer_cache.py verify $cache --cache-sha256 $pin --probe
+node tests/consumer_cache_parity.mjs $cache $pin $content
+python -B -S work/overnight/exercise-factory-20261229-continuation/consumer-audit-readback.py
+python -B -m unittest -v tests.test_fns_crosswalk tests.test_consumer_bundle tests.test_consumer_cache tests.test_consumer_authoring tests.test_consumer_studio_batch
+python -S tests/source_gate.py
+```
+
+Focused tests passed 66. The source gate passed 208 Python and 102 Node tests
+with zero skips. No new native, browser or full discovery run in this audit.
+No application or gate changes. Zero new qualified movements. Squat remains
+a private preview with hip and knee intersections and human review pending.
+Live Carry remains blocked. The next motion stage requires exact sources and
+matched technique evidence before a new variation can enter consumer verification.
