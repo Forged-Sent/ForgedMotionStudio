@@ -356,3 +356,22 @@ and reuse both.
 
 Draft PR #7 and the local branch were verified at
 `0249f577126d05c42f71147281227b26fb9196e9`. This update is unstaged.
+
+## Hard trial 2 decision
+
+**BLOCKED at `6dfd895b3a0ed79f931820d945618e53a2f7a517`.** A read-only Carry
+replay reproduced 16 hand observations across two pinned 163-joint MPFB GLBs.
+The frozen grip exceeds the shaft's transverse contact bound by at least
+8.103977 mm. Translation or roll about that axis preserves the offending
+span. The earlier palm, ring and little contact faces still fail. The short
+stride is a regression control from the same unloaded Walk. The available
+reference depicts long carry handles and supplies no matched dumbbell grasp
+or loaded stop. [Decision, commands and acceptance criteria](../../../work/overnight/exercise-factory-20261229-continuation/trial2-decision.md)
+
+The 103-input Carry preflight and eight focused tests passed. Khronos reopened
+both GLBs with zero errors and five warnings per file. No new native, browser
+or media build was run. Zero additional movements qualified, live Carry stays
+blocked and human review is pending. No Astra readiness record was issued.
+Before fitting, obtain a rights-documented exact two-dumbbell take, bilateral
+grip views and a separately captured loaded holdout. Test transverse
+feasibility with the original wrist seats before spending on a new export.
