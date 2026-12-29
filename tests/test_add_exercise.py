@@ -21,6 +21,20 @@ from exercise_variations import SQUAT, catalog, request_for, validate_request
 
 
 class RecipePreflightTests(unittest.TestCase):
+    def test_batch_without_family_flag_replays_legacy_receipt(self):
+        record = dict(schema=intake.SCHEMA, normalized_sha256='a' * 64)
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        path = root / 'add-exercise.json'
+        path.write_bytes(intake.encoded(record) + b'\n')
+        with patch.object(sys, 'argv', ['add_exercise.py', 'prepare-batch', 'test', 'push-up']), \
+                patch.object(intake, 'recipe', return_value=record), \
+                patch.object(intake, 'folder', return_value=root), \
+                redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()):
+            self.assertEqual(intake.main(), 0)
+        report = json.loads(stdout.getvalue())
+        self.assertEqual(report['schema'], 'fms-add-exercise-batch/1')
+        self.assertEqual(report['rows'][0]['status'], 'reused')
+
     def test_cli_lists_exact_diagnostic_choices_and_rejects_an_alias_before_preparation(self):
         with patch.object(sys, 'argv', ['add_exercise.py', 'list']), \
                 patch.object(intake, 'recipe') as recipe, redirect_stdout(StringIO()) as stdout:

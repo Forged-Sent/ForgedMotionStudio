@@ -103,3 +103,11 @@ The [athlete skin benchmark](handoffs/SOL-MAX-REALISTIC-ATHLETE.md) uses the cat
 - **Deterministic weight correction:** tearing reduced but remaining severe compression; expected exit code 2. [Repair report](../HEATSY_DEFORMATION_REPAIR.md).
 
 One person/agent owns each active code change. If a task spans sessions before it has a PR, create one [handoff](handoffs/TEMPLATE.md).
+
+### FMS-07 and FMS-13 recipe intake checkpoint
+
+The [December 28 family preflight](handoffs/EXERCISE-FACTORY-20261228.md)
+prepared and resumed checked receipts for both diagnostic source profiles.
+Pushup and Jumping Jacks remain engineering **BLOCKED**. The next
+integration step is to bind the existing diagnostic build and independent
+archive replay to a family receipt.

@@ -9,6 +9,8 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'studio'))
 from add_exercise_batch import prepare_batch
+from exercise_family_recipe import SCHEMA as FAMILY_SCHEMA, blocked_quality, family_contract
+from squat_portable import encoded
 
 
 class AddExerciseBatchTests(unittest.TestCase):
@@ -71,3 +73,72 @@ class AddExerciseBatchTests(unittest.TestCase):
         self.assertEqual(report['rows'], [
             dict(variation_id='push-up', status='error', phase='source', error='Unavailable source'),
         ])
+
+    def test_family_batch_refuses_modified_quality_and_retains_receipt(self):
+        key = 'push-up'
+        record = self.inputs[key]
+        record.update(schema=FAMILY_SCHEMA, variation_id=key, contract=dict(policy='palm-toe-support'),
+                      quality=blocked_quality('palm-toe-support'), validated_export=False, public_ready=False)
+        run = 'test-family'
+        output = 'factory28-' + run
+
+        def prepare():
+            return prepare_batch(run, [key], profiles=self.inputs, recipe=self.recipe,
+                                 folder=lambda _run, variation: self.root / output / variation,
+                                 receipt_run=output, progress=self.progress.append)
+
+        result = prepare()
+        self.assertEqual(result['schema'], 'fms-add-exercise-batch/2')
+        self.assertEqual(result['status_scope'], 'receipt_integrity')
+        self.assertEqual(result['status'], 'PASS')
+        self.assertEqual(result['engineering'], 'BLOCKED')
+        row, = result['rows']
+        self.assertEqual(row['quality']['engineering'], 'BLOCKED')
+        path = self.root / row['receipt']
+        self.assertEqual(prepare()['rows'][0]['status'], 'reused')
+        for status in ('PASS', 'unknown'):
+            edited = dict(record, quality=dict(record['quality'], engineering=status))
+            raw = encoded(edited) + b'\n'
+            path.write_bytes(raw)
+            rejected = prepare()
+            self.assertEqual(rejected['status'], 'FAIL')
+            self.assertEqual(rejected['rows'][0]['phase'], 'receipt')
+            self.assertNotIn('quality', rejected['rows'][0])
+            self.assertEqual(path.read_bytes(), raw)
+        record['quality']['engineering'] = 'unknown'
+        rejected = prepare()
+        self.assertEqual(rejected['rows'][0]['phase'], 'source')
+        self.assertNotIn('quality', rejected['rows'][0])
+
+
+class FamilyContractTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = dict(family='push', contact='palm-toe-support', constraint='stationary-palm-toe',
+                            required_surfaces=['palm.L', 'palm.R', 'toe.L', 'toe.R'], forearm_twist_share=0.,
+                            toe_extension_limit_deg=36., free_finger_rays=False)
+        self.clock = dict(fps=24, duration_s=1.5416666269302368)
+
+    def test_solver_contract_binds_exact_clock_and_support(self):
+        result = family_contract(self.profile, self.clock, {}, None)
+        self.assertEqual(result['support']['floor'], self.profile['required_surfaces'])
+        self.assertEqual(result['support']['bench'], [])
+        self.assertEqual(result['constraint'], 'stationary-palm-toe')
+        self.assertEqual(family_contract(self.profile, self.clock, {}, result['parameters']), result)
+        self.assertEqual(result['required_evidence']['artifacts'], ['GLB', 'MP4', 'PNG', 'ZIP'])
+
+    def test_unsupported_policy_or_equipment_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'contact policy'):
+            family_contract(dict(self.profile, contact='kneeling'), self.clock, {}, None)
+        for equipment in ({'bench': 1}, {'dumbbell': 0}, []):
+            with self.subTest(equipment=equipment), self.assertRaisesRegex(ValueError, 'implements'):
+                family_contract(self.profile, self.clock, equipment, None)
+
+    def test_unknown_parameters_retime_and_float_boolean_substitution_are_refused(self):
+        settings = family_contract(self.profile, self.clock, {}, None)['parameters']
+        for changes in (dict(pause_s=1), dict(playback='hold'), dict(duration_s=1.5), dict(fps=24.0),
+                        dict(free_finger_rays=0), dict(toe_extension_limit_deg=37.0)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                family_contract(self.profile, self.clock, {}, dict(settings, **changes))
+        for seconds in (0, '1.5', True, float('inf'), float('nan')):
+            with self.subTest(duration_s=seconds), self.assertRaisesRegex(ValueError, 'source clock'):
+                family_contract(self.profile, dict(self.clock, duration_s=seconds), {}, None)

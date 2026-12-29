@@ -1052,3 +1052,25 @@ The experimental [pose corrective](../../studio/motion_clip_corrective.py) retai
 Fresh corrective exports also locate sign changes by bisecting the decoded hinge turn. The weight sampler alone gains a clock when a reversal needs extra keys. Nearly simultaneous left and right changes share a sample evaluated at its stored float32 second. Old shared-clock files retain their own reconstruction. Dense readback includes the new seconds, adjacent midpoints and nearby support ticks. Sealing still requires byte-for-byte replay of the current producer.
 
 The [separate driver audit](../../studio/motion_clip_driver.py) measures the skinned difference between the continuous pose function and the sampled weights. It can add keys where the bend changes sign in a research copy. This is a different question from agreement among readers of the same GLB. The copy cannot replace a sealed export. [Cycle 8 measurements and adoption blockers](../knowledge/handoffs/ASTRA63-MOTION-CONTINUATION-20261215.md#cycle-8--pose-driven-elbow-correction)
+
+## Versioned movement-family preflight
+
+The [exercise intake CLI](../../studio/add_exercise.py) compiles an exact source
+profile and its family policy before export. Its opt-in batch mode binds the
+checked source, normalized clock and motion, CC0 notices, MPFB bind and mapping,
+and the support rules the diagnostic adapter expects. A receipt can be reused
+only after current input checks reproduce its bytes. It records the checks
+that still need measured contact, skin and export evidence and leaves human
+review pending.
+
+The inputs available to this mode are Pushup and Jumping Jacks. They remain
+diagnostic. Studio Generate and the FNS consumer catalog retain their separate
+entry points and approval checks. See the [factory handoff](../knowledge/handoffs/EXERCISE-FACTORY-20261228.md)
+for the command, current evidence and the next integration step.
+
+
+The December 28 diagnostic family receipt and recovery notes distinguish
+receipt integrity from engineering qualification. The source gate selects and
+checks Node 22 explicitly; an older sealed Carry review is portable, but
+live generation/delivery requires the original exact input revision or
+fresh requalification. See the [factory recovery handoff](../knowledge/handoffs/EXERCISE-FACTORY-20261228.md#stopped-run-recovery-december-28-evening).

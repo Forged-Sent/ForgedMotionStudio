@@ -1,10 +1,12 @@
 from copy import deepcopy
+from contextlib import contextmanager
 from http.client import HTTPMessage
 from io import BytesIO
 import json
 import os
 from pathlib import Path
 import sys
+import subprocess
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -27,6 +29,28 @@ def selection(key, **parameters):
     item, = [row for row in catalog()['variations'] if row['variation_id'] == key]
     return dict(schema=REQUEST, variation_id=key, equipment=deepcopy(item['equipment']),
                 capability_sha256=item['capability_sha256'], parameters=parameters)
+
+
+# The v4 private carry archives bind the verifier before the Dec 23 diagnostic
+# improvement (1f15457). Test both the historical input bytes and real checkout
+# behavior without modifying the checked-out verifier or any sealed archive.
+CARRY_VERIFIER = ROOT/'studio/animation_recipe.py'
+CARRY_VERIFIER_SHA256 = 'ec5b6ada01f9d1664e6a18dc65620e97ba99b31e3703c7ff97ea0d0877feece3'
+CARRY_VERIFIER_BLOB = '9f3fbb19c6a9b0b23ea147a7f2739b66b84a81ad'
+
+
+@contextmanager
+def historical_carry_verifier():
+    original = Path.read_bytes
+    expected = subprocess.check_output(['git', 'cat-file', 'blob', CARRY_VERIFIER_BLOB], cwd=ROOT)
+    if digest(expected) != CARRY_VERIFIER_SHA256:
+        raise AssertionError('Historical carry verifier bytes do not match the sealed evidence')
+
+    def read(path):
+        return expected if path == CARRY_VERIFIER else original(path)
+
+    with patch.object(Path, 'read_bytes', read):
+        yield
 
 
 class VariationContractTests(unittest.TestCase):
@@ -355,21 +379,38 @@ class VariationContractTests(unittest.TestCase):
         from athlete_carry_loaded import PARENT, GRIP
         if not (PARENT/'recipe.json').is_file() or not (GRIP/'manifest.json').is_file():
             self.skipTest('Prepared carry parents unavailable')
-        row = local_sources(CARRY)
-        self.assertEqual(row['checks'], [dict(arm_path=None, state='checked', input_count=102,
-                                              inputs_sha256=CARRY_INPUTS_SHA256)])
-        original = Path.read_bytes
-        def changed(path):
-            return original(path) + (b' ' if path == ROOT/'studio/carry_loaded_geometry.py' else b'')
-        with patch.object(Path, 'read_bytes', changed), patch('serve.subprocess.Popen') as launch:
-            self.assertEqual(local_sources(CARRY)['checks'][0]['state'], 'unavailable')
-            builds = Builds()
-            self.addCleanup(builds.worker.shutdown)
-            with patch.object(builds.worker, 'submit'):
-                job = builds.start_exercise(selection(CARRY, duration_s=2))
-            builds.execute_animation(job['run'], 2, job['request'])
-            self.assertEqual(builds.status(job['run'])['state'], 'failed')
-            launch.assert_not_called()
+        if digest(CARRY_VERIFIER.read_bytes()) != CARRY_VERIFIER_SHA256:
+            # The current installation must not qualify a historical digest.
+            self.assertEqual(local_sources(CARRY)['checks'], [dict(
+                arm_path=None, state='unavailable', input_count=0,
+                inputs_sha256=None, problem='builder')])
+            with patch('serve.subprocess.Popen') as launch:
+                builds = Builds()
+                self.addCleanup(builds.worker.shutdown)
+                with patch.object(builds.worker, 'submit'):
+                    job = builds.start_exercise(selection(CARRY, duration_s=2))
+                builds.execute_animation(job['run'], 2, job['request'])
+                self.assertEqual(builds.status(job['run'])['state'], 'failed')
+                launch.assert_not_called()
+        # Independently prove the original 102-input positive and the changed
+        # geometry-tool negative; only the known historical verifier is substituted
+        # in this test. All other source and artifact byte checks remain real.
+        with historical_carry_verifier():
+            row = local_sources(CARRY)
+            self.assertEqual(row['checks'], [dict(arm_path=None, state='checked', input_count=102,
+                                                  inputs_sha256=CARRY_INPUTS_SHA256)])
+            original = Path.read_bytes
+            def changed(path):
+                return original(path) + (b' ' if path == ROOT/'studio/carry_loaded_geometry.py' else b'')
+            with patch.object(Path, 'read_bytes', changed), patch('serve.subprocess.Popen') as launch:
+                self.assertEqual(local_sources(CARRY)['checks'][0]['state'], 'unavailable')
+                builds = Builds()
+                self.addCleanup(builds.worker.shutdown)
+                with patch.object(builds.worker, 'submit'):
+                    job = builds.start_exercise(selection(CARRY, duration_s=2))
+                builds.execute_animation(job['run'], 2, job['request'])
+                self.assertEqual(builds.status(job['run'])['state'], 'failed')
+                launch.assert_not_called()
 
     def test_capabilities_are_independent_and_bind_exact_source_revision_and_gates(self):
         first = catalog()
@@ -615,16 +656,20 @@ class VariationContractTests(unittest.TestCase):
         receipt = json.loads((folder/'review-receipt.json').read_bytes())
         request = request_for(CARRY, dict(duration_s=1.6))
         expected = receipt['archive_sha256']
-        self.assertEqual(delivery(run, request, receipt, inputs_sha256=CARRY_INPUTS_SHA256)['archive_sha256'], expected)
-        with self.assertRaisesRegex(ValueError, 'changed during'):
-            delivery(run, request, receipt, inputs_sha256='0'*64)
-        original = Path.read_bytes
-        for name in ('carry.glb', 'side.mp4', 'motion.json', 'recipe.json', 'geometry.json', 'licenses/handhold.txt'):
-            def changed(path):
-                return original(path) + (b'x' if path == folder/name else b'')
-            with self.subTest(name=name), patch.object(Path, 'read_bytes', changed), \
-                    self.assertRaisesRegex(ValueError, 'fingerprint mismatch'):
-                delivery(run, request, receipt)
+        if digest(CARRY_VERIFIER.read_bytes()) != CARRY_VERIFIER_SHA256:
+            with self.assertRaisesRegex(ValueError, 'File fingerprint mismatch: studio/animation_recipe.py'):
+                delivery(run, request, receipt, inputs_sha256=CARRY_INPUTS_SHA256)
+        with historical_carry_verifier():
+            self.assertEqual(delivery(run, request, receipt, inputs_sha256=CARRY_INPUTS_SHA256)['archive_sha256'], expected)
+            with self.assertRaisesRegex(ValueError, 'changed during'):
+                delivery(run, request, receipt, inputs_sha256='0'*64)
+            original = Path.read_bytes
+            for name in ('carry.glb', 'side.mp4', 'motion.json', 'recipe.json', 'geometry.json', 'licenses/handhold.txt'):
+                def changed(path):
+                    return original(path) + (b'x' if path == folder/name else b'')
+                with self.subTest(name=name), patch.object(Path, 'read_bytes', changed), \
+                        self.assertRaisesRegex(ValueError, 'fingerprint mismatch'):
+                    delivery(run, request, receipt)
         with patch.object(Path, 'read_bytes', side_effect=AssertionError('Portable ZIP used a local file')):
             self.assertEqual(open_package(data, expected, CARRY)['archive_sha256'], expected)
 

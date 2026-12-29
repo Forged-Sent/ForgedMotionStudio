@@ -1,4 +1,4 @@
-"""Prepare or check a research candidate. This command cannot register a builder."""
+"""Prepare or check exact motion-source diagnostics."""
 
 import argparse
 from pathlib import Path
@@ -8,6 +8,7 @@ import sys
 from add_exercise_batch import prepare_batch
 from animation_recipe import ROOT, fingerprint, verify_file
 from animation_recipe_archive import digest
+from exercise_family_recipe import SCHEMA as FAMILY_SCHEMA, blocked_quality, family_contract
 from exercise_research import research_snapshot
 from motion_clips import (CATALOG, FPS, LIBRARY_PATH, LICENSE, OUTPUT, PROFILES, candidate, checked_profile,
                           directory, encoded, open_pack, selected, structure, write)
@@ -65,10 +66,56 @@ def recipe(key):
                 validated_export=False, public_ready=False)
 
 
+def family_recipe(key, *, equipment=None, parameters=None):
+    """Bind existing source intake and rig solvers to a diagnostic quality contract."""
+    from fns_crosswalk import BODYWEIGHT, CANDIDATES, MOVEMENTS_SHA256, candidate as fns_candidate
+    from motion_clip_geometry import patches
+    from motion_clip_review import TOOLS
+    from motion_clip_rig import (ATHLETE, ATHLETE_SHA, BODY_NOTICE, BODY_NOTICE_SHA, MAPPING_SHA,
+                                 RIG, CanonicalRig, bind_body)
+
+    request = recipe(key)
+    identity = request['source']
+    profile = identity['profile']
+    contract = family_contract(profile, identity, {} if equipment is None else equipment, parameters)
+    rig = CanonicalRig(*bind_body())
+    regions = patches(rig.skin, contract['policy'], False)
+    require(set(regions) == set(contract['support']['floor']) and all(len(ids) for ids in regions.values()),
+            'MPFB rig does not supply the required contact patches')
+    contract['support']['bind_vertices'] = {name: len(ids) for name, ids in regions.items()}
+    # The crosswalk is already the authority for literal FNS IDs. Limit the
+    # first recipe scope to its Bodyweight Only candidates for this exact clip.
+    matches = [fns_candidate(movement_id, setup) for (movement_id, setup), row in CANDIDATES.items()
+               if setup == BODYWEIGHT and row[0] == key]
+    require(len(matches) == 1, 'Expected one exact FNS Bodyweight Only candidate')
+    return dict(schema=FAMILY_SCHEMA, variation_id=key, source_receipt=request, contract=contract,
+                target_rig=dict(id=RIG, joints=len(rig.skin['joints']), mapping_sha256=MAPPING_SHA,
+                                source=dict(path=ATHLETE.relative_to(ROOT).as_posix(), sha256=ATHLETE_SHA),
+                                rights_notice=dict(path=BODY_NOTICE.relative_to(ROOT).as_posix(),
+                                                   sha256=BODY_NOTICE_SHA)),
+                fns=dict(catalog_sha256=MOVEMENTS_SHA256, candidate=matches[0]),
+                tools=[fingerprint(ROOT / name) for name in (
+                    *TOOLS, 'studio/add_exercise.py', 'studio/add_exercise_batch.py',
+                    'studio/exercise_family_recipe.py', 'studio/fns_crosswalk.py')],
+                normalized_sha256=request['normalized_sha256'],
+                quality=blocked_quality(contract['policy']), artifacts={},
+                human_review=dict(technique='pending', appearance='pending', safety='pending',
+                                  licensing='pending', brand='pending'),
+                validated_export=False, public_ready=False)
+
+
 def folder(run, key):
     require(isinstance(key, str) and key in PROFILES, 'Unknown motion profile')
     path = directory(run) / key
     require(path.resolve() == path and path.is_relative_to(OUTPUT), 'Unexpected motion directory')
+    return path
+
+
+def family_folder(run, key):
+    require(isinstance(key, str) and key in PROFILES, 'Unknown motion profile')
+    directory(run)  # Reuse exact run-ID validation without creating legacy directories.
+    path = ROOT / 'outputs' / ('factory28-' + run) / key
+    require(path.resolve() == path, 'Unexpected family recipe directory')
     return path
 
 
@@ -267,6 +314,8 @@ def main():
         sub.add_argument('run')
         if command == 'prepare-batch':
             sub.add_argument('variations', nargs='+', choices=PROFILES, metavar='EXACT_VARIATION')
+            sub.add_argument('--family-recipe', action='store_true',
+                             help='prepare versioned source, rig and family quality receipts under outputs/factory28-*')
         else:
             sub.add_argument('variation', choices=PROFILES)
         if command == 'check':
@@ -288,7 +337,9 @@ def main():
         try:
             directory(args.run)
             report = prepare_batch(args.run, args.variations,
-                                   profiles=PROFILES, folder=folder, recipe=recipe,
+                                   profiles=PROFILES, folder=family_folder if args.family_recipe else folder,
+                                   recipe=family_recipe if args.family_recipe else recipe,
+                                   receipt_run='factory28-' + args.run if args.family_recipe else None,
                                    progress=lambda line: print(line, file=sys.stderr, flush=True))
         except ValueError as error:
             parser.error(str(error))
